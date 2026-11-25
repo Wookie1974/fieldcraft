@@ -1,5 +1,7 @@
 //! Linear static and frequency analysis of a model's step, and their results.
 
+use std::collections::BTreeMap;
+
 use fieldcraft_fem::ElementType;
 use fieldcraft_fem::beam::BeamForces;
 use fieldcraft_fem::element::{Extrapolation, extrapolation};
@@ -13,7 +15,7 @@ use serde::Serialize;
 use fieldcraft_parallel as parallel;
 
 use crate::cholesky::{Factor, FactorError, UpperColumns};
-use crate::constraints::{Budget, Reduction, coupling_rows, symmetry_rows};
+use crate::constraints::{Budget, Reduction, Row, coupling_rows, symmetry_rows};
 use crate::eigen::{Operator, Wanted, lanczos};
 use crate::ldlt::{Kind, Symmetric};
 use crate::ordering::fill_reducing_order;
@@ -334,16 +336,92 @@ pub(crate) fn split(full: &[f64], mesh: &Mesh) -> (Vec<[f64; 3]>, Vec<[f64; 3]>,
     (translation, rotation, (0..mesh.points.len()).map(|k| directions(full, l, l.point_slot(k))).collect())
 }
 
+/// Constraint rows wider than this many mesh nodes stay out of the ordering graph: such a row
+/// (a distributing coupling whose reference point is held) is a dense block of the reduced
+/// matrix whatever the order, and as a clique it would cost the graph its square.
+const ORDER_ROW_NODES: usize = 64;
+
 /// The matrix pattern of the mesh (node blocks of its elements, trusses and discrete elements)
 /// and the order of its nodes for the factorization.
-pub(crate) fn pattern(mesh: &Mesh) -> (NodeGraph, Vec<usize>) {
+///
+/// The order is that of the matrix after `rows` are eliminated. Eliminating a dependent node
+/// (a tie's secondary node following the main nodes under it, a coupled node following others)
+/// puts its independent nodes into every block it is in, so the ordering graph takes each block
+/// with the independent mesh nodes of its dependents added (transitively, for a node following
+/// a node that follows others). Ordered on the element graph alone, parts joined only by ties
+/// are separate components, and a separator can pass through a dependent node whose
+/// elimination couples the two sides straight across it.
+pub(crate) fn pattern(mesh: &Mesh, rows: &[Row]) -> (NodeGraph, Vec<usize>) {
     let graph = NodeGraph::new(mesh.block_count(), mesh.blocks());
     // The order covers the mesh nodes; reference point equations follow them.
     let n = mesh.labels.len();
-    let order = if graph.adjacency.len() == n {
-        fill_reducing_order(&mesh.xyz, &graph.adjacency)
+    let node_dofs = mesh.layout.node_dofs();
+    let slot = |d: usize| if d < node_dofs { mesh.layout.locate(d).map(|(slot, _)| slot).filter(|s| *s < n) } else { None };
+    // Each dependent mesh node's independent mesh nodes, over its rows.
+    let mut follows: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for r in rows {
+        let Some(dependent) = slot(r.pivot) else { continue };
+        let mut nodes: Vec<usize> = r.terms.iter().filter_map(|t| slot(t.0)).filter(|s| *s != dependent).collect();
+        nodes.sort_unstable();
+        nodes.dedup();
+        if nodes.is_empty() || nodes.len() > ORDER_ROW_NODES {
+            continue;
+        }
+        let entry = follows.entry(dependent).or_default();
+        entry.extend(nodes);
+        entry.sort_unstable();
+        entry.dedup();
+    }
+    let ordering = if follows.is_empty() {
+        None
     } else {
-        let mesh_part: Vec<Vec<usize>> = graph.adjacency.iter().take(n).map(|row| row.iter().copied().filter(|b| *b < n).collect()).collect();
+        // Eliminating a dependent couples its neighbours (and itself, for the directions it
+        // keeps) with every node it follows, directly or through nodes that follow others.
+        let mut adjacency: Vec<Vec<usize>> = graph.adjacency.iter().take(n).map(|row| row.iter().copied().filter(|b| *b < n).collect()).collect();
+        let mut touched = Vec::new();
+        for (&d, direct) in &follows {
+            let mut masters = direct.clone();
+            let mut next = 0;
+            // Bounded: each node joins once, so the walk ends after at most n additions.
+            while let Some(&m) = masters.get(next) {
+                next += 1;
+                for &u in follows.get(&m).map(Vec::as_slice).unwrap_or_default() {
+                    if u != d && !masters.contains(&u) {
+                        masters.push(u);
+                    }
+                }
+            }
+            let mut near: Vec<usize> = graph.adjacency.get(d).map(Vec::as_slice).unwrap_or_default().iter().copied().filter(|b| *b < n).collect();
+            near.push(d);
+            for &v in &near {
+                if let Some(row) = adjacency.get_mut(v) {
+                    row.extend_from_slice(&masters);
+                    touched.push(v);
+                }
+            }
+            for &m in &masters {
+                if let Some(row) = adjacency.get_mut(m) {
+                    row.extend_from_slice(&near);
+                    row.extend_from_slice(&masters);
+                    touched.push(m);
+                }
+            }
+        }
+        touched.sort_unstable();
+        touched.dedup();
+        for v in touched {
+            if let Some(row) = adjacency.get_mut(v) {
+                row.sort_unstable();
+                row.dedup();
+            }
+        }
+        Some(NodeGraph { adjacency })
+    };
+    let ordering = ordering.as_ref().unwrap_or(&graph);
+    let order = if ordering.adjacency.len() == n {
+        fill_reducing_order(&mesh.xyz, &ordering.adjacency)
+    } else {
+        let mesh_part: Vec<Vec<usize>> = ordering.adjacency.iter().take(n).map(|row| row.iter().copied().filter(|b| *b < n).collect()).collect();
         fill_reducing_order(&mesh.xyz, &mesh_part)
     };
     (graph, order)
@@ -369,9 +447,21 @@ pub(crate) struct Setup<'a> {
     pub(crate) step: &'a Step,
 }
 
-pub(crate) fn reduction(s: &Setup, values: bool, order: &[usize], budget: Budget, warnings: &mut Vec<String>) -> Result<Reduction> {
+/// The constraint rows of the couplings and the ties, in the order the elimination takes them.
+pub(crate) fn constraint_rows<'m>(s: &Setup<'m>, warnings: &mut Vec<String>) -> Result<Vec<Row<'m>>> {
     let mut rows = coupling_rows(s.model, s.resolved, s.mesh)?;
     rows.extend(crate::tie::rows(s.model, s.resolved, s.mesh, warnings)?);
+    Ok(rows)
+}
+
+pub(crate) fn reduction<'m>(
+    s: &Setup<'m>,
+    values: bool,
+    order: &[usize],
+    mut rows: Vec<Row<'m>>,
+    budget: Budget,
+    warnings: &mut Vec<String>,
+) -> Result<Reduction> {
     // Reference point directions exist when a coupling, tie or discrete element uses them.
     let used: std::collections::BTreeSet<usize> = rows.iter().flat_map(|r| r.terms.iter().map(|t| t.0)).chain(s.mesh.discrete.dofs()).collect();
     let node_dofs = s.mesh.layout.node_dofs();
@@ -436,9 +526,10 @@ pub(crate) fn static_on(setup: &Setup<'_>, limits: &Limits) -> Result<StaticResu
     if field.is_some() && !mesh.structural.is_empty() {
         warnings.push("shells and beams take no thermal strain yet; the temperatures strain the solid, 2D and truss elements only".into());
     }
-    let (graph, order) = pattern(mesh);
+    let rows = constraint_rows(setup, &mut warnings)?;
+    let (graph, order) = pattern(mesh, &rows);
     ignored_dashpots(mesh, &mut warnings);
-    let red = reduction(setup, true, &order, budget(limits, mesh, &graph, 1), &mut warnings)?;
+    let red = reduction(setup, true, &order, rows, budget(limits, mesh, &graph, 1), &mut warnings)?;
     let mut f = loads(model, resolved, mesh, step, &red.active)?;
     if let Some(field) = &field {
         add_thermal_loads(&mut f, mesh, field, &initial.temperature)?;
@@ -671,10 +762,11 @@ pub fn solve_frequency(model: &Model, step: Option<&str>, options: &FrequencyOpt
     let mut warnings: Vec<String> = resolved.warnings.iter().map(ToString::to_string).chain(mesh.warnings.iter().cloned()).collect();
     warnings.extend(inelastic_warnings(model));
     warnings.extend(fieldcraft_model::initial::left_out(model, step));
-    let (graph, order) = pattern(&mesh);
-    ignored_dashpots(&mesh, &mut warnings);
     let setup = Setup { model, resolved: &resolved, mesh: &mesh, step };
-    let red = reduction(&setup, false, &order, budget(limits, &mesh, &graph, 2), &mut warnings)?;
+    let rows = constraint_rows(&setup, &mut warnings)?;
+    let (graph, order) = pattern(&mesh, &rows);
+    ignored_dashpots(&mesh, &mut warnings);
+    let red = reduction(&setup, false, &order, rows, budget(limits, &mesh, &graph, 2), &mut warnings)?;
     let Assembled { k, m } = assemble(&mesh, &graph, Some(options.mass))?;
     fieldcraft_model::progress::check()?;
     let m = m.ok_or_else(|| Error::Internal("mass matrix".into()))?;

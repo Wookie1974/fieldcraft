@@ -133,8 +133,8 @@ use serde::Serialize;
 
 use crate::analysis::factor_symmetric;
 use crate::analysis::{
-    ElementStress, GRAIN, PointResult, ROUND, Setup, StaticResult, Stats, budget, factor_error, factor_raw, ignored_dashpots, pattern, reduction,
-    split,
+    ElementStress, GRAIN, PointResult, ROUND, Setup, StaticResult, Stats, budget, constraint_rows, factor_error, factor_raw, ignored_dashpots,
+    pattern, reduction, split,
 };
 use crate::cholesky::FactorError;
 use crate::constraints::Reduction;
@@ -1348,10 +1348,11 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>) -> R
         notes.into_iter().chain(resolved.warnings.iter().map(ToString::to_string)).chain(mesh.warnings.iter().cloned()).collect();
     check_supported(model, &mesh, step, settings, &mut warnings)?;
     warnings.extend(fieldcraft_model::initial::left_out(model, step));
-    let (graph, order) = pattern(&mesh);
-    ignored_dashpots(&mesh, &mut warnings);
     let setup = Setup { model, resolved: &resolved, mesh: &mesh, step };
-    let red = reduction(&setup, true, &order, budget(limits, &mesh, &graph, 1), &mut warnings)?;
+    let rows = constraint_rows(&setup, &mut warnings)?;
+    let (graph, order) = pattern(&mesh, &rows);
+    ignored_dashpots(&mesh, &mut warnings);
+    let red = reduction(&setup, true, &order, rows, budget(limits, &mesh, &graph, 1), &mut warnings)?;
     if red.neq() == 0 {
         return Err(Error::Invalid("every degree of freedom is prescribed; there is nothing to solve".into()));
     }
