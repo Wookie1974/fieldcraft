@@ -868,6 +868,69 @@ fn a_tie_passes_the_patch_test() {
     assert!(r.elements.iter().flat_map(|e| &e.nodal).all(|s| (0..6).all(|k| (s[k] - first[k]).abs() < 1e-8)));
 }
 
+/// A column of parts joined only by ties, with non-matching meshes at every interface: the
+/// order of the factor takes the ties into account (the parts are separate components of the
+/// element graph), the column still passes the tie patch test, and the order, the factor and
+/// the solution are the same for any thread count.
+#[test]
+fn a_column_of_tied_parts_solves_the_same_on_any_thread_count() {
+    let mut b = Blocks::default();
+    let parts = 4;
+    let mut blocks = Vec::new();
+    for k in 0..parts {
+        let n = if k % 2 == 0 { [3, 3, 2] } else { [2, 2, 2] };
+        let kind = if k == 2 { ElementKind::Tet4 } else { ElementKind::Hex8 };
+        let z0 = k as f64;
+        blocks.push(b.block(kind, n, move |p| [p[0], p[1], z0 + p[2]]));
+    }
+    let all: Vec<u32> = b.model.elements().keys().copied().collect();
+    b.model.add_set("all", Set { elements: all, ..Set::default() }).unwrap();
+    b.model.add_material("Mat", Material { elastic: Some(Elastic::Isotropic { young: 1000.0, poisson: 0.3 }), ..Material::default() }).unwrap();
+    b.model
+        .add_section("solid", Section { set: "all".into(), material: "Mat".into(), kind: SectionKind::Solid {}, formulation: Formulation::default() })
+        .unwrap();
+    b.model.add_step(Step::new("Step", Procedure::Static {}), None).unwrap();
+    for k in 1..parts {
+        let z = k as f64;
+        let (below, above) = (format!("top{k}"), format!("bottom{k}"));
+        b.face_set(&below, &blocks[k - 1], |x| near(x[2], z));
+        b.face_set(&above, &blocks[k], |x| near(x[2], z));
+        b.model.add_tie(&format!("glue{k}"), Tie::new(&below, &above)).unwrap();
+    }
+    let g = [[1e-3, 2e-4, -3e-4], [4e-4, -5e-4, 1e-4], [-2e-4, 3e-4, 2e-3]];
+    let height = parts as f64;
+    let outer = |x: [f64; 3]| near(x[0], 0.0) || near(x[0], 1.0) || near(x[1], 0.0) || near(x[1], 1.0) || near(x[2], 0.0) || near(x[2], height);
+    for l in b.nodes(outer) {
+        let x = b.xyz[&l];
+        let u: [f64; 3] = std::array::from_fn(|i| (0..3).map(|j| g[i][j] * x[j]).sum());
+        let name = format!("n{l}");
+        b.model.add_set(&name, Set { nodes: vec![l], ..Set::default() }).unwrap();
+        b.model
+            .add_boundary_condition(
+                &name,
+                BoundaryCondition::Displacement { target: Target::Set(name.clone()), values: [Some(u[0]), Some(u[1]), Some(u[2]), None, None, None] },
+            )
+            .unwrap();
+        b.model.set_boundary_condition_active("Step", &name, true).unwrap();
+    }
+    let run =
+        |threads| fieldcraft_parallel::with_threads(threads, || fieldcraft_solver::solve_static(&b.model, Some("Step"), &Limits::default()).unwrap());
+    let r = run(1);
+    for l in b.nodes(|x| (1..parts).any(|k| near(x[2], k as f64))) {
+        let x = b.xyz[&l];
+        let u = r.displacement[r.nodes.binary_search(&l).unwrap()];
+        for i in 0..3 {
+            let want: f64 = (0..3).map(|j| g[i][j] * x[j]).sum();
+            assert!((u[i] - want).abs() < 1e-13, "node {l} u {u:?}");
+        }
+    }
+    for threads in [2, 7] {
+        let other = run(threads);
+        assert_eq!(other.stats.factor_entries, r.stats.factor_entries, "{threads} threads");
+        assert_eq!(other.displacement, r.displacement, "{threads} threads");
+    }
+}
+
 #[test]
 fn what_ties_refuse() {
     let (mut b, _) = tied(ElementKind::Hex8, ElementKind::Hex8, false, Procedure::Static {});

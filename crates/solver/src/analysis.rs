@@ -341,16 +341,61 @@ pub(crate) fn split(full: &[f64], mesh: &Mesh) -> (Vec<[f64; 3]>, Vec<[f64; 3]>,
 /// matrix whatever the order, and as a clique it would cost the graph its square.
 const ORDER_ROW_NODES: usize = 64;
 
+/// The node graph of the mesh nodes (`0..n`) after the dependent nodes in `follows` (each with
+/// the mesh nodes it follows) are eliminated. Eliminating a dependent puts the nodes it follows
+/// into every block it is in, so its neighbours, and the dependent itself for the directions it
+/// keeps, are joined to them, and they to each other; a node following a node that follows
+/// others is joined to those too. The dependent stays in the graph, which only adds to it: an
+/// order of this graph never relies on the dependent to separate its neighbours from the nodes
+/// it follows.
+pub(crate) fn constrained(adjacency: &[Vec<usize>], n: usize, follows: &BTreeMap<usize, Vec<usize>>) -> Vec<Vec<usize>> {
+    let mut out: Vec<Vec<usize>> = adjacency.iter().take(n).map(|row| row.iter().copied().filter(|b| *b < n).collect()).collect();
+    let mut touched = Vec::new();
+    for (&d, direct) in follows.range(..n) {
+        let mut masters: Vec<usize> = direct.iter().copied().filter(|m| *m < n && *m != d).collect();
+        let mut next = 0;
+        // Bounded: each node joins once, so the walk ends after at most n additions.
+        while let Some(&m) = masters.get(next) {
+            next += 1;
+            for &u in follows.get(&m).map(Vec::as_slice).unwrap_or_default() {
+                if u < n && u != d && !masters.contains(&u) {
+                    masters.push(u);
+                }
+            }
+        }
+        let mut near: Vec<usize> = adjacency.get(d).map(Vec::as_slice).unwrap_or_default().iter().copied().filter(|b| *b < n).collect();
+        near.push(d);
+        for &v in &near {
+            if let Some(row) = out.get_mut(v) {
+                row.extend_from_slice(&masters);
+                touched.push(v);
+            }
+        }
+        for &m in &masters {
+            if let Some(row) = out.get_mut(m) {
+                row.extend_from_slice(&near);
+                row.extend_from_slice(&masters);
+                touched.push(m);
+            }
+        }
+    }
+    touched.sort_unstable();
+    touched.dedup();
+    for v in touched {
+        if let Some(row) = out.get_mut(v) {
+            row.sort_unstable();
+            row.dedup();
+        }
+    }
+    out
+}
+
 /// The matrix pattern of the mesh (node blocks of its elements, trusses and discrete elements)
 /// and the order of its nodes for the factorization.
 ///
-/// The order is that of the matrix after `rows` are eliminated. Eliminating a dependent node
-/// (a tie's secondary node following the main nodes under it, a coupled node following others)
-/// puts its independent nodes into every block it is in, so the ordering graph takes each block
-/// with the independent mesh nodes of its dependents added (transitively, for a node following
-/// a node that follows others). Ordered on the element graph alone, parts joined only by ties
-/// are separate components, and a separator can pass through a dependent node whose
-/// elimination couples the two sides straight across it.
+/// The order is that of the matrix after `rows` are eliminated ([`constrained`]): ordered on the
+/// element graph alone, parts joined only by ties are separate components, and the couplings
+/// the ties add across their interfaces are left wherever the order happened to put them.
 pub(crate) fn pattern(mesh: &Mesh, rows: &[Row]) -> (NodeGraph, Vec<usize>) {
     let graph = NodeGraph::new(mesh.block_count(), mesh.blocks());
     // The order covers the mesh nodes; reference point equations follow them.
@@ -372,51 +417,7 @@ pub(crate) fn pattern(mesh: &Mesh, rows: &[Row]) -> (NodeGraph, Vec<usize>) {
         entry.sort_unstable();
         entry.dedup();
     }
-    let ordering = if follows.is_empty() {
-        None
-    } else {
-        // Eliminating a dependent couples its neighbours (and itself, for the directions it
-        // keeps) with every node it follows, directly or through nodes that follow others.
-        let mut adjacency: Vec<Vec<usize>> = graph.adjacency.iter().take(n).map(|row| row.iter().copied().filter(|b| *b < n).collect()).collect();
-        let mut touched = Vec::new();
-        for (&d, direct) in &follows {
-            let mut masters = direct.clone();
-            let mut next = 0;
-            // Bounded: each node joins once, so the walk ends after at most n additions.
-            while let Some(&m) = masters.get(next) {
-                next += 1;
-                for &u in follows.get(&m).map(Vec::as_slice).unwrap_or_default() {
-                    if u != d && !masters.contains(&u) {
-                        masters.push(u);
-                    }
-                }
-            }
-            let mut near: Vec<usize> = graph.adjacency.get(d).map(Vec::as_slice).unwrap_or_default().iter().copied().filter(|b| *b < n).collect();
-            near.push(d);
-            for &v in &near {
-                if let Some(row) = adjacency.get_mut(v) {
-                    row.extend_from_slice(&masters);
-                    touched.push(v);
-                }
-            }
-            for &m in &masters {
-                if let Some(row) = adjacency.get_mut(m) {
-                    row.extend_from_slice(&near);
-                    row.extend_from_slice(&masters);
-                    touched.push(m);
-                }
-            }
-        }
-        touched.sort_unstable();
-        touched.dedup();
-        for v in touched {
-            if let Some(row) = adjacency.get_mut(v) {
-                row.sort_unstable();
-                row.dedup();
-            }
-        }
-        Some(NodeGraph { adjacency })
-    };
+    let ordering = (!follows.is_empty()).then(|| NodeGraph { adjacency: constrained(&graph.adjacency, n, &follows) });
     let ordering = ordering.as_ref().unwrap_or(&graph);
     let order = if ordering.adjacency.len() == n {
         fill_reducing_order(&mesh.xyz, &ordering.adjacency)
@@ -912,6 +913,53 @@ impl StepResult {
 mod tests {
     use super::*;
     use fieldcraft_model::{BoundaryCondition, Directional, Elastic, Formulation, Load, Material, Section, SectionKind, Set, Target, Thermal};
+
+    /// Two parts (0–1–2 and 3–4–5, self-loops as the element graph has them) joined only by
+    /// node 3 following nodes 1 and 2.
+    fn two_parts() -> Vec<Vec<usize>> {
+        vec![vec![0, 1], vec![0, 1, 2], vec![1, 2], vec![3, 4], vec![3, 4, 5], vec![4, 5]]
+    }
+
+    #[test]
+    fn a_dependent_joins_its_neighbours_to_the_nodes_it_follows() {
+        let follows = BTreeMap::from([(3, vec![1, 2])]);
+        let g = constrained(&two_parts(), 6, &follows);
+        // The neighbours of 3 (4, and 3 itself) and the nodes it follows form one block.
+        assert_eq!(g[1], vec![0, 1, 2, 3, 4]);
+        assert_eq!(g[2], vec![1, 2, 3, 4]);
+        assert_eq!(g[3], vec![1, 2, 3, 4]);
+        assert_eq!(g[4], vec![1, 2, 3, 4, 5]);
+        // Nodes away from the tie keep their rows.
+        assert_eq!(g[0], vec![0, 1]);
+        assert_eq!(g[5], vec![4, 5]);
+        // Symmetric.
+        for (a, row) in g.iter().enumerate() {
+            for &b in row {
+                assert!(g[b].contains(&a), "{a}–{b}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_node_following_a_follower_is_joined_to_what_that_one_follows() {
+        // 5 follows 3, which follows 1.
+        let follows = BTreeMap::from([(3, vec![1]), (5, vec![3])]);
+        let g = constrained(&two_parts(), 6, &follows);
+        assert!(g[4].contains(&1), "{:?}", g[4]);
+        assert!(g[5].contains(&1) && g[5].contains(&3), "{:?}", g[5]);
+    }
+
+    #[test]
+    fn without_constraints_and_with_hostile_ones_the_graph_is_the_mesh_s() {
+        let mesh = two_parts();
+        assert_eq!(constrained(&mesh, 6, &BTreeMap::new()), mesh);
+        // Nodes outside the mesh, a node following itself and a loop are ignored or bounded.
+        let follows = BTreeMap::from([(1, vec![1, 99]), (99, vec![0]), (2, vec![4]), (4, vec![2])]);
+        let g = constrained(&mesh, 6, &follows);
+        assert_eq!(g[0], vec![0, 1]);
+        assert!(g.iter().flatten().all(|b| *b < 6));
+        assert!(g[1].contains(&4) && g[5].contains(&2), "{g:?}");
+    }
 
     #[test]
     fn raised_factor_budget_keeps_the_lanczos_vector_limit() {
