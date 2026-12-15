@@ -10,6 +10,12 @@
 //! - **near faces**: two nearly parallel faces closer than `gap × size` without touching: a gap
 //!   between bodies or cells that almost meet, faces that overlap, or a wall thinner than the gap.
 //!
+//! Between bodies, [`interference`] finds the pairs whose solids **overlap**: the kernel's boolean
+//! intersection of the two encloses more than a skin one linear tolerance thick (the distance
+//! below which the kernel takes two points as one), so bodies that only touch are not listed.
+//! An imported assembly has them where a press fit is modelled at nominal size or a part was
+//! placed twice; meshed as they are, the overlap counts its material twice.
+//!
 //! Every finding names the body, its persistent face and edge names, the measured value, the
 //! limit it fell below and a point to look at. The check reads the geometry and changes nothing.
 
@@ -53,10 +59,11 @@ pub enum Kind {
     SmallFace,
     SliverFace,
     NearFaces,
+    Interference,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 4] = [Kind::ShortEdge, Kind::SmallFace, Kind::SliverFace, Kind::NearFaces];
+    pub const ALL: [Kind; 5] = [Kind::ShortEdge, Kind::SmallFace, Kind::SliverFace, Kind::NearFaces, Kind::Interference];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -64,6 +71,7 @@ impl Kind {
             Kind::SmallFace => "small_face",
             Kind::SliverFace => "sliver_face",
             Kind::NearFaces => "near_faces",
+            Kind::Interference => "interference",
         }
     }
 }
@@ -82,9 +90,9 @@ pub struct Finding {
     pub face_indices: Vec<u32>,
     /// The edge's polyline, for a short edge (empty otherwise), for drawing it.
     pub path: Vec<[f64; 3]>,
-    /// The body of the second face, for near faces.
+    /// The body of the second face, for near faces; the other body, for interference.
     pub other_body: Option<String>,
-    /// The measure: length (mm), area (mm²), width (mm) or distance (mm).
+    /// The measure: length (mm), area (mm²), width (mm), distance (mm) or overlap volume (mm³).
     pub value: f64,
     /// The limit `value` fell below, in the same unit.
     pub limit: f64,
@@ -177,6 +185,74 @@ pub fn check(bodies: &[&Shape], options: &CheckOptions) -> Result<Vec<Finding>> 
     findings.extend(near_faces(bodies, &triangles, &adjacent, touch, o)?);
     findings.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.value.total_cmp(&b.value)));
     Ok(findings)
+}
+
+/// Most pairs of bodies [`interference`] intersects (pairs whose boxes meet).
+pub const MAX_PAIRS: usize = 5000;
+
+/// What [`interference`] found.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Interference {
+    /// One [`Kind::Interference`] finding per overlapping pair, the largest overlap first:
+    /// `value` is the overlap volume, `limit` the skin volume below which it counts as touching,
+    /// `at` the overlap's centroid.
+    pub findings: Vec<Finding>,
+    /// The pairs the kernel could not intersect, with its reason: not checked, never passed.
+    pub unchecked: Vec<(String, String, String)>,
+}
+
+/// The pairs of `bodies` whose solids overlap. Pairs whose bounding boxes (grown by the linear
+/// tolerance) do not meet are passed without a boolean; at most [`MAX_PAIRS`] are intersected.
+pub fn interference(bodies: &[&Shape]) -> Result<Interference> {
+    let grow = crate::LINEAR_TOLERANCE;
+    let measures = bodies.iter().map(|b| b.measure()).collect::<Result<Vec<_>>>()?;
+    let mut pairs = Vec::new();
+    for (i, a) in measures.iter().enumerate() {
+        for (j, b) in measures.iter().enumerate().skip(i + 1) {
+            let meet = (0..3).all(|k| a.bbox_min[k] - grow <= b.bbox_max[k] && b.bbox_min[k] - grow <= a.bbox_max[k]);
+            if meet {
+                pairs.push((i, j));
+                if pairs.len() > MAX_PAIRS {
+                    return Err(Error::Invalid(format!(
+                        "more than {MAX_PAIRS} pairs of bodies are close enough to overlap; check fewer bodies at a time"
+                    )));
+                }
+            }
+        }
+    }
+    let mut out = Interference::default();
+    for (i, j) in pairs {
+        let (Some(a), Some(b), Some(ma), Some(mb)) = (bodies.get(i), bodies.get(j), measures.get(i), measures.get(j)) else { continue };
+        let common = match a.overlap(b) {
+            Ok(c) => c,
+            Err(e) => {
+                out.unchecked.push((a.name.clone(), b.name.clone(), e.to_string()));
+                continue;
+            }
+        };
+        let Some(common) = common else { continue };
+        // A skin one tolerance thick over the overlap's surface is touching, not overlap.
+        let skin = grow * common.area.max(0.0);
+        if !(common.volume > skin) || !common.volume.is_finite() {
+            continue;
+        }
+        // The smaller body first: the one an analyst would most likely cut or leave out.
+        let (first, second) = if ma.volume <= mb.volume { (a, b) } else { (b, a) };
+        out.findings.push(Finding {
+            kind: Kind::Interference,
+            body: first.name.clone(),
+            edge: None,
+            faces: Vec::new(),
+            face_indices: Vec::new(),
+            path: Vec::new(),
+            other_body: Some(second.name.clone()),
+            value: common.volume,
+            limit: skin,
+            at: common.centroid,
+        });
+    }
+    out.findings.sort_by(|a, b| b.value.total_cmp(&a.value));
+    Ok(out)
 }
 
 fn face_finding(kind: Kind, shape: &Shape, f: u32, value: f64, limit: f64, at: [f64; 3]) -> Finding {
@@ -419,5 +495,31 @@ mod tests {
         assert!((near[0].value - 0.1).abs() < 1e-9 && (near[0].at[2] - 10.0).abs() < 1e-9, "{:?}", near[0]);
         let c = crate::block([0.0, 0.0, 10.0], [10.0, 10.0, 20.0]).unwrap();
         assert!(check(&[&a, &c], &CheckOptions::new(2.0)).unwrap().is_empty());
+    }
+
+    /// Overlapping blocks are listed with their common volume at its centroid, the smaller body
+    /// first; a block on the other's face, one apart and one inside are told apart.
+    #[test]
+    fn interference_lists_overlaps_but_not_contacts() {
+        let named = |name: &str, a, b| {
+            let mut s = crate::block(a, b).unwrap();
+            s.name = name.into();
+            s
+        };
+        let base = named("Base", [0.0; 3], [10.0; 3]);
+        let pin = named("Pin", [8.0, 4.0, 4.0], [12.0, 6.0, 6.0]);
+        let lid = named("Lid", [0.0, 0.0, 10.0], [10.0, 10.0, 12.0]);
+        let far = named("Far", [20.0; 3], [21.0; 3]);
+        let core = named("Core", [2.0; 3], [3.0; 3]);
+        let r = interference(&[&base, &pin, &lid, &far, &core]).unwrap();
+        assert!(r.unchecked.is_empty(), "{:?}", r.unchecked);
+        assert_eq!(r.findings.len(), 2, "{:?}", r.findings);
+        let f = &r.findings[0];
+        assert_eq!((f.kind, f.body.as_str(), f.other_body.as_deref()), (Kind::Interference, "Pin", Some("Base")));
+        assert!((f.value - 8.0).abs() < 1e-6 && (f.at[0] - 9.0).abs() < 1e-6, "{f:?}");
+        assert!(f.limit > 0.0 && f.limit < 1e-3, "{f:?}");
+        let g = &r.findings[1];
+        assert_eq!((g.body.as_str(), g.other_body.as_deref()), ("Core", Some("Base")), "a body inside another overlaps it");
+        assert!((g.value - 1.0).abs() < 1e-6, "{g:?}");
     }
 }

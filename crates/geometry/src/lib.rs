@@ -69,7 +69,7 @@ impl From<KernelError> for Error {
 }
 
 /// SolidCraft's linear modelling tolerance (mm): points closer than this are the same point.
-const LINEAR_TOLERANCE: f64 = solidcraft_geom::LINEAR_TOL;
+pub(crate) const LINEAR_TOLERANCE: f64 = solidcraft_geom::LINEAR_TOL;
 
 /// The smallest triangle angle the analysis mesh of the B-rep faces is shaped to (degrees; at
 /// most `solidcore_tess::MAX_MESH_MIN_ANGLE`, 30). Ruppert refinement is guaranteed to end for
@@ -299,6 +299,22 @@ impl Shape {
             bbox_max: xyz(m.bbox.max),
             faces: if self.face_map.is_empty() && self.cuts.is_empty() { m.faces } else { self.faces.len() },
         })
+    }
+
+    /// The solid `self` and `other` have in common (a kernel boolean intersection): `None` when
+    /// they are apart or only touch (a shared face or edge encloses no volume).
+    pub fn overlap(&self, other: &Shape) -> Result<Option<Measure>> {
+        let common = guard("overlap", || solidcraft_kernel::boolean(&self.body, &other.body, solidcraft_kernel::BoolOp::Intersect))?;
+        let Some(body) = common else { return Ok(None) };
+        let m = guard("measure overlap", || solidcraft_kernel::measure(&body))?;
+        Ok(Some(Measure {
+            volume: m.volume,
+            area: m.area,
+            centroid: xyz(m.centroid),
+            bbox_min: xyz(m.bbox.min),
+            bbox_max: xyz(m.bbox.max),
+            faces: m.faces,
+        }))
     }
 
     /// Triangulate the boundary within `tolerance` (chordal deviation, mm). Triangles are tagged
