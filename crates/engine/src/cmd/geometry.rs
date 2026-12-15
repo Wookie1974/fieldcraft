@@ -65,7 +65,7 @@ pub const CENTRE: CommandSpec = CommandSpec {
 pub const CHECK: CommandSpec = CommandSpec {
     id: "geometry.check",
     label: "Check Geometry",
-    params: r#"{"body"?: "Body1" (default: every body of the open design), "size"?: length (the target element size; default a twentieth of the smallest checked body's bounding-box diagonal), "short_edge": 0.3, "small_face": 0.1, "sliver": 0.3, "gap": 0.3 (fractions of the size, 0..=10), "parallel_angle": 10 (degrees, 0..=60)} — before meshing, finds what is small against the size (read-only): `short_edge` edges shorter than short_edge × size, `small_face` faces with area below small_face × size², `sliver_face` faces narrower (2 × area / perimeter) than sliver × size, and `near_faces` pairs of faces within parallel_angle of parallel that are closer than gap × size without touching (a gap between bodies or cells, an overlap, or a wall thinner than the gap; faces within twice the tessellation tolerance touch). Replies `size`, `counts` per kind, `summary`, and `findings` (by kind, worst first, at most 1000; `truncated` says when more were found), each with `kind`, `body`, `edge`, `faces` (persistent names; near faces: the second on `other_body`), `value` (a length; an area for `small_face`), `limit` and `at` (a point on it). `mark` (default true): the viewport and pictures mark the findings in the marker colour (their faces, short edges as lines, and a dot at each `at`) until the design changes or a check with `mark: false` or nothing found"#,
+    params: r#"{"body"?: "Body1" (default: every body of the open design), "size"?: length (the target element size; default a twentieth of the smallest checked body's bounding-box diagonal), "short_edge": 0.3, "small_face": 0.1, "sliver": 0.3, "gap": 0.3 (fractions of the size, 0..=10), "parallel_angle": 10 (degrees, 0..=60), "interference"?: true} — before meshing, finds what is small against the size (read-only): `short_edge` edges shorter than short_edge × size, `small_face` faces with area below small_face × size², `sliver_face` faces narrower (2 × area / perimeter) than sliver × size, and `near_faces` pairs of faces within parallel_angle of parallel that are closer than gap × size without touching (a gap between bodies or cells, an overlap, or a wall thinner than the gap; faces within twice the tessellation tolerance touch), and, with `interference` and two or more bodies, `interference` pairs of bodies whose solids overlap by more than a skin one kernel tolerance thick (the smaller body as `body`, the other as `other_body`, `value` the overlap volume, `at` its centroid; bodies that only touch are not listed; pairs the kernel cannot intersect are listed in `unchecked` with the reason). Replies `size`, `counts` per kind, `summary`, and `findings` (by kind, worst first, at most 1000; `truncated` says when more were found), each with `kind`, `body`, `edge`, `faces` (persistent names; near faces: the second on `other_body`), `value` (a length; an area for `small_face`, a volume for `interference`), `limit` and `at` (a point on it). `mark` (default true): the viewport and pictures mark the findings in the marker colour (their faces, short edges as lines, and a dot at each `at`) until the design changes or a check with `mark: false` or nothing found"#,
     form: Some(super::forms::GEOMETRY_CHECK),
     kind: CommandKind::Model,
     requires: &[Requirement::Design],
@@ -492,7 +492,17 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
         None => true,
         Some(v) => v.as_bool().ok_or_else(|| EngineError::Params("`mark` must be true or false".into()))?,
     };
-    let findings = check::check(&shapes, &options)?;
+    let interference = match p.get("interference") {
+        None => true,
+        Some(v) => v.as_bool().ok_or_else(|| EngineError::Params("`interference` must be true or false".into()))?,
+    };
+    let mut findings = check::check(&shapes, &options)?;
+    let mut unchecked = Vec::new();
+    if interference && shapes.len() > 1 {
+        let found = check::interference(&shapes)?;
+        findings.extend(found.findings);
+        unchecked = found.unchecked;
+    }
     s.geometry_marks = s.design.as_ref().filter(|_| mark && !findings.is_empty()).map(|design| {
         let marks = findings
             .iter()
@@ -529,6 +539,7 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
             .collect();
         format!("{} against size {shown}", parts.join(", "))
     };
+    let summary = if unchecked.is_empty() { summary } else { format!("{summary}; {} pairs of bodies not checked for overlap", unchecked.len()) };
     let listed: Vec<Value> = findings
         .iter()
         .take(MAX_FINDINGS)
@@ -551,6 +562,7 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
         "summary": summary,
         "findings": listed,
         "truncated": findings.len() > MAX_FINDINGS,
+        "unchecked": unchecked.iter().map(|(a, b, why)| json!({"body": a, "other_body": b, "reason": why})).collect::<Vec<_>>(),
     }))
 }
 
@@ -785,6 +797,31 @@ pub(crate) mod tests {
         // Without a size the default is a twentieth of the smaller diagonal.
         let d = s.execute("geometry.check", &json!({})).unwrap();
         assert!((d["size"].as_f64().unwrap() - 300f64.sqrt() / 20.0).abs() < 1e-9, "{d}");
+    }
+
+    /// A pin through a plate overlaps it: listed with the overlap volume (mm³ in the reply),
+    /// marked, and left out with `interference: false`; a block resting on the plate only touches.
+    #[test]
+    fn check_finds_bodies_that_overlap() {
+        let (_dir, mut s) = design(json!([
+            {"command": "solid.box", "params": {"length": 20, "width": 20, "height": 5, "body_name": "Plate"}},
+            {"command": "solid.box", "params": {"length": 2, "width": 2, "height": 10, "corner": [9, 9, -2], "body_name": "Pin"}},
+            {"command": "solid.box", "params": {"length": 4, "width": 4, "height": 4, "corner": [0, 0, 5], "body_name": "Rest"}},
+        ]));
+        let r = s.execute("geometry.check", &json!({"size": 1})).unwrap();
+        let overlaps: Vec<&Value> = r["findings"].as_array().unwrap().iter().filter(|f| f["kind"] == "interference").collect();
+        assert_eq!(overlaps.len(), 1, "{r}");
+        let f = overlaps[0];
+        assert_eq!((f["body"].as_str(), f["other_body"].as_str()), (Some("Pin"), Some("Plate")), "{f}");
+        assert!((f["value"].as_f64().unwrap() - 20.0).abs() < 1e-6, "2 × 2 × 5 mm³: {f}");
+        assert!((f["at"][2].as_f64().unwrap() - 2.5).abs() < 1e-6, "{f}");
+        assert_eq!(r["counts"]["interference"], 1, "{r}");
+        assert!(r["unchecked"].as_array().unwrap().is_empty(), "{r}");
+        assert!(r["summary"].as_str().unwrap().contains("1 interference"), "{r}");
+        assert!(crate::view::geometry_marks(&s).is_some_and(|m| m.marks.iter().any(|k| (k.at[2] - 2.5).abs() < 1e-6)), "marked at the overlap");
+        let off = s.execute("geometry.check", &json!({"size": 1, "interference": false})).unwrap();
+        assert_eq!(off["counts"]["interference"], 0, "{off}");
+        assert!(s.execute("geometry.check", &json!({"interference": "yes"})).is_err());
     }
 
     #[test]

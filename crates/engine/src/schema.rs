@@ -420,7 +420,8 @@ pub enum Dim {
     DofDisplacement,
     /// A fan curve's `[flow, pressure rise]` rows.
     FanCurve,
-    /// A geometry check finding's `value` or `limit`: an area for a `small_face`, else a length.
+    /// A geometry check finding's `value` or `limit`: an area for a `small_face`, a volume for an
+    /// `interference`, else a length.
     Finding,
     /// Any other quantity.
     Of(Quantity),
@@ -501,7 +502,11 @@ impl Dim {
                 Some(if parent.and_then(|p| p.get("direction")).and_then(Value::as_u64).is_some_and(|d| d >= 4) { Q::Angle } else { Q::Length })
             }
             Dim::FanCurve => Some(if index == 0 { Q::VolumeFlow } else { Q::Pressure }),
-            Dim::Finding => Some(if parent.and_then(|p| p.get("kind")).and_then(Value::as_str) == Some("small_face") { Q::Area } else { Q::Length }),
+            Dim::Finding => Some(match parent.and_then(|p| p.get("kind")).and_then(Value::as_str) {
+                Some("small_face") => Q::Area,
+                Some("interference") => Q::Volume,
+                _ => Q::Length,
+            }),
             d => d.quantity(),
         }
     }
