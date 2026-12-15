@@ -125,7 +125,7 @@ const LISTED: usize = 5;
 /// A vector is parallel to an element's axis when the sine of the angle between them is below this.
 const PARALLEL: f64 = 1e-9; // unit-factors: the sine of an angle
 
-fn first_labels(labels: &[u32]) -> String {
+pub(crate) fn first_labels(labels: &[u32]) -> String {
     let shown: Vec<String> = labels.iter().take(LISTED).map(u32::to_string).collect();
     match labels.len().saturating_sub(LISTED) {
         0 => shown.join(", "),
@@ -576,6 +576,8 @@ impl Model {
             d.error("model", "there is no analysis step");
         }
         let idle: BTreeSet<&str> = self.idle_steps().map(|s| s.name.as_str()).collect();
+        // The mesh joined into parts, built for the first step that asks.
+        let mut parts: Option<crate::floating::Parts> = None;
         for s in &self.steps {
             let subject = format!("step `{}`", s.name);
             // A step that leaves every boundary condition and load out: named with what it leaves
@@ -659,6 +661,15 @@ impl Model {
                 && !s.procedure.is_dynamic()
             {
                 d.warning(&subject, "no boundary condition is active, so the model is free to move as a rigid body");
+            } else if matches!(s.procedure, Procedure::Static {} | Procedure::NonlinearStatic(_) | Procedure::Buckle { .. }) {
+                let parts = parts.get_or_insert_with(|| crate::floating::Parts::new(self, &resolved, &springs));
+                let free = parts.floating(self, &resolved, &springs, s);
+                for part in free.iter().take(LISTED) {
+                    d.warning(&subject, crate::floating::message(part));
+                }
+                if free.len() > LISTED {
+                    d.warning(&subject, format!("{} more parts are not connected to anything held", free.len() - LISTED));
+                }
             }
         }
         let active_bcs: BTreeSet<&String> = self.steps.iter().flat_map(|s| &s.boundary_conditions).collect();

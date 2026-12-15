@@ -41,6 +41,7 @@ mod convert;
 pub mod curves;
 pub mod datums;
 pub mod discrete;
+pub mod floating;
 pub mod fluid_zones;
 pub mod fluids;
 pub mod geometry;
