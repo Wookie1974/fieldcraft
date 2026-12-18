@@ -1,0 +1,35 @@
+{
+ "commands": [
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "diameter": 100,
+    "height": 400,
+    "base": [
+     0,
+     0,
+     0
+    ],
+    "axis": "Z",
+    "body_name": "Tube"
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "diameter": 96,
+    "height": 400,
+    "base": [
+     0,
+     0,
+     0
+    ],
+    "axis": "Z",
+    "operation": "cut",
+    "targets": [
+     "Tube"
+    ]
+   }
+  }
+ ]
+}

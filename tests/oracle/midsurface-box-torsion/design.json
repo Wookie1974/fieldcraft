@@ -1,0 +1,70 @@
+{
+ "commands": [
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "XY",
+    "name": "Section"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      -17,
+      -17
+     ],
+     [
+      17,
+      -17
+     ],
+     [
+      17,
+      17
+     ],
+     [
+      -17,
+      17
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "points": [
+     [
+      -15,
+      -15
+     ],
+     [
+      15,
+      -15
+     ],
+     [
+      15,
+      15
+     ],
+     [
+      -15,
+      15
+     ]
+    ],
+    "closed": true
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "distance": 400,
+    "body_name": "Box"
+   }
+  }
+ ]
+}

@@ -1,0 +1,165 @@
+[
+ {
+  "command": "geometry.midsurface",
+  "params": {
+   "name": "Mid",
+   "body": "Box",
+   "max_thickness": 4
+  },
+  "id": "mid"
+ },
+ {
+  "command": "mesh.shell",
+  "params": {
+   "size": 5,
+   "kind": "quad4"
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "all",
+   "geometry": [
+    {
+     "body": "Box/Mid"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "root",
+   "geometry": [
+    {
+     "body": "Box/Mid",
+     "edge": "mid:F2:side:l3&F2:side:l7~0"
+    },
+    {
+     "body": "Box/Mid",
+     "edge": "mid:F2:side:l4&F2:side:l8~0"
+    },
+    {
+     "body": "Box/Mid",
+     "edge": "mid:F2:side:l1&F2:side:l5~0"
+    },
+    {
+     "body": "Box/Mid",
+     "edge": "mid:F2:side:l2&F2:side:l6~0"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "tip",
+   "geometry": [
+    {
+     "body": "Box/Mid",
+     "edge": "mid:F2:side:l3&F2:side:l7~1"
+    },
+    {
+     "body": "Box/Mid",
+     "edge": "mid:F2:side:l4&F2:side:l8~1"
+    },
+    {
+     "body": "Box/Mid",
+     "edge": "mid:F2:side:l1&F2:side:l5~1"
+    },
+    {
+     "body": "Box/Mid",
+     "edge": "mid:F2:side:l2&F2:side:l6~1"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.material.create",
+  "params": {
+   "name": "Mat",
+   "elastic": {
+    "type": "isotropic",
+    "young": 70000.0,
+    "poisson": 0.3
+   }
+  }
+ },
+ {
+  "command": "model.section.create",
+  "params": {
+   "name": "wall",
+   "set": "all",
+   "material": "Mat",
+   "kind": {
+    "type": "shell",
+    "thickness": 2
+   }
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "clamp",
+   "type": "fixed",
+   "target": {
+    "set": "root"
+   }
+  }
+ },
+ {
+  "command": "model.reference_point.create",
+  "params": {
+   "name": "RP",
+   "xyz": [
+    0,
+    0,
+    400
+   ]
+  }
+ },
+ {
+  "command": "model.coupling.create",
+  "params": {
+   "name": "end",
+   "reference_point": "RP",
+   "set": "tip",
+   "kind": "kinematic"
+  }
+ },
+ {
+  "command": "model.load.create",
+  "params": {
+   "name": "T",
+   "type": "moment",
+   "target": {
+    "reference_point": "RP"
+   },
+   "vector": [
+    0,
+    0,
+    100000.0
+   ]
+  }
+ },
+ {
+  "command": "model.step.create",
+  "params": {
+   "name": "Twist",
+   "procedure": {
+    "type": "static"
+   },
+   "boundary_conditions": [
+    "clamp"
+   ],
+   "loads": [
+    "T"
+   ]
+  }
+ },
+ {
+  "command": "solve.static",
+  "params": {},
+  "id": "solve"
+ }
+]

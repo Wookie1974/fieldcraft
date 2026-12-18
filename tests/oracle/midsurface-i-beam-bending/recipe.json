@@ -1,0 +1,229 @@
+[
+ {
+  "command": "geometry.midsurface",
+  "params": {
+   "name": "Mid",
+   "body": "Beam",
+   "max_thickness": 4
+  },
+  "id": "mid"
+ },
+ {
+  "command": "mesh.shell",
+  "params": {
+   "size": 5,
+   "kind": "quad4"
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "web",
+   "geometry": [
+    {
+     "body": "Beam/Mid",
+     "face": "mid:F2:side:l10&F2:side:l4"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "flanges",
+   "geometry": [
+    {
+     "body": "Beam/Mid",
+     "face": "mid:F2:side:l7&F2:side:l9"
+    },
+    {
+     "body": "Beam/Mid",
+     "face": "mid:F2:side:l5&F2:side:l7"
+    },
+    {
+     "body": "Beam/Mid",
+     "face": "mid:F2:side:l1&F2:side:l3"
+    },
+    {
+     "body": "Beam/Mid",
+     "face": "mid:F2:side:l1&F2:side:l11"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "root",
+   "geometry": [
+    {
+     "body": "Beam/Mid",
+     "edge": "mid:F2:side:l7&F2:side:l9~0"
+    },
+    {
+     "body": "Beam/Mid",
+     "edge": "mid:F2:side:l5&F2:side:l7~0"
+    },
+    {
+     "body": "Beam/Mid",
+     "edge": "mid:F2:side:l10&F2:side:l4~0"
+    },
+    {
+     "body": "Beam/Mid",
+     "edge": "mid:F2:side:l1&F2:side:l3~0"
+    },
+    {
+     "body": "Beam/Mid",
+     "edge": "mid:F2:side:l1&F2:side:l11~0"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "tip",
+   "geometry": [
+    {
+     "body": "Beam/Mid",
+     "edge": "mid:F2:side:l7&F2:side:l9~2"
+    },
+    {
+     "body": "Beam/Mid",
+     "edge": "mid:F2:side:l5&F2:side:l7~2"
+    },
+    {
+     "body": "Beam/Mid",
+     "edge": "mid:F2:side:l10&F2:side:l4~2"
+    },
+    {
+     "body": "Beam/Mid",
+     "edge": "mid:F2:side:l1&F2:side:l3~2"
+    },
+    {
+     "body": "Beam/Mid",
+     "edge": "mid:F2:side:l1&F2:side:l11~3"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.material.create",
+  "params": {
+   "name": "Mat",
+   "elastic": {
+    "type": "isotropic",
+    "young": 70000,
+    "poisson": 0
+   }
+  }
+ },
+ {
+  "command": "model.section.create",
+  "params": {
+   "name": "web",
+   "set": "web",
+   "material": "Mat",
+   "kind": {
+    "type": "shell",
+    "thickness": 2
+   }
+  }
+ },
+ {
+  "command": "model.section.create",
+  "params": {
+   "name": "flanges",
+   "set": "flanges",
+   "material": "Mat",
+   "kind": {
+    "type": "shell",
+    "thickness": 3
+   }
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "clamp",
+   "type": "fixed",
+   "target": {
+    "set": "root"
+   }
+  }
+ },
+ {
+  "command": "model.load.create",
+  "params": {
+   "name": "across",
+   "type": "force",
+   "target": {
+    "set": "tip"
+   },
+   "vector": [
+    1000,
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "command": "model.load.create",
+  "params": {
+   "name": "down",
+   "type": "force",
+   "target": {
+    "set": "tip"
+   },
+   "vector": [
+    0,
+    1000,
+    0
+   ]
+  }
+ },
+ {
+  "command": "model.step.create",
+  "params": {
+   "name": "Across",
+   "procedure": {
+    "type": "static"
+   },
+   "boundary_conditions": [
+    "clamp"
+   ],
+   "loads": [
+    "across"
+   ]
+  }
+ },
+ {
+  "command": "model.step.create",
+  "params": {
+   "name": "Down",
+   "procedure": {
+    "type": "static"
+   },
+   "boundary_conditions": [
+    "clamp"
+   ],
+   "loads": [
+    "down"
+   ]
+  }
+ },
+ {
+  "command": "solve.static",
+  "params": {
+   "step": "Across"
+  },
+  "id": "across"
+ },
+ {
+  "command": "solve.static",
+  "params": {
+   "step": "Down"
+  },
+  "id": "down"
+ }
+]

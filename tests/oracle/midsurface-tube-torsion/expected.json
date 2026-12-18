@@ -1,0 +1,33 @@
+{
+ "title": "Thin tube in torsion as a midsurface shell model",
+ "kind": "theory",
+ "source": "S. P. Timoshenko and J. N. Goodier, Theory of Elasticity, 3rd ed., §115 (torsion of thin tubular members) and §109 (thin rectangular strips, the walls' own torsion)",
+ "quantities": [
+  {
+   "id": "area",
+   "quantity": "area of the midsurface (2π · 49 · 400)",
+   "measure": {
+    "from": "mid",
+    "pointer": "/area"
+   },
+   "value": 123150.43202071988,
+   "tolerance": {
+    "relative": 1e-06
+   },
+   "reason": "the midsurface of a tube is the cylinder halfway through its wall, built exactly"
+  },
+  {
+   "id": "twist",
+   "quantity": "rotation of the coupled end about the axis",
+   "measure": {
+    "from": "solve",
+    "pointer": "/reference_points/0/displacement/5"
+   },
+   "value": 0.010043754481626695,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "T L / (G J) with J = 2π r³ t + 2π r t³ / 3 for the midsurface radius 49 and t = 2 (thin-tube shear flow plus the wall's own Saint-Venant torsion, 0.05%); a circular tube does not warp, so the clamp and the rigid end coupling change nothing; the flat quad4 facets of a 5 mm mesh make it 0.3% soft (2.5 mm: 0.09%)"
+  }
+ ]
+}

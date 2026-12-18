@@ -1,0 +1,69 @@
+{
+ "title": "Square box tube in torsion as a midsurface shell model",
+ "kind": "theory",
+ "source": "R. Bredt, 'Kritische Bemerkungen zur Drehungselastizität', Zeitschrift des Vereines deutscher Ingenieure 40 (1896) 785–790 and 813–817; S. P. Timoshenko and J. N. Goodier, Theory of Elasticity, 3rd ed., §115 and §109",
+ "quantities": [
+  {
+   "id": "area",
+   "quantity": "area of the midsurface (4 · 32 · 400)",
+   "measure": {
+    "from": "mid",
+    "pointer": "/area"
+   },
+   "value": 51200,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "four flat walls meeting at right angles on their midplanes"
+  },
+  {
+   "id": "twist_rate",
+   "quantity": "rate of twist between z = 150 and z = 250 (the wall at x = 16: u_y / 16 over 100 mm)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Twist",
+     "at": [
+      [
+       16,
+       0,
+       150
+      ],
+      [
+       16,
+       0,
+       250
+      ]
+     ]
+    },
+    "pointer": "/nodes/1/displacement/1",
+    "scale": 0.000625,
+    "plus": {
+     "command": "solve.probe",
+     "params": {
+      "step": "Twist",
+      "at": [
+       [
+        16,
+        0,
+        150
+       ],
+       [
+        16,
+        0,
+        250
+       ]
+      ]
+     },
+     "pointer": "/nodes/0/displacement/1",
+     "scale": -0.000625
+    }
+   },
+   "value": 5.638184678016285e-05,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "Bredt's closed-section stiffness 4 A_m² / ∮ds/t with A_m = 32², plus the walls' own Saint-Venant torsion 4 · 32 · t³ / 3 (0.5%); a square box of one thickness does not warp, so mid-span is free of the end effects; quad4 at 5, 4 and 2 mm gives the same rate to 0.02%"
+  }
+ ]
+}

@@ -1,0 +1,79 @@
+{
+ "title": "I-beam cantilever as a midsurface shell model, bent across the flanges and in the plane of the web",
+ "kind": "theory",
+ "source": "S. P. Timoshenko and J. M. Gere, Mechanics of Materials, cantilever deflection P L³ / (3 E I) and the shear deflection P L / (G A_web) of an I-section; M. Rezayat, 'Midsurface abstraction from 3D solid models: general theory and applications', Computer-Aided Design 28(11) (1996) 905–915, for the midsurface model's junctions",
+ "quantities": [
+  {
+   "id": "area",
+   "quantity": "area of the midsurface (flanges 4 × 20 × 400, web 37 × 400)",
+   "measure": {
+    "from": "mid",
+    "pointer": "/area"
+   },
+   "value": 46800.0,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the walls are flat and meet at right angles, so the midsurface is exact: the web runs from flange midplane to flange midplane"
+  },
+  {
+   "id": "tip_across",
+   "quantity": "displacement across the flanges at the tip centre",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Across",
+     "at": [
+      [
+       0,
+       20,
+       400
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/displacement/0"
+   },
+   "value": 9.516473908505052,
+   "tolerance": {
+    "relative": 0.05
+   },
+   "reason": "Euler–Bernoulli bending of the midsurface section (I = 2 · 3 · 40³ / 12 + 37 · 2³ / 12 = 32024.67 mm⁴); the flanges bend in their own plane, so their shear deformation and the clamped end add a few per cent, as in the solid case structured-i-beam-bending (9.677 mm, README)"
+  },
+  {
+   "id": "tip_down",
+   "quantity": "displacement in the plane of the web at the tip centre",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Down",
+     "at": [
+      [
+       0,
+       20,
+       400
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/displacement/1"
+   },
+   "value": 3.512247883746287,
+   "tolerance": {
+    "relative": 0.02
+   },
+   "reason": "Timoshenko beam with the midsurface section (I = 90762.17 mm⁴, web shear area 37 · 2 = 74 mm²); the web-only shear area and the clamp's restraint of the flanges' shear deformation are approximations of a few tenths of a per cent; quad4 at 10, 5 and 2.5 mm gives 3.5117, 3.5216 and 3.5241 mm"
+  },
+  {
+   "id": "reaction",
+   "quantity": "total reaction in the web plane",
+   "measure": {
+    "from": "down",
+    "pointer": "/reaction_total/1"
+   },
+   "value": -1000,
+   "tolerance": {
+    "relative": 1e-06
+   },
+   "reason": "the clamped edges balance the tip force"
+  }
+ ]
+}

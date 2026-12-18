@@ -1,0 +1,141 @@
+[
+ {
+  "command": "geometry.midsurface",
+  "params": {
+   "name": "Mid",
+   "body": "Tube",
+   "max_thickness": 4
+  },
+  "id": "mid"
+ },
+ {
+  "command": "mesh.shell",
+  "params": {
+   "size": 5,
+   "kind": "quad4"
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "all",
+   "geometry": [
+    {
+     "body": "Tube/Mid"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "root",
+   "geometry": [
+    {
+     "body": "Tube/Mid",
+     "edge": "mid:F1:side&F2:side~0"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "tip",
+   "geometry": [
+    {
+     "body": "Tube/Mid",
+     "edge": "mid:F1:side&F2:side~2"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.material.create",
+  "params": {
+   "name": "Mat",
+   "elastic": {
+    "type": "isotropic",
+    "young": 70000.0,
+    "poisson": 0.3
+   }
+  }
+ },
+ {
+  "command": "model.section.create",
+  "params": {
+   "name": "wall",
+   "set": "all",
+   "material": "Mat",
+   "kind": {
+    "type": "shell",
+    "thickness": 2
+   }
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "clamp",
+   "type": "fixed",
+   "target": {
+    "set": "root"
+   }
+  }
+ },
+ {
+  "command": "model.reference_point.create",
+  "params": {
+   "name": "RP",
+   "xyz": [
+    0,
+    0,
+    400
+   ]
+  }
+ },
+ {
+  "command": "model.coupling.create",
+  "params": {
+   "name": "end",
+   "reference_point": "RP",
+   "set": "tip",
+   "kind": "kinematic"
+  }
+ },
+ {
+  "command": "model.load.create",
+  "params": {
+   "name": "T",
+   "type": "moment",
+   "target": {
+    "reference_point": "RP"
+   },
+   "vector": [
+    0,
+    0,
+    1000000.0
+   ]
+  }
+ },
+ {
+  "command": "model.step.create",
+  "params": {
+   "name": "Twist",
+   "procedure": {
+    "type": "static"
+   },
+   "boundary_conditions": [
+    "clamp"
+   ],
+   "loads": [
+    "T"
+   ]
+  }
+ },
+ {
+  "command": "solve.static",
+  "params": {},
+  "id": "solve"
+ }
+]
