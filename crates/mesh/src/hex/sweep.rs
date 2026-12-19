@@ -55,7 +55,7 @@ use crate::message;
 use crate::message::{Message, face};
 use crate::quad::curved::{Chart, CurvedFace};
 use crate::quad::transfinite_grid;
-use crate::vec3::{P, dist, dot, lerp, sub};
+use crate::vec3::{P, dist, dot, lerp, sub, unit};
 use crate::{Error, Result};
 use fieldcraft_model::ElementKind;
 
@@ -64,6 +64,8 @@ const SAME_DIRECTION: f64 = 1e-9; // unit-factors: a component of a unit vector
 /// A face's metric is degenerate below this, relative to its diagonal's product.
 const MIN_DET: f64 = 1e-12; // unit-factors: relative to the diagonal's product
 
+/// The passes of a band's path ([`band_path`]), each cutting across the previous one's.
+const BAND_PASSES: usize = 3;
 /// The most source faces tried.
 const MAX_SOURCES: usize = 8;
 /// The most interior-node × ring-node × layer products the residual correction may spend.
@@ -501,7 +503,17 @@ fn layers(ctx: &Ctx, topo: &Topology, refine: u32, chart: &Source) -> Result<Lay
     let paths: Vec<Option<StagePath>> = topo
         .rings
         .first()
-        .map(|stages| stages.iter().map(|ring| StagePath::of(ring.iter().map(|l| chain(&edge_nodes, &[l.right])).collect(), &nodes)).collect())
+        .map(|stages| {
+            stages
+                .iter()
+                // The mean of the sides stands for the section's centre, which is only fair when the
+                // sides sample the section evenly; a band (one side) is where it fails outright.
+                .map(|ring| match ring.as_slice() {
+                    [l] if l.right.0 == l.left.0 => band_path(ctx, &edge_nodes, l, &nodes),
+                    _ => StagePath::of(ring.iter().map(|l| chain(&edge_nodes, &[l.right])).collect(), &nodes),
+                })
+                .collect()
+        })
         .unwrap_or_default();
     // Linking-face grids and the ring of every layer: rings_by_layer[loop][layer].
     let mut rings_by_layer: Vec<Vec<Vec<u32>>> = Vec::with_capacity(topo.rings.len());
@@ -677,6 +689,111 @@ fn build_on(ctx: &Ctx, topo: &Topology, refine: u32, chart: &Source) -> Result<R
     Ok(Raw { nodes: nodes.xyz, hexes, others, description, optimize_volume: false, edge_mids: std::collections::HashMap::new() })
 }
 
+/// The arc length along `points` at each point, from 0 at the first.
+fn arc_lengths(points: &[P]) -> Vec<f64> {
+    let mut acc = Vec::with_capacity(points.len().max(1));
+    acc.push(0.0);
+    for w in points.windows(2) {
+        acc.push(acc.last().copied().unwrap_or(0.0) + dist(w[0], w[1]));
+    }
+    acc
+}
+
+/// The path of a stage whose ring is one linking face closed on itself (a band: a revolved or
+/// swept profile meets itself at one seam, its only side). The mean of the sides is then the seam
+/// itself, on the wall, and rotating the bottom ring about it tilts the ring wherever the wall
+/// leans (#1512, the spline vase). The band's path runs through the centroid of its cross-section
+/// at every layer instead: the bottom and top loops' centroids at the ends; inside, the centroid
+/// of the face cut by the plane through the seam's node at that layer, across the path that joins
+/// the two end centroids by the seam's arc-length fractions. The layer's row is then placed on
+/// that cut ([`StagePath::on_section`]), so every layer of the band lies in its plane. The cut is
+/// of the face's own tessellation, so a band on any surface has one; a layer whose plane misses
+/// the face keeps the joining path's point and the face's closest point.
+fn band_path(ctx: &Ctx, edge_nodes: &[Vec<u32>], l: &Link, nodes: &Nodes) -> Option<StagePath> {
+    let centroid = |uses: &[(usize, bool)]| {
+        let ids = chain(edge_nodes, uses);
+        // A closed loop's last node is its first.
+        let ids = ids.get(..ids.len().saturating_sub(1)).unwrap_or(&[]);
+        (!ids.is_empty()).then(|| scale(ids.iter().fold([0.0; 3], |acc, &v| add(acc, nodes.get(v))), 1.0 / ids.len() as f64))
+    };
+    let (c0, c1) = (centroid(&l.bottom)?, centroid(&l.top)?);
+    let side: Vec<P> = chain(edge_nodes, &[l.right]).iter().map(|&v| nodes.get(v)).collect();
+    let acc = arc_lengths(&side);
+    let total = acc.last().copied().unwrap_or(0.0);
+    if !(total > 0.0 && total.is_finite()) {
+        return None;
+    }
+    let mut a: Vec<P> = acc.iter().map(|&s| add(scale(c0, 1.0 - s / total), scale(c1, s / total))).collect();
+    let n = a.len();
+    let face = ctx.brep.faces.get(l.face)?;
+    let mut cuts = vec![Vec::new(); n];
+    // Each pass cuts across the previous pass's path: the joining path is a chord round a bend,
+    // the centroids of its cuts lie near the band's centre line, and the next pass's planes
+    // stand across that line.
+    for _ in 0..BAND_PASSES {
+        let previous = a.clone();
+        for j in 1..n.saturating_sub(1) {
+            let (Some(&prev), Some(&next), Some(&on)) = (previous.get(j - 1), previous.get(j + 1), side.get(j)) else { continue };
+            let Some(normal) = unit(sub(next, prev)) else { continue };
+            if let (Some((c, cut)), Some(slot), Some(at)) = (band_cut(ctx.brep, &face.triangles, on, normal), a.get_mut(j), cuts.get_mut(j)) {
+                *slot = c;
+                *at = cut;
+            }
+        }
+    }
+    StagePath::through(a).map(|path| StagePath { band: Some((l.face, cuts)), ..path })
+}
+
+/// The cut of `triangles` (of the body's tessellation) by the plane through `on` with unit normal
+/// `normal`, as segments, and its length-weighted centroid: the cut's piece through the segment
+/// nearest `on`, followed from triangle to triangle across the edges the cut crosses, so another
+/// piece of the face across the same plane (the far leg of a U bend, a contour past a ridge) does
+/// not pull it. `None` when
+/// the plane misses the triangles.
+fn band_cut(brep: &Brep, triangles: &[u32], on: P, normal: P) -> Option<(P, Vec<(P, P)>)> {
+    let points = brep.surface.points();
+    let (all, neighbors) = (brep.surface.triangles(), brep.surface.neighbors());
+    // Each cut triangle's segment and the edges (0 ab, 1 bc, 2 ca) it crosses, by triangle.
+    let mut segments: BTreeMap<u32, ((P, P), [usize; 2])> = BTreeMap::new();
+    for &t in triangles {
+        let corners = all.get(t as usize)?.map(|v| points.get(v as usize).copied());
+        let [Some(a), Some(b), Some(c)] = corners else { return None };
+        let p = [a, b, c];
+        let h = p.map(|x| dot(sub(x, on), normal));
+        if h.iter().all(|&x| x >= 0.0) || h.iter().all(|&x| x < 0.0) {
+            continue;
+        }
+        let crossed: Vec<usize> = (0..3).filter(|&e| (h[e] >= 0.0) != (h[(e + 1) % 3] >= 0.0)).collect();
+        let end = |e: usize| add(p[e], scale(sub(p[(e + 1) % 3], p[e]), h[e] / (h[e] - h[(e + 1) % 3])));
+        if let [e0, e1] = crossed[..] {
+            segments.insert(t, ((end(e0), end(e1)), [e0, e1]));
+        }
+    }
+    // The piece through the cut segment nearest `on`, walked across the edges the cut crosses
+    // (a neighbour cut elsewhere, past a ridge, is another piece).
+    let near = |&(p, q): &(P, P)| dist(crate::tet::geometry::closest_on_segment(on, p, q), on);
+    let start = segments.iter().map(|(&t, (s, _))| (near(s), t)).min_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1)?;
+    let mut seen = BTreeSet::from([start]);
+    let mut stack = vec![start];
+    let (mut sum, mut length, mut cut) = ([0.0; 3], 0.0, Vec::new());
+    while let Some(t) = stack.pop() {
+        let Some(&((p, q), crossed)) = segments.get(&t) else { continue };
+        cut.push((p, q));
+        let w = dist(p, q);
+        sum = add(sum, scale(add(p, q), 0.5 * w));
+        length += w;
+        for e in crossed {
+            if let Some(&o) = neighbors.get(t as usize).and_then(|n| n.get(e))
+                && segments.contains_key(&o)
+                && seen.insert(o)
+            {
+                stack.push(o);
+            }
+        }
+    }
+    (length > 0.0 && length.is_finite()).then(|| (scale(sum, 1.0 / length), cut))
+}
+
 /// The transfinite grid of a linking face projected onto it: `grid[j][i]`, `i` along the bottom
 /// as the front runs, `j` from bottom to top.
 fn face_grid(ctx: &Ctx, nodes: &mut Nodes, edge_nodes: &[Vec<u32>], l: &Link, path: Option<&StagePath>) -> Result<Vec<Vec<u32>>> {
@@ -693,10 +810,7 @@ fn face_grid(ctx: &Ctx, nodes: &mut Nodes, edge_nodes: &[Vec<u32>], l: &Link, pa
     let (nu, nv) = (bottom.len().saturating_sub(1), right.len().saturating_sub(1));
     // The bottom row's arc-length fractions.
     let fractions: Vec<f64> = {
-        let mut acc = vec![0.0];
-        for w in bottom.windows(2) {
-            acc.push(acc.last().copied().unwrap_or(0.0) + dist(nodes.get(w[0]), nodes.get(w[1])));
-        }
+        let acc = arc_lengths(&pts(&bottom));
         let total = acc.last().copied().unwrap_or(0.0);
         acc.iter().map(|&a| if total > 0.0 { a / total } else { 0.0 }).collect()
     };
@@ -727,6 +841,8 @@ fn face_grid(ctx: &Ctx, nodes: &mut Nodes, edge_nodes: &[Vec<u32>], l: &Link, pa
                     }
                     None => tfi,
                 };
+                // On a band, onto the layer's cut first, so the row stays in the layer's plane.
+                let p = path.and_then(|path| path.on_section(l.face, j, p)).unwrap_or(p);
                 Some(nodes.add(project_to_face(ctx, l.face, p).unwrap_or(p)))
             };
             row.push(id.ok_or_else(|| Error::Failed("grid side".into()))?);
@@ -748,6 +864,11 @@ struct StagePath {
     a: Vec<P>,
     /// Per layer, the rotation from the bottom's frame to the layer's, as its rows.
     rot: Vec<[P; 3]>,
+    /// A band's ([`band_path`]) face and its cut at each layer, as segments: where the face's rows
+    /// are placed, so each layer's nodes lie in the layer's plane (empty for a layer without one).
+    /// The other loops' faces (a tube's inner wall) are carried along the path and projected as
+    /// any other.
+    band: Option<(usize, Vec<Vec<(P, P)>>)>,
 }
 
 impl StagePath {
@@ -756,7 +877,7 @@ impl StagePath {
     /// points, a zero tangent).
     fn of(sides: Vec<Vec<u32>>, nodes: &Nodes) -> Option<StagePath> {
         let n = sides.first()?.len();
-        if n < 3 || sides.iter().any(|s| s.len() != n) {
+        if sides.iter().any(|s| s.len() != n) {
             return None;
         }
         let a: Vec<P> = (0..n)
@@ -764,10 +885,15 @@ impl StagePath {
                 scale(sides.iter().fold([0.0; 3], |acc, s| add(acc, s.get(j).map(|&v| nodes.get(v)).unwrap_or([0.0; 3]))), 1.0 / sides.len() as f64)
             })
             .collect();
-        let unit = |v: P| {
-            let l = dot(v, v).sqrt();
-            (l > 0.0 && l.is_finite()).then(|| scale(v, 1.0 / l))
-        };
+        StagePath::through(a)
+    }
+
+    /// The path through the centres `a` (one per layer) and its frames; `None` as [`StagePath::of`].
+    fn through(a: Vec<P>) -> Option<StagePath> {
+        let n = a.len();
+        if n < 3 {
+            return None;
+        }
         let reflect = |v: P, d: P| sub(scale(d, 2.0 * dot(v, d)), v);
         let mut t: Vec<P> = Vec::with_capacity(n);
         for j in 0..n {
@@ -816,7 +942,24 @@ impl StagePath {
                 std::array::from_fn(|row| std::array::from_fn(|col| (0..3).map(|k| fj[k][row] * f0[k][col]).sum::<f64>()))
             })
             .collect();
-        Some(StagePath { a, rot })
+        Some(StagePath { a, rot, band: None })
+    }
+
+    /// The point of band face `f`'s cut at layer `j` ([`StagePath::band`]) nearest `p`, when the
+    /// path is that band's and the layer has a cut.
+    fn on_section(&self, f: usize, j: usize, p: P) -> Option<P> {
+        let (face, cuts) = self.band.as_ref()?;
+        if *face != f {
+            return None;
+        }
+        cuts.get(j)?
+            .iter()
+            .map(|&(a, b)| {
+                let q = crate::tet::geometry::closest_on_segment(p, a, b);
+                (dist(q, p), q)
+            })
+            .min_by(|x, y| x.0.total_cmp(&y.0))
+            .map(|x| x.1)
     }
 
     /// Point `p` of layer `from`'s section carried rigidly to layer `to`.
