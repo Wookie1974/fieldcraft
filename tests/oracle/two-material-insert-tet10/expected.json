@@ -1,0 +1,198 @@
+{
+ "title": "Insert enclosed in a matrix under uniform pressure on one conforming mesh, tet10",
+ "kind": "theory",
+ "source": "Irons and Razzaque, 'Experience with the patch test for convergence of finite elements', in Aziz (ed.), The Mathematical Foundations of the Finite Element Method, Academic Press 1972, pp. 557–587 (the patch test); uniform hydrostatic stress and the bulk modulus K = E/(3(1 − 2ν)), Timoshenko and Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill 1970, §6",
+ "quantities": [
+  {
+   "id": "shared_faces",
+   "quantity": "touching face pairs meshed on one triangulation",
+   "measure": {
+    "from": "mesh",
+    "pointer": "/shared/faces"
+   },
+   "value": 6,
+   "tolerance": {
+    "exact": true
+   },
+   "reason": "every touching pair of faces must be shared: a count"
+  },
+  {
+   "id": "ux_corner",
+   "quantity": "u_x at the loaded corner (3, 3, 3)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       3,
+       3,
+       3
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/displacement/0"
+   },
+   "value": -0.012,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "ux_insert",
+   "quantity": "u_x at the insert's corner (2, 2, 2)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       2,
+       2,
+       2
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/displacement/0"
+   },
+   "value": -0.008,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "uz_insert",
+   "quantity": "u_z at the insert's corner (1, 1, 1)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       1,
+       1,
+       1
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/displacement/2"
+   },
+   "value": -0.004,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "sxx",
+   "quantity": "σ_xx at the insert's corner (2, 2, 2), the mean over both bodies' elements",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       2,
+       2,
+       2
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/stress/0"
+   },
+   "value": -10.0,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "syy",
+   "quantity": "σ_yy at the insert's corner (2, 2, 2), the mean over both bodies' elements",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       2,
+       2,
+       2
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/stress/1"
+   },
+   "value": -10.0,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "szz",
+   "quantity": "σ_zz at the insert's corner (2, 2, 2), the mean over both bodies' elements",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       2,
+       2,
+       2
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/stress/2"
+   },
+   "value": -10.0,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "sxx_matrix",
+   "quantity": "σ_xx in the matrix (3, 3, 3)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       3,
+       3,
+       3
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/stress/0"
+   },
+   "value": -10.0,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "max_von_mises",
+   "quantity": "largest von Mises stress at any node",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "set": "all"
+    },
+    "pointer": "/max_von_mises/value"
+   },
+   "value": 0.0,
+   "tolerance": {
+    "absolute": 1e-08
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding (stresses of order 10)"
+  }
+ ]
+}

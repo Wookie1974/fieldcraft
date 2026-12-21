@@ -1,0 +1,221 @@
+{
+ "title": "Two-material bar in tension on one conforming mesh, tet10",
+ "kind": "theory",
+ "source": "Irons and Razzaque, 'Experience with the patch test for convergence of finite elements', in Aziz (ed.), The Mathematical Foundations of the Finite Element Method, Academic Press 1972, pp. 557–587 (the patch test); uniform uniaxial stress in each body by Hooke's law, Timoshenko and Goodier, Theory of Elasticity, 3rd ed., McGraw-Hill 1970, §6",
+ "quantities": [
+  {
+   "id": "shared_faces",
+   "quantity": "touching face pairs meshed on one triangulation",
+   "measure": {
+    "from": "mesh",
+    "pointer": "/shared/faces"
+   },
+   "value": 1,
+   "tolerance": {
+    "exact": true
+   },
+   "reason": "every touching pair of faces must be shared: a count"
+  },
+  {
+   "id": "ux_interface",
+   "quantity": "u_x at the interface (2, 3, 4)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       2,
+       3,
+       4
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/displacement/0"
+   },
+   "value": 0.02,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "ux_end",
+   "quantity": "u_x at the loaded end (4, 3, 4)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       4,
+       3,
+       4
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/displacement/0"
+   },
+   "value": 0.02666666666666667,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "uy_soft",
+   "quantity": "u_y in the soft body (0, 3, 4)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       0,
+       3,
+       4
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/displacement/1"
+   },
+   "value": -0.003,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "uy_stiff",
+   "quantity": "u_y in the stiff body (4, 3, 4)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       4,
+       3,
+       4
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/displacement/1"
+   },
+   "value": -0.003,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "sxx_soft",
+   "quantity": "σ_xx in the soft body (0, 0, 0)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/stress/0"
+   },
+   "value": 10.0,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "sxx_interface",
+   "quantity": "σ_xx at the interface (2, 3, 4), the mean over both bodies' elements",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       2,
+       3,
+       4
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/stress/0"
+   },
+   "value": 10.0,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "sxx_stiff",
+   "quantity": "σ_xx in the stiff body (4, 3, 4)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       4,
+       3,
+       4
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/stress/0"
+   },
+   "value": 10.0,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  },
+  {
+   "id": "syy_interface",
+   "quantity": "σ_yy at the interface (2, 3, 4)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "at": [
+      [
+       2,
+       3,
+       4
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/stress/1"
+   },
+   "value": 0.0,
+   "tolerance": {
+    "absolute": 1e-08
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding (stresses of order 10)"
+  },
+  {
+   "id": "max_von_mises",
+   "quantity": "largest von Mises stress at any node",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Load",
+     "set": "all"
+    },
+    "pointer": "/max_von_mises/value"
+   },
+   "value": 10.0,
+   "tolerance": {
+    "relative": 1e-09
+   },
+   "reason": "the exact solution is linear in each body, which the elements reproduce exactly on a mesh that conforms at the interface: the tolerance only admits rounding"
+  }
+ ]
+}

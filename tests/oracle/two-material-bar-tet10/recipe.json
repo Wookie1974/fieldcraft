@@ -1,0 +1,20 @@
+[
+ {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "Soft"}, {"body": "Stiff"}]}},
+ {"command": "model.set.create", "params": {"name": "Soft", "geometry": [{"body": "Soft"}]}},
+ {"command": "model.set.create", "params": {"name": "Stiff", "geometry": [{"body": "Stiff"}]}},
+ {"command": "model.set.create", "params": {"name": "x0", "geometry": [{"body": "Soft", "face": "F1:-x"}]}},
+ {"command": "model.set.create", "params": {"name": "y0", "geometry": [{"body": "Soft", "face": "F1:-y"}, {"body": "Stiff", "face": "F2:-y"}]}},
+ {"command": "model.set.create", "params": {"name": "z0", "geometry": [{"body": "Soft", "face": "F1:-z"}, {"body": "Stiff", "face": "F2:-z"}]}},
+ {"command": "model.set.create", "params": {"name": "end", "geometry": [{"body": "Stiff", "face": "F2:+x"}]}},
+ {"command": "model.material.create", "params": {"name": "Soft", "elastic": {"type": "isotropic", "young": 1000.0, "poisson": 0.1}}},
+ {"command": "model.section.create", "params": {"name": "Soft", "set": "Soft", "material": "Soft", "kind": {"type": "solid"}}},
+ {"command": "model.material.create", "params": {"name": "Stiff", "elastic": {"type": "isotropic", "young": 3000.0, "poisson": 0.3}}},
+ {"command": "model.section.create", "params": {"name": "Stiff", "set": "Stiff", "material": "Stiff", "kind": {"type": "solid"}}},
+ {"command": "mesh.tet.generate", "params": {"size": 1.0, "order": "quadratic"}, "id": "mesh"},
+ {"command": "model.boundary_condition.create", "params": {"name": "sx", "type": "symmetry", "target": {"set": "x0"}, "plane": "x"}},
+ {"command": "model.boundary_condition.create", "params": {"name": "sy", "type": "symmetry", "target": {"set": "y0"}, "plane": "y"}},
+ {"command": "model.boundary_condition.create", "params": {"name": "sz", "type": "symmetry", "target": {"set": "z0"}, "plane": "z"}},
+ {"command": "model.load.create", "params": {"name": "p", "type": "pressure", "set": "end", "magnitude": -10.0}},
+ {"command": "model.step.create", "params": {"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["sx", "sy", "sz"], "loads": ["p"]}},
+ {"command": "solve.static", "params": {}, "id": "solve"}
+]

@@ -1,0 +1,6 @@
+{
+ "commands": [
+  {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 2, "width": 3, "height": 4, "body_name": "Soft"}},
+  {"command": "solid.box", "params": {"corner": [2, 0, 0], "length": 2, "width": 3, "height": 4, "body_name": "Stiff", "operation": "new"}}
+ ]
+}

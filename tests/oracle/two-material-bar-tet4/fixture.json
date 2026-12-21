@@ -1,0 +1,45 @@
+{
+  "note": "FieldCraft's accepted results for this case, written by `cargo xtask oracle --bless`. A result outside its band fails CI.",
+  "values": {
+    "max_von_mises": {
+      "band": 1.0000000000000048e-8,
+      "value": 10.000000000000048
+    },
+    "shared_faces": {
+      "band": 1e-9,
+      "value": 1.0
+    },
+    "sxx_interface": {
+      "band": 1e-8,
+      "value": 9.999999999999982
+    },
+    "sxx_soft": {
+      "band": 1e-8,
+      "value": 9.99999999999998
+    },
+    "sxx_stiff": {
+      "band": 1e-8,
+      "value": 9.999999999999932
+    },
+    "syy_interface": {
+      "band": 1e-8,
+      "value": 1.983426045626402e-15
+    },
+    "ux_end": {
+      "band": 2.666666666666667e-11,
+      "value": 0.026666666666666585
+    },
+    "ux_interface": {
+      "band": 2.0000000000000002e-11,
+      "value": 0.01999999999999995
+    },
+    "uy_soft": {
+      "band": 3e-12,
+      "value": -0.0029999999999999727
+    },
+    "uy_stiff": {
+      "band": 3e-12,
+      "value": -0.002999999999999993
+    }
+  }
+}

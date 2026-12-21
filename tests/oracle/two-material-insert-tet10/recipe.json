@@ -1,0 +1,20 @@
+[
+ {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "Matrix"}, {"body": "Insert"}]}},
+ {"command": "model.set.create", "params": {"name": "Matrix", "geometry": [{"body": "Matrix"}]}},
+ {"command": "model.set.create", "params": {"name": "Insert", "geometry": [{"body": "Insert"}]}},
+ {"command": "model.set.create", "params": {"name": "x0", "geometry": [{"body": "Matrix", "face": "F1:-x"}]}},
+ {"command": "model.set.create", "params": {"name": "y0", "geometry": [{"body": "Matrix", "face": "F1:-y"}]}},
+ {"command": "model.set.create", "params": {"name": "z0", "geometry": [{"body": "Matrix", "face": "F1:-z"}]}},
+ {"command": "model.set.create", "params": {"name": "outside", "geometry": [{"body": "Matrix", "face": "F1:+x"}, {"body": "Matrix", "face": "F1:+y"}, {"body": "Matrix", "face": "F1:+z"}]}},
+ {"command": "model.material.create", "params": {"name": "Matrix", "elastic": {"type": "isotropic", "young": 1000.0, "poisson": 0.3}}},
+ {"command": "model.section.create", "params": {"name": "Matrix", "set": "Matrix", "material": "Matrix", "kind": {"type": "solid"}}},
+ {"command": "model.material.create", "params": {"name": "Insert", "elastic": {"type": "isotropic", "young": 1500.0, "poisson": 0.2}}},
+ {"command": "model.section.create", "params": {"name": "Insert", "set": "Insert", "material": "Insert", "kind": {"type": "solid"}}},
+ {"command": "mesh.tet.generate", "params": {"size": 0.5, "order": "quadratic"}, "id": "mesh"},
+ {"command": "model.boundary_condition.create", "params": {"name": "sx", "type": "symmetry", "target": {"set": "x0"}, "plane": "x"}},
+ {"command": "model.boundary_condition.create", "params": {"name": "sy", "type": "symmetry", "target": {"set": "y0"}, "plane": "y"}},
+ {"command": "model.boundary_condition.create", "params": {"name": "sz", "type": "symmetry", "target": {"set": "z0"}, "plane": "z"}},
+ {"command": "model.load.create", "params": {"name": "p", "type": "pressure", "set": "outside", "magnitude": 10.0}},
+ {"command": "model.step.create", "params": {"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["sx", "sy", "sz"], "loads": ["p"]}},
+ {"command": "solve.static", "params": {}, "id": "solve"}
+]
