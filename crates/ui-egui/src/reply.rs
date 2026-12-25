@@ -39,7 +39,7 @@ pub(crate) const GRID_SOLVE: &str = "solve.static.grid";
 pub const NO_RERUN: [&str; 1] = ["mesh.clear"];
 
 /// Replies that only read the model, refreshed when it changes; any other reply closes then.
-pub const LIVE: [&str; 4] = ["model.check", "model.activity", "geometry.defeature.propose", "results.gauges"];
+pub const LIVE: [&str; 5] = ["model.check", "model.activity", "geometry.defeature.propose", "results.gauges", "results.test_data"];
 
 /// The status line's text (after the command's label) is cut to this many characters.
 const MAX_LINE: usize = 120;
@@ -126,6 +126,10 @@ pub fn known(command: &str, v: &Value, units: &DisplaySystem) -> Option<String> 
             let read = v["gauges"].as_array().into_iter().flatten().filter(|g| !g["strain"].is_null()).count() as u64;
             let read = if read == all { plural(all, "gauge") } else { format!("{read} of {}", plural(all, "gauge")) };
             Some(format!("{read} read in step {}", v["step"].as_str().unwrap_or("—")))
+        }
+        "results.test_data" => {
+            let n = |key: &str| v[key].as_u64().unwrap_or(0);
+            Some(format!("{} of {} compared", n("compared"), plural(n("compared") + n("not_compared"), "value")))
         }
         "results.reactions" => serde_json::from_value::<Vec<f64>>(v["total"]["force"].clone())
             .ok()
@@ -360,6 +364,7 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui, t: &Tokens) {
             }
             "model.activity" => activity(ui, t, &reply.value),
             "results.gauges" => gauges(ui, t, &reply.value, &mut acts),
+            "results.test_data" => test_data(ui, t, &reply.value, &mut acts),
             "geometry.bodies" => bodies(ui, t, &reply.value, app.session.units(), &mut acts),
             "mesh.quality" => quality(ui, t, &reply.value, app.session.units(), &mut acts),
             "mesh.check.duplicates" => duplicates(ui, t, &reply.value),
@@ -1117,6 +1122,72 @@ fn activity(ui: &mut egui::Ui, t: &Tokens, v: &Value) {
     });
 }
 
+/// The comparison with a test: the differences taken together, a line per quantity, then each value.
+fn test_data(ui: &mut egui::Ui, t: &Tokens, v: &Value, acts: &mut Vec<Act>) {
+    for (quantity, s) in v["summary"].as_object().into_iter().flatten() {
+        kit::text(ui, &summary_line(quantity, s), kit::Text::Report("fc_test_data:summary", false));
+        ui.add_space(4.0);
+    }
+    let rows = v["rows"].as_array().map(Vec::as_slice).unwrap_or_default();
+    for (i, r) in rows.iter().take(MAX_ROWS).enumerate() {
+        kit::divider(ui, &format!("fc_test_data:{i}"));
+        // Off by more than its uncertainty, or not compared: worth a look, neither right nor wrong.
+        let off = r["calculated"].is_null() || r["normalised"].as_f64().is_some_and(|n| n.abs() > 1.0);
+        let status = if off { kit::CheckStatus::Warning } else { kit::CheckStatus::Ok };
+        kit::check_status_line(ui, &format!("fc_test_data:{i}"), r["value"].as_str().unwrap_or_default(), status);
+        kit::text(ui, &test_line(r), kit::Text::Report("fc_test_data:line", false));
+    }
+    more(ui, t, rows.len());
+    ui.add_space(4.0);
+    if kit::button(ui, "Import test data", kit::Button::Normal).clicked() {
+        acts.push(Act::Start("model.test_data.import"));
+    }
+}
+
+/// A results field's id, or `strain`, in words.
+fn quantity_words(id: &str) -> String {
+    fieldcraft_engine::results::Field::parse(id).map_or_else(|| sentence_case(id), |f| f.label().to_string())
+}
+
+fn sentence_case(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+}
+
+/// A signed amount with its unit.
+fn signed(v: &Value, unit: Option<&str>) -> String {
+    v.as_f64().map_or_else(|| "—".into(), |x| format!("{}{}", if x > 0.0 { "+" } else { "" }, with_unit(number(x), unit)))
+}
+
+/// `Strain: mean difference +3.000 µm/m, spread 6.083 µm/m over 3 values; 1 of 2 within its uncertainty`.
+fn summary_line(quantity: &str, s: &Value) -> String {
+    let (unit, n) = (s["unit"].as_str(), s["compared"].as_u64().unwrap_or(0));
+    let mut line = format!("{}: mean difference {}", quantity_words(quantity), signed(&s["mean"], unit));
+    if let Some(spread) = s["spread"].as_f64() {
+        line += &format!(", spread {}", with_unit(number(spread), unit));
+    }
+    line += &format!(" over {}", plural(n, "value"));
+    if let Some(known) = s["with_uncertainty"].as_u64().filter(|k| *k > 0) {
+        line += &format!("; {} of {known} within the uncertainty", s["within"].as_u64().unwrap_or(0));
+    }
+    line
+}
+
+/// `measured 490.0 µm/m, calculated 500.0 µm/m: +10.00 µm/m, 2.0 times the uncertainty`, or why not.
+fn test_line(r: &Value) -> String {
+    let unit = r["unit"].as_str();
+    let amount = |v: &Value| v.as_f64().map_or_else(|| "—".into(), |x| with_unit(number(x), unit));
+    let measured = format!("measured {}", amount(&r["measured"]));
+    if let Some(reason) = r["reason"].as_str() {
+        return format!("Not compared ({measured}): {reason}");
+    }
+    let mut line = format!("{measured}, calculated {}: {}", amount(&r["calculated"]), signed(&r["difference"], unit));
+    if let Some(n) = r["normalised"].as_f64() {
+        line += &format!(", {:.1} times the uncertainty", n.abs());
+    }
+    line
+}
+
 /// What each strain gauge reads, an entry each as Check Model lists its findings; Show selects it.
 fn gauges(ui: &mut egui::Ui, t: &Tokens, v: &Value, acts: &mut Vec<Act>) {
     let list = v["gauges"].as_array().map(Vec::as_slice).unwrap_or_default();
@@ -1837,6 +1908,25 @@ mod tests {
         app.run("model.strain_gauge.edit", gauge(1e4)).unwrap();
         assert!(value(&app)["gauges"][0]["reason"].is_string(), "{}", value(&app));
         assert_eq!(summary("results.gauges", &value(&app)), format!("0 of 1 gauge read in step {step}"));
+    }
+
+    /// The comparison with a test in words, and drawn.
+    #[test]
+    fn a_comparison_with_a_test_reads_in_words() {
+        let good = json!({"value": "SG 1", "unit": "µm/m", "measured": 490.0, "calculated": 500.0, "difference": 10.0, "normalised": 2.0});
+        assert_eq!(test_line(&good), "measured 490.0 µm/m, calculated 500.0 µm/m: +10.00 µm/m, 2.0 times the uncertainty");
+        let bad = json!({"value": "T", "unit": "mm", "measured": 1.0, "calculated": null, "reason": "off"});
+        assert_eq!(test_line(&bad), "Not compared (measured 1.000 mm): off");
+        let s = json!({"unit": "µm/m", "compared": 3, "mean": 3.0, "spread": 6.0, "with_uncertainty": 2, "within": 1});
+        assert_eq!(summary_line("strain", &s), "Strain: mean difference +3.000 µm/m, spread 6.000 µm/m over 3 values; 1 of 2 within the uncertainty");
+        let value = json!({"name": "Run", "rows": [good, bad], "summary": {"strain": s}, "compared": 1, "not_compared": 1});
+        assert_eq!(summary("results.test_data", &value), "1 of 2 values compared");
+        let mut app = ModelApp::new(fieldcraft_engine::Session::default());
+        app.reply = Some(Reply { command: "results.test_data".into(), label: "Test".into(), params: json!({}), value, can_rerun: true });
+        let t = Tokens::get(false);
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| show(&mut app, ui, &t));
+        out.textures_delta.clear();
     }
 
     #[test]

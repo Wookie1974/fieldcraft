@@ -1151,8 +1151,8 @@ impl ModelApp {
         // The results display commands reply with what is shown, which the viewport shows.
         // The reaction sums and the forces show in the results panel, not the context panel.
         let in_panel = matches!(id, "results.reactions" | "results.fluid.forces");
-        // The gauge readings are a list of their own (`reply`), not a display.
-        let display = (id.starts_with("results.") && !in_panel && id != "results.gauges") || id == "solve.run";
+        // The gauge readings and the comparison with a test are lists of their own (`reply`), not a display.
+        let display = (id.starts_with("results.") && !in_panel && !matches!(id, "results.gauges" | "results.test_data")) || id == "solve.run";
         // The reaction sums show in the results panel, however they were asked for.
         if id == "results.reactions"
             && let Ok(v) = &r
@@ -1555,6 +1555,7 @@ impl ModelApp {
             "geometry.datum.point" => ("Point", Collection::Datum),
             "model.coordinate_system.create" => ("Axes", Collection::CoordinateSystem),
             "model.strain_gauge.create" => ("SG", Collection::StrainGauge),
+            "model.test_data.import" => ("Test", Collection::TestData),
             "geometry.partition" => ("Partition", Collection::Partition),
             "geometry.faces.merge" => ("Merge", Collection::FaceMerge),
             // An absorption is a face merge.
