@@ -34,6 +34,7 @@
 //! - [`face`]: consistent nodal forces of pressure on element faces;
 //! - [`contact`]: contact geometry: the closest point of an element face to a point and the
 //!   bucket grid of the global search;
+//! - [`pierce`]: where a line meets an element face, flat or curved;
 //! - [`mortar`]: mortar segmentation of a secondary face against a main face and the integration
 //!   points on the overlap, over [`dual`]'s automatic differentiation for the exact tangent;
 //! - [`nedelec`]: Nédélec edge elements on tetrahedra (orders 1 and 2) for the electric field,
@@ -91,6 +92,7 @@ pub mod magnetostatic;
 pub mod material;
 pub mod mortar;
 pub mod nedelec;
+pub mod pierce;
 pub mod pipe;
 pub mod plane;
 pub mod plasticity;
