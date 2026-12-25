@@ -8,6 +8,8 @@
 //! journalled nor undone, and it does not change the session revision. A result kept from an
 //! earlier revision is still shown, marked stale ([`Session::latest_result`]).
 
+use std::collections::BTreeMap;
+
 use fieldcraft_explicit::{ExplicitResult, Frame};
 use fieldcraft_model::Model;
 use fieldcraft_model::units::DisplaySystem;
@@ -19,6 +21,7 @@ use fieldcraft_solver::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::yield_strength::{ElementYield, element_yields, node_yields};
 use crate::{EngineError, Result, Session, StepResult};
 
 /// Loads and reactions balance when they differ by less than this fraction of the largest.
@@ -1210,13 +1213,13 @@ fn nodal_stresses<'a>(
 /// What a factor of safety between the nodes is made of: the nodal stresses and each element's
 /// yield strength. Errors as the factor of safety field does.
 pub(crate) fn stresses_and_yields<'a>(
-    model: &Model,
+    model: &'a Model,
     r: &'a StepResult,
     pick: Pick,
-) -> Result<(std::borrow::Cow<'a, [[f64; 6]]>, std::collections::BTreeMap<u32, f64>)> {
+) -> Result<(std::borrow::Cow<'a, [[f64; 6]]>, BTreeMap<u32, ElementYield<'a>>)> {
     let field = Field::SafetyFactor;
     let stress = nodal_stresses(model, r, field, pick, saved_frame(r, field, pick)?)?;
-    Ok((stress, element_yields(model, r.nodes())?))
+    Ok((stress, element_yields(model, r)?))
 }
 
 /// A field's value at every node of the result, in [`StepResult::nodes`] order. `model` gives
@@ -1300,7 +1303,7 @@ pub fn field_values(model: &Model, r: &StepResult, field: Field, pick: Pick) -> 
             if !matches!(r.kind(), Kind::Static(_)) || r.grid().is_some() {
                 return Err(unavailable());
             }
-            safety_factors(model, r.nodes(), &stresses()?)
+            safety_factors(model, r.nodes(), &stresses()?, &element_yields(model, r)?)
         }
         Field::MaxPrincipal => principal(0),
         Field::MidPrincipal => principal(1),
@@ -1320,52 +1323,12 @@ pub fn field_values(model: &Model, r: &StepResult, field: Field, pick: Pick) -> 
 /// Distortion-energy yield criterion (von Mises, 1913; Shigley, Mechanical Engineering
 /// Design, failures resulting from static loading). At a shared node, use the least
 /// yield strength of its incident elements with the same averaged nodal stress.
-fn safety_factors(model: &Model, nodes: &[u32], stress: &[[f64; 6]]) -> Result<Vec<f64>> {
-    let yields = node_yields(model, nodes, stress)?;
-    Ok(yields.into_iter().zip(stress).map(|(y, t)| y / fieldcraft_fem::von_mises(t)).collect())
-}
-
-/// Each element's yield strength by its section (the least of several). Refuses a material
-/// without one on an element with a result node.
-fn element_yields(model: &Model, nodes: &[u32]) -> Result<std::collections::BTreeMap<u32, f64>> {
-    let mut yields = std::collections::BTreeMap::new();
-    let mut missing = std::collections::BTreeSet::new();
-    for section in model.sections().values() {
-        let set = model.resolve_set(&section.set)?;
-        let strength = model.material(&section.material).and_then(|m| m.strength);
-        for label in set.elements {
-            let Some(element) = model.element(label) else { continue };
-            if let Some(strength) = strength {
-                let least = yields.entry(label).or_insert(strength.yield_strength);
-                *least = least.min(strength.yield_strength);
-            } else if element.nodes.iter().any(|n| nodes.binary_search(n).is_ok()) {
-                missing.insert(section.material.as_str());
-            }
-        }
-    }
-    if !missing.is_empty() {
-        return Err(EngineError::Params(format!(
-            "factor of safety requires yield strength for materials: {}",
-            missing.into_iter().collect::<Vec<_>>().join(", ")
-        )));
-    }
-    Ok(yields)
-}
-
-/// The least yield strength of the elements at each node; NaN at a node of no section.
-fn node_yields(model: &Model, nodes: &[u32], stress: &[[f64; 6]]) -> Result<Vec<f64>> {
+fn safety_factors(model: &Model, nodes: &[u32], stress: &[[f64; 6]], yields: &BTreeMap<u32, ElementYield>) -> Result<Vec<f64>> {
     if nodes.len() != stress.len() || stress.is_empty() {
         return Err(EngineError::Params("factor of safety requires saved nodal stresses".into()));
     }
-    let mut yields = vec![f64::NAN; nodes.len()];
-    for (label, strength) in element_yields(model, nodes)? {
-        for node in model.element(label).into_iter().flat_map(|e| &e.nodes) {
-            if let Some(least) = nodes.binary_search(node).ok().and_then(|i| yields.get_mut(i)) {
-                *least = least.min(strength);
-            }
-        }
-    }
-    Ok(yields)
+    let yields = node_yields(model, nodes, yields);
+    Ok(yields.into_iter().zip(stress).map(|(y, t)| y / fieldcraft_fem::von_mises(t)).collect())
 }
 
 /// A contact field at every node of a static result (`nodes`, from `contacts`, the final state's
@@ -1863,14 +1826,18 @@ mod tests {
                 .unwrap();
         }
         let stress = [[100e6, 0., 0., 0., 0., 0.], [100e6, 0., 0., 0., 0., 0.], [0.; 6]];
-        let factors = safety_factors(&model, &[1, 2, 3], &stress).unwrap();
+        fn constant(model: &Model) -> Result<BTreeMap<u32, ElementYield<'_>>> {
+            crate::yield_strength::with_temperatures(model, &[1, 2, 3], None)
+        }
+        let factors = safety_factors(&model, &[1, 2, 3], &stress, &constant(&model).unwrap()).unwrap();
         assert_eq!(factors, vec![4.0, 2.0, f64::INFINITY]);
         // Between the nodes an element yields at its own strength, the shared node's included.
-        assert_eq!(element_yields(&model, &[1, 2, 3]).unwrap().into_iter().collect::<Vec<_>>(), [(1, 400e6), (2, 200e6)]);
+        let own: Vec<_> = constant(&model).unwrap().iter().map(|(l, y)| (*l, y.at_node(1).unwrap())).collect();
+        assert_eq!(own, [(1, 400e6), (2, 200e6)]);
         let mut weak = model.material("Weak").unwrap().clone();
         weak.strength = None;
         model.replace_material("Weak", weak).unwrap();
-        assert!(safety_factors(&model, &[1, 2, 3], &stress).unwrap_err().to_string().contains("Weak"));
+        assert!(constant(&model).unwrap_err().to_string().contains("Weak"));
     }
 
     use super::*;

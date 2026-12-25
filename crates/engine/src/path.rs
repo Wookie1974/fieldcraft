@@ -8,6 +8,7 @@ use fieldcraft_fem::locate::{Bounds, Location, Work, bounds, locate};
 use fieldcraft_model::{ElementKind, Model};
 
 use crate::results::{Field, Pick};
+use crate::yield_strength::ElementYield;
 use crate::{EngineError, Result, StepResult};
 
 pub const MAX_POINTS: usize = 1000;
@@ -383,8 +384,16 @@ impl Index {
     /// The factor of safety at `location` of element `label`: its yield strength over the von
     /// Mises value of the interpolated nodal stresses, ∞ where that is 0. Von Mises is nonlinear
     /// in the stress and quadratic shape functions go negative, so neither it nor the factor is
-    /// interpolated; nor is the yield strength, which is the element's.
-    fn safety_factor(model: &Model, nodes: &[u32], stress: &[[f64; 6]], yield_strength: f64, label: u32, location: Location) -> Result<Option<f64>> {
+    /// interpolated; the yield strength is the element's, at the temperature interpolated there
+    /// where it follows one.
+    fn safety_factor(
+        model: &Model,
+        nodes: &[u32],
+        stress: &[[f64; 6]],
+        yields: &ElementYield,
+        label: u32,
+        location: Location,
+    ) -> Result<Option<f64>> {
         let element = model.elements().get(&label).ok_or_else(|| error("path element missing"))?;
         let mut nodal = [[f64::NAN; 6]; 27];
         for (out, n) in nodal.iter_mut().zip(&element.nodes) {
@@ -393,7 +402,8 @@ impl Index {
             }
         }
         let tensor = Self::tensor(nodal.get(..element.nodes.len()).ok_or_else(|| error("invalid path field count"))?, location)?;
-        Ok(tensor.map(|t| yield_strength / fieldcraft_fem::von_mises(&t)))
+        let yield_strength = yields.at(|nodal| location.interpolate(nodal));
+        Ok(tensor.zip(yield_strength).map(|(t, y)| y / fieldcraft_fem::von_mises(&t)))
     }
 
     #[cfg(test)]
@@ -465,7 +475,7 @@ impl Index {
         let nodes = result.nodes();
         let sampled = self.locate_all(model, &plot.xyz, |label, len, location| match &safety {
             Some((stress, yields)) => match yields.get(&label) {
-                Some(&y) => Self::safety_factor(model, nodes, stress, y, label, location),
+                Some(y) => Self::safety_factor(model, nodes, stress, y, label, location),
                 None => Ok(None),
             },
             None => Self::scalar(model, nodes, values, label, len, location),
@@ -635,10 +645,10 @@ mod tests {
         // uniaxial, so σ_vm = 3.4 and the factor is 2/3.4.
         let mut stress = [[0.2, 0.0, 0.0, 0.0, 0.0, 0.0]; 20];
         stress[..8].fill([2.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
-        let factor = Index::safety_factor(&model, &nodes, &stress, 2.0, 1, location).unwrap().unwrap();
+        let factor = Index::safety_factor(&model, &nodes, &stress, &ElementYield::constant(2.0), 1, location).unwrap().unwrap();
         assert!((factor - 2.0 / 3.4).abs() < 1e-12, "{factor}");
 
-        let infinite = Index::safety_factor(&model, &nodes, &[[0.0; 6]; 20], 2.0, 1, location).unwrap().unwrap();
+        let infinite = Index::safety_factor(&model, &nodes, &[[0.0; 6]; 20], &ElementYield::constant(2.0), 1, location).unwrap().unwrap();
         assert_eq!(infinite, f64::INFINITY);
     }
 }

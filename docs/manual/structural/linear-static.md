@@ -121,7 +121,8 @@ beside the constants, each `[[temperature, value], …]` with 2 to 256 points of
 - Solid, 2D and truss elements follow the tables, in linear static and coupled
   temperature–displacement steps. Shell and beam sections, every other step and the deck writers
   refuse the material by name. The [grid solver](grid-static.md) uses the constants and warns.
-- The tables need isotropic constants. A yield strength over the temperature is not supported yet.
+- The tables need isotropic constants. The yield strength of the factor of safety can follow the
+  temperature too ([below](#factor-of-safety)); a hardening curve cannot yet.
 
 ## Theory
 
@@ -218,7 +219,13 @@ shared by different materials.
 ```
 
 Assign yield strengths using `model.material.strength` before solving; missing strengths are
-reported by material name. Stale results must be solved again. Nonlinear static frames retaining
+reported by material name. With a table of the yield strength over the temperature
+(`temperature_dependent`: `{"yield": [[20, 235], [400, 140]]}`, beside `strength`), the contour takes the
+strength at each node's temperature and a path at the temperature interpolated to the station, in
+linear static and coupled steps. A node takes the step's temperature, or else its initial one, or else
+the stress-free one. A step without temperatures keeps the constant, and temperatures outside the
+table take its end value; the contour's reply warns of both. Nonlinear steps and the fatigue
+assessment refuse such a table by name. Stale results must be solved again. Nonlinear static frames retaining
 stress use the initial specified yield strength, not the current hardening stress. A linear
 static deformation animation keeps the safety factor of the solved load unchanged. This is a
 von Mises yield check for ductile materials, not a failure, fatigue, buckling, or ultimate-load

@@ -204,6 +204,11 @@ fn material_data<'a>(model: &'a Model, used: &BTreeSet<&'a str>, mean_stress: fi
         })
         .collect();
     for (name, f) in &data {
+        if model.material(name).and_then(|m| m.temperature_dependent.as_ref()).is_some_and(|d| d.yield_strength.is_some()) {
+            return Err(EngineError::Params(format!(
+                "material `{name}` has a temperature table of its yield strength, which the fatigue assessment does not follow yet"
+            )));
+        }
         method::check(f, mean_stress).map_err(|e| EngineError::Params(format!("material `{name}`: {e}: give it with model.material.strength")))?;
     }
     Ok(data)

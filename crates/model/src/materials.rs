@@ -965,6 +965,8 @@ impl Material {
         for (what, t) in d.tables() {
             match what {
                 "Poisson's ratio" => t.validate_values(what, poisson_ratio)?,
+                // Each value as the constant's own check.
+                "yield strength" => t.validate_values(what, |_, v| Strength { yield_strength: v, ultimate: None }.validate())?,
                 // Checked with its reference temperature below.
                 "expansion" => {}
                 _ => t.validate(what)?,
@@ -989,6 +991,7 @@ impl Material {
                 d.expansion.is_some() && !matches!(thermal.and_then(|t| t.expansion), Some(Directional::Isotropic(_))),
                 "an expansion table needs an isotropic expansion coefficient",
             ),
+            (d.yield_strength.is_some() && self.strength.is_none(), "a yield strength table needs a yield strength"),
         ];
         match missing.iter().find(|(m, _)| *m) {
             Some((_, why)) => Err(Error::Invalid(format!("{why} (the constant solvers use where they do not follow the table)"))),
@@ -1506,6 +1509,20 @@ mod tests {
             ] {
                 assert!(Material { temperature_dependent: Some(d), ..m.clone() }.validate().is_err());
             }
+        }
+        // A yield strength table needs the constant, and is no table a solver would have to follow.
+        let yields = |v: f64| TemperatureDependent {
+            yield_strength: Some(crate::TemperatureTable(vec![[293.15, 235e6], [673.15, v]])),
+            ..TemperatureDependent::default()
+        };
+        let strength = Some(Strength { yield_strength: 235e6, ultimate: None });
+        let with = |v, strength| Material { temperature_dependent: Some(yields(v)), strength, ..m.clone() };
+        with(120e6, strength).validate().unwrap();
+        assert!(with(120e6, strength).structural_tables().is_none());
+        assert_eq!(serde_json::to_value(yields(120e6)).unwrap(), serde_json::json!({"yield": [[293.15, 235e6], [673.15, 120e6]]}));
+        assert!(with(120e6, None).validate().unwrap_err().to_string().contains("needs a yield strength"));
+        for bad in [0.0, -1.0, f64::NAN, f64::INFINITY, 1e200] {
+            assert!(with(bad, strength).validate().is_err(), "{bad}");
         }
         // Each table needs its isotropic constant.
         let orthotropic = Elastic::EngineeringConstants { young: [1e9; 3], poisson: [0.3; 3], shear: [4e8; 3] };

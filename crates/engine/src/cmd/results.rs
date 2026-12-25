@@ -348,7 +348,18 @@ fn contour(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some((lo, hi)) = range {
         (v.range_min, v.range_max) = (lo, hi);
     }
-    Ok(s.results_report())
+    let mut report = s.results_report();
+    if field == Some(Field::SafetyFactor)
+        && let Some((r, _)) = s.latest_result(&step)
+    {
+        let units = s.units();
+        let show = |kelvin: f64| crate::results::Quantity::Temperature.format(kelvin, units).unwrap_or_else(|_| format!("{kelvin} K"));
+        let notes = crate::yield_strength::notes(&s.model, r, show)?;
+        if !notes.is_empty() {
+            report["warnings"] = json!(notes);
+        }
+    }
+    Ok(report)
 }
 
 /// `results.contour`'s `range`: `"auto"` or null (follow the field), or `{min?, max?}`, each a

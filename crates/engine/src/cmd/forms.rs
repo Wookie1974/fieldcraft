@@ -373,9 +373,11 @@ const TEMPERATURE_DEPENDENT: Field = group(
             ],
         )
         .help("Thermal expansion that follows the temperature."),
+        over_temperature("yield", "Yield strength", Quantity::Pressure)
+            .help("Yield strength over the temperature, at least 2 rows, for the factor of safety of linear static and coupled steps. Needs a yield strength under Strength."),
     ],
 )
-.help("Elastic constants and expansion that follow the temperature, linear between rows of rising temperature and the end value outside them. Linear static and coupled steps follow them in solid, 2D and truss elements; other steps, shells, beams and the decks refuse the material.");
+.help("Elastic constants and expansion that follow the temperature, linear between rows of rising temperature and the end value outside them. Linear static and coupled steps follow them in solid, 2D and truss elements; other steps, shells, beams and the decks refuse the material. The factor of safety reads the yield strength at each node's temperature.");
 
 /// What a material's optional groups are called in its form.
 const BEHAVIOUR: &str = "behaviour";

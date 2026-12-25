@@ -149,6 +149,10 @@ pub struct TemperatureDependent {
     /// Isotropic mean expansion coefficient α(T), with the temperature it is measured from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expansion: Option<MeanExpansion>,
+    /// Yield strength of [`crate::Strength`] over the temperature, for the factor of safety (no
+    /// solver reads it).
+    #[serde(default, rename = "yield", skip_serializing_if = "Option::is_none")]
+    pub yield_strength: Option<TemperatureTable>,
 }
 
 impl TemperatureDependent {
@@ -162,6 +166,7 @@ impl TemperatureDependent {
             ("Young's modulus", self.young.as_ref()),
             ("Poisson's ratio", self.poisson.as_ref()),
             ("expansion", self.expansion.as_ref().map(|e| &e.table)),
+            ("yield strength", self.yield_strength.as_ref()),
         ]
         .into_iter()
         .filter_map(|(what, t)| t.map(|t| (what, t)))
@@ -178,6 +183,7 @@ impl TemperatureDependent {
             (Q::Pressure, self.young.as_mut()),
             (Q::Dimensionless, self.poisson.as_mut()),
             (Q::ThermalExpansion, self.expansion.as_mut().map(|e| &mut e.table)),
+            (Q::Pressure, self.yield_strength.as_mut()),
         ]
         .into_iter()
         .filter_map(|(q, t)| t.map(|t| (q, t)))

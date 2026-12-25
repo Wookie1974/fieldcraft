@@ -49,6 +49,7 @@ mod solver_diagnostic;
 pub mod units;
 pub mod usage;
 pub mod view;
+mod yield_strength;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
