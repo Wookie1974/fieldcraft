@@ -452,13 +452,52 @@ fn steps_and_sections_that_do_not_follow_the_tables_refuse_them_by_name() {
         let errors = [
             solve_frequency(&block(d.clone(), modes).model, None, &FrequencyOptions::default(), &limits).err().map(|e| e.to_string()),
             solve_buckle(&block(d.clone(), Procedure::Buckle { modes: 1, shift: None }).model, None, &limits).err().map(|e| e.to_string()),
-            solve_nonlinear(&block(d.clone(), Procedure::NonlinearStatic(NonlinearStatic::default())).model, None, &limits)
-                .err()
-                .map(|e| e.to_string()),
         ];
         for e in errors {
             let e = e.expect("refused");
             assert!(e.contains("`Mat`") && e.contains(what) && e.contains("not follow yet"), "{e}");
+        }
+    }
+}
+
+/// Without nonlinear geometry an elastic body is the linear problem at the end temperatures, so the
+/// step ends on the linear solver's solution, whatever its increments, with every table acting; and
+/// at finite strain, on it as the load vanishes.
+#[test]
+fn a_nonlinear_step_ends_on_the_linear_solution_at_its_temperatures() {
+    for (kind, f, name) in variants() {
+        let run = |procedure: Procedure| {
+            let mut g = grid([3, 2, 2], kind, |p| [0.1 * p[0], 0.03 * p[1] + 0.005 * p[0] * p[2], 0.03 * p[2]]);
+            let d = TemperatureDependent {
+                young: Some(falling()),
+                poisson: Some(table(&[[T0, 0.27], [T1, 0.33]])),
+                expansion: Some(MeanExpansion { table: table(&[[T0, 11e-6], [T1, 14e-6]]), reference_temperature: T0 }),
+                ..TemperatureDependent::default()
+            };
+            let mut m = material(0.3, d);
+            if let Some(t) = &mut m.thermal {
+                t.reference_temperature = T0 + 10.0;
+            }
+            g.define(iso(E0, 0.3), None, f, procedure);
+            g.model.replace_material("Mat", m).unwrap();
+            field(&mut g, format!("{T0} + 3000 * x + 900 * y"));
+            g.fixed("root", |p| near(p[0], 0.0));
+            g.face_set("end", |p| near(p[0], 1.0));
+            g.load("pull", Load::Traction { set: "end".into(), vector: [3e7, 1e6, 0.0] });
+            g
+        };
+        let linear = solve(&run(Procedure::Static {}));
+        for increment in [1.0, 0.3] {
+            let small =
+                NonlinearStatic { nonlinear_geometry: false, initial_increment: increment, max_increment: increment, ..NonlinearStatic::default() };
+            let r = solve_nonlinear(&run(Procedure::NonlinearStatic(small)).model, None, &Limits::default()).unwrap();
+            let size = |v: &[[f64; 3]]| v.iter().flatten().fold(0.0f64, |m, x| m.max(x.abs()));
+            let gap: Vec<[f64; 3]> = r.displacement.iter().zip(&linear.displacement).map(|(a, b)| [a[0] - b[0], a[1] - b[1], a[2] - b[2]]).collect();
+            assert!(size(&gap) < 1e-8 * size(&linear.displacement), "{name}: {:.1e}", size(&gap) / size(&linear.displacement));
+            for (a, b) in r.stress.iter().flatten().zip(linear.stress.iter().flatten()) {
+                assert!((a - b).abs() < 1e-7 * E0 * 1e-3, "{name}: {a} vs {b}");
+            }
+            assert!(r.warnings.is_empty() && r.table_ranges.is_empty(), "{name}: {:?} {:?}", r.warnings, r.table_ranges);
         }
     }
 }

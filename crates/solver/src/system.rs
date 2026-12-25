@@ -706,7 +706,7 @@ impl Mesh {
                 material
                     .refuse_structural_tables(
                         &section.material,
-                        "this kind of step (only linear static and coupled temperature–displacement steps do)",
+                        "this kind of step (only linear and nonlinear static and coupled temperature–displacement steps do)",
                     )
                     .map_err(Error::NotSupported)?;
             }

@@ -288,17 +288,161 @@ fn equal_curves_and_a_step_without_temperatures_give_the_plain_table() {
     assert!(tabled.warnings.iter().any(|w| w.contains("`Mat` keeps the hardening curve")), "{:?}", tabled.warnings);
 }
 
-#[test]
-fn hardening_curves_need_a_stress_free_temperature_and_a_nonlinear_step_follows_no_other_table() {
-    let refused = |m: Material| {
-        let g = pulled(ElementKind::Hex8, Formulation::default(), NonlinearStatic::default(), m, 0.05, Some(500.0));
-        solve_nonlinear(&g.model, Some("Step"), &Limits::default()).unwrap_err().to_string()
-    };
+/// The elastic tables used with the curves: E, ν and the mean expansion from 300 K to 700 K.
+fn elastic(d: TemperatureDependent) -> TemperatureDependent {
+    let table = |a: f64, b: f64| TemperatureTable(vec![[COLD, a], [HOT, b]]);
+    let expansion = Some(MeanExpansion { table: table(1.1e-5, 1.5e-5), reference_temperature: COLD });
+    TemperatureDependent { young: Some(table(200_000.0, 140_000.0)), poisson: Some(table(0.28, 0.34)), expansion, ..d }
+}
+
+fn expanding_hardening() -> Material {
     let m = hardening(curves()[0].clone(), both());
-    let e = refused(Material { thermal: None, ..m.clone() });
+    let thermal = m.thermal.map(|t| Thermal { expansion: Some(Directional::Isotropic(1.1e-5)), ..t });
+    Material { thermal, temperature_dependent: m.temperature_dependent.map(elastic), ..m }
+}
+
+/// All the tables together: a bar pulled to a fixed length at 500 K, half-way between the curves, has
+/// ε = ε_th + σ/E + ε_p with E = 170 GPa, ε_th = 1.3e-5 · 200 and σ on the average curve; at finite
+/// strain the same in the logarithmic strain of the mechanical stretch, for the Kirchhoff stress.
+#[test]
+fn elastic_and_expansion_tables_combine_with_the_hardening_curves() {
+    let [cold, hot] = curves();
+    let (e, thermal) = (170_000.0, 1.3e-5 * 200.0);
+    let average = |ep: f64| 0.5 * (on(&cold, ep) + on(&hot, ep));
+    let stress = |mechanical: f64| {
+        let knots = [0.0, 0.02, 0.05, 0.1];
+        knots
+            .windows(2)
+            .find_map(|w| {
+                let h = (average(w[1]) - average(w[0])) / (w[1] - w[0]);
+                let ep = (e * mechanical - average(w[0]) + h * w[0]) / (e + h);
+                (ep <= w[1]).then(|| average(w[0]) + h * (ep - w[0]))
+            })
+            .unwrap()
+    };
+    let hybrid = Formulation { hybrid: true, ..Formulation::default() };
+    let mut elements = variants();
+    elements.extend([(ElementKind::Hex8, hybrid, "hex8 hybrid"), (ElementKind::Hex20, hybrid, "hex20 hybrid")]);
+    for (kind, formulation, name) in elements {
+        for strain in [0.01, 0.045] {
+            let small = NonlinearStatic { nonlinear_geometry: false, ..NonlinearStatic::default() };
+            let r = solve(&pulled(kind, formulation, small, expanding_hardening(), strain, Some(500.0)));
+            let want = stress(strain - thermal);
+            for s in &r.stress {
+                assert!((s[0] - want).abs() < 1e-6 * want && s[1].abs() < 1e-6 * want, "{name} ε = {strain}: {s:?} vs {want}");
+            }
+            let r = solve(&pulled(kind, formulation, NonlinearStatic::default(), expanding_hardening(), strain, Some(500.0)));
+            // τ = J σ with J = det F_m = exp(tr εₑ) = exp((1 − 2ν) τ/E), ν = 0.31.
+            let tau = stress(((1.0 + strain) / (1.0 + thermal)).ln());
+            let want = tau * (-(1.0 - 2.0 * 0.31) * tau / e).exp();
+            for s in &r.stress {
+                assert!((s[0] - want).abs() < 1e-6 * want && s[1].abs() < 1e-6 * want, "{name} finite ε = {strain}: {s:?} vs {want}");
+            }
+        }
+    }
+}
+
+/// A neo-Hookean cube free to grow is stress-free at the stretch 1 + ε_th(T), and held on all faces
+/// takes σ = κ(T) (ϑ⁻³ − 1), as with constants, full and hybrid.
+#[test]
+fn a_hyperelastic_block_follows_its_bulk_modulus_and_mean_expansion() {
+    let table = |a: f64, b: f64| TemperatureTable(vec![[COLD, a], [HOT, b]]);
+    let d = TemperatureDependent {
+        young: Some(table(10.0, 6.0)),
+        poisson: Some(table(0.3, 0.4)),
+        expansion: Some(MeanExpansion { table: table(1e-4, 3e-4), reference_temperature: COLD - 100.0 }),
+        ..TemperatureDependent::default()
+    };
+    // At 600 K: E = 7, ν = 0.375, and α(600) (600 − 200) − α(300) (300 − 200) = 2.5e-4 · 400 − 1e-4 · 100.
+    let (kappa, theta) = (7.0 / (3.0 * 0.25), 1.0f64 + 0.09);
+    for formulation in [Formulation::default(), Formulation { hybrid: true, ..Formulation::default() }] {
+        let mut g = grid([2, 2, 2], ElementKind::Hex20, |x| x);
+        g.define(iso(10.0, 0.3), None, formulation, Procedure::NonlinearStatic(NonlinearStatic::default()));
+        let thermal = Thermal { expansion: Some(Directional::Isotropic(1e-4)), reference_temperature: COLD, ..Thermal::default() };
+        let m = Material {
+            elastic: Some(iso(10.0, 0.3)),
+            hyperelastic: Some(Hyperelastic::NeoHookean {}),
+            thermal: Some(thermal),
+            temperature_dependent: Some(d.clone()),
+            ..Material::default()
+        };
+        g.model.replace_material("Mat", m).unwrap();
+        symmetric(&mut g);
+        heat_all(&mut g, 600.0);
+        let r = solve(&g);
+        for (label, u) in r.nodes.iter().zip(&r.displacement) {
+            let x = g.model.node(*label).unwrap().xyz;
+            assert!((0..3).all(|k| (u[k] - (theta - 1.0) * x[k]).abs() < 1e-9), "{formulation:?} node {label}: {u:?}");
+        }
+        assert!(r.stress.iter().flatten().all(|s| s.abs() < 1e-9 * kappa), "{formulation:?}: {:?}", r.stress[0]);
+        g.symmetry("x1", Symmetry::X, |x| near(x[0], 1.0));
+        g.symmetry("y1", Symmetry::Y, |x| near(x[1], 1.0));
+        g.symmetry("z1", Symmetry::Z, |x| near(x[2], 1.0));
+        let want = kappa * (theta.powi(-3) - 1.0);
+        for s in &solve(&g).stress {
+            assert!((0..3).all(|k| (s[k] - want).abs() < 1e-9 * kappa), "{formulation:?}: {s:?} vs {want}");
+        }
+    }
+}
+
+/// Constant tables give the constants' result bit for bit in a varying temperature: elastic,
+/// neo-Hookean and plastic, full, incompatible and hybrid.
+#[test]
+fn constant_elastic_tables_change_nothing_in_a_nonlinear_step() {
+    let flat = |v: f64| TemperatureTable(vec![[200.0, v], [900.0, v]]);
+    let tables = TemperatureDependent {
+        young: Some(flat(200_000.0)),
+        poisson: Some(flat(0.3)),
+        expansion: Some(MeanExpansion { table: flat(1.2e-5), reference_temperature: 250.0 }),
+        ..TemperatureDependent::default()
+    };
+    let hybrid = Formulation { hybrid: true, ..Formulation::default() };
+    let plastic = Some(Plastic::Table { points: curves()[0].clone() });
+    let neo = Some(Hyperelastic::NeoHookean {});
+    for (formulation, plastic, hyperelastic) in [
+        (Formulation::default(), None, None),
+        (incompatible(), None, neo),
+        (hybrid, None, neo),
+        (Formulation::default(), plastic.clone(), None),
+        (hybrid, plastic, None),
+    ] {
+        let run = |tables: Option<TemperatureDependent>| {
+            let base = hardening(curves()[0].clone(), Vec::new());
+            let thermal = base.thermal.map(|t| Thermal { expansion: Some(Directional::Isotropic(1.2e-5)), ..t });
+            let m = Material { plastic: plastic.clone(), hyperelastic, thermal, temperature_dependent: tables, ..base };
+            let mut g = pulled(ElementKind::Hex8, formulation, NonlinearStatic::default(), m, 0.05, None);
+            g.node_set("everything", |_| true);
+            let (target, expression) = (Target::Set("everything".into()), "310 + 380 * x * y".into());
+            g.load("heat", Load::TemperatureField { target, expression, length_unit: "m".into(), temperature_unit: "K".into() });
+            solve(&g)
+        };
+        let (plain, tabled) = (run(None), run(Some(tables.clone())));
+        assert_eq!((&plain.displacement, &plain.stress), (&tabled.displacement, &tabled.stress), "{formulation:?} {hyperelastic:?}");
+        assert!(tabled.warnings.is_empty() && tabled.table_ranges.is_empty());
+    }
+}
+
+#[test]
+fn what_a_nonlinear_step_says_and_refuses_of_its_tables() {
+    let one = |m: Material, temperature| pulled(ElementKind::Hex8, Formulation::default(), NonlinearStatic::default(), m, 0.05, temperature);
+    let refused = |m: Material| solve_nonlinear(&one(m, Some(500.0)).model, Some("Step"), &Limits::default()).unwrap_err().to_string();
+    let e = refused(Material { thermal: None, ..hardening(curves()[0].clone(), both()) });
     assert!(e.contains("`Mat`") && e.contains("stress-free temperature"), "{e}");
-    let young = Some(TemperatureTable(vec![[COLD, 2e5], [HOT, 1.5e5]]));
-    let e =
-        refused(Material { temperature_dependent: Some(TemperatureDependent { young, hardening: both(), ..TemperatureDependent::default() }), ..m });
-    assert!(e.contains("Young's modulus") && !e.contains("hardening"), "{e}");
+    // C01 fits the shear modulus cold and not hot.
+    let cold_shear = 200_000.0 / 2.6;
+    let rubber = Material {
+        plastic: None,
+        hyperelastic: Some(Hyperelastic::MooneyRivlin { c01: 0.45 * cold_shear }),
+        temperature_dependent: Some(elastic(TemperatureDependent::default())),
+        ..expanding_hardening()
+    };
+    let e = refused(rubber);
+    assert!(e.contains("`Mat` at 700 K") && e.contains("C01"), "{e}");
+    // Without temperatures every constant holds; beyond the tables each is named.
+    let r = solve(&one(expanding_hardening(), None));
+    assert!(["hardening curve", "elastic constants"].iter().all(|w| r.warnings.iter().any(|x| x.contains(w))), "{:?}", r.warnings);
+    let r = solve(&one(expanding_hardening(), Some(800.0)));
+    let [range] = r.table_ranges.as_slice() else { panic!("{:?}", r.table_ranges) };
+    let names: Vec<&str> = range.tables.iter().map(|t| t.0.as_str()).collect();
+    assert_eq!((names, range.points), (vec!["Young's modulus", "Poisson's ratio", "expansion", "hardening curve"], Some([8, 8])));
 }

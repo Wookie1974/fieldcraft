@@ -1070,7 +1070,8 @@ fn tetrahedron(
             }
             let j = fieldcraft_fem::dense::det3(&f);
             let pressure = if model.is_decoupled() {
-                let p: Option<f64> = t.nodes.iter().map(|n| model.volumetric(ratio.get(*n).copied().unwrap_or(1.0), false).map(|(p, _)| p)).sum();
+                let p: Option<f64> =
+                    t.nodes.iter().map(|n| model.volumetric(ratio.get(*n).copied().unwrap_or(1.0), None, false).map(|(p, _)| p)).sum();
                 p.map(|p| p / 4.0)
             } else {
                 None

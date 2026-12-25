@@ -10,8 +10,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use fieldcraft_fem::constitutive::{MaterialModel, Varying};
 use fieldcraft_fem::{AtPoints, MeanStrain};
-use fieldcraft_model::{Elastic, Material, MeanExpansion, TableRange, TemperatureDependent};
+use fieldcraft_model::{Elastic, Hyperelastic, Material, MeanExpansion, TableRange, TemperatureDependent};
 
 use crate::system::{Bar, Elem, Mesh};
 use crate::{Error, Result};
@@ -85,6 +86,35 @@ impl Tables {
     fn constants(&self, kelvin: f64) -> (f64, f64) {
         let read = |table: &Option<fieldcraft_model::TemperatureTable>, constant| table.as_ref().map_or(constant, |t| t.value(kelvin));
         (read(&self.elastic.young, self.young), read(&self.elastic.poisson, self.poisson))
+    }
+
+    /// The model of a nonlinear step at the temperature of each point, from the constants' `base` and
+    /// the large-strain option it was made with, which must fit the shear modulus at every
+    /// temperature.
+    pub fn varying(&self, base: MaterialModel, hyperelastic: Option<Hyperelastic>) -> Result<MaterialModel> {
+        let (young, poisson) = (self.elastic.young.clone(), self.elastic.poisson.clone());
+        let v = Varying { young, poisson, constants: (self.young, self.poisson), hyperelastic, base };
+        if let Some(h) = &hyperelastic {
+            // Between two table points E and 1 + ν are linear, so μ = E / (2 (1 + ν)) is monotonic there
+            // and its extremes are at the points.
+            for [kelvin, _] in v.young.iter().chain(&v.poisson).flat_map(|t| &t.0) {
+                let (young, poisson) = v.moduli(*kelvin);
+                h.validate(Hyperelastic::moduli(young, poisson).0)
+                    .map_err(|e| Error::Invalid(format!("material `{}` at {kelvin} K: {e}", self.material)))?;
+            }
+        }
+        Ok(MaterialModel::Varying(Arc::new(v)))
+    }
+
+    /// The expansion table, if there is one.
+    pub fn expansion(&self) -> Option<&Arc<MeanExpansion>> {
+        self.expansion.as_ref()
+    }
+
+    /// The temperature a body starts at in a nonlinear step; zero kelvin where the material gives
+    /// none, which a step with temperatures refuses.
+    pub fn start(&self) -> f64 {
+        self.reference.unwrap_or(0.0)
     }
 
     /// The expansion table of an element's thermal strain, from the nodal temperatures `start`.

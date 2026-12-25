@@ -393,7 +393,7 @@ const TEMPERATURE_DEPENDENT: Field = group(
         .help("Hardening curves at rising temperatures, at least 2, for nonlinear static steps; linear in the temperature between two. Needs plasticity given as a table."),
     ],
 )
-.help("Elastic constants and expansion that follow the temperature, linear between rows of rising temperature and the end value outside them. Linear static and coupled steps follow them in solid, 2D and truss elements; other steps, shells, beams and the decks refuse the material. The factor of safety reads the yield strength at each node's temperature.");
+.help("Elastic constants and expansion that follow the temperature, linear between rows of rising temperature and the end value outside them. Linear static and coupled steps follow them in solid, 2D and truss elements, nonlinear static steps in solid and 2D ones; other steps, shells, beams and the decks refuse the material. The factor of safety reads the yield strength at each node's temperature.");
 
 /// What a material's optional groups are called in its form.
 const BEHAVIOUR: &str = "behaviour";

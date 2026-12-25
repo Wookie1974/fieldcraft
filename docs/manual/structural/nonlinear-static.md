@@ -261,8 +261,18 @@ det F_m), and the reported strain is the total logarithmic one. The linear stret
 α the engineering coefficient, so a free body grows by exactly α ΔT. Without nonlinear geometry
 the split is additive, ε_m = ε − α ΔT, and elastic elements on their linear stiffness take the
 equivalent nodal forces as a dead load. A Johnson–Cook material softens at the point's
-temperature. The expansion coefficient and the elastic constants are constant in temperature: a
-material with tables of those is refused by name ([linear static](linear-static.md) follows them).
+temperature.
+
+**Elastic constants and expansion over the temperature.** The `young`, `poisson` and `expansion`
+tables of [linear static steps](linear-static.md#elastic-constants-that-follow-the-temperature) act
+here too, in elastic, hyperelastic and plastic materials, at each integration point's temperature at
+the current load factor. The stress is that of the elastic strain with the current constants (Boley
+& Weiner 1960), so heating a strained point changes its stress with its modulus. The thermal strain
+is the mean coefficient's, ε_th = α(T) (T − T_ref) − α(T_i) (T_i − T_ref) in place of α ΔT, with T_i
+the stress-free temperature. An elastic element with tables is evaluated at every iteration even
+without nonlinear geometry, since its stiffness is not proportional to the load factor. A hybrid
+element projects U′(θ) with each point's own bulk modulus. The C₀₁ of a Mooney–Rivlin material must
+fit the shear modulus at every temperature of its tables.
 
 **Hardening over the temperature.** Beside a tabulated plasticity, `temperature_dependent` takes
 2 to 64 hardening curves at rising temperatures:
@@ -618,6 +628,7 @@ Tests:
 
 ## References
 
+- B. A. Boley, J. H. Weiner. *Theory of Thermal Stresses.* Wiley, 1960.
 - M. Itskov. *On the applicability of generalized strain measures in large strain plasticity.* Trends and Applications of Mathematics to Mechanics, pp. 101–113, 2005. doi:[10.1007/88-470-0354-7_10](https://doi.org/10.1007/88-470-0354-7_10), eq. (60), Fig. 1.
 - C. Miehe, N. Apel, M. Lambrecht. *Anisotropic additive plasticity in the logarithmic strain space: modular kinematic formulation and implementation based on incremental minimization principles for standard materials.* CMAME 191:5383–5425, 2002. doi:10.1016/S0045-7825(02)00438-3.
 - K.-J. Bathe. *Finite Element Procedures*, 2nd ed., 2014 (§8.4).

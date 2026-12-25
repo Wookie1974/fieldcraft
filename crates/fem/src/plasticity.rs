@@ -47,6 +47,7 @@
 //! engineering shears.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use fieldcraft_model::{Damage, Elastic, Hardening, HardeningCurve, Plastic};
 
@@ -71,7 +72,7 @@ pub enum Flow {
     /// Isotropic hardening by (plastic strain, yield stress) points, constant after the last.
     Table(Vec<(f64, f64)>),
     /// Tables over the temperature.
-    Curves(Curves),
+    Curves(Arc<Curves>),
     JohnsonCook {
         a: f64,
         b: f64,
@@ -305,15 +306,22 @@ impl J2 {
             && !curves.is_empty()
         {
             let curves = curves.iter().map(|c| (c.temperature, c.points.iter().map(|p| (p.strain, p.stress)).collect())).collect();
-            self.flow = Some(Flow::Curves(Curves { constant: constant.clone(), curves, start }));
+            self.flow = Some(Flow::Curves(Arc::new(Curves { constant: constant.clone(), curves, start })));
         }
         self
+    }
+
+    /// The material with the elastic constants `young` and `poisson` in place of its own, its
+    /// plasticity unchanged.
+    pub fn with_moduli(&self, young: f64, poisson: f64) -> Result<J2> {
+        let elastic = J2::from_model(&Elastic::Isotropic { young, poisson }, None, None)?;
+        Ok(J2 { flow: self.flow.clone(), damage: self.damage, heating: self.heating, ..elastic })
     }
 
     /// The hardening curves over the temperature, if the material has them.
     pub fn curves(&self) -> Option<&Curves> {
         match &self.flow {
-            Some(Flow::Curves(c)) => Some(c),
+            Some(Flow::Curves(c)) => Some(c.as_ref()),
             _ => None,
         }
     }
@@ -336,7 +344,7 @@ impl J2 {
     pub fn initial_temperature(&self) -> f64 {
         match self.flow {
             Some(Flow::JohnsonCook { room, .. }) => room,
-            Some(Flow::Curves(Curves { start, .. })) => start,
+            Some(Flow::Curves(ref c)) => c.start,
             _ => 0.0,
         }
     }

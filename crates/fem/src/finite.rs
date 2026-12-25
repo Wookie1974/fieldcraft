@@ -38,7 +38,8 @@
 //! iteration the spatial tangent is J_θ c_m, so the loops run unchanged on the thermally
 //! expanded volume J_θ dV₀ (the mixed elements project det F_m on it). The linear stretch
 //! 1 + α ΔT is the engineering definition of α, so a free body grows by exactly α ΔT. At small
-//! strain the split is additive, ε_m = ε − α ΔT. Reported strains are the total ones.
+//! strain the split is additive, ε_m = ε − α ΔT. A mean coefficient that follows the temperature
+//! gives its ε_th(T) in place of α ΔT ([`fieldcraft_model::MeanExpansion`]). Reported strains are the total ones.
 //!
 //! **Small strain** ([`Kinematics::Small`], a step without nonlinear geometry with an inelastic
 //! material): the same loops on the linear kinematics, ε = sym ∇u with the reference gradients,
@@ -96,6 +97,10 @@
 //! tangent's negative pivots.)
 //! Plane stress stays refused, with or without the modes.
 
+use std::sync::Arc;
+
+use fieldcraft_model::MeanExpansion;
+
 use crate::constitutive::{MaterialModel, Response, add_pressure, logarithmic_strain};
 use crate::dense::{Cholesky, Matrix, inverse3};
 use crate::element::{Formulation, PointStress, Solid, accumulate_symmetric, b_block};
@@ -127,6 +132,8 @@ pub enum Kinematics {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Temperature {
     pub alpha: [f64; 3],
+    /// An expansion that follows the temperature, in place of `alpha`.
+    pub mean: Option<Arc<MeanExpansion>>,
     pub reference: f64,
     pub nodal: Vec<f64>,
 }
@@ -155,7 +162,10 @@ impl Heat {
     fn at(t: Option<&Temperature>, n: &[f64]) -> Result<Heat> {
         let Some(t) = t else { return Ok(Heat { temperature: None, stretch: [1.0; 3] }) };
         let temperature: f64 = t.nodal.iter().zip(n).map(|(a, b)| a * b).sum();
-        let stretch = t.alpha.map(|a| 1.0 + a * (temperature - t.reference));
+        let stretch = match &t.mean {
+            Some(m) => [1.0 + m.strain(t.reference, temperature - t.reference); 3],
+            None => t.alpha.map(|a| 1.0 + a * (temperature - t.reference)),
+        };
         if !stretch.iter().all(|v| *v > 0.0 && v.is_finite()) {
             return Err(Error::Degenerate(format!("the thermal stretches {stretch:?} at T = {temperature} are not positive")));
         }
@@ -648,7 +658,7 @@ impl Solid<'_> {
             if !(th > 0.0 && th.is_finite()) {
                 return Err(inverted(self.ty.kind.name(), th));
             }
-            let (dp, ddp) = m.volumetric(th, small).ok_or_else(|| Error::Invalid("volumetric response".into()))?;
+            let (dp, ddp) = m.volumetric(th, p.temperature, small).ok_or_else(|| Error::Invalid("volumetric response".into()))?;
             for a in 0..np {
                 pressure[a] += p.weight * nb[a] * dp;
                 for b in 0..np {
@@ -1138,7 +1148,19 @@ impl Plane<'_> {
         if !(theta > 0.0 && theta.is_finite()) {
             return Err(inverted(&format!("2D {}", self.ty.kind.name()), theta));
         }
-        let (pressure, stiffness) = m.volumetric(theta, small).ok_or_else(|| Error::Invalid("volumetric response".into()))?;
+        let at = |t| m.volumetric(theta, t, small).ok_or_else(|| Error::Invalid("volumetric response".into()));
+        let (pressure, stiffness) = if m.follows_temperature() {
+            // The bulk modulus varies over the element: the means of U′(θ) and U″(θ), as the solids'
+            // projection with a constant pressure function.
+            let mut mean = (0.0, 0.0);
+            for p in points {
+                let (dp, ddp) = at(p.heat.temperature)?;
+                mean = (mean.0 + p.dv * dp / volume, mean.1 + p.dv * ddp / volume);
+            }
+            mean
+        } else {
+            at(None)?
+        };
         let mut out = Vec::with_capacity(points.len());
         for (i, p) in points.iter().enumerate() {
             let (c, u) = (point_history(committed, len, i), updated.get_mut(i * len..(i + 1) * len).unwrap_or_default());
@@ -1243,8 +1265,10 @@ impl Plane<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::constitutive::Varying;
     use crate::material::isotropic;
     use fieldcraft_model::ElementKind;
+    use fieldcraft_model::TemperatureTable;
 
     fn hex20() -> Vec<[f64; 3]> {
         let mut x: Vec<[f64; 3]> = crate::shape::HEX_CORNERS.iter().map(|c| [c[0] + 1.0, 0.5 * c[1] + 1.0, 0.8 * c[2]]).collect();
@@ -1599,9 +1623,24 @@ mod tests {
         .unwrap();
         let plastic = MaterialModel::Plastic(std::sync::Arc::new(j2));
         let neo = MaterialModel::NeoHookean { shear: 300.0, bulk: 3000.0 };
+        let table = |a: f64, b: f64| Some(TemperatureTable(vec![[-40.0, a], [80.0, b]]));
+        let varying = |base: &MaterialModel, hyperelastic| {
+            let base = base.clone();
+            MaterialModel::Varying(Arc::new(Varying {
+                young: table(1500.0, 500.0),
+                poisson: table(0.2, 0.45),
+                constants: (1.0, 0.0),
+                hyperelastic,
+                base,
+            }))
+        };
+        let soft = varying(&neo, Some(fieldcraft_model::Hyperelastic::NeoHookean {}));
+        let hot = varying(&plastic, None);
+        let mean = MeanExpansion { table: TemperatureTable(vec![[-40.0, 1e-3], [80.0, 3e-3]]), reference_temperature: 0.0 };
         let x20 = hex20();
         let field = |n: usize| Temperature {
             alpha: [1e-3, 2e-3, 1.5e-3],
+            mean: None,
             reference: 20.0,
             nodal: (0..n).map(|i| 20.0 + 40.0 * (i as f64 * 0.37).sin()).collect(),
         };
@@ -1609,17 +1648,25 @@ mod tests {
             let solid = Solid::new(ElementKind::Hex20, &x20, f).unwrap();
             let points = solid.rule().points().len();
             let t = field(20);
-            for (m, kin, len) in [(&neo, Kinematics::Finite, 0), (&plastic, Kinematics::Finite, HISTORY), (&plastic, Kinematics::Small, HISTORY)] {
+            let warm = Temperature { mean: Some(Arc::new(mean.clone())), ..t.clone() };
+            for (m, kin, len, t) in [
+                (&neo, Kinematics::Finite, 0, &t),
+                (&plastic, Kinematics::Finite, HISTORY, &t),
+                (&plastic, Kinematics::Small, HISTORY, &t),
+                (&soft, Kinematics::Finite, 0, &warm),
+                (&hot, Kinematics::Finite, HISTORY, &warm),
+                (&hot, Kinematics::Small, HISTORY, &warm),
+            ] {
                 let u = displacement(20, 0.03);
                 let committed = vec![0.0; points * len];
-                let k = solid.nonlinear(m, &u, kin, Some(&t), &committed, &mut committed.clone(), true).unwrap().tangent.unwrap();
+                let k = solid.nonlinear(m, &u, kin, Some(t), &committed, &mut committed.clone(), true).unwrap().tangent.unwrap();
                 let scale = k.data.iter().fold(0.0f64, |a, v| a.max(v.abs()));
                 let h = if kin == Kinematics::Small { 1e-9 } else { 1e-7 };
                 for j in 0..60 {
                     let shifted = |s: f64| {
                         let mut v = u.clone();
                         v[j / 3][j % 3] += s;
-                        solid.nonlinear(m, &v, kin, Some(&t), &committed, &mut committed.clone(), false).unwrap().force
+                        solid.nonlinear(m, &v, kin, Some(t), &committed, &mut committed.clone(), false).unwrap().force
                     };
                     let (p, q) = (shifted(h), shifted(-h));
                     for i in 0..60 {
@@ -1629,7 +1676,7 @@ mod tests {
                 }
             }
             // Free expansion by a uniform 150 degrees: no force, no stress.
-            let uniform = Temperature { alpha: [1e-3, 2e-3, 1.5e-3], reference: 20.0, nodal: vec![170.0; 20] };
+            let uniform = Temperature { alpha: [1e-3, 2e-3, 1.5e-3], mean: None, reference: 20.0, nodal: vec![170.0; 20] };
             let stretch = uniform.alpha.map(|a| 1.0 + 150.0 * a);
             let u: Vec<[f64; 3]> = x20.iter().map(|x| std::array::from_fn(|k| (stretch[k] - 1.0) * x[k])).collect();
             let r = solid.nonlinear(&neo, &u, Kinematics::Finite, Some(&uniform), &[], &mut [], false).unwrap();
@@ -1895,7 +1942,7 @@ mod tests {
             Plane::new(ElementKind::Quad8, &quad8, Formulation::Full, Theory::GeneralizedPlaneStrain { thickness: 0.7, reference: [0.0, 0.0] })
                 .unwrap();
         let affine: Vec<[f64; 2]> = quad8.iter().map(|p| [0.2 * p[0], 0.2 * p[1]]).collect();
-        let heat = Temperature { alpha: [0.1; 3], reference: 0.0, nodal: vec![2.0; 8] };
+        let heat = Temperature { alpha: [0.1; 3], mean: None, reference: 0.0, nodal: vec![2.0; 8] };
         let f = grown.nonlinear_with_reference(&neo, &affine, &[0.2 * 0.7, 0.0, 0.0], Kinematics::Finite, Some(&heat), &[], &mut [], false).unwrap();
         assert!(f.force.iter().all(|v| v.abs() < 1e-9 * 300.0), "{:?}", f.force);
     }
@@ -1952,6 +1999,37 @@ mod tests {
             let k = plane.finite_strain(&svk, &[[0.0; 2]; 4], &[0.0; 4], &mut [0.0; 4], true).unwrap().tangent.unwrap();
             for (a, b) in k.data.iter().zip(&plane.stiffness(&d).unwrap().data) {
                 assert!((a - b).abs() < 1e-9 * 1000.0, "{theory:?}: {a} vs {b}");
+            }
+        }
+    }
+
+    /// The one-pressure 2D element with a bulk modulus that varies over it through the temperature.
+    #[test]
+    fn a_varying_bulk_modulus_keeps_the_2d_hybrid_tangent_consistent() {
+        let x = [[1.0, 0.0, 0.0], [2.0, 0.1, 0.0], [2.2, 1.0, 0.0], [0.9, 1.1, 0.0]];
+        let hyperelastic = Some(fieldcraft_model::Hyperelastic::NeoHookean {});
+        let table = |a: f64, b: f64| Some(TemperatureTable(vec![[0.0, a], [100.0, b]]));
+        let base = MaterialModel::NeoHookean { shear: 1.0, bulk: 1.0 };
+        let v = Varying { young: table(1500.0, 500.0), poisson: table(0.3, 0.45), constants: (1.0, 0.0), hyperelastic, base };
+        let m = MaterialModel::Varying(Arc::new(v));
+        let t = Temperature { alpha: [1e-4; 3], mean: None, reference: 0.0, nodal: vec![10.0, 90.0, 60.0, 30.0] };
+        for theory in [Theory::PlaneStrain { thickness: 2.0 }, Theory::Axisymmetric] {
+            let plane = Plane::new(ElementKind::Quad4, &x, Formulation::Hybrid { pressures: 1 }, theory).unwrap();
+            let u: Vec<[f64; 2]> = displacement(4, 0.06).iter().map(|v| [v[0], v[1]]).collect();
+            let run = |u: &[[f64; 2]], tangent| plane.nonlinear(&m, u, Kinematics::Finite, Some(&t), &[], &mut [], tangent).unwrap();
+            let k = run(&u, true).tangent.unwrap();
+            let scale = k.data.iter().fold(0.0f64, |a, v| a.max(v.abs()));
+            for j in 0..8 {
+                let shifted = |s: f64| {
+                    let mut v = u.clone();
+                    v[j / 2][j % 2] += s;
+                    run(&v, false).force
+                };
+                let (p, q) = (shifted(1e-6), shifted(-1e-6));
+                for i in 0..8 {
+                    let numeric = (p[i] - q[i]) / 2e-6;
+                    assert!((numeric - k.get(i, j)).abs() < 1e-6 * scale, "{theory:?} {i} {j}: {numeric} vs {}", k.get(i, j));
+                }
             }
         }
     }

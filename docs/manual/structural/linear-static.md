@@ -119,7 +119,8 @@ beside the constants, each `[[temperature, value], …]` with 2 to 256 points of
 - A node takes the step's temperature, or else its initial one, or else the stress-free
   temperature. A step without any temperature uses the constants and warns.
 - Solid, 2D and truss elements follow the tables, in linear static and coupled
-  temperature–displacement steps. Shell and beam sections, every other step and the deck writers
+  temperature–displacement steps. They act in [nonlinear steps](nonlinear-static.md) too.
+  Shell and beam sections, every other step and the deck writers
   refuse the material by name. The [grid solver](grid-static.md) uses the constants and warns.
 - The tables need isotropic constants. The yield strength of the factor of safety can follow the
   temperature too ([below](#factor-of-safety)); hardening curves

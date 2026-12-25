@@ -45,9 +45,10 @@
 //!   additive radial return (small strain, [`MaterialModel::small_strain`]); decoupled too, the
 //!   return deviatoric and the Hencky volume K/2 (ln J)².
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
-use fieldcraft_model::{Elastic, Hyperelastic};
+use fieldcraft_model::{Elastic, Hyperelastic, TemperatureTable};
 
 use crate::dense::det3;
 use crate::elastoplastic;
@@ -87,6 +88,44 @@ pub enum MaterialModel {
     },
     /// Von Mises plasticity (shared: one per material, whatever the element count).
     Plastic(Arc<J2>),
+    /// Any of the others with elastic constants or an expansion that follow the temperature.
+    Varying(Arc<Varying>),
+}
+
+/// A material whose isotropic elastic constants follow the temperature: at each point the model
+/// `base` with E(T) and ν(T) in place of its constants. The stress is that of the elastic
+/// strain at the current temperature (the free energy's derivative, not an integrated rate; B. A.
+/// Boley, J. H. Weiner, *Theory of Thermal Stresses*, Wiley 1960, ch. 1), so heating a strained
+/// point changes its stress with its modulus, and nothing depends on the path but the plastic
+/// strain.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Varying {
+    pub young: Option<TemperatureTable>,
+    pub poisson: Option<TemperatureTable>,
+    /// (E, ν) where there is no table, or no temperature.
+    pub constants: (f64, f64),
+    /// The large-strain option `base` was made with.
+    pub hyperelastic: Option<Hyperelastic>,
+    /// The model of the constants.
+    pub base: MaterialModel,
+}
+
+impl Varying {
+    /// (E, ν) at `kelvin`.
+    pub fn moduli(&self, kelvin: f64) -> (f64, f64) {
+        let read = |table: &Option<TemperatureTable>, constant| table.as_ref().map_or(constant, |t| t.value(kelvin));
+        (read(&self.young, self.constants.0), read(&self.poisson, self.constants.1))
+    }
+
+    /// The model at `temperature`: the constants' without one, or without an elastic table.
+    fn at(&self, temperature: Option<f64>) -> Result<Cow<'_, MaterialModel>> {
+        let Some(kelvin) = temperature.filter(|_| self.young.is_some() || self.poisson.is_some()) else { return Ok(Cow::Borrowed(&self.base)) };
+        let (young, poisson) = self.moduli(kelvin);
+        Ok(Cow::Owned(match &self.base {
+            MaterialModel::Plastic(j2) => MaterialModel::Plastic(Arc::new(j2.with_moduli(young, poisson)?)),
+            _ => MaterialModel::from_elasticity(&crate::material::isotropic(young, poisson)?, self.hyperelastic.as_ref()),
+        }))
+    }
 }
 
 /// The 6 × 6 matrix of the symmetric fourth-order identity 𝕀 (engineering-shear columns).
@@ -173,6 +212,7 @@ impl MaterialModel {
             MaterialModel::NeoHookean { .. } => "neo-Hookean",
             MaterialModel::Polynomial { name, .. } => name,
             MaterialModel::Plastic(_) => "J2 plastic",
+            MaterialModel::Varying(v) => v.base.name(),
         }
     }
 
@@ -180,8 +220,23 @@ impl MaterialModel {
     pub fn history_len(&self) -> usize {
         match self {
             MaterialModel::Plastic(_) => elastoplastic::HISTORY,
+            MaterialModel::Varying(v) => v.base.history_len(),
             _ => 0,
         }
+    }
+
+    /// Whether the material is plastic.
+    pub fn is_plastic(&self) -> bool {
+        match self {
+            MaterialModel::Varying(v) => v.base.is_plastic(),
+            m => matches!(m, MaterialModel::Plastic(_)),
+        }
+    }
+
+    /// Whether the elastic constants or the expansion follow the temperature, so that the
+    /// element's stiffness or thermal strain is not proportional to the step's load factor.
+    pub fn follows_temperature(&self) -> bool {
+        matches!(self, MaterialModel::Varying(_))
     }
 
     /// Whether the response depends on the path (the material keeps history), so the solver
@@ -192,16 +247,16 @@ impl MaterialModel {
 
     /// The equivalent plastic strain in one point's history; `None` for an elastic material.
     pub fn plastic_strain(&self, history: &[f64]) -> Option<f64> {
-        match self {
-            MaterialModel::Plastic(_) => Some(elastoplastic::value(history, elastoplastic::PLASTIC_STRAIN)),
-            _ => None,
-        }
+        self.is_plastic().then(|| elastoplastic::value(history, elastoplastic::PLASTIC_STRAIN))
     }
 
     /// Whether the strain energy splits into isochoric and volumetric parts (what mixed
     /// elements need).
     pub fn is_decoupled(&self) -> bool {
-        !matches!(self, MaterialModel::StVenantKirchhoff(_))
+        match self {
+            MaterialModel::Varying(v) => v.base.is_decoupled(),
+            m => !matches!(m, MaterialModel::StVenantKirchhoff(_)),
+        }
     }
 
     /// The Kirchhoff stress and spatial tangent at deformation gradient `f` and (for
@@ -218,9 +273,10 @@ impl MaterialModel {
                 let t = push_forward(f);
                 Ok(Response { stress: std::array::from_fn(|a| (0..6).map(|b| t[a][b] * s[b]).sum()), tangent: sandwich(&t, d) })
             }
+            MaterialModel::Varying(v) => v.at(temperature)?.response(f, temperature, committed, updated),
             MaterialModel::NeoHookean { .. } | MaterialModel::Polynomial { .. } | MaterialModel::Plastic(_) => {
                 let iso = self.isochoric(f, temperature, committed, updated)?;
-                let (p, dp) = self.volumetric(j, false).ok_or_else(|| Error::Invalid("volumetric response".into()))?;
+                let (p, dp) = self.volumetric(j, None, false).ok_or_else(|| Error::Invalid("volumetric response".into()))?;
                 Ok(add_pressure(&iso, j, p, j * dp))
             }
         }
@@ -234,6 +290,7 @@ impl MaterialModel {
             MaterialModel::NeoHookean { shear, .. } => *shear,
             MaterialModel::Plastic(j2) => return elastoplastic::finite_isochoric(j2, f, temperature, committed, updated),
             MaterialModel::Polynomial { c, .. } => return polynomial_isochoric(c, f),
+            MaterialModel::Varying(v) => return v.at(temperature)?.isochoric(f, temperature, committed, updated),
             MaterialModel::StVenantKirchhoff(_) => {
                 return Err(Error::NotSupported(format!("the isochoric–volumetric split of a {} material", self.name())));
             }
@@ -259,12 +316,14 @@ impl MaterialModel {
         Ok(Response { stress: tau, tangent: c })
     }
 
-    /// U′(J) and U″(J) of a decoupled material's volumetric energy at dilatation J (with
+    /// U′(J) and U″(J) of a decoupled material's volumetric energy at dilatation J and temperature
+    /// `temperature` (with
     /// `small`, J = 1 + tr ε of small strain, where every material's is K/2 (J − 1)²).
-    pub fn volumetric(&self, j: f64, small: bool) -> Option<(f64, f64)> {
+    pub fn volumetric(&self, j: f64, temperature: Option<f64>, small: bool) -> Option<(f64, f64)> {
         match self {
             MaterialModel::NeoHookean { bulk, .. } | MaterialModel::Polynomial { bulk, .. } => Some((bulk * (j - 1.0), *bulk)),
             MaterialModel::Plastic(j2) => elastoplastic::volumetric(j2, j, small),
+            MaterialModel::Varying(v) => v.at(temperature).ok()?.volumetric(j, temperature, small),
             MaterialModel::StVenantKirchhoff(_) => None,
         }
     }
@@ -277,6 +336,7 @@ impl MaterialModel {
     pub fn small_strain(&self, strain: &[f64; 6], temperature: Option<f64>, committed: &[f64], updated: &mut [f64], bulk: bool) -> Result<Response> {
         updated.iter_mut().zip(committed).for_each(|(u, c)| *u = *c);
         match self {
+            MaterialModel::Varying(v) => v.at(temperature)?.small_strain(strain, temperature, committed, updated, bulk),
             MaterialModel::Plastic(j2) => elastoplastic::small(j2, strain, temperature, committed, updated, bulk),
             MaterialModel::StVenantKirchhoff(d) if bulk => Ok(Response { stress: stress(d, strain), tangent: **d }),
             _ => Err(Error::NotSupported(format!("the {} material at small strain{}", self.name(), if bulk { "" } else { " in mixed elements" }))),
