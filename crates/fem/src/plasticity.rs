@@ -14,6 +14,11 @@
 //! rule; H_k the kinematic modulus, so the uniaxial stress rises by H_k Δε_p either way).
 //! - linear hardening: Δε_p = (q* − σ_y)/(3G + H) in closed form;
 //! - a hardening table: piecewise linear, solved exactly segment by segment;
+//! - hardening tables over the temperature: the table at the point's temperature, linear between the
+//!   two nearest curves at each plastic strain (so piecewise linear in the strain again), solved as
+//!   one table; the yield stress of a point that warms falls without plastic strain, and the return
+//!   takes the stress to it (Simo & Hughes 1998, §2.7, for a yield surface that moves with an
+//!   external variable, here at a known temperature);
 //! - Johnson–Cook (rate and temperature dependent): a bracketed scalar Newton iteration with
 //!   bisection safeguard on [0, (q* − σ_y)/(3G)] (the root is in it because σ_y only grows with
 //!   Δε_p), capped at [`MAX_ITERATIONS`].
@@ -41,7 +46,9 @@
 //! Stress 6-vectors hold tensor components (xx, yy, zz, xy, xz, yz), strain increments
 //! engineering shears.
 
-use fieldcraft_model::{Damage, Elastic, Hardening, Plastic};
+use std::borrow::Cow;
+
+use fieldcraft_model::{Damage, Elastic, Hardening, HardeningCurve, Plastic};
 
 use crate::material::von_mises;
 use crate::{Error, Result};
@@ -63,6 +70,8 @@ pub enum Flow {
     },
     /// Isotropic hardening by (plastic strain, yield stress) points, constant after the last.
     Table(Vec<(f64, f64)>),
+    /// Tables over the temperature.
+    Curves(Curves),
     JohnsonCook {
         a: f64,
         b: f64,
@@ -73,6 +82,44 @@ pub enum Flow {
         room: f64,
         melt: f64,
     },
+}
+
+/// Hardening tables (plastic strain, yield stress) at rising temperatures.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Curves {
+    /// The table of a point without a temperature (a NaN one).
+    pub constant: Vec<(f64, f64)>,
+    pub curves: Vec<(f64, Vec<(f64, f64)>)>,
+    /// The temperature a body starts at.
+    pub start: f64,
+}
+
+impl Curves {
+    /// The table at temperature `t`: the end curves outside them, and between two the yield stress
+    /// linear in the temperature at every plastic strain either has a point at.
+    fn at(&self, t: f64) -> Cow<'_, [(f64, f64)]> {
+        let (Some(first), Some(last)) = (self.curves.first(), self.curves.last()) else { return Cow::Borrowed(&self.constant) };
+        if t.is_nan() {
+            return Cow::Borrowed(&self.constant);
+        }
+        if t <= first.0 {
+            return Cow::Borrowed(&first.1);
+        }
+        if t >= last.0 {
+            return Cow::Borrowed(&last.1);
+        }
+        let k = self.curves.partition_point(|c| c.0 <= t);
+        let (Some((ta, a)), Some((tb, b))) = (self.curves.get(k.wrapping_sub(1)), self.curves.get(k)) else { return Cow::Borrowed(&last.1) };
+        let share = (t - ta) / (tb - ta);
+        let mut strains: Vec<f64> = a.iter().chain(b).map(|p| p.0).collect();
+        strains.sort_by(f64::total_cmp);
+        strains.dedup();
+        let between = |e: f64| {
+            let (low, high) = (table(a, e).0, table(b, e).0);
+            (e, low + share * (high - low))
+        };
+        Cow::Owned(strains.into_iter().map(between).collect())
+    }
 }
 
 /// A hypoelastic, possibly plastic, isotropic material.
@@ -146,6 +193,7 @@ impl Flow {
                 }
             }
             Flow::Table(ref points) => table(points, e),
+            Flow::Curves(ref curves) => table(&curves.at(t), e),
             Flow::JohnsonCook { a, b, n, c, m, rate0, room, melt } => {
                 let hardening = a + b * libm::pow(e.max(0.0), n);
                 let d_hardening = if e > 0.0 {
@@ -194,6 +242,27 @@ fn table(points: &[(f64, f64)], e: f64) -> (f64, f64) {
     (points.last().map_or(0.0, |p| p.1), 0.0)
 }
 
+/// The plastic strain increment from plastic strain `e0` on a hardening table for a trial stress `q`
+/// above `yield_now`, `g3` = 3G: on a segment of slope h starting at (e_a, s_a),
+/// q − 3G Δ = s_a + h (e0 + Δ − e_a), walked from the current one.
+fn table_increment(points: &[(f64, f64)], e0: f64, q: f64, yield_now: f64, g3: f64) -> f64 {
+    for w in points.windows(2) {
+        let [(ea, sa), (eb, sb)] = *w else { continue };
+        if eb <= e0 {
+            continue;
+        }
+        let h = (sb - sa) / (eb - ea);
+        let at = sa + h * (e0 - ea);
+        let de = (q - at) / (g3 + h);
+        if e0 + de <= eb {
+            return de.max(0.0);
+        }
+    }
+    // Beyond the table: perfectly plastic at the last stress.
+    let last = points.last().map_or(yield_now, |p| p.1);
+    ((q - last) / g3).max(0.0)
+}
+
 impl J2 {
     /// The material of a model's isotropic elastic constants with its plasticity and damage.
     pub fn from_model(elastic: &Elastic, plastic: Option<&Plastic>, damage: Option<&Damage>) -> Result<J2> {
@@ -229,16 +298,45 @@ impl J2 {
         Ok(J2 { shear, bulk, flow, damage, heating })
     }
 
-    /// Whether the flow stress depends on the temperature (Johnson–Cook softening).
-    pub fn is_temperature_dependent(&self) -> bool {
-        matches!(self.flow, Some(Flow::JohnsonCook { .. }))
+    /// The material with hardening curves over the temperature in place of its table, for a body
+    /// that starts at temperature `start`; unchanged without curves or without a table.
+    pub fn over_temperature(mut self, curves: &[HardeningCurve], start: f64) -> J2 {
+        if let Some(Flow::Table(constant)) = &self.flow
+            && !curves.is_empty()
+        {
+            let curves = curves.iter().map(|c| (c.temperature, c.points.iter().map(|p| (p.strain, p.stress)).collect())).collect();
+            self.flow = Some(Flow::Curves(Curves { constant: constant.clone(), curves, start }));
+        }
+        self
     }
 
-    /// The temperature a point starts at: Johnson–Cook's room temperature; 0 for a law that
+    /// The hardening curves over the temperature, if the material has them.
+    pub fn curves(&self) -> Option<&Curves> {
+        match &self.flow {
+            Some(Flow::Curves(c)) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// Whether the flow stress depends on the temperature (Johnson–Cook softening, hardening
+    /// curves over the temperature).
+    pub fn is_temperature_dependent(&self) -> bool {
+        matches!(self.flow, Some(Flow::JohnsonCook { .. } | Flow::Curves(_)))
+    }
+
+    /// The temperature a point takes in a step without temperatures: Johnson–Cook's room
+    /// temperature, and none (NaN) for hardening curves, which then use the table beside them.
+    pub fn without_temperature(&self) -> f64 {
+        if self.curves().is_some() { f64::NAN } else { self.initial_temperature() }
+    }
+
+    /// The temperature a point starts at: Johnson–Cook's room temperature, the body's for hardening
+    /// curves; 0 for a law that
     /// does not read it (a placeholder, never reported: see `is_temperature_dependent`).
     pub fn initial_temperature(&self) -> f64 {
         match self.flow {
             Some(Flow::JohnsonCook { room, .. }) => room,
+            Some(Flow::Curves(Curves { start, .. })) => start,
             _ => 0.0,
         }
     }
@@ -351,25 +449,8 @@ impl J2 {
         let (e0, t) = (state.plastic_strain, state.temperature);
         match flow {
             Flow::Linear { h, kinematic, .. } => (q - yield_now) / (g3 + if *kinematic { hk } else { *h }),
-            Flow::Table(points) => {
-                // Walk the segments from the current one: on a segment of slope h starting at
-                // (e_a, s_a), q − 3G Δ = s_a + h (e0 + Δ − e_a).
-                for w in points.windows(2) {
-                    let [(ea, sa), (eb, sb)] = *w else { continue };
-                    if eb <= e0 {
-                        continue;
-                    }
-                    let h = (sb - sa) / (eb - ea);
-                    let at = sa + h * (e0 - ea);
-                    let de = (q - at) / (g3 + h);
-                    if e0 + de <= eb {
-                        return de.max(0.0);
-                    }
-                }
-                // Beyond the table: perfectly plastic at the last stress.
-                let last = points.last().map_or(yield_now, |p| p.1);
-                ((q - last) / g3).max(0.0)
-            }
+            Flow::Table(points) => table_increment(points, e0, q, yield_now, g3),
+            Flow::Curves(curves) => table_increment(&curves.at(t), e0, q, yield_now, g3),
             Flow::JohnsonCook { .. } => {
                 let residual = |de: f64| {
                     let rate = if dt > 0.0 { de / dt } else { 0.0 };

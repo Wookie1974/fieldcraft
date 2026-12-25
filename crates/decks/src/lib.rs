@@ -189,7 +189,7 @@ pub(crate) fn thermal_items(model: &Model) -> BTreeSet<String> {
         out.insert(format!("material `{name}`: electromagnetic properties (no deck format describes them)"));
     }
     // A deck with the constants beside a table would describe another material.
-    out.extend(model.materials().iter().filter_map(|(name, m)| m.refuse_structural_tables(name, "this writer").err()));
+    out.extend(model.materials().iter().filter_map(|(name, m)| m.refuse_plastic_tables(name, "this writer").err()));
     for (name, load) in model.loads().iter().filter(|(_, l)| l.is_thermal() || l.is_temperature()) {
         out.insert(format!("load `{name}`: {} loads (not written to decks yet)", load.kind()));
     }

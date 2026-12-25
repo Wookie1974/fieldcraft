@@ -49,6 +49,19 @@ fn every_format_refuses_a_modulus_table_by_name() {
             other => panic!("{format}: expected unsupported, got {other:?}"),
         }
     }
+    let points = |y: f64| vec![fieldcraft_model::HardeningPoint { strain: 0.0, stress: y }];
+    let hardening = [(300.0, 250e6), (700.0, 130e6)].map(|(temperature, y)| fieldcraft_model::HardeningCurve { temperature, points: points(y) });
+    let mut m = model(TemperatureDependent { density: table(7850.0, 7700.0), ..TemperatureDependent::default() });
+    let steel = m.material("Steel").unwrap().clone();
+    let hard = Material {
+        plastic: Some(fieldcraft_model::Plastic::Table { points: points(250e6) }),
+        temperature_dependent: Some(TemperatureDependent { hardening: hardening.to_vec(), ..TemperatureDependent::default() }),
+        ..steel
+    };
+    m.replace_material("Steel", hard).unwrap();
+    for (format, result) in write(&m) {
+        assert!(matches!(&result, Err(Error::Unsupported { what, .. }) if what.contains("its hardening curve")), "{format}: {result:?}");
+    }
     for (format, result) in write(&model(TemperatureDependent { density: table(7850.0, 7700.0), ..TemperatureDependent::default() })) {
         assert!(result.is_ok(), "{format}: {result:?}");
     }

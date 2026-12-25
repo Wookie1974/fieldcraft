@@ -846,6 +846,14 @@ pub struct Material {
     pub fatigue: Option<Fatigue>,
 }
 
+/// The refusal of material `name`'s tables of `names` by `reader`; none to refuse is fine.
+fn refuse_tables(name: &str, reader: &str, names: &[&str]) -> std::result::Result<(), String> {
+    if names.is_empty() {
+        return Ok(());
+    }
+    Err(format!("material `{name}` has a temperature table of its {}, which {reader} does not follow yet", names.join(" and its ")))
+}
+
 impl Material {
     pub fn validate(&self) -> Result<()> {
         if self.elastic.is_none()
@@ -950,9 +958,17 @@ impl Material {
     /// Why `reader` (such as "a frequency step") cannot use this material, named `name`: its
     /// elastic constants or expansion follow the temperature.
     pub fn refuse_structural_tables(&self, name: &str, reader: &str) -> std::result::Result<(), String> {
-        let Some(d) = self.structural_tables() else { return Ok(()) };
-        let tables: Vec<&str> = d.structural_names().collect();
-        Err(format!("material `{name}` has a temperature table of its {}, which {reader} does not follow yet", tables.join(" and its ")))
+        let names: Vec<&str> = self.structural_tables().into_iter().flat_map(TemperatureDependent::structural_names).collect();
+        refuse_tables(name, reader, &names)
+    }
+
+    /// As [`Self::refuse_structural_tables`], for a reader of the plasticity too: hardening curves
+    /// over the temperature are refused as well.
+    pub fn refuse_plastic_tables(&self, name: &str, reader: &str) -> std::result::Result<(), String> {
+        let d = self.temperature_dependent.as_ref();
+        let hardening = d.is_some_and(|d| !d.hardening.is_empty()).then_some("hardening curve");
+        let names: Vec<&str> = d.into_iter().flat_map(TemperatureDependent::structural_names).chain(hardening).collect();
+        refuse_tables(name, reader, &names)
     }
 
     /// Each temperature table is well formed and has its constant: an isotropic conductivity, a
@@ -974,6 +990,31 @@ impl Material {
         }
         if let Some(e) = &d.expansion {
             e.validate("expansion")?;
+        }
+        if !d.hardening.is_empty() {
+            if !matches!(self.plastic, Some(Plastic::Table { .. })) {
+                return Err(Error::Invalid(
+                    "hardening curves over the temperature need a tabulated plasticity (the curve steps without temperatures use)".into(),
+                ));
+            }
+            if !(2..=crate::curves::MAX_CURVES).contains(&d.hardening.len()) {
+                return Err(Error::Invalid(format!(
+                    "hardening over the temperature needs 2 to {} curves, got {}",
+                    crate::curves::MAX_CURVES,
+                    d.hardening.len()
+                )));
+            }
+            let mut previous = f64::NEG_INFINITY;
+            for c in &d.hardening {
+                if !(c.temperature.is_finite() && c.temperature >= 0.0 && c.temperature > previous) {
+                    return Err(Error::Invalid(format!(
+                        "the temperatures of the hardening curves must be finite, at or above zero kelvin and strictly increasing, got {} K after {previous} K",
+                        c.temperature
+                    )));
+                }
+                Plastic::Table { points: c.points.clone() }.validate()?;
+                previous = c.temperature;
+            }
         }
         let isotropic = matches!(self.elastic, Some(Elastic::Isotropic { .. }));
         let thermal = self.thermal.as_ref();
@@ -1523,6 +1564,31 @@ mod tests {
         assert!(with(120e6, None).validate().unwrap_err().to_string().contains("needs a yield strength"));
         for bad in [0.0, -1.0, f64::NAN, f64::INFINITY, 1e200] {
             assert!(with(bad, strength).validate().is_err(), "{bad}");
+        }
+        // Hardening curves: beside a table, temperatures rising, each curve a table of its own.
+        let points = |y: f64| vec![HardeningPoint { strain: 0.0, stress: y }, HardeningPoint { strain: 0.1, stress: 2.0 * y }];
+        let harden = |t: [f64; 2], y: f64| TemperatureDependent {
+            hardening: t.map(|temperature| crate::HardeningCurve { temperature, points: points(y) }).to_vec(),
+            ..TemperatureDependent::default()
+        };
+        let plastic = Some(Plastic::Table { points: points(250e6) });
+        let hard = |d, plastic| Material { temperature_dependent: Some(d), plastic, ..m.clone() };
+        let good = hard(harden([300.0, 700.0], 200e6), plastic.clone());
+        good.validate().unwrap();
+        assert_eq!(serde_json::from_value::<Material>(serde_json::to_value(&good).unwrap()).unwrap(), good);
+        assert!(good.structural_tables().is_none() && good.refuse_plastic_tables("Steel", "x").unwrap_err().contains("hardening curve"));
+        let one = TemperatureDependent { hardening: harden([300.0, 700.0], 1.0).hardening[..1].to_vec(), ..TemperatureDependent::default() };
+        for (d, p) in [
+            (harden([300.0, 700.0], 200e6), None),
+            (harden([300.0, 700.0], 200e6), Some(Plastic::Bilinear { yield_stress: 1.0, hardening_modulus: 0.0, hardening: Hardening::Isotropic })),
+            (harden([700.0, 300.0], 200e6), plastic.clone()),
+            (harden([300.0, 300.0], 200e6), plastic.clone()),
+            (harden([-1.0, 300.0], 200e6), plastic.clone()),
+            (harden([300.0, f64::NAN], 200e6), plastic.clone()),
+            (harden([300.0, 700.0], -1.0), plastic.clone()),
+            (one, plastic.clone()),
+        ] {
+            assert!(hard(d.clone(), p).validate().is_err(), "{d:?}");
         }
         // Each table needs its isotropic constant.
         let orthotropic = Elastic::EngineeringConstants { young: [1e9; 3], poisson: [0.3; 3], shear: [4e8; 3] };

@@ -145,3 +145,160 @@ fn thermal_linear_limit_and_conducted_temperatures() {
     let err = solve_nonlinear(&both.model, None, &Limits::default()).unwrap_err().to_string();
     assert!(err.contains("both by temperature loads and by heat conditions"), "{err}");
 }
+
+const COLD: f64 = 300.0;
+const HOT: f64 = 700.0;
+
+/// The hardening curves at 300 K and 700 K (MPa), with points at different plastic strains.
+fn curves() -> [Vec<HardeningPoint>; 2] {
+    let curve = |p: &[(f64, f64)]| p.iter().map(|&(strain, stress)| HardeningPoint { strain, stress }).collect();
+    [curve(&[(0.0, 250.0), (0.02, 330.0), (0.1, 410.0)]), curve(&[(0.0, 130.0), (0.05, 180.0), (0.1, 200.0)])]
+}
+
+/// A material of E = 200 GPa (in MPa) without expansion, whose hardening is `table` or, with
+/// temperatures, `over`; stress-free at 300 K.
+fn hardening(table: Vec<HardeningPoint>, over: Vec<HardeningCurve>) -> Material {
+    let tables = TemperatureDependent { hardening: over, ..TemperatureDependent::default() };
+    Material {
+        elastic: Some(iso(200_000.0, 0.3)),
+        plastic: Some(Plastic::Table { points: table }),
+        thermal: Some(Thermal { conductivity: Some(Directional::Isotropic(45.0)), reference_temperature: COLD, ..Thermal::default() }),
+        temperature_dependent: (!tables.is_empty()).then_some(tables),
+        ..Material::default()
+    }
+}
+
+fn both() -> Vec<HardeningCurve> {
+    let [cold, hot] = curves();
+    vec![HardeningCurve { temperature: COLD, points: cold }, HardeningCurve { temperature: HOT, points: hot }]
+}
+
+/// A cube on three symmetry planes pulled to the strain `strain` along X, at `temperature`.
+fn pulled(kind: ElementKind, formulation: Formulation, step: NonlinearStatic, m: Material, strain: f64, temperature: Option<f64>) -> Grid {
+    let mut g = grid([1, 1, 1], kind, |x| x);
+    g.define(iso(1.0, 0.3), None, formulation, Procedure::NonlinearStatic(step));
+    g.model.replace_material("Mat", m).unwrap();
+    symmetric(&mut g);
+    g.node_set("x1", |x| near(x[0], 1.0));
+    g.bc("pull", BoundaryCondition::Displacement { target: Target::Set("x1".into()), values: [Some(strain), None, None, None, None, None] });
+    if let Some(t) = temperature {
+        heat_all(&mut g, t);
+    }
+    g
+}
+
+/// The uniaxial stress at total strain `strain` on the curve `y`, linear between the plastic strains
+/// `knots`: σ = y(ε_p) with ε = σ/E + ε_p, solved on each segment.
+fn uniaxial_stress(strain: f64, knots: &[f64], y: impl Fn(f64) -> f64) -> f64 {
+    let e = 200_000.0;
+    for w in knots.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let h = (y(b) - y(a)) / (b - a);
+        let ep = (e * strain - y(a) + h * a) / (e + h);
+        if ep <= b {
+            return y(a) + h * (ep - a);
+        }
+    }
+    y(knots[knots.len() - 1])
+}
+
+fn on(curve: &[HardeningPoint], ep: f64) -> f64 {
+    let w = curve.windows(2).find(|w| ep <= w[1].strain).unwrap();
+    w[0].stress + (w[1].stress - w[0].stress) * (ep - w[0].strain) / (w[1].strain - w[0].strain)
+}
+
+/// Issue #1787's check: a plastic bar follows the two input curves at their temperatures, their
+/// average half-way, and an end curve beyond them, whatever the element; heated as it is pulled, its
+/// yield stress falls while it flows, so one increment and ten end on the same curve.
+#[test]
+fn hardening_follows_the_curves_at_their_temperatures_and_between_them() {
+    let [cold, hot] = curves();
+    let knots = [0.0, 0.02, 0.05, 0.1];
+    let hybrid = Formulation { hybrid: true, ..Formulation::default() };
+    let mut elements = variants();
+    elements.push((ElementKind::Hex8, hybrid, "hex8 hybrid"));
+    for (kind, formulation, name) in elements {
+        for increments in [1.0, 0.1] {
+            let small =
+                NonlinearStatic { nonlinear_geometry: false, initial_increment: increments, max_increment: increments, ..NonlinearStatic::default() };
+            for (temperature, share) in [(COLD, 0.0), (HOT, 1.0), (500.0, 0.5), (900.0, 1.0)] {
+                for strain in [0.0005, 0.01, 0.04, 0.08] {
+                    let m = hardening(cold.clone(), both());
+                    let r = solve(&pulled(kind, formulation, small.clone(), m, strain, Some(temperature)));
+                    let want = uniaxial_stress(strain, &knots, |ep| (1.0 - share) * on(&cold, ep) + share * on(&hot, ep)).min(200_000.0 * strain);
+                    for s in &r.stress {
+                        assert!(
+                            (s[0] - want).abs() < 1e-6 * want && s[1].abs() < 1e-6 * want,
+                            "{name} {temperature} K ε = {strain}: {s:?} vs {want}"
+                        );
+                    }
+                    assert_eq!(r.table_ranges.len(), usize::from(temperature > HOT), "{name}: {:?}", r.table_ranges);
+                }
+            }
+        }
+    }
+}
+
+/// Pulled cold into plastic flow and then heated at a held length: the stress falls to the hot curve,
+/// by plastic flow alone (the next step continues from the first).
+#[test]
+fn heating_a_held_bar_relaxes_it_onto_the_hot_curve() {
+    let [_, hot] = curves();
+    let small = NonlinearStatic { nonlinear_geometry: false, ..NonlinearStatic::default() };
+    let strain = 0.01;
+    let mut g = pulled(ElementKind::Hex8, Formulation::default(), small.clone(), hardening(curves()[0].clone(), both()), strain, Some(COLD));
+    let first = solve(&g);
+    g.model.add_load("hotter", Load::Temperature { target: Target::Set("everything".into()), value: HOT }).unwrap();
+    let mut next = g.model.step("Step").unwrap().clone();
+    next.name = "Heat".into();
+    next.procedure = Procedure::NonlinearStatic(NonlinearStatic { continues_from: Some("Step".into()), ..small });
+    next.loads = ["hotter".to_string()].into_iter().collect();
+    g.model.add_step(next, None).unwrap();
+    let r = solve_nonlinear(&g.model, Some("Heat"), &Limits::default()).unwrap();
+    let want = uniaxial_stress(strain, &[0.0, 0.05, 0.1], |ep| on(&hot, ep));
+    assert!(first.stress[0][0] > 1.5 * want, "{:?}", first.stress[0]);
+    for s in &r.stress {
+        assert!((s[0] - want).abs() < 1e-6 * want, "{s:?} vs {want}");
+    }
+}
+
+/// Equal curves give the plain table's result bit for bit, at finite strain in a varying
+/// temperature; a step without temperatures takes the table beside the curves and says so.
+#[test]
+fn equal_curves_and_a_step_without_temperatures_give_the_plain_table() {
+    let [cold, hot] = curves();
+    let equal = [COLD, 500.0, HOT].map(|temperature| HardeningCurve { temperature, points: cold.clone() }).to_vec();
+    for formulation in [Formulation::default(), Formulation { hybrid: true, ..Formulation::default() }] {
+        let run = |over: Vec<HardeningCurve>| {
+            let mut g = pulled(ElementKind::Hex8, formulation, NonlinearStatic::default(), hardening(cold.clone(), over), 0.08, None);
+            g.node_set("everything", |_| true);
+            let target = Target::Set("everything".into());
+            let expression = "310 + 380 * x * y".into();
+            g.load("heat", Load::TemperatureField { target, expression, length_unit: "m".into(), temperature_unit: "K".into() });
+            solve(&g)
+        };
+        let (plain, tabled) = (run(Vec::new()), run(equal.clone()));
+        assert_eq!((&plain.displacement, &plain.stress), (&tabled.displacement, &tabled.stress));
+        assert!(tabled.table_ranges.is_empty());
+    }
+    let without =
+        |over| solve(&pulled(ElementKind::Hex8, Formulation::default(), NonlinearStatic::default(), hardening(hot.clone(), over), 0.05, None));
+    let (plain, tabled) = (without(Vec::new()), without(both()));
+    assert_eq!(plain.stress, tabled.stress);
+    assert!(tabled.warnings.iter().any(|w| w.contains("`Mat` keeps the hardening curve")), "{:?}", tabled.warnings);
+}
+
+#[test]
+fn hardening_curves_need_a_stress_free_temperature_and_a_nonlinear_step_follows_no_other_table() {
+    let refused = |m: Material| {
+        let g = pulled(ElementKind::Hex8, Formulation::default(), NonlinearStatic::default(), m, 0.05, Some(500.0));
+        solve_nonlinear(&g.model, Some("Step"), &Limits::default()).unwrap_err().to_string()
+    };
+    let m = hardening(curves()[0].clone(), both());
+    let e = refused(Material { thermal: None, ..m.clone() });
+    assert!(e.contains("`Mat`") && e.contains("stress-free temperature"), "{e}");
+    let young = Some(TemperatureTable(vec![[COLD, 2e5], [HOT, 1.5e5]]));
+    let e =
+        refused(Material { temperature_dependent: Some(TemperatureDependent { young, hardening: both(), ..TemperatureDependent::default() }), ..m });
+    assert!(e.contains("Young's modulus") && !e.contains("hardening"), "{e}");
+}

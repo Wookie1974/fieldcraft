@@ -123,6 +123,19 @@ impl MeanExpansion {
     }
 }
 
+/// Most hardening curves over the temperature.
+pub const MAX_CURVES: usize = 64;
+
+/// The hardening curve of one temperature: yield stress against equivalent plastic strain, as
+/// [`crate::Plastic::Table`]'s.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HardeningCurve {
+    /// Absolute temperature (kelvin).
+    pub temperature: f64,
+    pub points: Vec<crate::HardeningPoint>,
+}
+
 /// The temperature tables of a material; each replaces its constant in the solvers that follow
 /// it (the constant must still be given).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -153,6 +166,11 @@ pub struct TemperatureDependent {
     /// solver reads it).
     #[serde(default, rename = "yield", skip_serializing_if = "Option::is_none")]
     pub yield_strength: Option<TemperatureTable>,
+    /// Hardening curves at rising temperatures, beside a tabulated plasticity: the yield stress at a
+    /// plastic strain is linear in the temperature between two curves, and the end curve's outside
+    /// them. Nonlinear static steps follow them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hardening: Vec<HardeningCurve>,
 }
 
 impl TemperatureDependent {
@@ -220,7 +238,7 @@ impl TemperatureDependent {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.tables().next().is_none()
+        self.tables().next().is_none() && self.hardening.is_empty()
     }
 
     /// The tables the temperatures `[low, high]` (kelvin) leave, where their end values are

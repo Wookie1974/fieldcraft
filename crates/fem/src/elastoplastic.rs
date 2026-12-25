@@ -97,9 +97,10 @@ fn log_divided_difference(r: f64) -> f64 {
 }
 
 /// The state a return starts from: the committed back stress and plastic strain, at the point's
-/// temperature (Johnson–Cook softening; room temperature without one).
+/// temperature (Johnson–Cook softening and hardening curves; [`J2::without_temperature`] without
+/// one).
 fn start(j2: &J2, committed: &[f64], temperature: Option<f64>) -> PointState {
-    let mut s = PointState::new(temperature.unwrap_or_else(|| j2.initial_temperature()));
+    let mut s = PointState::new(temperature.unwrap_or_else(|| j2.without_temperature()));
     s.back = std::array::from_fn(|k| value(committed, 6 + k));
     s.plastic_strain = value(committed, PLASTIC_STRAIN);
     s
@@ -278,6 +279,28 @@ mod tests {
             }
         }
         worst
+    }
+
+    /// Between two hardening curves with points at different strains, the point is the table that
+    /// interpolates them, and its tangent is that table's: both against the table built by hand.
+    #[test]
+    fn curves_over_the_temperature_are_the_table_between_them() {
+        use fieldcraft_model::HardeningCurve;
+        let points = |p: &[(f64, f64)]| -> Vec<HardeningPoint> { p.iter().map(|&(strain, stress)| HardeningPoint { strain, stress }).collect() };
+        let (cold, hot) = (points(&[(0.0, 250.0), (0.02, 330.0)]), points(&[(0.0, 130.0), (0.05, 180.0)]));
+        let m = j2(Plastic::Table { points: cold.clone() })
+            .over_temperature(&[HardeningCurve { temperature: 300.0, points: cold }, HardeningCurve { temperature: 700.0, points: hot }], 300.0);
+        // A quarter of the way: 0.75 cold + 0.25 hot at 0, 0.02 and 0.05.
+        let between = j2(Plastic::Table { points: points(&[(0.0, 220.0), (0.02, 285.0), (0.05, 292.5)]) });
+        for scale in [0.0005, 0.004, 0.03, 0.08] {
+            let strain = [scale, -0.4 * scale, -0.3 * scale, 0.5 * scale, 0.1 * scale, -0.2 * scale];
+            let (mut a, mut b) = (vec![0.0; HISTORY], vec![0.0; HISTORY]);
+            let x = small(&m, &strain, Some(400.0), &[0.0; HISTORY], &mut a, true).unwrap();
+            let y = small(&between, &strain, None, &[0.0; HISTORY], &mut b, true).unwrap();
+            assert!(x.stress.iter().zip(y.stress).all(|(p, q)| (p - q).abs() < 1e-9 * E * scale), "{x:?} {y:?}");
+            assert!(x.tangent.iter().flatten().zip(y.tangent.iter().flatten()).all(|(p, q)| (p - q).abs() < 1e-9 * E));
+            assert!(a.iter().zip(&b).all(|(p, q)| (p - q).abs() < 1e-12));
+        }
     }
 
     #[test]

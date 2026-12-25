@@ -122,7 +122,8 @@ beside the constants, each `[[temperature, value], …]` with 2 to 256 points of
   temperature–displacement steps. Shell and beam sections, every other step and the deck writers
   refuse the material by name. The [grid solver](grid-static.md) uses the constants and warns.
 - The tables need isotropic constants. The yield strength of the factor of safety can follow the
-  temperature too ([below](#factor-of-safety)); a hardening curve cannot yet.
+  temperature too ([below](#factor-of-safety)); hardening curves
+  over the temperature act in [nonlinear steps](nonlinear-static.md).
 
 ## Theory
 

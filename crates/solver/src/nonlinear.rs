@@ -1614,6 +1614,80 @@ fn plasticity(model: &Model, step: &Step, warnings: &mut Vec<String>) -> Result<
     Ok(())
 }
 
+/// The materials in use with hardening curves over the temperature, by section.
+fn with_curves(model: &Model) -> impl Iterator<Item = (&fieldcraft_model::Section, &fieldcraft_model::Material)> {
+    model.sections().values().filter_map(|s| {
+        let m = model.material(&s.material)?;
+        m.temperature_dependent.as_ref().is_some_and(|d| !d.hardening.is_empty()).then_some((s, m))
+    })
+}
+
+/// What a step does with hardening curves over the temperature: in one without temperatures the
+/// table beside them holds, said in a warning; a heated one (`heated`) needs the temperature the
+/// body starts at, from which the step's field ramps.
+fn hardening_curves(model: &Model, heated: bool) -> Result<std::collections::BTreeSet<String>> {
+    let mut out = std::collections::BTreeSet::new();
+    for (section, material) in with_curves(model) {
+        let name = &section.material;
+        if !heated {
+            out.insert(format!(
+                "the step has no temperatures, so material `{name}` keeps the hardening curve given beside those over the temperature"
+            ));
+        } else if material.thermal.is_none() {
+            return Err(Error::Invalid(format!(
+                "material `{name}` hardens by its temperature, which ramps from its stress-free temperature: give it one (`thermal`)"
+            )));
+        }
+    }
+    Ok(out)
+}
+
+/// The materials whose integration points left the temperatures of their hardening curves, at the
+/// start or at the end (load factor `lambda`) of the step, between which every point's temperature
+/// is linear.
+fn hardening_ranges(
+    model: &Model,
+    resolved: &fieldcraft_model::Resolved,
+    mesh: &Mesh,
+    problem: &Problem,
+    lambda: f64,
+) -> Result<Vec<fieldcraft_model::TableRange>> {
+    let mut spans = BTreeMap::new();
+    for (section, material) in with_curves(model) {
+        let curves = material.temperature_dependent.iter().flat_map(|d| &d.hardening);
+        let bounds = curves.fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], c| [a.min(c.temperature), b.max(c.temperature)]);
+        let (reached, points) = spans.entry(section.material.as_str()).or_insert((bounds, [0usize; 2]));
+        for label in resolved.sets.get(&section.set).into_iter().flat_map(|s| &s.elements) {
+            let Ok(i) = mesh.elements.binary_search_by_key(label, |e| e.label) else { continue };
+            let Some(el) = mesh.elements.get(i) else { continue };
+            let kernel = el.kernel()?;
+            let at = |lambda| problem.temperature(i, lambda).map(|t| kernel.at_points(&t.nodal));
+            let (Some(start), Some(end)) = (at(0.0), at(lambda)) else { continue };
+            for (a, b) in start.into_iter().zip(end) {
+                points[1] += 1;
+                let (low, high) = (a.min(b), a.max(b));
+                // Closer to an end than rounding is at it.
+                let slack = 1e-12 * bounds[1]; // unit-factors: relative rounding of an interpolated temperature
+                if low < bounds[0] - slack || high > bounds[1] + slack {
+                    points[0] += 1;
+                    *reached = [reached[0].min(low), reached[1].max(high)];
+                }
+            }
+        }
+    }
+    let range = |(name, (reached, points)): (&str, ([f64; 2], [usize; 2]))| {
+        let material = model.material(name)?.temperature_dependent.as_ref()?;
+        let ends = [material.hardening.first()?.temperature, material.hardening.last()?.temperature];
+        (points[0] > 0).then(|| fieldcraft_model::TableRange {
+            material: name.to_string(),
+            tables: vec![("hardening curve".to_string(), ends)],
+            reached,
+            points: Some(points),
+        })
+    };
+    Ok(spans.into_iter().filter_map(range).collect())
+}
+
 /// The step's temperature field per mesh node: the steady heat solution of its temperature
 /// boundary conditions and heat loads when it has some (one-way coupling, as the coupled
 /// temperature–displacement step of the linear solver), or its temperature loads.
@@ -1941,6 +2015,8 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
     let mut dead_end = loads(model, &resolved, &mesh, &dead_step, &red.active)?;
     let mut table_ranges = Vec::new();
     let field = temperatures(model, &resolved, &mesh, step, limits, &mut warnings, &mut table_ranges)?;
+    let heated = field.is_some() || prev_state.is_some_and(|es| es.temperatures.is_some());
+    warnings.extend(hardening_curves(model, heated)?);
     let springs = if mesh.discrete.has_stiffness() {
         let mut s = graph.zero_matrix(&mesh.layout);
         mesh.discrete.add_stiffness(&mut s)?;
@@ -2259,6 +2335,7 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
         contacts,
         warnings,
     )?;
+    table_ranges.extend(hardening_ranges(model, &resolved, &mesh, &run.problem, lambda)?);
     Ok(StaticResult { table_ranges, ..result })
 }
 

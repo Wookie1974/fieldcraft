@@ -261,7 +261,27 @@ det F_m), and the reported strain is the total logarithmic one. The linear stret
 α the engineering coefficient, so a free body grows by exactly α ΔT. Without nonlinear geometry
 the split is additive, ε_m = ε − α ΔT, and elastic elements on their linear stiffness take the
 equivalent nodal forces as a dead load. A Johnson–Cook material softens at the point's
-temperature. The expansion coefficient is constant in temperature.
+temperature. The expansion coefficient and the elastic constants are constant in temperature: a
+material with tables of those is refused by name ([linear static](linear-static.md) follows them).
+
+**Hardening over the temperature.** Beside a tabulated plasticity, `temperature_dependent` takes
+2 to 64 hardening curves at rising temperatures:
+
+```json
+{"plastic": {"type": "table", "points": [{"strain": 0, "stress": 250}, {"strain": 0.1, "stress": 350}]},
+ "thermal": {"expansion": 1.2e-5, "reference_temperature": 20},
+ "temperature_dependent": {"hardening": [
+   {"temperature": 20, "points": [{"strain": 0, "stress": 250}, {"strain": 0.1, "stress": 350}]},
+   {"temperature": 420, "points": [{"strain": 0, "stress": 150}, {"strain": 0.1, "stress": 250}]}]}}
+```
+
+At each integration point's temperature the yield stress is linear in the temperature between the
+two nearest curves, at the same plastic strain, and the end curve's outside them (the reply says at
+how many points). The return solves that table exactly. The temperature ramps with the step from the
+stress-free temperature, which the material must give; a point that warms under load flows until its
+stress is back on the falling curve. A step without temperatures uses the `plastic` table and warns.
+Explicit dynamics and the deck writers refuse the curves by name. Plastic work does not heat the
+material here.
 
 ### Arc length
 

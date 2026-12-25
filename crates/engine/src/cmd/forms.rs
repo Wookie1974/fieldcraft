@@ -127,6 +127,17 @@ const ELASTIC: Field = variants(
 
 const HARDENING: &[(&str, &str)] = &[("isotropic", "Isotropic"), ("kinematic", "Kinematic")];
 
+const HARDENING_POINTS: Field = rows(
+    "points",
+    "Hardening curve",
+    &[
+        positive("strain", "Plastic strain", D::None).help("Equivalent plastic strain of the point; the first point is 0.").req(),
+        positive("stress", "Stress", D::Stress).help("Yield stress at that plastic strain.").req(),
+    ],
+)
+.help("Points of yield stress against plastic strain, plastic strain rising from 0 at the initial yield.")
+.req();
+
 const PLASTIC: Field = variants(
     "plastic",
     "Plasticity",
@@ -143,12 +154,7 @@ const PLASTIC: Field = variants(
         variant(
             "table",
             "Table",
-            &[rows(
-                "points",
-                "Hardening curve",
-                &[positive("strain", "Plastic strain", D::None).help("Equivalent plastic strain of the point; the first point is 0.").req(), positive("stress", "Stress", D::Stress).help("Yield stress at that plastic strain.").req()],
-            ).help("Points of yield stress against plastic strain, plastic strain rising from 0 at the initial yield.")
-            .req()],
+            &[HARDENING_POINTS],
         ),
         variant(
             "johnson_cook",
@@ -375,6 +381,16 @@ const TEMPERATURE_DEPENDENT: Field = group(
         .help("Thermal expansion that follows the temperature."),
         over_temperature("yield", "Yield strength", Quantity::Pressure)
             .help("Yield strength over the temperature, at least 2 rows, for the factor of safety of linear static and coupled steps. Needs a yield strength under Strength."),
+        rows_up_to(
+            "hardening",
+            "Hardening curves",
+            &[
+                num("temperature", "Temperature", D::Temperature).help("The temperature the curve was measured at; rising from row to row.").req(),
+                HARDENING_POINTS,
+            ],
+            fieldcraft_model::curves::MAX_CURVES,
+        )
+        .help("Hardening curves at rising temperatures, at least 2, for nonlinear static steps; linear in the temperature between two. Needs plasticity given as a table."),
     ],
 )
 .help("Elastic constants and expansion that follow the temperature, linear between rows of rising temperature and the end value outside them. Linear static and coupled steps follow them in solid, 2D and truss elements; other steps, shells, beams and the decks refuse the material. The factor of safety reads the yield strength at each node's temperature.");

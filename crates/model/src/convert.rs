@@ -161,6 +161,12 @@ impl Quantities for Material {
                 f(q, v);
             }
         }
+        for curves::HardeningCurve { temperature, points } in temperature_dependent.iter_mut().flat_map(|d| &mut d.hardening) {
+            f(Q::Temperature, temperature);
+            for HardeningPoint { strain: _, stress } in points {
+                f(Q::Pressure, stress);
+            }
+        }
         if let Some(e) = temperature_dependent.as_mut().and_then(|d| d.expansion.as_mut()) {
             f(Q::Temperature, &mut e.reference_temperature);
         }

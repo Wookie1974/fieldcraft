@@ -829,7 +829,11 @@ impl Mesh {
             let plastic = match &material.plastic {
                 Some(p) => Some(Arc::new(
                     J2::from_model(elastic, Some(p), material.damage.as_ref())
-                        .map_err(|e| Error::Invalid(format!("material `{}`: {e}", section.material)))?,
+                        .map_err(|e| Error::Invalid(format!("material `{}`: {e}", section.material)))?
+                        .over_temperature(
+                            material.temperature_dependent.as_ref().map_or(&[], |d| &d.hardening),
+                            material.thermal.unwrap_or_default().reference_temperature,
+                        ),
                 )),
                 None => None,
             };
