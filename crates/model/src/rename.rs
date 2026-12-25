@@ -37,6 +37,7 @@ pub enum Kind {
     CoordinateSystem,
     Amplitude,
     StrainGauge,
+    TestData,
 }
 
 impl Kind {
@@ -62,6 +63,7 @@ impl Kind {
             Kind::CoordinateSystem => "coordinate system",
             Kind::Amplitude => "amplitude",
             Kind::StrainGauge => "strain gauge",
+            Kind::TestData => "test data",
         }
     }
 }
@@ -131,6 +133,7 @@ impl Model {
             Kind::CoordinateSystem => rekey(&mut self.coordinate_systems, what, from, to)?,
             Kind::Amplitude => rekey(&mut self.amplitudes, what, from, to)?,
             Kind::StrainGauge => rekey(&mut self.strain_gauges, what, from, to)?,
+            Kind::TestData => rekey(&mut self.test_data, what, from, to)?,
             Kind::Step => {
                 if self.steps.iter().any(|s| s.name == to) {
                     return Err(Error::Invalid(format!("step `{to}` already exists")));
@@ -167,6 +170,7 @@ impl Model {
             Kind::CoordinateSystem => self.coordinate_systems.contains_key(name),
             Kind::Amplitude => self.amplitudes.contains_key(name),
             Kind::StrainGauge => self.strain_gauges.contains_key(name),
+            Kind::TestData => self.test_data.contains_key(name),
             Kind::Step => self.steps.iter().any(|s| s.name == name),
         };
         if found { Ok(()) } else { Err(Error::NotFound(format!("{} `{name}`", kind.word()))) }
@@ -297,6 +301,9 @@ impl Model {
                         swap_opt(&mut n.continues_from, from, to);
                     }
                 }
+                for v in self.test_data.values_mut().flat_map(|d| &mut d.values) {
+                    swap_opt(&mut v.step, from, to);
+                }
             }
             Kind::FluidDomain => {
                 for step in &mut self.steps {
@@ -326,7 +333,14 @@ impl Model {
             | Kind::PointMass
             | Kind::Spring
             | Kind::Connector
-            | Kind::StrainGauge => {}
+            | Kind::TestData => {}
+            Kind::StrainGauge => {
+                for v in self.test_data.values_mut().flat_map(|d| &mut d.values) {
+                    if let crate::Measured::Gauge { gauge, .. } = &mut v.measured {
+                        swap(gauge, from, to);
+                    }
+                }
+            }
             Kind::CoordinateSystem => {
                 for g in self.strain_gauges.values_mut() {
                     swap_opt(&mut g.axes, from, to);
