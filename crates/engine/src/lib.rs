@@ -21,6 +21,7 @@ pub mod external_view;
 pub mod fatigue;
 pub mod flow;
 pub mod fv;
+pub mod gauge;
 pub mod logfile;
 pub mod machine;
 

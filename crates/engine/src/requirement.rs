@@ -32,6 +32,8 @@ pub enum Requirement {
     DatumPoint,
     /// A named coordinate system.
     CoordinateSystem,
+    /// A virtual strain gauge (`model.strain_gauge.create`).
+    StrainGauge,
     /// A partition of the design.
     Partition,
     /// A face merge.
@@ -161,6 +163,7 @@ impl Requirement {
             Requirement::DatumAxis => m.datums().values().any(|d| d.axis().is_some()),
             Requirement::DatumPoint => m.datums().values().any(|d| d.point().is_some()),
             Requirement::CoordinateSystem => !m.coordinate_systems().is_empty(),
+            Requirement::StrainGauge => !m.strain_gauges().is_empty(),
             Requirement::Partition => !m.partitions().is_empty(),
             Requirement::FaceMerge => !m.face_merges().is_empty(),
             Requirement::Stitch => !m.stitches().is_empty(),
@@ -236,6 +239,7 @@ impl Requirement {
             Requirement::DatumAxis => "a datum axis",
             Requirement::DatumPoint => "a datum point",
             Requirement::CoordinateSystem => "a coordinate system",
+            Requirement::StrainGauge => "a strain gauge",
             Requirement::Partition => "a partition",
             Requirement::FaceMerge => "a face merge",
             Requirement::Stitch => "a stitch",
@@ -308,6 +312,7 @@ impl Requirement {
             Requirement::DatumAxis => "geometry.datum.axis",
             Requirement::DatumPoint => "geometry.datum.point",
             Requirement::CoordinateSystem => "model.coordinate_system.create",
+            Requirement::StrainGauge => "model.strain_gauge.create",
             Requirement::Partition => "geometry.partition",
             Requirement::FaceMerge => "geometry.faces.merge",
             Requirement::Stitch => "geometry.stitch",
@@ -396,6 +401,7 @@ impl crate::schema::Collection {
             C::DatumAxis => Requirement::DatumAxis,
             C::DatumPoint => Requirement::DatumPoint,
             C::CoordinateSystem => Requirement::CoordinateSystem,
+            C::StrainGauge => Requirement::StrainGauge,
             C::Partition => Requirement::Partition,
             C::FaceMerge => Requirement::FaceMerge,
             C::Stitch => Requirement::Stitch,
@@ -641,6 +647,7 @@ mod tests {
             C::DatumAxis,
             C::DatumPoint,
             C::CoordinateSystem,
+            C::StrainGauge,
             C::Partition,
             C::FaceMerge,
             C::Stitch,

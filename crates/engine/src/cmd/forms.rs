@@ -2120,6 +2120,7 @@ pub const RENAME: &[Field] = &[
             ("fluid_domain", "Fluid domain"),
             ("datum", "Datum"),
             ("coordinate_system", "Coordinate system"),
+            ("strain_gauge", "Strain gauge"),
             ("amplitude", "Amplitude"),
         ],
     )
@@ -2767,6 +2768,31 @@ pub const SYMMETRY: &[Field] = &[
     reference("datum", "Datum plane", C::DatumPlane).help("The symmetry plane.").req(),
     reference("set", "Set", C::Set).help("The faces on the plane; found from the design when empty.").hint("the faces of the design on the plane"),
     references("bodies", "Bodies", C::Body).help("The bodies cut by the symmetry plane; every body when empty.").hint("every body"),
+];
+
+const GRID_ANGLE: Field =
+    range("", "Angle", D::Degree, -360.0, 360.0).help("Counter-clockwise from the gauge's direction, seen from outside the part.");
+
+/// `model.strain_gauge.create` and `.edit`.
+pub const STRAIN_GAUGE: &[Field] = &[
+    NAME,
+    reference("surface", "Surface", C::Set).help("The faces of the solid the gauge is glued to.").req(),
+    xyz("at", "Point", D::Length).help("The centre of the gauge; it sits at the surface point nearest to it.").req(),
+    xyz("direction", "Direction", D::None).help("The measuring direction; its part along the surface's normal is dropped.").req().def("[1, 0, 0]"),
+    reference("axes", "Direction in", C::CoordinateSystem)
+        .help("The coordinate system the direction is given in: (0, 1, 0) in a cylindrical one is the hoop direction.")
+        .hint("the global axes"),
+    above_zero("length", "Grid length", D::Length).help("The measuring grid's size along the direction.").req(),
+    above_zero("width", "Grid width", D::Length).help("The measuring grid's size across it.").req(),
+    list("rosette", "Rosette angles", &GRID_ANGLE, fieldcraft_model::strain_gauges::MAX_GRIDS)
+        .help("A grid at each angle, such as 0, 45, 90; three different ones give the principal strains.")
+        .hint("one grid along the direction"),
+];
+pub const STRAIN_GAUGE_DELETE: &[Field] = existing!("Strain gauge", C::StrainGauge);
+pub const RESULTS_GAUGES: &[Field] = &[
+    SOLVED,
+    references("names", "Gauges", C::StrainGauge).help("The strain gauges to read.").hint("all of them"),
+    int("frame", "Frame", 0, 1_000_000_000).help("The saved frame to read.").hint("the final state"),
 ];
 
 /// `model.coordinate_system.create` and `.edit`.

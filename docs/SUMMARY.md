@@ -39,6 +39,7 @@
   - [Constraints and connectors](manual/structural/constraints-and-connectors.md)
   - [Supports: frictionless, cylindrical, remote](manual/structural/supports.md)
   - [Coordinate systems](manual/structural/coordinate-systems.md)
+  - [Virtual strain gauges](manual/structural/strain-gauges.md)
   - [Linear solvers](manual/structural/linear-solvers.md)
 - [Fluid]()
   - [Lattice Boltzmann flow](manual/fluid/lattice-boltzmann.md)
