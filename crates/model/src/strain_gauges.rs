@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Model, Result, check_coordinates, context, finite, insert_new, positive, remove_existing, replace_existing, require};
+use crate::{Error, Model, Result, check_coordinates, context, finite, insert_new, not_in_use, positive, remove_existing, replace_existing, require};
 
 /// Most grids a rosette has.
 pub const MAX_GRIDS: usize = 6;
@@ -94,6 +94,7 @@ impl Model {
     }
 
     pub fn remove_strain_gauge(&mut self, name: &str) -> Result<()> {
+        not_in_use("strain gauge", name, self.strain_gauge_users(name))?;
         remove_existing(&mut self.strain_gauges, "strain gauge", name).map(|_| ())
     }
 

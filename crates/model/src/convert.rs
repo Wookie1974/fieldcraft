@@ -852,6 +852,7 @@ impl Model {
             // Load factors and choices only: dimensionless.
             fatigue: _,
             strain_gauges,
+            test_data,
         } = self;
         for n in nodes.values_mut() {
             each(&mut n.xyz, Q::Length, f);
@@ -913,6 +914,15 @@ impl Model {
             f(Q::Length, &mut g.length);
             f(Q::Length, &mut g.width);
             each(&mut g.rosette, Q::Angle, f);
+        }
+        // The values are not listed: a field's quantity is the engine's to say. No command that works on a
+        // converted copy reads or makes one, and a table that is unchanged keeps its values.
+        for v in test_data.values_mut().flat_map(|d| &mut d.values) {
+            match &mut v.measured {
+                Measured::Gauge { angle: Some(a), .. } => f(Q::Angle, a),
+                Measured::Gauge { angle: None, .. } => {}
+                Measured::Point { at, .. } => each(at, Q::Length, f),
+            }
         }
         for inst in instances {
             f(Q::Length, &mut inst.transform[3]);
@@ -1015,6 +1025,7 @@ impl Model {
         keep_map(&self.mesh_plans, &c.mesh_plans, &b.mesh_plans, &mut out.mesh_plans);
         keep_list(&self.stitches, &c.stitches, &b.stitches, &mut out.stitches);
         keep_list(&self.midsurfaces, &c.midsurfaces, &b.midsurfaces, &mut out.midsurfaces);
+        keep_map(&self.test_data, &c.test_data, &b.test_data, &mut out.test_data);
         keep_map(&self.strain_gauges, &c.strain_gauges, &b.strain_gauges, &mut out.strain_gauges);
         keep_by_id(&self.instances, &c.instances, &b.instances, &mut out.instances, |inst| inst.id.as_str());
         Ok(out)
