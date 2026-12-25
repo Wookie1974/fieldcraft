@@ -1042,6 +1042,14 @@ pub static CATALOGUE: &[Capability] = &[
         "What virtual strain gauges and rosettes glued to the part read: the mean strain over each grid",
         &["model.strain_gauge.create", "model.strain_gauge.edit", "model.strain_gauge.delete"],
     ),
+    ready_more(
+        "results.test_data",
+        "Compare with Test",
+        Evaluate,
+        "Values",
+        "Values measured on the real part beside the solve: the difference, and the difference over the uncertainty",
+        &["model.test_data.import", "model.test_data.delete"],
+    ).short("Test"),
     soon("results.free_body", "Free Body", Evaluate, "Values", "M9", "Free-body forces across a cut"),
     soon("results.extremes", "Max / Min", Evaluate, "Values", "M9", "The largest and smallest values of a field, located"),
     ready(

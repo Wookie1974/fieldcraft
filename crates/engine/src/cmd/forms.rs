@@ -2121,6 +2121,7 @@ pub const RENAME: &[Field] = &[
             ("datum", "Datum"),
             ("coordinate_system", "Coordinate system"),
             ("strain_gauge", "Strain gauge"),
+            ("test_data", "Test data"),
             ("amplitude", "Amplitude"),
         ],
     )
@@ -2768,6 +2769,26 @@ pub const SYMMETRY: &[Field] = &[
     reference("datum", "Datum plane", C::DatumPlane).help("The symmetry plane.").req(),
     reference("set", "Set", C::Set).help("The faces on the plane; found from the design when empty.").hint("the faces of the design on the plane"),
     references("bodies", "Bodies", C::Body).help("The bodies cut by the symmetry plane; every body when empty.").hint("every body"),
+];
+
+/// `model.test_data.import`.
+pub const TEST_DATA_IMPORT: &[Field] = &[
+    NAME,
+    path("path", "CSV file", false)
+        .help("The measured values: a header row, then one row per value with its name, gauge or position, value and unit.")
+        .req(),
+    choice("separator", "Separator", &[("auto", "Auto"), (",", "Comma"), (";", "Semicolon"), ("tab", "Tab")])
+        .help("What separates the columns.")
+        .def("\"auto\""),
+    choice("decimal", "Decimal mark", &[("auto", "Auto"), (".", "Point"), (",", "Comma")]).help("The decimal mark of its numbers.").def("\"auto\""),
+    flag("replace", "Replace").help("Replace the table of that name."),
+];
+pub const TEST_DATA_DELETE: &[Field] = existing!("Test data", C::TestData);
+pub const RESULTS_TEST_DATA: &[Field] = &[
+    reference("name", "Test data", C::TestData).help("The table of measured values.").hint("the only one"),
+    SOLVED,
+    int("frame", "Frame", 0, 1_000_000_000).help("The saved frame to compare with.").hint("the final state"),
+    positive("tolerance", "Tolerance", D::Length).help("How far a measured point may be from the mesh.").hint("1 % of the mesh's diagonal"),
 ];
 
 const GRID_ANGLE: Field =

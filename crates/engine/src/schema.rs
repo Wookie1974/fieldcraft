@@ -308,6 +308,7 @@ pub enum Collection {
     DatumPoint,
     CoordinateSystem,
     StrainGauge,
+    TestData,
     Partition,
     /// A face merge (`geometry.faces.merge`).
     FaceMerge,
@@ -364,6 +365,7 @@ impl Collection {
             Collection::DatumPoint => "datum point",
             Collection::CoordinateSystem => "coordinate system",
             Collection::StrainGauge => "strain gauge",
+            Collection::TestData => "test data",
             Collection::Partition => "partition",
             Collection::FaceMerge => "face merge",
             Collection::Stitch => "stitch",
@@ -429,6 +431,7 @@ impl Session {
             Collection::DatumPoint => Box::new(m.datums().iter().filter(|(_, d)| d.point().is_some()).map(|(n, _)| n.as_str())),
             Collection::CoordinateSystem => Box::new(m.coordinate_systems().keys().map(String::as_str)),
             Collection::StrainGauge => Box::new(m.strain_gauges().keys().map(String::as_str)),
+            Collection::TestData => Box::new(m.test_data().keys().map(String::as_str)),
             Collection::Partition => Box::new(m.partitions().iter().map(|p| p.name.as_str())),
             Collection::FaceMerge => Box::new(m.face_merges().iter().map(|f| f.name.as_str())),
             Collection::Stitch => Box::new(m.stitches().iter().map(|f| f.name.as_str())),

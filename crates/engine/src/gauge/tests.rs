@@ -29,7 +29,7 @@ fn block(kind: &str, size: [f64; 3], divisions: [u32; 3]) -> Session {
 
 /// The 100 × 20 × 10 mm bar pulled along x with 100 MPa and free to contract: εₓ = 5e-4,
 /// ε_y = ε_z = −1.5e-4 everywhere.
-fn pulled(kind: &str, divisions: [u32; 3]) -> Session {
+pub(crate) fn pulled(kind: &str, divisions: [u32; 3]) -> Session {
     let mut s = block(kind, [100.0, 20.0, 10.0], divisions);
     s.run_script(&json!([
         {"command": "model.boundary_condition.create", "params": {"name": "bx", "type": "symmetry", "target": {"set": "x0"}, "plane": "x"}},
@@ -43,7 +43,7 @@ fn pulled(kind: &str, divisions: [u32; 3]) -> Session {
     s
 }
 
-fn glue(s: &mut Session, p: Value) -> Value {
+pub(crate) fn glue(s: &mut Session, p: Value) -> Value {
     s.execute("model.strain_gauge.create", &p).unwrap_or_else(|e| panic!("{p}: {e}"))
 }
 

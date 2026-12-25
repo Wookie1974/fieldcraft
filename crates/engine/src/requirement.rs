@@ -34,6 +34,8 @@ pub enum Requirement {
     CoordinateSystem,
     /// A virtual strain gauge (`model.strain_gauge.create`).
     StrainGauge,
+    /// A table of measured values (`model.test_data.import`).
+    TestData,
     /// A partition of the design.
     Partition,
     /// A face merge.
@@ -164,6 +166,7 @@ impl Requirement {
             Requirement::DatumPoint => m.datums().values().any(|d| d.point().is_some()),
             Requirement::CoordinateSystem => !m.coordinate_systems().is_empty(),
             Requirement::StrainGauge => !m.strain_gauges().is_empty(),
+            Requirement::TestData => !m.test_data().is_empty(),
             Requirement::Partition => !m.partitions().is_empty(),
             Requirement::FaceMerge => !m.face_merges().is_empty(),
             Requirement::Stitch => !m.stitches().is_empty(),
@@ -240,6 +243,7 @@ impl Requirement {
             Requirement::DatumPoint => "a datum point",
             Requirement::CoordinateSystem => "a coordinate system",
             Requirement::StrainGauge => "a strain gauge",
+            Requirement::TestData => "test data",
             Requirement::Partition => "a partition",
             Requirement::FaceMerge => "a face merge",
             Requirement::Stitch => "a stitch",
@@ -313,6 +317,7 @@ impl Requirement {
             Requirement::DatumPoint => "geometry.datum.point",
             Requirement::CoordinateSystem => "model.coordinate_system.create",
             Requirement::StrainGauge => "model.strain_gauge.create",
+            Requirement::TestData => "model.test_data.import",
             Requirement::Partition => "geometry.partition",
             Requirement::FaceMerge => "geometry.faces.merge",
             Requirement::Stitch => "geometry.stitch",
@@ -402,6 +407,7 @@ impl crate::schema::Collection {
             C::DatumPoint => Requirement::DatumPoint,
             C::CoordinateSystem => Requirement::CoordinateSystem,
             C::StrainGauge => Requirement::StrainGauge,
+            C::TestData => Requirement::TestData,
             C::Partition => Requirement::Partition,
             C::FaceMerge => Requirement::FaceMerge,
             C::Stitch => Requirement::Stitch,
@@ -648,6 +654,7 @@ mod tests {
             C::DatumPoint,
             C::CoordinateSystem,
             C::StrainGauge,
+            C::TestData,
             C::Partition,
             C::FaceMerge,
             C::Stitch,

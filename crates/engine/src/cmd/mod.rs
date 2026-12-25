@@ -28,6 +28,7 @@ mod linearize;
 pub(crate) mod mesh;
 mod step;
 mod strain_gauge;
+mod test_data;
 
 pub(crate) use coordinate_system::placed as placed_coordinate_system;
 pub use datum::edit_params as datum_edit_params;
@@ -271,6 +272,9 @@ pub static ALL: &[CommandSpec] = &[
     strain_gauge::EDIT,
     strain_gauge::DELETE,
     strain_gauge::REPORT,
+    test_data::IMPORT,
+    test_data::DELETE,
+    test_data::COMPARE,
     cyclic::CYCLIC_SYMMETRY_CREATE,
     cyclic::CYCLIC_SYMMETRY_DELETE,
     define::LOAD_CREATE,
