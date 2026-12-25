@@ -36,6 +36,7 @@ pub enum Kind {
     Datum,
     CoordinateSystem,
     Amplitude,
+    StrainGauge,
 }
 
 impl Kind {
@@ -60,6 +61,7 @@ impl Kind {
             Kind::Datum => "datum",
             Kind::CoordinateSystem => "coordinate system",
             Kind::Amplitude => "amplitude",
+            Kind::StrainGauge => "strain gauge",
         }
     }
 }
@@ -123,6 +125,7 @@ impl Model {
             Kind::Datum => rekey(&mut self.datums, what, from, to)?,
             Kind::CoordinateSystem => rekey(&mut self.coordinate_systems, what, from, to)?,
             Kind::Amplitude => rekey(&mut self.amplitudes, what, from, to)?,
+            Kind::StrainGauge => rekey(&mut self.strain_gauges, what, from, to)?,
             Kind::Step => {
                 if self.steps.iter().any(|s| s.name == to) {
                     return Err(Error::Invalid(format!("step `{to}` already exists")));
@@ -158,6 +161,7 @@ impl Model {
             Kind::Datum => self.datums.contains_key(name),
             Kind::CoordinateSystem => self.coordinate_systems.contains_key(name),
             Kind::Amplitude => self.amplitudes.contains_key(name),
+            Kind::StrainGauge => self.strain_gauges.contains_key(name),
             Kind::Step => self.steps.iter().any(|s| s.name == name),
         };
         if found { Ok(()) } else { Err(Error::NotFound(format!("{} `{name}`", kind.word()))) }
@@ -317,12 +321,20 @@ impl Model {
             | Kind::PointMass
             | Kind::Spring
             | Kind::Connector
-            | Kind::CoordinateSystem => {}
+            | Kind::StrainGauge => {}
+            Kind::CoordinateSystem => {
+                for g in self.strain_gauges.values_mut() {
+                    swap_opt(&mut g.axes, from, to);
+                }
+            }
         }
     }
 
-    /// The references only a set has: sections, contacts, ties, bonds and dynamic steps.
+    /// The references only a set has: sections, contacts, ties, bonds, dynamic steps and strain gauges.
     fn rewrite_set_only(&mut self, from: &str, to: &str) {
+        for g in self.strain_gauges.values_mut() {
+            swap(&mut g.surface, from, to);
+        }
         for s in self.sections.values_mut() {
             swap(&mut s.set, from, to);
         }

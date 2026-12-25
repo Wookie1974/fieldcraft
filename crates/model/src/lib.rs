@@ -74,6 +74,7 @@ pub mod seeds;
 pub mod sets;
 pub mod sizes;
 pub mod steps;
+pub mod strain_gauges;
 pub mod tie;
 pub mod units;
 pub mod virtual_faces;
@@ -133,6 +134,7 @@ pub use steps::{
     MIN_HHT_ALPHA, MassScaling, NonlinearStatic, OutputVariable, Procedure, RigidWall, Spacing, Steady, Step, StepInputs, StressRate, Tolerances,
     Transient, Turbulence, WallModel, WallTreatment,
 };
+pub use strain_gauges::StrainGauge;
 pub use tie::Tie;
 pub use units::DisplaySystem;
 pub use virtual_faces::{Defeature, FaceMerge, FaceSplit, Midsurface, Stitch};
@@ -316,6 +318,9 @@ pub struct Model {
     /// Fatigue assessments of linear static steps, by step name ([`fatigue`]).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     fatigue: BTreeMap<String, FatigueAssessment>,
+    /// Virtual strain gauges ([`strain_gauges`]), by name.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    strain_gauges: BTreeMap<String, StrainGauge>,
 }
 
 /// A [`Model`] as stored, before it is checked.
@@ -406,6 +411,8 @@ struct ModelData {
     instances: Vec<PartInstance>,
     #[serde(default)]
     fatigue: BTreeMap<String, FatigueAssessment>,
+    #[serde(default)]
+    strain_gauges: BTreeMap<String, StrainGauge>,
 }
 
 impl TryFrom<ModelData> for Model {
@@ -551,6 +558,9 @@ impl TryFrom<ModelData> for Model {
         }
         for (step, a) in d.fatigue {
             m.set_fatigue(&step, a)?;
+        }
+        for (n, v) in d.strain_gauges {
+            m.add_strain_gauge(&n, v)?;
         }
         Ok(m)
     }
@@ -709,6 +719,7 @@ impl Model {
             midsurfaces: self.midsurfaces.clone(),
             instances: self.instances.clone(),
             fatigue: self.fatigue.clone(),
+            strain_gauges: self.strain_gauges.clone(),
         }
     }
 
@@ -759,7 +770,7 @@ impl Model {
     }
 
     /// Counts of each kind of definition, for summaries.
-    pub fn definition_counts(&self) -> [(&'static str, usize); 28] {
+    pub fn definition_counts(&self) -> [(&'static str, usize); 29] {
         [
             ("sets", self.sets.len()),
             ("materials", self.materials.len()),
@@ -789,6 +800,7 @@ impl Model {
             ("face_splits", self.face_splits.len()),
             ("defeatures", self.defeatures.len()),
             ("midsurfaces", self.midsurfaces.len()),
+            ("strain_gauges", self.strain_gauges.len()),
         ]
     }
 

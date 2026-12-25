@@ -851,6 +851,7 @@ impl Model {
             instances,
             // Load factors and choices only: dimensionless.
             fatigue: _,
+            strain_gauges,
         } = self;
         for n in nodes.values_mut() {
             each(&mut n.xyz, Q::Length, f);
@@ -906,6 +907,12 @@ impl Model {
         }
         for m in midsurfaces {
             f(Q::Length, &mut m.max_thickness);
+        }
+        for g in strain_gauges.values_mut() {
+            each(&mut g.at, Q::Length, f);
+            f(Q::Length, &mut g.length);
+            f(Q::Length, &mut g.width);
+            each(&mut g.rosette, Q::Angle, f);
         }
         for inst in instances {
             f(Q::Length, &mut inst.transform[3]);
@@ -1008,6 +1015,7 @@ impl Model {
         keep_map(&self.mesh_plans, &c.mesh_plans, &b.mesh_plans, &mut out.mesh_plans);
         keep_list(&self.stitches, &c.stitches, &b.stitches, &mut out.stitches);
         keep_list(&self.midsurfaces, &c.midsurfaces, &b.midsurfaces, &mut out.midsurfaces);
+        keep_map(&self.strain_gauges, &c.strain_gauges, &b.strain_gauges, &mut out.strain_gauges);
         keep_by_id(&self.instances, &c.instances, &b.instances, &mut out.instances, |inst| inst.id.as_str());
         Ok(out)
     }

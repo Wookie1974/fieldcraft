@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::bcs::{cross, dot, unit};
-use crate::{Entity, Error, GeometryRef, Model, Result, context, insert_new, remove_existing, replace_existing};
+use crate::{Entity, Error, GeometryRef, Model, Result, context, insert_new, not_in_use, remove_existing, replace_existing};
 
 /// A point closer to a cylindrical system's axis than this fraction of the largest radius it is
 /// compared with is on the axis.
@@ -194,6 +194,7 @@ impl Model {
     }
 
     pub fn remove_coordinate_system(&mut self, name: &str) -> Result<()> {
+        not_in_use("coordinate system", name, self.coordinate_system_users(name))?;
         remove_existing(&mut self.coordinate_systems, "coordinate system", name).map(|_| ())
     }
 }
