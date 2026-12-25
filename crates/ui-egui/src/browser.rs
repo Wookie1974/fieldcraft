@@ -114,10 +114,12 @@ pub enum Def {
     CoordinateSystem,
     /// A virtual strain gauge (`model.strain_gauge.create`).
     StrainGauge,
+    /// A table of measured values (`model.test_data.import`).
+    TestData,
 }
 
 impl Def {
-    pub const ALL: [Def; 30] = [
+    pub const ALL: [Def; 31] = [
         Def::Set,
         Def::Material,
         Def::Section,
@@ -148,6 +150,7 @@ impl Def {
         Def::Amplitude,
         Def::CoordinateSystem,
         Def::StrainGauge,
+        Def::TestData,
     ];
 
     /// The kind `model.rename` takes for it; `None` for a partition (its cut faces are named
@@ -170,6 +173,7 @@ impl Def {
             Def::Datum => "datum",
             Def::CoordinateSystem => "coordinate_system",
             Def::StrainGauge => "strain_gauge",
+            Def::TestData => "test_data",
             Def::Mass => "point_mass",
             Def::Spring => "spring",
             Def::Connector => "connector",
@@ -220,7 +224,8 @@ impl Def {
             | Def::Relaxation
             | Def::Amplitude
             | Def::CoordinateSystem
-            | Def::StrainGauge => return None,
+            | Def::StrainGauge
+            | Def::TestData => return None,
         })
     }
 
@@ -257,6 +262,7 @@ impl Def {
             Def::Amplitude => Collection::Amplitude,
             Def::CoordinateSystem => Collection::CoordinateSystem,
             Def::StrainGauge => Collection::StrainGauge,
+            Def::TestData => Collection::TestData,
         }
     }
 
@@ -294,6 +300,7 @@ impl Def {
             Def::Amplitude => "amplitude",
             Def::CoordinateSystem => "coordinate_system",
             Def::StrainGauge => "strain_gauge",
+            Def::TestData => "test_data",
         }
     }
 
@@ -329,6 +336,7 @@ impl Def {
             Def::Amplitude => "Amplitude",
             Def::CoordinateSystem => "Coordinate System",
             Def::StrainGauge => "Strain Gauge",
+            Def::TestData => "Test Data",
         }
     }
 
@@ -369,6 +377,7 @@ impl Def {
             Def::CoordinateSystem => "model.coordinate_system.create",
             // Listed under the entry that reads them.
             Def::StrainGauge => "results.gauges",
+            Def::TestData => "results.test_data",
         }
     }
 
@@ -393,6 +402,7 @@ impl Def {
                 format!("{}.{verb}", self.icon())
             }
             (Def::InitialField, "create") => "model.initial_field.map".into(),
+            (Def::TestData, "create") => "model.test_data.import".into(),
             (Def::Contact, "create") => "interaction.contact.pair".into(),
             (Def::Contact, _) => format!("interaction.contact.{verb}"),
             (Def::Tie, "create") => "interaction.tie".into(),
@@ -427,7 +437,10 @@ impl Def {
     /// Whether definitions of this kind can be edited at all (by an edit command, or by making
     /// them again under their name).
     fn editable(self) -> bool {
-        !matches!(self, Def::Partition | Def::FaceMerge | Def::FaceSplit | Def::Stitch | Def::InitialField | Def::MeshPlan | Def::Relaxation)
+        !matches!(
+            self,
+            Def::TestData | Def::Partition | Def::FaceMerge | Def::FaceSplit | Def::Stitch | Def::InitialField | Def::MeshPlan | Def::Relaxation
+        )
     }
 
     /// The command that edits definition `name` (without building its parameters); `None` when
@@ -492,6 +505,7 @@ impl Def {
             Def::Datum => m.datum_users(name),
             Def::Amplitude => m.amplitude_users(name),
             Def::CoordinateSystem => m.coordinate_system_users(name),
+            Def::StrainGauge => m.strain_gauge_users(name),
             Def::Section
             | Def::Step
             | Def::Coupling
@@ -511,7 +525,7 @@ impl Def {
             | Def::InitialField
             | Def::MeshPlan
             | Def::Relaxation
-            | Def::StrainGauge => Vec::new(),
+            | Def::TestData => Vec::new(),
         }
     }
 
@@ -548,6 +562,7 @@ impl Def {
             Def::Amplitude => m.amplitudes().len(),
             Def::CoordinateSystem => m.coordinate_systems().len(),
             Def::StrainGauge => m.strain_gauges().len(),
+            Def::TestData => m.test_data().len(),
         }
     }
 
@@ -584,6 +599,7 @@ impl Def {
             Def::Amplitude => m.amplitude(name).is_some(),
             Def::CoordinateSystem => m.coordinate_system(name).is_some(),
             Def::StrainGauge => m.strain_gauge(name).is_some(),
+            Def::TestData => m.test_data().contains_key(name),
         }
     }
 
@@ -620,6 +636,7 @@ impl Def {
             Def::Amplitude => m.amplitudes().keys().cloned().collect(),
             Def::CoordinateSystem => m.coordinate_systems().keys().cloned().collect(),
             Def::StrainGauge => m.strain_gauges().keys().cloned().collect(),
+            Def::TestData => m.test_data().keys().cloned().collect(),
         }
     }
 }
@@ -639,6 +656,7 @@ pub fn definition_exists(m: &Model, kind: Def, name: &str) -> bool {
         Def::Amplitude => m.amplitude(name).is_some(),
         Def::CoordinateSystem => m.coordinate_system(name).is_some(),
         Def::StrainGauge => m.strain_gauge(name).is_some(),
+        Def::TestData => m.test_data().contains_key(name),
         Def::Mass => m.mass(name).is_some(),
         Def::Spring => m.spring(name).is_some(),
         Def::Connector => m.connector(name).is_some(),
@@ -711,6 +729,11 @@ pub fn definition(m: &Model, kind: Def, name: &str) -> Option<Value> {
         Def::CoordinateSystem => serde_json::to_value(m.coordinate_system(name)?),
         // As its edit command takes it: a rosette's angles in degrees.
         Def::StrainGauge => Ok(fieldcraft_engine::cmd::strain_gauge_edit_params(name, m.strain_gauge(name)?)),
+        // What it holds, not its rows: `results.test_data` lists them.
+        Def::TestData => {
+            let t = m.test_data().get(name)?;
+            Ok(json!({"source": t.source, "values": t.values.len()}))
+        }
         Def::Datum => serde_json::to_value(m.datum(name)?),
         Def::Partition => serde_json::to_value(m.partitions().iter().find(|p| p.name == name)?),
     }
@@ -1316,7 +1339,7 @@ const GROUPS: [(&str, &str, &[Def]); 8] = [
     // The amplitudes are listed with the loads and boundary conditions they scale (#1587).
     ("loads", "Loads & BCs", &[Def::BoundaryCondition, Def::Load, Def::InitialField, Def::Amplitude]),
     ("steps", "Steps", &[Def::Step]),
-    ("gauges", "Strain Gauges", &[Def::StrainGauge]),
+    ("gauges", "Gauges & Test Data", &[Def::StrainGauge, Def::TestData]),
 ];
 
 /// How many items the browser lists under the group `key` (`loads`, `interactions`…).
@@ -1335,6 +1358,7 @@ fn group_items(m: &Model, key: &str, kinds: &[Def]) -> Vec<Item> {
                 Def::Connector => m.connector(&name).map(|c| c.kind.label().to_string()),
                 Def::InitialField => m.initial_field(&name).map(|f| format!("initial {}", f.kind())),
                 Def::StrainGauge => m.strain_gauge(&name).filter(|g| g.rosette.len() > 1).map(|g| format!("rosette of {}", g.rosette.len())),
+                Def::TestData => m.test_data().get(&name).map(|t| crate::feature_graph::plural(t.values.len(), "value", "values")),
                 _ => None,
             };
             out.push(Item::def(m, *kind, &name, note));
@@ -1888,6 +1912,9 @@ pub(crate) mod tests {
         let gauge =
             json!({"name": "SG1", "surface": "tip", "at": [0, 0, 0], "direction": [1, 0, 0], "length": 3, "width": 1.5, "rosette": [0, 45, 90]});
         app.run("model.strain_gauge.create", gauge).unwrap();
+        let measured = fieldcraft_model::Measured::Point { field: "displacement".into(), at: [0.0; 3] };
+        let value = fieldcraft_model::TestValue { label: "LVDT 1".into(), measured, value: 1e-3, uncertainty: None, step: None };
+        app.session.model.add_test_data("Run4", fieldcraft_model::TestData { source: None, values: vec![value] }).unwrap();
         app.run("view.save", json!({"name": "Front", "camera": {"yaw": 0, "pitch": 0}, "results": false})).unwrap();
         app.run("results.render.save", json!({"name": "Clip", "view": "Front", "step": "Impact"})).unwrap();
         app
@@ -1940,6 +1967,7 @@ pub(crate) mod tests {
             Def::Amplitude,
             Def::CoordinateSystem,
             Def::StrainGauge,
+            Def::TestData,
         ] {
             assert!(!kind.names(&app.session.model).is_empty(), "the fixture has a {kind:?}");
         }
@@ -2310,7 +2338,8 @@ pub(crate) mod tests {
         assert!(steel.get("elastic").is_some(), "{steel}");
         assert!(definition(m, Def::Load, "nope").is_none());
         for kind in Def::ALL {
-            let no_edit = [Def::Partition, Def::FaceMerge, Def::FaceSplit, Def::Stitch, Def::InitialField, Def::MeshPlan, Def::Relaxation];
+            let no_edit =
+                [Def::Partition, Def::FaceMerge, Def::FaceSplit, Def::Stitch, Def::InitialField, Def::MeshPlan, Def::Relaxation, Def::TestData];
             let verbs: &[&str] = if no_edit.contains(&kind) { &["create", "delete"] } else { &["create", "edit", "delete"] };
             for verb in verbs {
                 assert!(fieldcraft_engine::find_command(&kind.command(verb)).is_some(), "{kind:?} {verb}");

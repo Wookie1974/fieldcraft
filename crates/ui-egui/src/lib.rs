@@ -1574,6 +1574,7 @@ impl ModelApp {
             "geometry.datum.point" => ("Point", Collection::Datum),
             "model.coordinate_system.create" => ("Axes", Collection::CoordinateSystem),
             "model.strain_gauge.create" => ("SG", Collection::StrainGauge),
+            "model.test_data.import" => ("Test", Collection::TestData),
             "geometry.partition" => ("Partition", Collection::Partition),
             "geometry.faces.merge" => ("Merge", Collection::FaceMerge),
             // An absorption is a face merge.
