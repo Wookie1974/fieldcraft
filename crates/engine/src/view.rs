@@ -403,6 +403,30 @@ pub fn draw_geometry_marks(scene: &mut Scene, display: &DisplayMesh, bodies: &[&
     }
 }
 
+/// Draw the strain gauges where they sit on the undeformed part, each with its name: the one `selected`
+/// highlighted, over everything. One that cannot be placed is not drawn; `results.gauges` says why.
+pub fn draw_gauges(scene: &mut Scene, s: &Session, selected: Option<&str>, colors: &fieldcraft_render::glyphs::GlyphColors) {
+    if s.model.elements().is_empty() {
+        return;
+    }
+    for (name, g) in s.model.strain_gauges() {
+        let Ok(at) = crate::gauge::place(s, g) else { continue };
+        let picked = selected == Some(name.as_str());
+        let color = if picked { colors.highlight } else { colors.label };
+        let lines = if picked { &mut scene.on_top } else { &mut scene.lines };
+        lines.extend(crate::gauge::outline(g, &at).into_iter().map(|[a, b]| SceneLine {
+            a: Vec3::from(a),
+            b: Vec3::from(b),
+            color,
+            width: if picked { MARK_WIDTH } else { GAUGE_WIDTH },
+        }));
+        scene.labels.push(fieldcraft_render::SceneLabel { p: Vec3::from(at.point), text: name.clone(), color });
+    }
+}
+
+/// A strain gauge's line width, in output pixels.
+const GAUGE_WIDTH: f64 = 1.5;
+
 /// Draw the merged faces (`geometry.faces.merge`) of the drawn bodies (`bodies`, in the order of
 /// their surfaces) in `color`, so each shows as one face in one colour. The scene's triangles
 /// start with `display`'s surface triangles in order, as they do while no element faces are drawn.
@@ -682,6 +706,7 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
         let mut datums = fieldcraft_render::glyphs::datums(&s.model, &extent, &shows, None, &p.glyphs, &mut scene);
         let shows = |n: &str| s.shows(fieldcraft_io::ItemKind::CoordinateSystem, n);
         datums.union(fieldcraft_render::glyphs::coordinate_systems(&s.model, &extent, &shows, None, &p.glyphs, &mut scene));
+        draw_gauges(&mut scene, s, None, &p.glyphs);
         return Picture { scene, drawn: base, bounds, extent, framing_bounds, shown, glyphs, colors: p.glyphs, datums, bodies };
     };
     shown.step = Some(view.step.clone());
@@ -773,6 +798,9 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
         }
     } else if let Some(plane) = &plane {
         cut_scene(&mut scene, s, &drawn, Show::DEFAULT, plane, None, p);
+    }
+    if factor == 0.0 {
+        draw_gauges(&mut scene, s, None, &p.glyphs);
     }
     let mut bounds = base.bounds;
     bounds.union(drawn.bounds);

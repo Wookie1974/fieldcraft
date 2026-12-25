@@ -1034,6 +1034,14 @@ pub static CATALOGUE: &[Capability] = &[
         &[],
     ),
     ready_more("results.reactions", "Reactions", Evaluate, "Values", "Reaction force and moment sums per set", &[]),
+    ready_more(
+        "results.gauges",
+        "Strain Gauges",
+        Evaluate,
+        "Values",
+        "What virtual strain gauges and rosettes glued to the part read: the mean strain over each grid",
+        &["model.strain_gauge.create", "model.strain_gauge.edit", "model.strain_gauge.delete"],
+    ),
     soon("results.free_body", "Free Body", Evaluate, "Values", "M9", "Free-body forces across a cut"),
     soon("results.extremes", "Max / Min", Evaluate, "Values", "M9", "The largest and smallest values of a field, located"),
     ready(

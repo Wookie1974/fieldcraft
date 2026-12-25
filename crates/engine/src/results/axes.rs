@@ -303,4 +303,4 @@ pub fn principal_directions(s: &[f64; 6]) -> [Option<[f64; 3]>; 3] {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

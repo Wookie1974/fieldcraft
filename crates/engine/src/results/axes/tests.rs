@@ -8,7 +8,7 @@ const RADIAL: f64 = -10.0;
 
 /// A quarter of a tube, 20 to 40 mm, 10 mm long, under 10 MPa inside, held axially: hex20,
 /// `divisions` through the wall and round the quarter.
-fn tube(divisions: [u32; 2]) -> Session {
+pub(crate) fn tube(divisions: [u32; 2]) -> Session {
     let mut s = Session::default();
     let run = |s: &mut Session, id: &str, p: Value| {
         s.execute(id, &p).unwrap_or_else(|e| panic!("{id}: {e}"));
@@ -21,7 +21,7 @@ fn tube(divisions: [u32; 2]) -> Session {
             "divisions": [divisions[0], divisions[1], 1],
             "edges": [{"corners": [2, 3], "arc": {"center": [0, 0, 0]}}, {"corners": [1, 4], "arc": {"center": [0, 0, 0]}},
                 {"corners": [6, 7], "arc": {"center": [0, 0, 10]}}, {"corners": [5, 8], "arc": {"center": [0, 0, 10]}}],
-            "faces": {"1": "bot", "2": "top", "3": "y0", "5": "x0", "6": "bore"}}),
+            "faces": {"1": "bot", "2": "top", "3": "y0", "4": "out", "5": "x0", "6": "bore"}}),
     );
     run(&mut s, "model.set.create", json!({"name": "all", "geometry": [{"body": "Tube"}]}));
     for face in ["bot", "top", "y0", "x0", "bore"] {

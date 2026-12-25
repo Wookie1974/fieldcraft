@@ -27,6 +27,7 @@ mod line_mesh;
 mod linearize;
 pub(crate) mod mesh;
 mod step;
+mod strain_gauge;
 
 pub(crate) use coordinate_system::placed as placed_coordinate_system;
 pub use datum::edit_params as datum_edit_params;
@@ -45,6 +46,7 @@ pub use plan::untagged_faces;
 pub use relax::{Preview as RelaxPreview, preview as relax_preview, sphere as relax_sphere};
 pub use sizes::automatic_size;
 pub use solve::{FluidEstimate, fluid_estimate};
+pub use strain_gauge::edit_params as strain_gauge_edit_params;
 mod external;
 mod fluid_forces;
 mod fluid_measure;
@@ -265,6 +267,10 @@ pub static ALL: &[CommandSpec] = &[
     coordinate_system::CREATE,
     coordinate_system::EDIT,
     coordinate_system::DELETE,
+    strain_gauge::CREATE,
+    strain_gauge::EDIT,
+    strain_gauge::DELETE,
+    strain_gauge::REPORT,
     cyclic::CYCLIC_SYMMETRY_CREATE,
     cyclic::CYCLIC_SYMMETRY_DELETE,
     define::LOAD_CREATE,
