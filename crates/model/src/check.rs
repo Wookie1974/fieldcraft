@@ -1708,57 +1708,25 @@ impl Model {
         if grounded.is_empty() {
             return false;
         }
-        let mut ids: BTreeMap<u32, usize> = BTreeMap::new();
-        let mut parent: Vec<usize> = Vec::new();
-        let id = |ids: &mut BTreeMap<u32, usize>, parent: &mut Vec<usize>, label: u32| -> usize {
-            *ids.entry(label).or_insert_with(|| {
-                let i = parent.len();
-                parent.push(i);
-                i
-            })
-        };
-        let find = |parent: &mut Vec<usize>, mut x: usize| -> usize {
-            while parent[x] != x {
-                parent[x] = parent[parent[x]];
-                x = parent[x];
-            }
-            x
-        };
-        let union_pair = |ids: &mut BTreeMap<u32, usize>, parent: &mut Vec<usize>, a: u32, b: u32| {
-            let ia = id(ids, parent, a);
-            let ib = id(ids, parent, b);
-            let ra = find(parent, ia);
-            let rb = find(parent, ib);
-            parent[rb] = ra;
-        };
-        let union_all = |ids: &mut BTreeMap<u32, usize>, parent: &mut Vec<usize>, nodes: &[u32]| {
-            let Some(&first) = nodes.first() else { return };
-            let i0 = id(ids, parent, first);
-            let r0 = find(parent, i0);
-            for &n in &nodes[1..] {
-                let ik = id(ids, parent, n);
-                let rk = find(parent, ik);
-                parent[rk] = r0;
-            }
-        };
+        let mut uf = UnionFind::default();
         for el in self.elements.values() {
-            union_all(&mut ids, &mut parent, &el.nodes);
+            uf.union_slice(&el.nodes);
         }
         for m in &resolved.masses {
-            id(&mut ids, &mut parent, m.node);
+            uf.id(m.node);
         }
         for s in &resolved.springs {
-            id(&mut ids, &mut parent, s.first);
+            uf.id(s.first);
             if let Some(b) = s.second {
-                id(&mut ids, &mut parent, b);
+                uf.id(b);
             }
         }
         for c in &resolved.connectors {
-            id(&mut ids, &mut parent, c.first);
+            uf.id(c.first);
             if let Some(b) = c.second {
-                id(&mut ids, &mut parent, b);
+                uf.id(b);
                 if Self::connector_restrains_all_dofs(c, planar, twist) {
-                    union_pair(&mut ids, &mut parent, c.first, b);
+                    uf.union_pair(c.first, b);
                 }
             }
         }
@@ -1766,31 +1734,17 @@ impl Model {
             if let (Some(&rp), Some(set)) = (resolved.reference_point_nodes.get(&c.reference_point), resolved.sets.get(&c.set))
                 && !set.nodes.is_empty()
             {
-                let irp = id(&mut ids, &mut parent, rp);
-                let rp_id = find(&mut parent, irp);
                 for &n in &set.nodes {
-                    let in_id = id(&mut ids, &mut parent, n);
-                    let rn = find(&mut parent, in_id);
-                    parent[rn] = rp_id;
+                    uf.union_pair(rp, n);
                 }
             }
         }
         for t in self.ties.values() {
-            if let (Some(main), Some(sec)) = (resolved.sets.get(&t.main), resolved.sets.get(&t.secondary))
-                && let Some(&anchor) = main.nodes.first()
-                && !sec.nodes.is_empty()
-            {
-                union_all(&mut ids, &mut parent, &main.nodes);
-                let ia = id(&mut ids, &mut parent, anchor);
-                let r0 = find(&mut parent, ia);
-                for &n in &sec.nodes {
-                    let ik = id(&mut ids, &mut parent, n);
-                    let rk = find(&mut parent, ik);
-                    parent[rk] = r0;
-                }
+            if let (Some(main), Some(sec)) = (resolved.sets.get(&t.main), resolved.sets.get(&t.secondary)) {
+                uf.union_groups(&main.nodes, &sec.nodes);
             }
         }
-        if parent.is_empty() {
+        if uf.parent.is_empty() {
             return false;
         }
         // Per component, a point of it and its largest distance from there along an axis (and from
@@ -1798,9 +1752,9 @@ impl Model {
         let mut at: BTreeMap<u32, [f64; 3]> = self.nodes.iter().map(|(l, n)| (*l, n.xyz)).collect();
         at.extend(resolved.reference_point_nodes.iter().filter_map(|(n, l)| self.reference_points.get(n).map(|r| (*l, r.xyz))));
         let mut size: BTreeMap<usize, ([f64; 3], f64, f64)> = BTreeMap::new();
-        for (label, i) in &ids {
-            let Some(p) = at.get(label) else { continue };
-            let (origin, reach, radius) = size.entry(find(&mut parent, *i)).or_insert((*p, 0.0, 0.0));
+        for (label, i) in uf.ids.clone() {
+            let Some(p) = at.get(&label) else { continue };
+            let (origin, reach, radius) = size.entry(uf.find(i)).or_insert((*p, 0.0, 0.0));
             *reach = p.iter().zip(origin.iter()).map(|(a, b)| (a - b).abs()).fold(*reach, f64::max);
             *radius = radius.max(p[0].abs());
         }
@@ -1816,8 +1770,8 @@ impl Model {
         // Per component, an orthonormal basis of the motions held.
         let mut held: BTreeMap<usize, Vec<Vec<f64>>> = BTreeMap::new();
         for (label, a, b) in grounded {
-            let (Some(&i), Some(p)) = (ids.get(&label), at.get(&label)) else { continue };
-            let root = find(&mut parent, i);
+            let (Some(&i), Some(p)) = (uf.ids.get(&label), at.get(&label)) else { continue };
+            let root = uf.find(i);
             let Some((origin, reach, radius)) = size.get(&root).copied() else { continue };
             let over = |length: f64| if length > 0.0 { length } else { 1.0 };
             let [x, y, z]: [f64; 3] = std::array::from_fn(|k| (p[k] - origin[k]) / over(reach));
@@ -1841,7 +1795,7 @@ impl Model {
                 basis.push(rest);
             }
         }
-        (0..parent.len()).all(|i| held.get(&find(&mut parent, i)).is_some_and(|b| b.len() == motions))
+        (0..uf.parent.len()).all(|i| held.get(&uf.find(i)).is_some_and(|b| b.len() == motions))
     }
 
     /// What [`check_line_axis`](crate::check_line_axis) finds wrong with a line element's axis and
@@ -1849,6 +1803,76 @@ impl Model {
     fn axis_problem(&self, nodes: &[u32], v: [f64; 3]) -> Option<crate::AxisProblem> {
         let xyz = nodes.iter().map(|n| self.nodes.get(n).map(|n| n.xyz)).collect::<Option<Vec<_>>>()?;
         crate::check_line_axis(&xyz, v).err()
+    }
+}
+
+/// Disjoint sets of node labels with path halving (R. E. Tarjan, "Efficiency of a good but not
+/// linear set union algorithm", J. ACM 22(2):215–225, 1975).
+#[derive(Default)]
+struct UnionFind {
+    ids: BTreeMap<u32, usize>,
+    parent: Vec<usize>,
+}
+
+impl UnionFind {
+    fn id(&mut self, label: u32) -> usize {
+        *self.ids.entry(label).or_insert_with(|| {
+            let i = self.parent.len();
+            self.parent.push(i);
+            i
+        })
+    }
+
+    fn find(&mut self, mut x: usize) -> usize {
+        while let Some(&p) = self.parent.get(x) {
+            if p == x {
+                break;
+            }
+            let grand = self.parent.get(p).copied().unwrap_or(p);
+            if let Some(slot) = self.parent.get_mut(x) {
+                *slot = grand;
+            }
+            x = grand;
+        }
+        x
+    }
+
+    fn union_pair(&mut self, a: u32, b: u32) {
+        let ia = self.id(a);
+        let ib = self.id(b);
+        let ra = self.find(ia);
+        let rb = self.find(ib);
+        if ra != rb
+            && let Some(slot) = self.parent.get_mut(rb)
+        {
+            *slot = ra;
+        }
+    }
+
+    fn union_slice(&mut self, nodes: &[u32]) {
+        let Some(&first) = nodes.first() else { return };
+        let r0 = self.id(first);
+        let r0 = self.find(r0);
+        for &n in nodes.get(1..).unwrap_or_default() {
+            let ik = self.id(n);
+            let rk = self.find(ik);
+            if rk != r0
+                && let Some(slot) = self.parent.get_mut(rk)
+            {
+                *slot = r0;
+            }
+        }
+    }
+
+    fn union_groups(&mut self, a: &[u32], b: &[u32]) {
+        let Some(&anchor) = a.first() else { return };
+        if b.is_empty() {
+            return;
+        }
+        self.union_slice(a);
+        for &n in b {
+            self.union_pair(anchor, n);
+        }
     }
 }
 
