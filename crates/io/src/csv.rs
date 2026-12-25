@@ -129,7 +129,7 @@ pub struct ParsedAmplitudeCsv {
     pub decimal: DecimalMark,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum DecimalState {
     Fixed(DecimalMark),
     Auto { locked: Option<DecimalMark> },
@@ -247,6 +247,57 @@ pub fn read_amplitude_csv(text: &str, options: &CsvOptions<'_>) -> Result<Parsed
 
     let channels = selected.into_iter().zip(series).map(|((_, column), points)| ParsedChannel { column, points }).collect();
     Ok(ParsedAmplitudeCsv { time_column: time_name, channels, separator, decimal: decimal_state.resolved() })
+}
+
+/// A delimited table as text: its header row and its data rows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextTable {
+    /// The header's cells, trimmed.
+    pub columns: Vec<String>,
+    /// Each data row's line number (from 1) and its cells, trimmed, as many as there are columns.
+    pub rows: Vec<(usize, Vec<String>)>,
+    pub separator: Separator,
+    decimal: DecimalState,
+}
+
+impl TextTable {
+    /// The number in a cell of line `line`, column `column`; the decimal mark it uses, when it was
+    /// not given, holds for the rest of the table.
+    pub fn number(&mut self, cell: &str, line: usize, column: &str) -> Result<f64> {
+        parse_csv_number(cell, line, column, &mut self.decimal)
+    }
+}
+
+/// Read a delimited table with a header row as text, at most `max_rows` data rows; blank lines are
+/// left out. The separators, quotes, line ends and decimal marks are those of
+/// [`read_amplitude_csv`], and errors name their line.
+pub fn read_text_table(bytes: &[u8], separator: Separator, decimal: DecimalMark, max_rows: usize) -> Result<TextTable> {
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(Error::Limit(format!("CSV file is {} MB (at most {} MB)", bytes.len() >> 20, MAX_BYTES >> 20)));
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| Error::Invalid("CSV file is not valid UTF-8 text".into()))?;
+    let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
+    let mut lines = text.split('\n').enumerate().map(|(i, l)| (i + 1, l.strip_suffix('\r').unwrap_or(l))).filter(|(_, l)| !l.trim().is_empty());
+    let Some((first, header)) = lines.next() else {
+        return Err(Error::Invalid("line 1: CSV file is empty (expected a header row)".into()));
+    };
+    let separator = resolve_separator(header, separator, first)?;
+    let sep = separator.as_char().unwrap_or(',');
+    let mut cells: Vec<Cow<'_, str>> = Vec::new();
+    parse_csv_row(header, sep, first, &mut cells)?;
+    let columns: Vec<String> = cells.iter().map(|c| c.trim().to_string()).collect();
+    let mut rows = Vec::new();
+    for (line, text) in lines {
+        if rows.len() >= max_rows {
+            return Err(Error::Limit(format!("line {line}: the table has more than {max_rows} rows")));
+        }
+        parse_csv_row(text, sep, line, &mut cells)?;
+        if cells.len() != columns.len() {
+            return Err(Error::Invalid(format!("line {line}: expected {} columns, found {}", columns.len(), cells.len())));
+        }
+        rows.push((line, cells.iter().map(|c| c.trim().to_string()).collect()));
+    }
+    Ok(TextTable { columns, rows, separator, decimal: DecimalState::new(decimal, separator) })
 }
 
 fn resolve_separator(header: &str, requested: Separator, line_no: usize) -> Result<Separator> {
@@ -514,6 +565,21 @@ fn parse_csv_number(raw: &str, line_no: usize, col_name: &str, state: &mut Decim
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_table_keeps_its_cells_and_line_numbers() {
+        let read = |text: &str, max: usize| read_text_table(text.as_bytes(), Separator::Auto, DecimalMark::Auto, max);
+        let mut t = read("\u{FEFF}name;value;note\r\nSG1;1,5;\"a;b\"\r\n\r\n SG2 ;2,25;\r\n", 10).unwrap();
+        assert_eq!(t.columns, ["name", "value", "note"]);
+        assert_eq!(t.rows, [(2, vec!["SG1".into(), "1,5".into(), "a;b".into()]), (4, vec!["SG2".to_string(), "2,25".into(), String::new()])]);
+        assert_eq!(t.number("1,5", 2, "value").unwrap(), 1.5);
+        // The mark is the table's: a dot beside commas is refused, with its line.
+        assert!(t.number("2.5", 4, "value").unwrap_err().to_string().contains("line 4"));
+        for (text, max, says) in [("", 9, "line 1"), ("a,b\n1\n", 9, "line 2"), ("a,b\n1,2\n3,4\n", 1, "line 3"), ("a,b\n\"1,2\n", 9, "line 2")] {
+            assert!(read(text, max).unwrap_err().to_string().contains(says), "{text:?}");
+        }
+        assert!(read_text_table(&[0xff, 0xfe, 0x00], Separator::Auto, DecimalMark::Auto, 9).is_err());
+    }
 
     #[test]
     fn parses_standard_comma_dot_and_channel_subset() {
