@@ -39,7 +39,7 @@ pub(crate) const GRID_SOLVE: &str = "solve.static.grid";
 pub const NO_RERUN: [&str; 1] = ["mesh.clear"];
 
 /// Replies that only read the model, refreshed when it changes; any other reply closes then.
-pub const LIVE: [&str; 3] = ["model.check", "model.activity", "geometry.defeature.propose"];
+pub const LIVE: [&str; 4] = ["model.check", "model.activity", "geometry.defeature.propose", "results.gauges"];
 
 /// The status line's text (after the command's label) is cut to this many characters.
 const MAX_LINE: usize = 120;
@@ -121,6 +121,12 @@ pub fn known(command: &str, v: &Value, units: &DisplaySystem) -> Option<String> 
             Some(h) => format!("{held}; {}", h.trim_end_matches(" (details in the panel)")),
             None => held,
         }),
+        "results.gauges" => {
+            let all = count("gauges") as u64;
+            let read = v["gauges"].as_array().into_iter().flatten().filter(|g| !g["strain"].is_null()).count() as u64;
+            let read = if read == all { plural(all, "gauge") } else { format!("{read} of {}", plural(all, "gauge")) };
+            Some(format!("{read} read in step {}", v["step"].as_str().unwrap_or("—")))
+        }
         "results.reactions" => serde_json::from_value::<Vec<f64>>(v["total"]["force"].clone())
             .ok()
             .map(|f| format!("total reaction force ({})", with_unit(components(&f, 0.0), unit(Quantity::Force, Some(units)).as_deref()))),
@@ -353,6 +359,7 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui, t: &Tokens) {
                 solve_summary(ui, t, &reply.value, units, &face);
             }
             "model.activity" => activity(ui, t, &reply.value),
+            "results.gauges" => gauges(ui, t, &reply.value, &mut acts),
             "geometry.bodies" => bodies(ui, t, &reply.value, app.session.units(), &mut acts),
             "mesh.quality" => quality(ui, t, &reply.value, app.session.units(), &mut acts),
             "mesh.check.duplicates" => duplicates(ui, t, &reply.value),
@@ -1110,6 +1117,61 @@ fn activity(ui: &mut egui::Ui, t: &Tokens, v: &Value) {
     });
 }
 
+/// What each strain gauge reads, an entry each as Check Model lists its findings; Show selects it.
+fn gauges(ui: &mut egui::Ui, t: &Tokens, v: &Value, acts: &mut Vec<Act>) {
+    let list = v["gauges"].as_array().map(Vec::as_slice).unwrap_or_default();
+    for (i, g) in list.iter().take(MAX_ROWS).enumerate() {
+        let name = g["gauge"].as_str().unwrap_or_default();
+        let status = if g["strain"].is_null() { kit::CheckStatus::Warning } else { kit::CheckStatus::Ok };
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            if kit::button(ui, "Show", kit::Button::Small).backing_on_hover_text(format!("Select {name} to see and edit it")).clicked() {
+                acts.push(Act::Select(Def::StrainGauge, name.to_string()));
+            }
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                kit::check_status_line(ui, &format!("fc_gauge:{i}"), name, status);
+                kit::text(ui, &gauge_line(g), kit::Text::Report("fc_gauge:line", false));
+            });
+        });
+        if i + 1 < list.len() {
+            kit::divider(ui, &format!("fc_gauge:{i}"));
+        }
+    }
+    more(ui, t, list.len());
+    if let Some(note) = v["note"].as_str() {
+        kit::text(ui, &format!("Note: {note}."), kit::Text::Note("fc_gauge:note"));
+    }
+    ui.add_space(4.0);
+    if kit::button(ui, "New strain gauge", kit::Button::Normal).clicked() {
+        acts.push(Act::Start("model.strain_gauge.create"));
+    }
+}
+
+/// A gauge's reading in words: `500.0 µm/m`, a rosette's grids and principal strains, or why it reads nothing.
+fn gauge_line(g: &Value) -> String {
+    if let Some(reason) = g["reason"].as_str() {
+        return format!("No reading: {reason}");
+    }
+    // A strain that is round-off of the others reads 0.
+    let strains = || g["grids"].as_array().into_iter().flatten().filter_map(|x| x["strain"].as_f64());
+    let largest = strains().fold(g["strain"].as_f64().unwrap_or(0.0).abs(), |m, e| m.max(e.abs()));
+    let micro = |e: f64| number(if e.abs() < 1e-9 * largest { 0.0 } else { e * 1e6 }); // unit-factors: µm/m, how a strain is written
+    let degrees = |a: f64| format!("{}°", crate::describe::quantity(sig3(if a.abs() < 1e-6 { 0.0 } else { a }))); // unit-factors: degrees shown
+    let Some(grids) = g["grids"].as_array() else { return format!("{} µm/m", micro(g["strain"].as_f64().unwrap_or(f64::NAN))) };
+    let each: Vec<String> = grids
+        .iter()
+        .map(|x| format!("{} {}", degrees(x["angle"].as_f64().unwrap_or(0.0)), micro(x["strain"].as_f64().unwrap_or(f64::NAN))))
+        .collect();
+    let mut line = format!("{} µm/m", each.join(", "));
+    let p = &g["principal"];
+    if let (Some(max), Some(min)) = (p["max"].as_f64(), p["min"].as_f64()) {
+        line += &format!("; principal {} and {}", micro(max), micro(min));
+        if let Some(angle) = p["angle"].as_f64() {
+            line += &format!(" at {}", degrees(angle));
+        }
+    }
+    line
+}
+
 /// A solved step's peaks in one line: `max |U| 0.05063 mm, max Mises 1,368 MPa, 115,665 DOFs`.
 fn solve_line(v: &Value, units: Option<&DisplaySystem>) -> String {
     let mut parts = Vec::new();
@@ -1741,6 +1803,40 @@ mod tests {
         let button = solidcraft_ui_registry::rect_of("dialog:button::Run again").expect("the Run again button");
         let height = solidcraft_theme::Tokens::get().control_height;
         assert!(button.height() >= height - 0.5, "Run again is {} pt tall, the kit's buttons {height}", button.height());
+    }
+
+    /// The gauges' list says each reading in words and follows an edit of a gauge.
+    #[test]
+    fn gauges_read_in_words() {
+        let g = json!({"gauge": "R", "strain": 5e-4, "grids": [{"angle": 0.0, "strain": 5e-4}, {"angle": 45.0, "strain": 1.75e-4}, {"angle": 90.0, "strain": 1e-20}],
+            "principal": {"max": 5e-4, "min": -1.5e-4, "angle": 1e-14}});
+        let line = gauge_line(&g);
+        assert!(line.starts_with("0° 500.0, 45° 175.0, 90° 0 µm/m; principal 500.0 and ") && line.ends_with(" at 0°"), "{line}");
+        assert_eq!(gauge_line(&json!({"gauge": "S", "strain": 5e-4})), "500.0 µm/m");
+        assert_eq!(gauge_line(&json!({"gauge": "S", "strain": null, "reason": "off"})), "No reading: off");
+        let mut app = ModelApp::new(fieldcraft_engine::Session::default());
+        app.run_script(&fieldcraft_engine::sample::cantilever_mesh()).unwrap();
+        let step = app.session.model.steps()[0].name.clone();
+        app.run("solve.static", json!({"step": step})).unwrap();
+        // The middle of an element's face, along one of its edges.
+        let element = *app.session.model.elements().keys().next().unwrap();
+        app.run("model.set.create", json!({"name": "patch", "faces": [{"element": element, "face": 1}]})).unwrap();
+        let (m, face) = (&app.session.model, fieldcraft_model::ElementFace { element, face: 1 });
+        let x: Vec<[f64; 3]> = m.face_nodes(face).unwrap().iter().map(|l| m.node(*l).unwrap().xyz.map(|c| c * 1000.0)).collect();
+        let middle = [0, 1, 2].map(|k| (x[0][k] + x[2][k]) / 2.0);
+        let along = [0, 1, 2].map(|k| x[1][k] - x[0][k]);
+        let gauge = |off: f64| json!({"name": "SG1", "surface": "patch", "at": middle.map(|c| c + off), "direction": along, "length": 1, "width": 1});
+        app.run("model.strain_gauge.create", gauge(0.0)).unwrap();
+        app.run("results.gauges", json!({})).unwrap();
+        let value = |app: &ModelApp| app.reply.as_ref().filter(|r| r.command == "results.gauges").expect("the list is open").value.clone();
+        assert!(value(&app)["gauges"][0]["strain"].is_number(), "{}", value(&app));
+        let t = Tokens::get(false);
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| show(&mut app, ui, &t));
+        out.textures_delta.clear();
+        app.run("model.strain_gauge.edit", gauge(1e4)).unwrap();
+        assert!(value(&app)["gauges"][0]["reason"].is_string(), "{}", value(&app));
+        assert_eq!(summary("results.gauges", &value(&app)), format!("0 of 1 gauge read in step {step}"));
     }
 
     #[test]
