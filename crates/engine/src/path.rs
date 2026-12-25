@@ -415,6 +415,15 @@ impl Index {
         Ok((Some(label), Self::scalar(model, nodes, values, label, len, location)?, Some(location.natural)))
     }
 
+    /// The nodes of the solid element that holds `point`, with its shape functions there; `None`
+    /// outside the solid elements.
+    pub fn weights(&self, model: &Model, point: [f64; 3]) -> Result<Option<Vec<(u32, f64)>>> {
+        let Some((label, len, location)) = self.find(model, point, &mut Work::new(MAX_WORK), &mut 0)? else { return Ok(None) };
+        let element = model.element(label).ok_or_else(|| error("path element missing"))?;
+        let shape = fieldcraft_fem::Basis::of(element.kind).eval(location.natural);
+        Ok(Some(element.nodes.iter().copied().zip(shape.values().iter().copied()).take(len).collect()))
+    }
+
     /// The enclosure of every indexed solid element.
     pub fn bounds(&self) -> Option<Bounds> {
         self.branches.first().map(|b| b.bounds)

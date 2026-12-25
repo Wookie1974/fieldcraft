@@ -76,7 +76,7 @@ fn parse(p: &Value) -> Result<(String, StrainGauge)> {
 
 /// An angle of the model in degrees, to ten decimals: 120° typed, kept in radians, reads 120 again and not
 /// 119.99999999999999.
-fn degrees(radians: f64) -> f64 {
+pub(super) fn degrees(radians: f64) -> f64 {
     const DECIMALS: f64 = 1e10; // unit-factors: a rounding, not a conversion
     (radians.to_degrees() * DECIMALS).round() / DECIMALS
 }

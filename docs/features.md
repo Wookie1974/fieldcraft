@@ -6,7 +6,7 @@ Every entry is a toolbar button. **Ready** entries run their command; **coming s
 shown greyed with the roadmap milestone that brings them (ROADMAP.md). Scripts, the command line,
 the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 
-138 ready, 46 coming soon.
+139 ready, 46 coming soon.
 
 ## Geometry
 
@@ -196,6 +196,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Values | Probe — Displacement, rotation, reaction and stress at nodes, element section forces, a mode shape, or an explicit field frame (or click the model) | ready | `solve.probe` |
 | Values | Reactions — Reaction force and moment sums per set | ready | `results.reactions` |
 | Values | Strain Gauges — What virtual strain gauges and rosettes glued to the part read: the mean strain over each grid | ready | `results.gauges`, `model.strain_gauge.create`, `model.strain_gauge.edit`, `model.strain_gauge.delete` |
+| Values | Compare with Test — Values measured on the real part beside the solve: the difference, and the difference over the uncertainty | ready | `results.test_data`, `model.test_data.import`, `model.test_data.delete` |
 | Values | Free Body — Free-body forces across a cut | coming soon (M9) |  |
 | Values | Difference — A nodal field of one result less that of another, node by node: load cases or frames | ready | `results.difference` |
 | Values | Max / Min — The largest and smallest values of a field, located | coming soon (M9) |  |

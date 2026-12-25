@@ -304,4 +304,4 @@ fn principal(angles: &[f64], strains: &[f64]) -> Option<Principal> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
