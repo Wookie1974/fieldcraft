@@ -1573,6 +1573,7 @@ impl ModelApp {
             "geometry.datum.axis" => ("Axis", Collection::Datum),
             "geometry.datum.point" => ("Point", Collection::Datum),
             "model.coordinate_system.create" => ("Axes", Collection::CoordinateSystem),
+            "model.strain_gauge.create" => ("SG", Collection::StrainGauge),
             "geometry.partition" => ("Partition", Collection::Partition),
             "geometry.faces.merge" => ("Merge", Collection::FaceMerge),
             // An absorption is a face merge.
@@ -2022,7 +2023,7 @@ impl ModelApp {
             self.ui.dark,
             theme::revision(),
             plot,
-            (self.selected_datum(), self.selected_axes()),
+            (self.selected_datum(), self.selected_axes(), self.selected_gauge()),
             marks,
             monitor::revision(self),
         )
@@ -2156,6 +2157,10 @@ impl ModelApp {
             if let Some(marks) = fieldcraft_engine::view::geometry_marks(&self.session).filter(|_| show.geometry && self.plot.1.is_none()) {
                 fieldcraft_engine::view::draw_geometry_marks(&mut s, &self.display.1, &bodies, marks, faces, theme::rgb(t.error));
             }
+            // The strain gauges, on the part as it is: over a contour too, not over a deformed shape.
+            if self.plot.1.as_ref().is_none_or(|p| !p.view.deformed) {
+                fieldcraft_engine::view::draw_gauges(&mut s, &self.session, self.selected_gauge(), &t.glyph_colors());
+            }
             let mut datums = Aabb3::EMPTY;
             if show.geometry && self.plot.1.is_none() {
                 let extent = show.extent(&self.display.1);
@@ -2178,6 +2183,14 @@ impl ModelApp {
         bounds.union(self.scene.2);
         self.scene.1.radius = scene::radius(&bounds, &self.cam);
         (key, &self.scene.1)
+    }
+
+    /// The strain gauge selected in the browser: drawn highlighted, through the part.
+    fn selected_gauge(&self) -> Option<&str> {
+        match &self.selected {
+            Some((browser::Def::StrainGauge, name)) => Some(name),
+            _ => None,
+        }
     }
 
     /// The coordinate system selected in the browser: drawn highlighted, shown or hidden.

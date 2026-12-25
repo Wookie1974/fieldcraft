@@ -35,7 +35,7 @@ use solidcraft_ui_kit as kit;
 /// The browser's top-level nodes below the model, in order (`ui.inspect`'s `browser`): the order a
 /// model is set up in, top to bottom, as the Stages dock and the ribbon read left to right
 /// (#1589): a step comes after the loads it activates, and the interactions before them.
-pub const NODES: [&str; 10] = ["geometry", "mesh", "materials", "sets", "sections", "fluids", "interactions", "loads", "steps", "results"];
+pub const NODES: [&str; 11] = ["geometry", "mesh", "materials", "sets", "sections", "fluids", "interactions", "loads", "steps", "gauges", "results"];
 
 /// Whether `node` holds anything the tree lists under it: the tree draws only such nodes.
 fn holds(app: &ModelApp, node: &str) -> bool {
@@ -112,10 +112,12 @@ pub enum Def {
     Amplitude,
     /// Named rectangular or cylindrical axes (`model.coordinate_system.create`).
     CoordinateSystem,
+    /// A virtual strain gauge (`model.strain_gauge.create`).
+    StrainGauge,
 }
 
 impl Def {
-    pub const ALL: [Def; 29] = [
+    pub const ALL: [Def; 30] = [
         Def::Set,
         Def::Material,
         Def::Section,
@@ -145,6 +147,7 @@ impl Def {
         Def::Relaxation,
         Def::Amplitude,
         Def::CoordinateSystem,
+        Def::StrainGauge,
     ];
 
     /// The kind `model.rename` takes for it; `None` for a partition (its cut faces are named
@@ -166,6 +169,7 @@ impl Def {
             Def::FluidRegion => return None,
             Def::Datum => "datum",
             Def::CoordinateSystem => "coordinate_system",
+            Def::StrainGauge => "strain_gauge",
             Def::Mass => "point_mass",
             Def::Spring => "spring",
             Def::Connector => "connector",
@@ -215,7 +219,8 @@ impl Def {
             | Def::MeshPlan
             | Def::Relaxation
             | Def::Amplitude
-            | Def::CoordinateSystem => return None,
+            | Def::CoordinateSystem
+            | Def::StrainGauge => return None,
         })
     }
 
@@ -251,6 +256,7 @@ impl Def {
             Def::Relaxation => Collection::Relaxation,
             Def::Amplitude => Collection::Amplitude,
             Def::CoordinateSystem => Collection::CoordinateSystem,
+            Def::StrainGauge => Collection::StrainGauge,
         }
     }
 
@@ -287,6 +293,7 @@ impl Def {
             Def::Relaxation => "relaxation",
             Def::Amplitude => "amplitude",
             Def::CoordinateSystem => "coordinate_system",
+            Def::StrainGauge => "strain_gauge",
         }
     }
 
@@ -321,6 +328,7 @@ impl Def {
             Def::Relaxation => "Relaxation Field",
             Def::Amplitude => "Amplitude",
             Def::CoordinateSystem => "Coordinate System",
+            Def::StrainGauge => "Strain Gauge",
         }
     }
 
@@ -359,6 +367,8 @@ impl Def {
             // Its own entry, the create command's icon (Loads & BCs › Amplitude).
             Def::Amplitude => "model.amplitude",
             Def::CoordinateSystem => "model.coordinate_system.create",
+            // Listed under the entry that reads them.
+            Def::StrainGauge => "results.gauges",
         }
     }
 
@@ -481,6 +491,7 @@ impl Def {
             Def::FluidRegion => Vec::new(),
             Def::Datum => m.datum_users(name),
             Def::Amplitude => m.amplitude_users(name),
+            Def::CoordinateSystem => m.coordinate_system_users(name),
             Def::Section
             | Def::Step
             | Def::Coupling
@@ -500,7 +511,7 @@ impl Def {
             | Def::InitialField
             | Def::MeshPlan
             | Def::Relaxation
-            | Def::CoordinateSystem => Vec::new(),
+            | Def::StrainGauge => Vec::new(),
         }
     }
 
@@ -536,6 +547,7 @@ impl Def {
             Def::Relaxation => m.relaxations().len(),
             Def::Amplitude => m.amplitudes().len(),
             Def::CoordinateSystem => m.coordinate_systems().len(),
+            Def::StrainGauge => m.strain_gauges().len(),
         }
     }
 
@@ -571,6 +583,7 @@ impl Def {
             Def::Relaxation => m.relaxation(name).is_some(),
             Def::Amplitude => m.amplitude(name).is_some(),
             Def::CoordinateSystem => m.coordinate_system(name).is_some(),
+            Def::StrainGauge => m.strain_gauge(name).is_some(),
         }
     }
 
@@ -606,6 +619,7 @@ impl Def {
             Def::Relaxation => m.relaxations().keys().cloned().collect(),
             Def::Amplitude => m.amplitudes().keys().cloned().collect(),
             Def::CoordinateSystem => m.coordinate_systems().keys().cloned().collect(),
+            Def::StrainGauge => m.strain_gauges().keys().cloned().collect(),
         }
     }
 }
@@ -624,6 +638,7 @@ pub fn definition_exists(m: &Model, kind: Def, name: &str) -> bool {
         Def::Relaxation => m.relaxation(name).is_some(),
         Def::Amplitude => m.amplitude(name).is_some(),
         Def::CoordinateSystem => m.coordinate_system(name).is_some(),
+        Def::StrainGauge => m.strain_gauge(name).is_some(),
         Def::Mass => m.mass(name).is_some(),
         Def::Spring => m.spring(name).is_some(),
         Def::Connector => m.connector(name).is_some(),
@@ -694,6 +709,8 @@ pub fn definition(m: &Model, kind: Def, name: &str) -> Option<Value> {
         Def::FluidDomain => serde_json::to_value(m.fluid_domain(name)?),
         Def::FluidRegion => serde_json::to_value(m.fluid_region(name)?),
         Def::CoordinateSystem => serde_json::to_value(m.coordinate_system(name)?),
+        // As its edit command takes it: a rosette's angles in degrees.
+        Def::StrainGauge => Ok(fieldcraft_engine::cmd::strain_gauge_edit_params(name, m.strain_gauge(name)?)),
         Def::Datum => serde_json::to_value(m.datum(name)?),
         Def::Partition => serde_json::to_value(m.partitions().iter().find(|p| p.name == name)?),
     }
@@ -1286,7 +1303,7 @@ fn mesh_items(m: &Model) -> Vec<Item> {
 }
 
 /// The definition groups below Mesh: key, label and the kinds each lists.
-const GROUPS: [(&str, &str, &[Def]); 7] = [
+const GROUPS: [(&str, &str, &[Def]); 8] = [
     ("materials", "Materials", &[Def::Material]),
     ("sets", "Sets", &[Def::Set]),
     ("sections", "Sections", &[Def::Section]),
@@ -1299,6 +1316,7 @@ const GROUPS: [(&str, &str, &[Def]); 7] = [
     // The amplitudes are listed with the loads and boundary conditions they scale (#1587).
     ("loads", "Loads & BCs", &[Def::BoundaryCondition, Def::Load, Def::InitialField, Def::Amplitude]),
     ("steps", "Steps", &[Def::Step]),
+    ("gauges", "Strain Gauges", &[Def::StrainGauge]),
 ];
 
 /// How many items the browser lists under the group `key` (`loads`, `interactions`…).
@@ -1316,6 +1334,7 @@ fn group_items(m: &Model, key: &str, kinds: &[Def]) -> Vec<Item> {
                 Def::Spring => m.spring(&name).map(|s| s.kind().to_string()),
                 Def::Connector => m.connector(&name).map(|c| c.kind.label().to_string()),
                 Def::InitialField => m.initial_field(&name).map(|f| format!("initial {}", f.kind())),
+                Def::StrainGauge => m.strain_gauge(&name).filter(|g| g.rosette.len() > 1).map(|g| format!("rosette of {}", g.rosette.len())),
                 _ => None,
             };
             out.push(Item::def(m, *kind, &name, note));
@@ -1866,6 +1885,9 @@ pub(crate) mod tests {
         let ramp = json!({"name": "Ramp", "type": "tabular", "points": [{"time": 0, "value": 0}, {"time": 1, "value": 1}]});
         app.run("model.amplitude.create", ramp).unwrap();
         app.run("model.coordinate_system.create", json!({"name": "Bore", "type": "cylindrical"})).unwrap();
+        let gauge =
+            json!({"name": "SG1", "surface": "tip", "at": [0, 0, 0], "direction": [1, 0, 0], "length": 3, "width": 1.5, "rosette": [0, 45, 90]});
+        app.run("model.strain_gauge.create", gauge).unwrap();
         app.run("view.save", json!({"name": "Front", "camera": {"yaw": 0, "pitch": 0}, "results": false})).unwrap();
         app.run("results.render.save", json!({"name": "Clip", "view": "Front", "step": "Impact"})).unwrap();
         app
@@ -1917,6 +1939,7 @@ pub(crate) mod tests {
             Def::Relaxation,
             Def::Amplitude,
             Def::CoordinateSystem,
+            Def::StrainGauge,
         ] {
             assert!(!kind.names(&app.session.model).is_empty(), "the fixture has a {kind:?}");
         }

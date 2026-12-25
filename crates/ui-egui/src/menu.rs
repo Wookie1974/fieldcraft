@@ -350,6 +350,7 @@ fn duplicable(def: Def) -> bool {
             | Def::Spring
             | Def::Datum
             | Def::CoordinateSystem
+            | Def::StrainGauge
     )
 }
 

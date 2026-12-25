@@ -315,6 +315,7 @@ pub(crate) fn tone(command: &str, v: &Value) -> Tone {
         || stopped(v, 0)
         || (command == "model.check" && (positive(&v["errors"]) || positive(&v["warnings"])))
         || (command == "mesh.check.duplicates" && v["counts"].as_object().is_some_and(|c| c.values().any(positive)))
+        || (command == "results.gauges" && v["gauges"].as_array().is_some_and(|g| g.iter().any(|g| g["strain"].is_null())))
         || keeps_report(command, v);
     if warns { Tone::Warning } else { Tone::Ok }
 }
