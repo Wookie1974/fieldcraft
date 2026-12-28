@@ -476,4 +476,188 @@ mod tests {
         let r = s.execute("mesh.tet.generate", &json!({"body": "Bracket", "size": 4})).unwrap();
         assert!(r["elements"].as_u64().unwrap_or(0) > 0, "{r}");
     }
+
+    /// The faces of `body` on the plane `x[axis] = at`, as set members.
+    fn faces_on(s: &Session, body: &str, axis: usize, at: f64) -> Vec<serde_json::Value> {
+        let b = s.design.as_ref().unwrap().body(body).unwrap();
+        b.faces()
+            .iter()
+            .zip(b.face_surfaces().unwrap())
+            .filter(|(_, surface)| match surface {
+                Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) => normal[axis].abs() > 1.0 - 1e-9 && (point[axis] - at).abs() < 1e-6,
+                _ => false,
+            })
+            .map(|(f, _)| json!({"body": body, "face": f.name}))
+            .collect()
+    }
+
+    /// One study case: an imported part, how it is held and loaded, the mesh size and the points
+    /// probed away from its small features.
+    struct Case {
+        name: &'static str,
+        step: Vec<u8>,
+        fixed: (usize, f64),
+        loaded: (usize, f64),
+        force: [f64; 3],
+        size: f64,
+        probes: Vec<[f64; 3]>,
+    }
+
+    /// Mesh (tet10) and solve `s`'s one body as `case` says; the element count, the worst scaled
+    /// Jacobian, mesh and solve seconds, and per probe the displacement magnitude (mm) and von
+    /// Mises (MPa).
+    fn mesh_and_solve(s: &mut Session, case: &Case) -> (u64, f64, f64, f64, Vec<(f64, f64)>) {
+        let body = s.design.as_ref().unwrap().bodies[0].name.clone();
+        let t = std::time::Instant::now();
+        let m = s.execute("mesh.tet.generate", &json!({"body": body, "size": case.size, "order": "quadratic"})).unwrap();
+        let mesh_s = t.elapsed().as_secs_f64();
+        let elements = m["elements"].as_u64().unwrap_or(0);
+        let q = s.execute("mesh.quality", &json!({})).unwrap();
+        let worst = q["metrics"]["scaled_jacobian"]["min"].as_f64().unwrap_or(f64::NAN);
+        let fixed = faces_on(s, &body, case.fixed.0, case.fixed.1);
+        let loaded = faces_on(s, &body, case.loaded.0, case.loaded.1);
+        assert!(!fixed.is_empty() && !loaded.is_empty(), "{}: support or load faces not found", case.name);
+        for c in [
+            json!({"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}}),
+            json!({"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": body}]}}),
+            json!({"command": "model.set.create", "params": {"name": "fixed", "geometry": fixed}}),
+            json!({"command": "model.set.create", "params": {"name": "loaded", "geometry": loaded}}),
+            json!({"command": "model.material.create", "params": {"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}}),
+            json!({"command": "model.section.create", "params": {"name": "Solid", "set": "all", "material": "Steel", "kind": {"type": "solid"}}}),
+            json!({"command": "model.boundary_condition.create", "params": {"name": "Fix", "type": "fixed", "target": {"set": "fixed"}}}),
+            json!({"command": "model.load.create", "params": {"name": "Pull", "type": "force", "target": {"set": "loaded"}, "vector": case.force}}),
+            json!({"command": "model.step.create", "params": {"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Fix"], "loads": ["Pull"]}}),
+        ] {
+            s.execute(c["command"].as_str().unwrap(), &c["params"]).unwrap();
+        }
+        let t = std::time::Instant::now();
+        s.execute("solve.static", &json!({})).unwrap();
+        let solve_s = t.elapsed().as_secs_f64();
+        if let Ok(dir) = std::env::var("FC_STUDY_DIR") {
+            s.execute("results.contour", &json!({"step": "Load", "field": "von_mises"})).unwrap();
+            let file = format!("{dir}/{}-{}.png", case.name.replace(' ', "-"), s.model.face_merges().len());
+            s.execute("view.image.save", &json!({"path": file, "size": [1200, 800], "camera": {"yaw": -60, "pitch": 25, "fit": true}})).unwrap();
+        }
+        let p = s.execute("solve.probe", &json!({"step": "Load", "at": case.probes})).unwrap();
+        let at = p["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| {
+                let d: Vec<f64> = (0..3).map(|k| n["displacement"][k].as_f64().unwrap()).collect();
+                ((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt(), n["von_mises"].as_f64().unwrap_or(f64::NAN))
+            })
+            .collect();
+        (elements, worst, mesh_s, solve_s, at)
+    }
+
+    /// Imported STEP parts meshed and solved as they are and after geometry.check, recognise,
+    /// the take-outs of what it proposes, edge collapse and same-surface merges (#1903): the
+    /// table of mesh size, worst element, times and the results at points away from the small
+    /// features, which change by little (Saint-Venant).
+    #[test]
+    #[ignore = "heavy: cargo xtask test --heavy (monthly heavy run)"]
+    fn simplifying_imported_parts_keeps_the_results_away_from_their_features() {
+        let export = |s: &mut Session| {
+            let dir = crate::tests::TempDir::new();
+            let path = dir.path().join("part.step");
+            s.execute("geometry.export.step", &json!({"path": path.to_str().unwrap()})).unwrap();
+            let bytes = std::fs::read(&path).unwrap();
+            bytes
+        };
+        let (_d1, mut bracket) = super::super::datum::tests::scripted(json!([
+            {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+            {"command": "sketch.line", "params": {"points": [[0, 0], [60, 0], [60, 8], [8, 8], [8, 50], [0, 50]], "closed": true}},
+            {"command": "sketch.finish", "params": {}},
+            {"command": "solid.extrude", "params": {"distance": 40, "body_name": "Bracket"}},
+            {"command": "solid.fillet", "params": {"edges": [[8, 8, 20]], "radius": 1.5}},
+            {"command": "solid.chamfer", "params": {"edges": [[30, 0, 40]], "distance": 1}},
+            {"command": "solid.hole", "params": {"position": [40, 8, 20], "diameter": 8}},
+            {"command": "solid.hole", "params": {"position": [8, 32, 20], "diameter": 8}}
+        ]));
+        let plate = fieldcraft_geometry::sample::Plate { width: 100.0, depth: 40.0, thickness: 2.0, hole_diameter: 10.0, hole_halves: true };
+        let (_d2, path) = crate::tests::design_file(&fieldcraft_geometry::sample::plate_design(&plate).unwrap());
+        let mut plate_s = Session::default();
+        plate_s.execute("geometry.open", &json!({"path": path})).unwrap();
+        let cases = [
+            Case {
+                name: "bracket",
+                step: export(&mut bracket),
+                fixed: (1, 50.0),
+                loaded: (0, 60.0),
+                force: [0.0, -200.0, 0.0],
+                size: 3.0,
+                probes: vec![[25.0, 0.0, 20.0], [0.0, 25.0, 20.0], [60.0, 0.0, 20.0]],
+            },
+            Case {
+                name: "split-hole plate",
+                step: export(&mut plate_s),
+                fixed: (0, 0.0),
+                loaded: (0, 100.0),
+                force: [0.0, 0.0, -20.0],
+                size: 6.0,
+                probes: vec![[60.0, 20.0, 2.0], [100.0, 20.0, 1.0], [40.0, 0.0, 1.0]],
+            },
+        ];
+        for case in &cases {
+            let open = |case: &Case| {
+                let dir = crate::tests::TempDir::new();
+                let path = dir.path().join("part.step");
+                std::fs::write(&path, &case.step).unwrap();
+                let mut s = Session::default();
+                s.execute("geometry.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+                (dir, s)
+            };
+            let (_a, mut raw) = open(case);
+            let faces_raw = raw.design.as_ref().unwrap().bodies[0].faces().len();
+            let check = raw.execute("geometry.check", &json!({"size": case.size, "mark": false})).unwrap();
+            let before = mesh_and_solve(&mut raw, case);
+
+            let (_b, mut s) = open(case);
+            let body = s.design.as_ref().unwrap().bodies[0].name.clone();
+            let t = std::time::Instant::now();
+            let r = s
+                .execute("geometry.defeature.recognise", &json!({"body": body, "below": {"fillet_radius": 2, "chamfer": 2, "hole_diameter": 0}}))
+                .unwrap();
+            let mut taken = Vec::new();
+            for x in r["recognised"].as_array().unwrap().iter().filter(|x| x["proposed"] == true && !x["take_out"].is_null()) {
+                let face = x["face"].as_str().unwrap().to_string();
+                // The face may be gone with an earlier take-out.
+                if s.execute("geometry.face.absorb", &x["take_out"]["params"]).is_ok() {
+                    taken.push(x["category"].as_str().unwrap().to_string());
+                } else {
+                    eprintln!("{}: could not take out {face}", case.name);
+                }
+            }
+            s.execute("geometry.check", &json!({"size": case.size})).unwrap();
+            let collapsed =
+                s.execute("geometry.edge.collapse", &json!({"from_check": true})).map(|r| r["collapsed"].as_array().map_or(0, Vec::len)).unwrap_or(0);
+            let merged = s
+                .execute("geometry.faces.merge.same_surface", &json!({"body": body}))
+                .map(|r| r["merged"].as_array().map_or(0, Vec::len))
+                .unwrap_or(0);
+            let prep_s = t.elapsed().as_secs_f64();
+            let faces_after = s.design.as_ref().unwrap().bodies[0].faces().len();
+            let after = mesh_and_solve(&mut s, case);
+
+            eprintln!("\n## {}", case.name);
+            eprintln!("check at {} mm: {}", case.size, check["summary"]);
+            eprintln!("recognised: {}", r["summary"]);
+            eprintln!("taken out: {taken:?}; edges collapsed: {collapsed}; same-surface merges: {merged}; prep {prep_s:.2} s");
+            eprintln!("| | faces | tet10 | worst SJ | mesh s | solve s |");
+            eprintln!("|---|---|---|---|---|---|");
+            eprintln!("| as imported | {faces_raw} | {} | {:.3} | {:.2} | {:.2} |", before.0, before.1, before.2, before.3);
+            eprintln!("| simplified | {faces_after} | {} | {:.3} | {:.2} | {:.2} |", after.0, after.1, after.2, after.3);
+            eprintln!("| probe | |u| as imported | |u| simplified | change | von Mises as imported | simplified | change |");
+            eprintln!("|---|---|---|---|---|---|---|");
+            for (k, ((u0, s0), (u1, s1))) in before.4.iter().zip(&after.4).enumerate() {
+                eprintln!(
+                    "| {:?} | {u0:.5} | {u1:.5} | {:+.2} % | {s0:.2} | {s1:.2} | {:+.2} % |",
+                    case.probes[k],
+                    100.0 * (u1 - u0) / u0,
+                    100.0 * (s1 - s0) / s0
+                );
+            }
+        }
+    }
 }

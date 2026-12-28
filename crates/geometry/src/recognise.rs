@@ -8,8 +8,10 @@
 //! feature recognition*, ACM Symposium on Solid Modeling and Applications 2001, 194–205), here
 //! with one face per feature:
 //! - a **fillet** (or round): a cylinder, torus or sphere face, open (no seam: it does not close
-//!   round its axis), that meets at least two neighbours tangentially ([`Shape::edge_turn`]
-//!   within [`SMOOTH_TURN`]); its size is its radius (a torus's tube radius);
+//!   round its axis), that meets at least two neighbours on other surfaces tangentially
+//!   ([`Shape::edge_turn`] within [`SMOOTH_TURN`]); its size is its radius (a torus's tube
+//!   radius). A neighbour on its own surface, such as the other half of a hole cut in two, does
+//!   not count;
 //! - a **chamfer**: a plane face that meets at least two neighbours at an angle between a smooth
 //!   join and a right angle, as a plane cutting a corner does; its size is its mean width
 //!   `2 × area / perimeter`;
@@ -25,6 +27,9 @@ use crate::{FaceSurface, Result, Shape};
 /// Most a surface may turn across an edge for the faces to meet tangentially: 1°, the angle the
 /// hex mesher's composite faces take as smooth.
 pub const SMOOTH_TURN: f64 = 0.017_453_292_519_943_295;
+
+/// Surfaces this close, relative to the body's size, are one (as merged faces keep a surface by).
+const SAME_SURFACE: f64 = 1e-6; // unit-factors: relative to the body's size
 
 /// A feature recognised on a body's B-rep.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -45,6 +50,7 @@ impl Shape {
         let turns = self.edge_turns()?;
         let areas = self.face_areas()?;
         let mesh = self.tessellate((self.size()? * crate::EDGE_TOLERANCE).max(1e-4))?;
+        let tol = (self.size()? * SAME_SURFACE).max(fieldcraft_model::units::min_geometry_length());
         let mut out = Vec::new();
         for (f, surface) in surfaces.iter().enumerate() {
             let Ok(face) = u32::try_from(f) else { continue };
@@ -53,13 +59,22 @@ impl Shape {
             // A seam joins the face to itself (listed once or twice).
             let seam = own().any(|(e, _)| !e.faces.is_empty() && e.faces.iter().all(|&g| g == face));
             let turn = |want: &dyn Fn(f64) -> bool| own().filter(|(_, t)| t.as_ref().is_ok_and(|t| want(t.turn))).count();
+            // A blend meets the faces it rounds off, which lie on other surfaces: a neighbour on
+            // its own surface (the other half of a hole cut in two) is no blended face.
+            let blends = || {
+                own()
+                    .filter(|(e, t)| {
+                        let other = e.faces.iter().copied().find(|&g| g != face);
+                        let elsewhere = other.is_some_and(|g| !crate::partition::same_surface(Some(surface), surfaces.get(g as usize).copied().flatten(), tol));
+                        elsewhere && t.as_ref().is_ok_and(|t| t.turn <= SMOOTH_TURN)
+                    })
+                    .count()
+            };
             let name = self.face_label(face);
             let found = match surface {
                 FaceSurface::Cylinder { origin, axis, radius } if seam => concave(&mesh, face, origin, axis).then_some(("hole", 2.0 * radius)),
-                FaceSurface::Cylinder { radius, .. } | FaceSurface::Sphere { radius, .. } => {
-                    (turn(&|t| t <= SMOOTH_TURN) >= 2).then_some(("fillet", radius))
-                }
-                FaceSurface::Torus { minor, .. } if !seam => (turn(&|t| t <= SMOOTH_TURN) >= 2).then_some(("fillet", minor)),
+                FaceSurface::Cylinder { radius, .. } | FaceSurface::Sphere { radius, .. } => (blends() >= 2).then_some(("fillet", radius)),
+                FaceSurface::Torus { minor, .. } if !seam => (blends() >= 2).then_some(("fillet", minor)),
                 FaceSurface::Plane { .. } => {
                     let corner = turn(&|t| t > SMOOTH_TURN && t < std::f64::consts::FRAC_PI_2 - SMOOTH_TURN);
                     let perimeter: f64 = own().map(|(e, _)| e.length).sum();
