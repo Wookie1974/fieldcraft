@@ -29,6 +29,8 @@
 pub mod appbar;
 pub mod browser;
 pub mod capture;
+#[cfg(test)]
+mod ux_study;
 pub mod components;
 pub mod context;
 pub mod control;
