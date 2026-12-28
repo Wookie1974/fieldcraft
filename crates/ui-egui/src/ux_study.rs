@@ -81,7 +81,7 @@ fn walkthrough() {
     app.open_form("model.material.create", json!({}));
     shot(&mut app, &dir, "04-material-form");
     app.close_dialog();
-    let _ = step_run(&mut app, "material", "model.material.create", json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210e9, "poisson": 0.3}, "density": 7850}));
+    let _ = step_run(&mut app, "material", "model.material.create", json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}, "density": 7.85e-9}));
     let _ = step_run(&mut app, "set all", "model.set.create", json!({"name": "all", "geometry": [{"body": "Bracket"}]}));
     let _ = step_run(&mut app, "section", "model.section.create", json!({"name": "Solid", "set": "all", "material": "Steel", "kind": {"type": "solid"}}));
     let fixed = faces_on(&app, 1, 50.0);
