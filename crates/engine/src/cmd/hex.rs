@@ -1716,3 +1716,516 @@ pub(in crate::cmd) mod tests {
         assert_eq!(r["bodies"][0]["method"], "extrude");
     }
 }
+
+/// Which typical parts the hex meshers fit today (fork-only study for Mickey's hex priority).
+#[cfg(test)]
+mod coverage {
+    use serde_json::{Value, json};
+
+    use crate::Session;
+
+    /// The hunt's parts as SolidCraft scripts (mm).
+    fn parts() -> Vec<(&'static str, Value)> {
+        let hole = |x: f64, y: f64, z: f64, d: f64| json!({"command": "solid.hole", "params": {"position": [x, y, z], "diameter": d}});
+        let mut flange = vec![
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 50, "height": 10, "body_name": "Flange"}}),
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 10], "radius": 22, "height": 25, "operation": "join", "targets": ["Flange"]}}),
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, -1], "radius": 12, "height": 40, "operation": "cut", "targets": ["Flange"]}}),
+        ];
+        for k in 0..6 {
+            let a = std::f64::consts::PI / 3.0 * k as f64;
+            flange.push(json!({"command": "solid.cylinder", "params": {"base": [38.0 * a.cos(), 38.0 * a.sin(), -1], "radius": 4.5, "height": 12, "operation": "cut", "targets": ["Flange"]}}));
+        }
+        vec![
+            (
+                "bracket",
+                json!([
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+                    {"command": "sketch.line", "params": {"points": [[0, 0], [60, 0], [60, 8], [8, 8], [8, 50], [0, 50]], "closed": true}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 40, "body_name": "Bracket"}},
+                    {"command": "solid.fillet", "params": {"edges": [[8, 8, 20]], "radius": 4}},
+                    hole(40.0, 8.0, 20.0, 8.0),
+                    hole(8.0, 32.0, 20.0, 8.0)
+                ]),
+            ),
+            ("flange", Value::Array(flange)),
+            (
+                "ribbed-base",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Base", "corner": [0, 0, 0], "length": 80, "width": 60, "height": 5}},
+                    {"command": "solid.box", "params": {"body_name": "Rib1", "corner": [10, 0, 5], "length": 2, "width": 60, "height": 20}},
+                    {"command": "solid.box", "params": {"body_name": "Rib2", "corner": [39, 0, 5], "length": 2, "width": 60, "height": 20}},
+                    {"command": "solid.box", "params": {"body_name": "Rib3", "corner": [68, 0, 5], "length": 2, "width": 60, "height": 20}},
+                    {"command": "solid.combine", "params": {"target": "Base", "tools": ["Rib1", "Rib2", "Rib3"], "operation": "join"}},
+                    {"command": "solid.cylinder", "params": {"base": [25, 30, 5], "radius": 6, "height": 15, "operation": "join", "targets": ["Base"]}}
+                ]),
+            ),
+            (
+                "tube",
+                json!([
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 20, "height": 80, "body_name": "Tube"}},
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, -1], "radius": 18, "height": 82, "operation": "cut", "targets": ["Tube"]}}
+                ]),
+            ),
+            (
+                "pipe-tee",
+                json!([
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, -50], "radius": 15, "height": 100, "body_name": "Run"}},
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 12, "height": 50, "body_name": "Branch"}},
+                    {"command": "solid.move", "params": {"bodies": ["Branch"], "axis": [0, 1, 0], "angle": "90 deg"}},
+                    {"command": "solid.combine", "params": {"target": "Run", "tools": ["Branch"], "operation": "join"}},
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, -51], "radius": 12, "height": 102, "body_name": "Bore"}},
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 9, "height": 52, "body_name": "BranchBore"}},
+                    {"command": "solid.move", "params": {"bodies": ["BranchBore"], "axis": [0, 1, 0], "angle": "90 deg"}},
+                    {"command": "solid.combine", "params": {"target": "Run", "tools": ["Bore", "BranchBore"], "operation": "cut"}}
+                ]),
+            ),
+            (
+                "bolted-plates",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "PlateA", "corner": [0, 0, 0], "length": 60, "width": 30, "height": 6}},
+                    {"command": "solid.box", "params": {"body_name": "PlateB", "corner": [30, 0, 6], "length": 60, "width": 30, "height": 6}},
+                    {"command": "solid.cylinder", "params": {"base": [45, 15, -4], "radius": 4, "height": 20, "body_name": "Bolt"}},
+                    {"command": "solid.combine", "params": {"target": "PlateA", "tools": ["Bolt"], "operation": "cut", "keep_tools": true}},
+                    {"command": "solid.combine", "params": {"target": "PlateB", "tools": ["Bolt"], "operation": "cut", "keep_tools": true}}
+                ]),
+            ),
+            (
+                "thin-plate-hole",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Plate", "corner": [0, 0, 0], "length": 100, "width": 40, "height": 2}},
+                    hole(30.0, 20.0, 2.0, 10.0)
+                ]),
+            ),
+            (
+                "pocket-block",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Block", "corner": [0, 0, 0], "length": 60, "width": 40, "height": 20}},
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Pocket"}},
+                    {"command": "sketch.rectangle.two_point", "params": {"p0": [10, 10], "p1": [50, 30]}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 10, "operation": "cut", "targets": ["Block"]}},
+                    {"command": "solid.fillet", "params": {"edges": [[10, 10, 5], [50, 10, 5], [10, 30, 5], [50, 30, 5]], "radius": 3}}
+                ]),
+            ),
+            (
+                "shelled-box",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Housing", "corner": [0, 0, 0], "length": 60, "width": 40, "height": 30}},
+                    {"command": "solid.shell", "params": {"faces": [[30, 20, 30]], "thickness": 2}}
+                ]),
+            ),
+            (
+                "angle-holes",
+                json!([
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+                    {"command": "sketch.line", "params": {"points": [[0, 0], [50, 0], [50, 6], [6, 6], [6, 50], [0, 50]], "closed": true}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 40, "body_name": "Angle"}},
+                    hole(30.0, 6.0, 20.0, 8.0),
+                    hole(6.0, 30.0, 20.0, 8.0)
+                ]),
+            ),
+            (
+                "u-channel",
+                json!([
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+                    {"command": "sketch.line", "params": {"points": [[0, 0], [60, 0], [60, 40], [54, 40], [54, 6], [6, 6], [6, 40], [0, 40]], "closed": true}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 50, "body_name": "Channel"}},
+                    hole(30.0, 6.0, 25.0, 10.0),
+                    hole(6.0, 25.0, 25.0, 8.0),
+                    hole(54.0, 25.0, 25.0, 8.0)
+                ]),
+            ),
+            (
+                "t-bracket",
+                json!([
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+                    {"command": "sketch.line", "params": {"points": [[0, 0], [60, 0], [60, 6], [33, 6], [33, 50], [27, 50], [27, 6], [0, 6]], "closed": true}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 40, "body_name": "Tee"}},
+                    {"command": "solid.fillet", "params": {"edges": [[27, 6, 20], [33, 6, 20]], "radius": 3}},
+                    hole(12.0, 6.0, 20.0, 8.0),
+                    hole(48.0, 6.0, 20.0, 8.0),
+                    hole(33.0, 35.0, 20.0, 8.0)
+                ]),
+            ),
+            (
+                "stepped-shaft",
+                json!([
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 10, "height": 30, "body_name": "Shaft"}},
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, 30], "radius": 15, "height": 20, "operation": "join", "targets": ["Shaft"]}},
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, 50], "radius": 8, "height": 40, "operation": "join", "targets": ["Shaft"]}}
+                ]),
+            ),
+            (
+                "cross-holes",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Block", "corner": [0, 0, 0], "length": 40, "width": 40, "height": 40}},
+                    hole(20.0, 20.0, 40.0, 12.0),
+                    hole(0.0, 20.0, 15.0, 10.0)
+                ]),
+            ),
+            (
+                "clevis",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Clevis", "corner": [0, 0, 0], "length": 50, "width": 30, "height": 30}},
+                    {"command": "solid.box", "params": {"body_name": "Slot", "corner": [20, -1, 10], "length": 31, "width": 32, "height": 10}},
+                    {"command": "solid.combine", "params": {"target": "Clevis", "tools": ["Slot"], "operation": "cut"}},
+                    {"command": "solid.cylinder", "params": {"base": [38, 15, -1], "radius": 5, "height": 32, "operation": "cut", "targets": ["Clevis"]}}
+                ]),
+            ),
+            (
+                "gusset-angle",
+                json!([
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Angle"}},
+                    {"command": "sketch.line", "params": {"points": [[0, 0], [50, 0], [50, 5], [5, 5], [5, 50], [0, 50]], "closed": true}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 60, "body_name": "Angle"}},
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Gusset"}},
+                    {"command": "sketch.line", "params": {"points": [[5, 5], [40, 5], [5, 40]], "closed": true}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 4, "operation": "join", "targets": ["Angle"]}}
+                ]),
+            ),
+        ]
+    }
+
+    fn summary(r: &Value) -> String {
+        let keys = ["method", "methods", "elements", "bodies"];
+        let mut out = Vec::new();
+        for k in keys {
+            if let Some(v) = r.get(k) {
+                let t = v.to_string();
+                out.push(format!("{k}={}", if t.len() > 200 { format!("{}…", &t[..200]) } else { t }));
+            }
+        }
+        out.join(" ")
+    }
+
+    /// Every body's faces on the plane `x[axis] = at`, as set members.
+    fn faces_on(s: &Session, axis: usize, at: f64) -> Vec<Value> {
+        let mut out = Vec::new();
+        for b in &s.design.as_ref().unwrap().bodies {
+            for (f, surface) in b.faces().iter().zip(b.face_surfaces().unwrap()) {
+                if let Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) = surface
+                    && normal[axis].abs() > 1.0 - 1e-9
+                    && (point[axis] - at).abs() < 1e-6
+                {
+                    out.push(json!({"body": b.name, "face": f.name}));
+                }
+            }
+        }
+        out
+    }
+
+    /// Solve the meshed session: fixed on `fixed`, `force` on `loaded`; per probe |u| (mm),
+    /// σ_yy and von Mises (MPa).
+    fn solve(s: &mut Session, fixed: (usize, f64), loaded: (usize, f64), force: [f64; 3], probes: &[[f64; 3]]) -> Vec<(f64, f64, f64)> {
+        let all: Vec<Value> = s.design.as_ref().unwrap().bodies.iter().map(|b| json!({"body": b.name})).collect();
+        for c in [
+            json!({"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}}),
+            json!({"command": "model.set.create", "params": {"name": "all", "geometry": all}}),
+            json!({"command": "model.set.create", "params": {"name": "fixed", "geometry": faces_on(s, fixed.0, fixed.1)}}),
+            json!({"command": "model.set.create", "params": {"name": "loaded", "geometry": faces_on(s, loaded.0, loaded.1)}}),
+            json!({"command": "model.material.create", "params": {"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}}),
+            json!({"command": "model.section.create", "params": {"name": "Solid", "set": "all", "material": "Steel", "kind": {"type": "solid"}}}),
+            json!({"command": "model.boundary_condition.create", "params": {"name": "Fix", "type": "fixed", "target": {"set": "fixed"}}}),
+            json!({"command": "model.load.create", "params": {"name": "Pull", "type": "force", "target": {"set": "loaded"}, "vector": force}}),
+            json!({"command": "model.step.create", "params": {"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Fix"], "loads": ["Pull"]}}),
+        ] {
+            s.execute(c["command"].as_str().unwrap(), &c["params"]).unwrap();
+        }
+        s.execute("solve.static", &json!({})).unwrap();
+        let p = s.execute("solve.probe", &json!({"step": "Load", "at": probes})).unwrap();
+        p["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| {
+                let d: Vec<f64> = (0..3).map(|k| n["displacement"][k].as_f64().unwrap()).collect();
+                (
+                    (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt(),
+                    n["stress"][1].as_f64().unwrap_or(f64::NAN),
+                    n["von_mises"].as_f64().unwrap_or(f64::NAN),
+                )
+            })
+            .collect()
+    }
+
+    /// The cut-and-sweep prototype's hex20 against tet10 at the same size and a fine tet10: the
+    /// upright's top pulled by 1 kN, which far from its ends and hole carries σ_yy = F/A.
+    #[test]
+    #[ignore = "heavy: cargo xtask test --heavy (monthly heavy run)"]
+    fn cut_hex_against_tet() {
+        for name in ["angle-holes", "bracket", "t-bracket"] {
+            let (_n, script) = parts().into_iter().find(|(n, _)| *n == name).unwrap();
+            let (_d, mut native) = super::super::datum::tests::scripted(script);
+            let dir = crate::tests::TempDir::new();
+            let path = dir.path().join("part.step");
+            native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap()})).unwrap();
+            let open = || {
+                let mut s = Session::default();
+                s.execute("geometry.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+                s
+            };
+            let s0 = open();
+            let all = propose_cuts(&s0.design.as_ref().unwrap().bodies[0]);
+            let (cuts, sj8) = fewest_cuts(&open, &all);
+            let (fixed, loaded, force, probes, far): ((usize, f64), (usize, f64), [f64; 3], Vec<[f64; 3]>, f64) = match name {
+                "angle-holes" => {
+                    ((0, 50.0), (1, 50.0), [0.0, 1000.0, 0.0], vec![[3.0, 44.0, 10.0], [3.0, 50.0, 20.0], [25.0, 0.0, 20.0]], 1000.0 / 240.0)
+                }
+                "bracket" => {
+                    ((0, 60.0), (1, 50.0), [0.0, 1000.0, 0.0], vec![[4.0, 44.0, 10.0], [4.0, 50.0, 20.0], [30.0, 0.0, 20.0]], 1000.0 / 320.0)
+                }
+                _ => ((1, 0.0), (1, 50.0), [0.0, 1000.0, 0.0], vec![[30.0, 44.0, 10.0], [30.0, 50.0, 20.0], [5.0, 0.0, 20.0]], 1000.0 / 240.0),
+            };
+            eprintln!(
+                "\n## {name}: {} cuts proposed, kept {cuts:?} (hex8 SJmin {sj8:.3}); far-field sigma_yy F/A = {far:.4} MPa at probe 1",
+                all.len()
+            );
+            eprintln!("| mesh | elements | SJmin | probe 1 σ_yy | probe 2 |u| | probe 3 von Mises |");
+            eprintln!("|---|---|---|---|---|---|");
+            let row = |label: &str, s: &mut Session, elements: u64| {
+                let q = s.execute("mesh.quality", &json!({})).unwrap();
+                let sj = q["metrics"]["scaled_jacobian"]["min"].as_f64().unwrap_or(f64::NAN);
+                let r = solve(s, fixed, loaded, force, &probes);
+                eprintln!("| {label} | {elements} | {sj:.3} | {:.4} | {:.6} | {:.3} |", r[0].1, r[1].0, r[2].2);
+            };
+            let mut h = open();
+            match cut_and_mesh(&mut h, &cuts, Some(3.0), 2) {
+                (_, Ok(r)) => {
+                    let n = r["elements"].as_u64().unwrap_or(0);
+                    row("hex20 cut cells, 3 mm", &mut h, n);
+                }
+                (_, Err(e)) => eprintln!("hex20 failed: {e}"),
+            }
+            for size in [3.0, 1.5] {
+                let mut t = open();
+                let body = t.design.as_ref().unwrap().bodies[0].name.clone();
+                let r = t.execute("mesh.tet.generate", &json!({"body": body, "size": size, "order": "quadratic"})).unwrap();
+                let n = r["elements"].as_u64().unwrap_or(0);
+                row(&format!("tet10 {size} mm"), &mut t, n);
+            }
+        }
+    }
+
+    /// Axis-aligned cut planes for a prismatic imported body (prototype): through the axis of
+    /// each concave fillet (a cylinder face of under 150° that curves away from the material),
+    /// along both principal planes across it, and the planes of the two faces at each concave
+    /// edge between planar faces, so each cell is left with features along one direction only
+    /// (cutting at concave edges: Lu, Gadh and Tautges, CAD 33(3), 2001). `(axis, offset)` in mm.
+    pub(super) fn propose_cuts(shape: &fieldcraft_geometry::Shape) -> Vec<(usize, f64)> {
+        let Ok(mesh) = shape.tessellate(0.05) else { return Vec::new() };
+        let Ok(surfaces) = shape.face_surfaces() else { return Vec::new() };
+        let at = |v: u32| mesh.positions.get(v as usize).copied().unwrap_or([0.0; 3]);
+        let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        let principal = |n: [f64; 3]| (0..3).find(|&k| n[k].abs() > 1.0 - 1e-9);
+        // Per face: its triangles' centroids, area-weighted normals and area.
+        let n = surfaces.len();
+        let mut tris: Vec<Vec<([f64; 3], [f64; 3])>> = vec![Vec::new(); n];
+        for (t, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
+            let [a, b, c] = t.map(at);
+            let nrm = cross(sub(b, a), sub(c, a));
+            let cen = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0];
+            if let Some(x) = tris.get_mut(f as usize) {
+                x.push((cen, nrm));
+            }
+        }
+        let mut cuts: Vec<(usize, f64)> = Vec::new();
+        for (f, surface) in surfaces.iter().enumerate() {
+            let Some(fieldcraft_geometry::FaceSurface::Cylinder { origin, axis, .. }) = surface else { continue };
+            let Some(k) = principal(*axis) else { continue };
+            let Some(list) = tris.get(f) else { continue };
+            // Concave: the outward normals point towards the axis.
+            let mut toward = 0.0;
+            let mut angles = Vec::new();
+            for (c, nrm) in list {
+                let mut r = sub(*c, *origin);
+                r[k] = 0.0;
+                toward += dot(*nrm, r);
+                let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+                angles.push(r[j].atan2(r[i]));
+            }
+            if toward >= 0.0 || angles.is_empty() {
+                continue;
+            }
+            angles.sort_by(f64::total_cmp);
+            let mut gap = angles[0] + std::f64::consts::TAU - angles[angles.len() - 1];
+            for w in angles.windows(2) {
+                gap = gap.max(w[1] - w[0]);
+            }
+            let span = std::f64::consts::TAU - gap;
+            if span.to_degrees() >= 150.0 {
+                continue;
+            }
+            for j in (0..3).filter(|&j| j != k) {
+                cuts.push((j, origin[j]));
+            }
+        }
+        // Concave edges between two planar faces at right angles.
+        let centroid = |f: usize| {
+            let list = tris.get(f)?;
+            let (mut s, mut w) = ([0.0; 3], 0.0);
+            for (c, nrm) in list {
+                let a = dot(*nrm, *nrm).sqrt();
+                for q in 0..3 {
+                    s[q] += a * c[q];
+                }
+                w += a;
+            }
+            (w > 0.0).then(|| s.map(|x| x / w))
+        };
+        for faces in &mesh.edge_faces {
+            let [a, b] = faces.as_slice() else { continue };
+            let plane = |f: u32| match surfaces.get(f as usize) {
+                Some(Some(fieldcraft_geometry::FaceSurface::Plane { normal, point })) => principal(*normal).map(|k| (k, *normal, *point)),
+                _ => None,
+            };
+            let (Some((ka, na, pa)), Some((kb, _, pb))) = (plane(*a), plane(*b)) else { continue };
+            if ka == kb {
+                continue;
+            }
+            let Some(cb) = centroid(*b as usize) else { continue };
+            if dot(sub(cb, pa), na) > 1e-6 {
+                cuts.push((ka, pa[ka]));
+                cuts.push((kb, pb[kb]));
+            }
+        }
+        // Only planes through the inside of the body cut it.
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for p in &mesh.positions {
+            for q in 0..3 {
+                lo[q] = lo[q].min(p[q]);
+                hi[q] = hi[q].max(p[q]);
+            }
+        }
+        cuts.retain(|(k, off)| *off > lo[*k] + 1e-6 && *off < hi[*k] - 1e-6);
+        cuts.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)));
+        cuts.dedup_by(|x, y| x.0 == y.0 && (x.1 - y.1).abs() < 1e-6);
+        cuts
+    }
+
+    /// The cuts of `all` worth keeping (prototype): the subset whose cells mesh all-hex with the
+    /// best least scaled Jacobian, the fewest cuts on a tie. `open` gives a fresh session of the
+    /// part.
+    pub(super) fn fewest_cuts(open: &dyn Fn() -> Session, all: &[(usize, f64)]) -> (Vec<(usize, f64)>, f64) {
+        let score = |cuts: &[(usize, f64)]| {
+            let mut s = open();
+            match cut_and_mesh(&mut s, cuts, None, 1) {
+                (_, Ok(r)) if r["cells"].as_array().into_iter().flatten().all(|c| c["kind"] == "hex8") => {
+                    s.execute("mesh.quality", &json!({})).ok().and_then(|q| q["metrics"]["scaled_jacobian"]["min"].as_f64())
+                }
+                _ => None,
+            }
+        };
+        // Up to 6 cuts every subset is tried (at most 64 meshes); beyond, all of them.
+        if all.len() > 6 {
+            return (all.to_vec(), score(all).unwrap_or(f64::NAN));
+        }
+        let mut kept = all.to_vec();
+        let mut best = f64::NEG_INFINITY;
+        for mask in 0u32..(1 << all.len()) {
+            let subset: Vec<(usize, f64)> = all.iter().enumerate().filter(|(i, _)| mask & (1 << i) != 0).map(|(_, c)| *c).collect();
+            if let Some(q) = score(&subset)
+                && (q > best + 1e-9 || ((q - best).abs() <= 1e-9 && subset.len() < kept.len()))
+            {
+                best = q;
+                kept = subset;
+            }
+        }
+        (kept, best)
+    }
+
+    /// Cut `s`'s one body by `cuts` and mesh its cells with structured hex (`order`); the cuts
+    /// made, and the mesh's reply or why it failed.
+    pub(super) fn cut_and_mesh(s: &mut Session, cuts: &[(usize, f64)], size: Option<f64>, order: u32) -> (usize, Result<Value, String>) {
+        let mut made = 0;
+        for (i, (k, off)) in cuts.iter().enumerate() {
+            let name = format!("Cut{i}");
+            let plane = ["yz", "zx", "xy"][*k];
+            s.execute("geometry.datum", &json!({"name": name, "by": {"type": "offset", "plane": plane, "offset": off}})).unwrap();
+            if s.execute("geometry.partition", &json!({"name": format!("P{i}"), "datum": name})).is_ok() {
+                made += 1;
+            }
+        }
+        let mut p = json!({"default": "hex", "order": order});
+        if let Some(x) = size {
+            p["size"] = json!(x);
+        }
+        (made, s.execute("mesh.cells", &p).map_err(|e| e.to_string()))
+    }
+
+    #[test]
+    #[ignore = "heavy: cargo xtask test --heavy (monthly heavy run)"]
+    fn which_parts_the_hex_meshers_fit() {
+        for (name, script) in parts() {
+            let (_d, mut native) = super::super::datum::tests::scripted(script);
+            let dir = crate::tests::TempDir::new();
+            let path = dir.path().join("part.step");
+            native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap()})).unwrap();
+            let mut s = Session::default();
+            s.execute("geometry.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+            let t = std::time::Instant::now();
+            let auto = s.execute("mesh.hex.generate", &json!({"order": 1}));
+            let auto_s = t.elapsed().as_secs_f64();
+            let line = match &auto {
+                Ok(r) => {
+                    let q = s.execute("mesh.quality", &json!({})).unwrap();
+                    format!("OK {} SJmin={:.3} ({auto_s:.1} s)", summary(r), q["metrics"]["scaled_jacobian"]["min"].as_f64().unwrap_or(f64::NAN))
+                }
+                Err(e) => format!("REFUSED ({auto_s:.1} s): {e}"),
+            };
+            eprintln!("\n### {name}\nauto: {line}");
+            if auto.is_err() {
+                let (_e, mut c) = {
+                    let dir = crate::tests::TempDir::new();
+                    let p2 = dir.path().join("part.step");
+                    std::fs::copy(&path, &p2).unwrap();
+                    let mut c = Session::default();
+                    c.execute("geometry.open", &json!({"path": p2.to_str().unwrap()})).unwrap();
+                    (dir, c)
+                };
+                let cuts = propose_cuts(&c.design.as_ref().unwrap().bodies[0]);
+                let t = std::time::Instant::now();
+                let (made, r) = cut_and_mesh(&mut c, &cuts, None, 1);
+                let took = t.elapsed().as_secs_f64();
+                match r {
+                    Ok(r) => {
+                        let q = c.execute("mesh.quality", &json!({})).unwrap();
+                        let kinds: Vec<String> = r["cells"].as_array().into_iter().flatten().map(|x| format!("{}", x["kind"])).collect();
+                        eprintln!(
+                            "cuts: {} proposed {cuts:?}, {made} made; cells {} elements={} SJmin={:.3} ({took:.1} s)",
+                            cuts.len(),
+                            kinds.join(","),
+                            r["elements"],
+                            q["metrics"]["scaled_jacobian"]["min"].as_f64().unwrap_or(f64::NAN)
+                        );
+                    }
+                    Err(e) => eprintln!("cuts: {} proposed {cuts:?}, {made} made; cells failed: {e}", cuts.len()),
+                }
+            }
+            if std::env::var("FC_OCTREE").is_err() {
+                continue;
+            }
+            let t = std::time::Instant::now();
+            match s.execute("mesh.hex.octree", &json!({})) {
+                Ok(r) => {
+                    let q = s.execute("mesh.quality", &json!({})).unwrap();
+                    eprintln!(
+                        "octree: {} elements SJmin={:.3} ({:.1} s)",
+                        r["elements"],
+                        q["metrics"]["scaled_jacobian"]["min"].as_f64().unwrap_or(f64::NAN),
+                        t.elapsed().as_secs_f64()
+                    );
+                }
+                Err(e) => eprintln!("octree: REFUSED: {e}"),
+            }
+        }
+    }
+}
