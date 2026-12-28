@@ -1207,10 +1207,7 @@ fn solve_summary(ui: &mut egui::Ui, t: &Tokens, v: &Value, units: Option<&Displa
             }
             let text = match row {
                 Row::Number(q) => x.as_f64().map(|f| with_unit(number(f), unit(*q, units).as_deref())),
-                Row::Peak(q) => x["value"].as_f64().map(|f| {
-                    let at = x["node"].as_u64().map_or_else(String::new, |n| format!(" at node {n}"));
-                    format!("{}{at}", with_unit(number(f), unit(*q, units).as_deref()))
-                }),
+                Row::Peak(q) => x["value"].as_f64().map(|f| format!("{}{}", with_unit(number(f), unit(*q, units).as_deref()), peak_label(x))),
                 Row::Vector(q) => {
                     serde_json::from_value::<Vec<f64>>(x.clone()).ok().map(|c| with_unit(components(&c, 0.0), unit(*q, units).as_deref()))
                 }
@@ -1272,6 +1269,13 @@ fn solve_summary(ui: &mut egui::Ui, t: &Tokens, v: &Value, units: Option<&Displa
             value(ui, t, egui::Id::unique("fc_reply_solve_details"), &rest, 1);
         });
     }
+}
+
+/// Where a peak on a mesh is, for the end of its row: at a node, or in an element for a value of
+/// its integration points.
+fn peak_label(x: &Value) -> String {
+    let at = |key: &str, word: &str| x[key].as_u64().map(|n| format!(" {word} {n}"));
+    at("node", "at node").or_else(|| at("element", "in element")).unwrap_or_default()
 }
 
 /// Where the peak `x` of a solve on a grid is, in rows under its own: the point, the face it is
@@ -1779,6 +1783,10 @@ mod tests {
         assert_eq!(rows(false), [at, on]);
         // A mesh solve's peak is at a node: its row names it, and no row follows.
         assert!(peak_place(&json!({"node": 17, "value": 0.05}), true, Some(&mm), &place).is_empty());
+        // On a mesh the row itself names the node, or the element of an integration point's value.
+        assert_eq!(peak_label(&json!({"node": 17, "value": 0.05})), " at node 17");
+        assert_eq!(peak_label(&json!({"element": 4, "value": 0.05})), " in element 4");
+        assert_eq!(peak_label(&peak), "");
     }
 
     /// The reply shown in a panel high enough for all of it: every text it draws.
