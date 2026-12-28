@@ -16,7 +16,7 @@ use fieldcraft_model::ElementKind;
 use fieldcraft_render::contour::{Bands, banded, bands_color};
 use fieldcraft_render::glyphs::{self, GlyphColors, GlyphShow, GlyphView, Glyphs};
 use fieldcraft_render::section::{Plane, clip_scene, mesh_caps, surface_caps};
-use fieldcraft_render::{Aabb3, Camera, DisplayMesh, Orientation, Rgb, Scene, SceneLine, ScenePoint, SceneTri, SurfaceTri, Vec3};
+use fieldcraft_render::{Aabb3, Camera, DisplayMesh, Lighting, Orientation, Rgb, Scene, SceneLine, ScenePoint, SceneTri, SurfaceTri, Vec3};
 use serde_json::Value;
 
 use crate::results::{Kind, deformation_unit, displacements, shown_scale};
@@ -777,6 +777,7 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
         }
         let at = |label: u32| nodes.binary_search(&label).ok().and_then(|i| values.get(i).copied()).unwrap_or(f64::NAN);
         let color = |band: Option<u32>| band.map_or(p.no_result, |k| bands_color(&p.contour, p.contour_over, &bands, k));
+        scene.lighting = Lighting::Contour;
         scene.tris.clear();
         for tri in &drawn.tris {
             banded(tri.p, tri.nodes.map(at), tri.normal, &bands, &color, &mut scene.tris);
@@ -1386,6 +1387,40 @@ pub fn render_png(s: &Session, at: &Orientation, w: usize, h: usize, p: &Palette
 #[cfg(test)]
 mod tests {
     use fieldcraft_render::StandardView;
+
+    /// However a contour's face is turned, its colour is still closer to its own swatch in the
+    /// legend than to any other, up to the most bands a legend has (distance in CIELAB, D65).
+    #[test]
+    fn a_shaded_contour_keeps_its_legends_colours() {
+        let lab = |c: [f64; 3]| -> [f64; 3] {
+            let [r, g, b] = c.map(|u| if u <= 0.04045 { u / 12.92 } else { ((u + 0.055) / 1.055).powf(2.4) });
+            let f = |t: f64| if t > (6.0f64 / 29.0).powi(3) { t.cbrt() } else { t * (29.0f64 / 6.0).powi(2) / 3.0 + 4.0 / 29.0 };
+            let x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+            let y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+            let z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+            [116.0 * y - 16.0, 500.0 * (x - y), 200.0 * (y - z)]
+        };
+        let apart = |a: [f64; 3], b: [f64; 3]| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
+        let eye = Vec3::new(0.0, 0.0, 1.0);
+        let p = Palette::LIGHT;
+        for count in crate::results::MIN_BANDS..=crate::results::MAX_BANDS {
+            let mut bands = Bands::new(0.0, 1.0, count);
+            bands.over = true;
+            let part = |c: Rgb| [c.0, c.1, c.2].map(|v| f64::from(v) / 255.0);
+            let swatches: Vec<[f64; 3]> = (0..=count).map(|k| part(bands_color(&p.contour, p.contour_over, &bands, k))).collect();
+            for (k, own) in swatches.iter().enumerate() {
+                for turn in [0.0f64, 30.0, 60.0, 90.0] {
+                    let n = Vec3::new(turn.to_radians().sin(), 0.0, turn.to_radians().cos());
+                    let drawn = lab(Lighting::Contour.color(n, eye, *own));
+                    let nearest =
+                        (0..swatches.len()).min_by(|a, b| apart(drawn, lab(swatches[*a])).total_cmp(&apart(drawn, lab(swatches[*b])))).unwrap();
+                    assert_eq!(nearest, k, "band {k} of {count} turned by {turn}°");
+                }
+                // Facing the eye it is the swatch itself.
+                assert_eq!(Lighting::Contour.color(eye, eye, *own), *own);
+            }
+        }
+    }
     use serde_json::json;
 
     use super::*;

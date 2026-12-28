@@ -101,9 +101,8 @@ pub struct Scene {
     pub background: Option<(Rgb, Rgb)>,
     /// Scene radius around the camera target, for the clipping planes.
     pub radius: f64,
-    /// Draw the opaque triangles with their own colours, unlit: a flat model's contour shows
-    /// exactly its legend's colours (lighting one plane carries no shape).
-    pub unlit: bool,
+    /// How the opaque triangles are lit.
+    pub lighting: Lighting,
 }
 
 impl Scene {
@@ -130,6 +129,43 @@ impl Scene {
             p.size *= pixels_per_point;
         }
     }
+}
+
+/// How a scene's opaque triangles are lit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Lighting {
+    /// A key light, a fill and a highlight ([`shade`]).
+    #[default]
+    Lit,
+    /// A contour: a face turned to the eye has its legend's colour, one turned away is a little
+    /// darker ([`shade_contour`]).
+    Contour,
+    /// Their own colours: a flat model's contour (lighting one plane carries no shape).
+    Unlit,
+}
+
+impl Lighting {
+    /// The colour of a surface with normal `n` seen along `view_dir` (toward the eye).
+    pub fn color(self, n: Vec3, view_dir: Vec3, base: [f64; 3]) -> [f64; 3] {
+        match self {
+            Lighting::Lit => shade(n, view_dir, base),
+            Lighting::Contour => shade_contour(n, view_dir, base),
+            Lighting::Unlit => base,
+        }
+    }
+}
+
+/// How much darker than its legend's colour a contour's face gets as it turns edge-on. Colours
+/// carry the result, so the shading may not turn one band's into another's: at this depth every
+/// shaded band is still closest (in CIELAB) to its own swatch, up to the most bands a legend has
+/// (24 allow 0.094; the engine's view tests check it).
+pub const CONTOUR_SHADE: f64 = 0.09;
+
+/// The colour of a contour's surface with normal `n` seen along `view_dir`: `base` facing the eye,
+/// [`CONTOUR_SHADE`] darker edge-on, no highlight. The GPU shader computes the same.
+pub fn shade_contour(n: Vec3, view_dir: Vec3, base: [f64; 3]) -> [f64; 3] {
+    let k = 1.0 - CONTOUR_SHADE * (1.0 - n.dot(view_dir).abs().min(1.0));
+    base.map(|c| c * k)
 }
 
 /// The lit colour of a surface with normal `n` seen along `view_dir` (toward the eye). The GPU
@@ -327,7 +363,7 @@ fn draw_layers(scene: &Scene, overlays: &[&Scene], cam: &Camera, w: usize, h: us
         let (Some(a), Some(b), Some(cc)) = (corner(t.p[0]), corner(t.p[1]), corner(t.p[2])) else { continue };
         let allowance = if overlay { OVERLAY_DEPTH } else { 0.0 };
         let base = t.color.f();
-        let lit = |n: Vec3| if scene.unlit { base } else { shade(n, view_dir, base) };
+        let lit = |n: Vec3| scene.lighting.color(n, view_dir, base);
         let flat = lit(t.normal);
         // Smooth faces: the corners lit by their own normals, blended across (Gouraud).
         let corners = t.normals.map(|n| n.map(lit));
@@ -590,10 +626,16 @@ mod tests {
         cam.set_view(StandardView::Front);
         let px = |c: &Canvas| c.rgba[(32 * c.w + 32) * 4..(32 * c.w + 32) * 4 + 3].to_vec();
         let lit = px(&render(&scene, &cam, 64, 64).unwrap());
-        scene.unlit = true;
+        scene.lighting = Lighting::Unlit;
         let flat = px(&render(&scene, &cam, 64, 64).unwrap());
         assert_eq!(flat, vec![221, 221, 221]);
         assert_ne!(lit, flat);
+        // A contour is a little darker on a slanted face, and its own colour on one facing the eye.
+        scene.lighting = Lighting::Contour;
+        let slanted = px(&render(&scene, &cam, 64, 64).unwrap());
+        assert!(slanted[0] < 221 && slanted[0] >= 198 && slanted.iter().all(|c| *c == slanted[0]), "{slanted:?}");
+        scene.tris[0].normal = cam.back();
+        assert_eq!(px(&render(&scene, &cam, 64, 64).unwrap()), vec![221, 221, 221]);
     }
 
     #[test]
