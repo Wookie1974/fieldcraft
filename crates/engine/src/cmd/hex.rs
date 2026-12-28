@@ -1854,4 +1854,75 @@ mod hunt2 {
             }
         }
     }
+
+    #[test]
+    #[ignore]
+    fn octree_volumes_tmp() {
+        let plate = json!([
+            {"command": "solid.box", "params": {"body_name": "Plate", "corner": [0, 0, 0], "length": 60, "width": 30, "height": 6}},
+            {"command": "solid.hole", "params": {"position": [45, 15, 6], "diameter": 8}}
+        ]);
+        let bracket = json!([
+            {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+            {"command": "sketch.line", "params": {"points": [[0, 0], [60, 0], [60, 8], [8, 8], [8, 50], [0, 50]], "closed": true}},
+            {"command": "sketch.finish", "params": {}},
+            {"command": "solid.extrude", "params": {"distance": 40, "body_name": "Bracket"}},
+            {"command": "solid.fillet", "params": {"edges": [[8, 8, 20]], "radius": 4}},
+            {"command": "solid.hole", "params": {"position": [40, 8, 20], "diameter": 8}},
+            {"command": "solid.hole", "params": {"position": [8, 32, 20], "diameter": 8}}
+        ]);
+        let clevis = json!([
+            {"command": "solid.box", "params": {"body_name": "Clevis", "corner": [0, 0, 0], "length": 50, "width": 30, "height": 30}},
+            {"command": "solid.box", "params": {"body_name": "Slot", "corner": [20, -1, 10], "length": 31, "width": 32, "height": 10}},
+            {"command": "solid.combine", "params": {"target": "Clevis", "tools": ["Slot"], "operation": "cut"}},
+            {"command": "solid.cylinder", "params": {"base": [38, 15, -1], "radius": 5, "height": 32, "operation": "cut", "targets": ["Clevis"]}}
+        ]);
+        let lug = parts().into_iter().find(|(n, _)| *n == "lug").unwrap().1;
+        for (script, size) in [(lug, 3.7)] {
+            let _ = (&plate, &bracket, &clevis);
+            let (_d, mut s) = super::super::datum::tests::scripted(script);
+            let b = s.design.as_ref().unwrap().bodies[0].clone();
+            let cad = b.measure().unwrap().volume;
+            let r = s.execute("mesh.hex.octree", &json!({"body": b.name, "size": size}));
+            match r {
+                Ok(r) => {
+                    let q = s.execute("mesh.quality", &json!({})).unwrap();
+                    let v = q["volume"].as_f64().unwrap();
+                    let mut r2 = r.clone();
+                    if let Some(o) = r2.as_object_mut() { o.remove("bodies"); }
+                    eprintln!("REPLY {}", r2.to_string().chars().take(3000).collect::<String>());
+                    if let Some(b0) = r["bodies"].get(0) { let mut b1 = b0.clone(); if let Some(o) = b1.as_object_mut() { o.remove("quality"); } eprintln!("BODY {}", b1.to_string().chars().take(3000).collect::<String>()); }
+                    let mut out: Vec<(f64, [f64; 3])> = Vec::new();
+                    for n in s.model.nodes().values() {
+                        let p = n.xyz.map(|x| x * 1000.0); // unit-factors: study only, model metres to mm
+                        let mut d: f64 = 0.0;
+                        d = d.max(-p[0]).max(p[2] - 12.0).max(-p[2]).max(p[1].abs() - 15.0);
+                        if p[0] > 40.0 { d = d.max(((p[0] - 40.0).powi(2) + p[1].powi(2)).sqrt() - 15.0); }
+                        let rh = ((p[0] - 40.0).powi(2) + p[1].powi(2)).sqrt();
+                        d = d.max(6.0 - rh);
+                        if d > 0.05 { out.push((d, p)); }
+                    }
+                    out.sort_by(|a, b| b.0.total_cmp(&a.0));
+                    eprintln!("OUTSIDE {} nodes more than 0.05 mm outside; worst {:?}", out.len(), out.iter().take(8).collect::<Vec<_>>());
+                    eprintln!("VOL {} {size}: {} el, SJmin {:.3}, volume {v:.1} vs CAD {cad:.1} ({:+.2} %), boundary_distance {}", b.name, r["elements"], q["metrics"]["scaled_jacobian"]["min"].as_f64().unwrap_or(f64::NAN), 100.0 * (v - cad) / cad, r.to_string().chars().filter(|_| true).collect::<String>().split("boundary").nth(1).unwrap_or("").chars().take(80).collect::<String>());
+                }
+                Err(e) => eprintln!("VOL {} {size}: {e}", b.name),
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn octree_two_bodies_tmp() {
+        let tee = parts().into_iter().find(|(n, _)| *n == "welded-tee").unwrap().1;
+        let (_d, mut s) = super::super::datum::tests::scripted(tee);
+        let r = s.execute("mesh.hex.octree", &json!({})).unwrap();
+        let mut r2 = r.clone();
+        if let Some(b) = r2.get_mut("bodies").and_then(|b| b.as_array_mut()) { for x in b.iter_mut() { if let Some(o) = x.as_object_mut() { o.remove("grid"); o.remove("quality"); } } }
+        eprintln!("OCTREE {}", r2.to_string().chars().take(1500).collect::<String>());
+        let d = s.execute("mesh.check.duplicates", &json!({}));
+        eprintln!("DUPS {}", d.map(|d| d.to_string().chars().take(1500).collect::<String>()).unwrap_or_else(|e| e.to_string()));
+        let t = s.execute("mesh.tet.generate", &json!({}));
+        eprintln!("TET warnings {}", t.map(|t| t["warnings"].to_string()).unwrap_or_else(|e| e.to_string()));
+    }
 }
