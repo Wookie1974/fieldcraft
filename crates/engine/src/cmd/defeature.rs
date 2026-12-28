@@ -350,3 +350,143 @@ mod tests {
         assert!(r["elements"].as_u64().unwrap_or(0) > 0, "{r}");
     }
 }
+
+#[cfg(test)]
+mod hunt {
+    use serde_json::{Value, json};
+
+    use crate::Session;
+
+    /// The hunt's parts as SolidCraft scripts (mm).
+    fn parts() -> Vec<(&'static str, Value)> {
+        let hole = |x: f64, y: f64, z: f64, d: f64| json!({"command": "solid.hole", "params": {"position": [x, y, z], "diameter": d}});
+        let mut flange = vec![
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 50, "height": 10, "body_name": "Flange"}}),
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 10], "radius": 22, "height": 25, "operation": "join", "targets": ["Flange"]}}),
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, -1], "radius": 12, "height": 40, "operation": "cut", "targets": ["Flange"]}}),
+        ];
+        for k in 0..6 {
+            let a = std::f64::consts::PI / 3.0 * k as f64;
+            flange.push(json!({"command": "solid.cylinder", "params": {"base": [38.0 * a.cos(), 38.0 * a.sin(), -1], "radius": 4.5, "height": 12, "operation": "cut", "targets": ["Flange"]}}));
+        }
+        vec![
+            (
+                "bracket",
+                json!([
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+                    {"command": "sketch.line", "params": {"points": [[0, 0], [60, 0], [60, 8], [8, 8], [8, 50], [0, 50]], "closed": true}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 40, "body_name": "Bracket"}},
+                    {"command": "solid.fillet", "params": {"edges": [[8, 8, 20]], "radius": 4}},
+                    hole(40.0, 8.0, 20.0, 8.0),
+                    hole(8.0, 32.0, 20.0, 8.0)
+                ]),
+            ),
+            ("flange", Value::Array(flange)),
+            (
+                "ribbed-base",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Base", "corner": [0, 0, 0], "length": 80, "width": 60, "height": 5}},
+                    {"command": "solid.box", "params": {"body_name": "Rib1", "corner": [10, 0, 5], "length": 2, "width": 60, "height": 20}},
+                    {"command": "solid.box", "params": {"body_name": "Rib2", "corner": [39, 0, 5], "length": 2, "width": 60, "height": 20}},
+                    {"command": "solid.box", "params": {"body_name": "Rib3", "corner": [68, 0, 5], "length": 2, "width": 60, "height": 20}},
+                    {"command": "solid.combine", "params": {"target": "Base", "tools": ["Rib1", "Rib2", "Rib3"], "operation": "join"}},
+                    {"command": "solid.cylinder", "params": {"base": [25, 30, 5], "radius": 6, "height": 15, "operation": "join", "targets": ["Base"]}}
+                ]),
+            ),
+            (
+                "tube",
+                json!([
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 20, "height": 80, "body_name": "Tube"}},
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, -1], "radius": 18, "height": 82, "operation": "cut", "targets": ["Tube"]}}
+                ]),
+            ),
+            (
+                "pipe-tee",
+                json!([
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, -50], "radius": 15, "height": 100, "body_name": "Run"}},
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 12, "height": 50, "body_name": "Branch"}},
+                    {"command": "solid.move", "params": {"bodies": ["Branch"], "axis": [0, 1, 0], "angle": "90 deg"}},
+                    {"command": "solid.combine", "params": {"target": "Run", "tools": ["Branch"], "operation": "join"}},
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, -51], "radius": 12, "height": 102, "body_name": "Bore"}},
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 9, "height": 52, "body_name": "BranchBore"}},
+                    {"command": "solid.move", "params": {"bodies": ["BranchBore"], "axis": [0, 1, 0], "angle": "90 deg"}},
+                    {"command": "solid.combine", "params": {"target": "Run", "tools": ["Bore", "BranchBore"], "operation": "cut"}}
+                ]),
+            ),
+            (
+                "bolted-plates",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "PlateA", "corner": [0, 0, 0], "length": 60, "width": 30, "height": 6}},
+                    {"command": "solid.box", "params": {"body_name": "PlateB", "corner": [30, 0, 6], "length": 60, "width": 30, "height": 6}},
+                    {"command": "solid.cylinder", "params": {"base": [45, 15, -4], "radius": 4, "height": 20, "body_name": "Bolt"}},
+                    {"command": "solid.combine", "params": {"target": "PlateA", "tools": ["Bolt"], "operation": "cut", "keep_tools": true}},
+                    {"command": "solid.combine", "params": {"target": "PlateB", "tools": ["Bolt"], "operation": "cut", "keep_tools": true}}
+                ]),
+            ),
+            (
+                "thin-plate-hole",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Plate", "corner": [0, 0, 0], "length": 100, "width": 40, "height": 2}},
+                    hole(30.0, 20.0, 2.0, 10.0)
+                ]),
+            ),
+            (
+                "pocket-block",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Block", "corner": [0, 0, 0], "length": 60, "width": 40, "height": 20}},
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Pocket"}},
+                    {"command": "sketch.rectangle.two_point", "params": {"p0": [10, 10], "p1": [50, 30]}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 10, "operation": "cut", "targets": ["Block"]}},
+                    {"command": "solid.fillet", "params": {"edges": [[10, 10, 5], [50, 10, 5], [10, 30, 5], [50, 30, 5]], "radius": 3}}
+                ]),
+            ),
+            (
+                "shelled-box",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Housing", "corner": [0, 0, 0], "length": 60, "width": 40, "height": 30}},
+                    {"command": "solid.shell", "params": {"faces": [[30, 20, 30]], "thickness": 2}}
+                ]),
+            ),
+        ]
+    }
+
+    /// Writes each hunt part as a SolidCraft design and as STEP to `FIELDCRAFT_HUNT_DIR`, with its
+    /// measure, or why it could not be built.
+    #[test]
+    #[ignore = "heavy: cargo xtask test --heavy (monthly heavy run)"]
+    fn write_the_hunt_parts() {
+        let Ok(dir) = std::env::var("FIELDCRAFT_HUNT_DIR") else { return };
+        for (name, script) in parts() {
+            let bytes = match fieldcraft_geometry::script_design(&json!({"commands": script}).to_string()) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("{name}: build failed: {e}");
+                    continue;
+                }
+            };
+            let design = format!("{dir}/{name}.solidcraft");
+            std::fs::write(&design, &bytes).unwrap();
+            let mut s = Session::default();
+            if let Err(e) = s.execute("geometry.open", &json!({"path": design})) {
+                eprintln!("{name}: open failed: {e}");
+                continue;
+            }
+            let step = format!("{dir}/{name}.step");
+            match s.execute("geometry.export.step", &json!({"path": step})) {
+                Ok(_) => {}
+                Err(e) => eprintln!("{name}: STEP export failed: {e}"),
+            }
+            let bodies: Vec<String> = s
+                .design
+                .as_ref()
+                .unwrap()
+                .bodies
+                .iter()
+                .map(|b| format!("{} V={:.1} faces={}", b.name, b.measure().map(|m| m.volume).unwrap_or(f64::NAN), b.faces().len()))
+                .collect();
+            eprintln!("{name}: {bodies:?}");
+        }
+    }
+}
