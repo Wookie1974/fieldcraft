@@ -1929,6 +1929,42 @@ mod coverage {
         out.join(" ")
     }
 
+    /// The octree at sizes 2 to 4 mm on four of the parts (native designs): the failures in
+    /// full, and how many runs failed.
+    #[test]
+    #[ignore = "heavy: cargo xtask test --heavy (monthly heavy run)"]
+    fn octree_across_sizes() {
+        let (mut fails, mut runs) = (0, 0);
+        let only = std::env::var("FC_ONLY").ok();
+        let mut list: Vec<(&str, Value)> = parts().into_iter().filter(|(n, _)| ["thin-plate-hole", "clevis", "cross-holes", "bracket"].contains(n)).collect();
+        list.push((
+            "plate-6mm-hole",
+            json!([
+                {"command": "solid.box", "params": {"body_name": "PlateA", "corner": [0, 0, 0], "length": 60, "width": 30, "height": 6}},
+                {"command": "solid.hole", "params": {"position": [45, 15, 6], "diameter": 8}}
+            ]),
+        ));
+        for (name, script) in list {
+            let (_d, mut s) = super::super::datum::tests::scripted(script);
+            let body = s.design.as_ref().unwrap().bodies[0].name.clone();
+            for k in 0..9 {
+                let size = 2.0 + 0.25 * f64::from(k);
+                if let Some(o) = &only
+                    && *o != format!("{name}:{size}")
+                {
+                    continue;
+                }
+                runs += 1;
+                let t = std::time::Instant::now();
+                if let Err(e) = s.execute("mesh.hex.octree", &json!({"body": body, "size": size})) {
+                    fails += 1;
+                    eprintln!("FULL {name} size {size} ({:.1} s): {e}", t.elapsed().as_secs_f64());
+                }
+            }
+        }
+        eprintln!("OCT {fails} of {runs} failed");
+    }
+
     /// Every body's faces on the plane `x[axis] = at`, as set members.
     fn faces_on(s: &Session, axis: usize, at: f64) -> Vec<Value> {
         let mut out = Vec::new();
