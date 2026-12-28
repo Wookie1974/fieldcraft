@@ -1853,6 +1853,30 @@ mod coverage {
                 ]),
             ),
             (
+                "angle-long",
+                json!([
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+                    {"command": "sketch.line", "params": {"points": [[0, 0], [50, 0], [50, 6], [6, 6], [6, 150], [0, 150]], "closed": true}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 40, "body_name": "Angle"}},
+                    hole(30.0, 6.0, 20.0, 8.0),
+                    hole(6.0, 30.0, 20.0, 8.0)
+                ]),
+            ),
+            (
+                "t-long",
+                json!([
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+                    {"command": "sketch.line", "params": {"points": [[0, 0], [60, 0], [60, 6], [33, 6], [33, 150], [27, 150], [27, 6], [0, 6]], "closed": true}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 40, "body_name": "Tee"}},
+                    {"command": "solid.fillet", "params": {"edges": [[27, 6, 20], [33, 6, 20]], "radius": 3}},
+                    hole(12.0, 6.0, 20.0, 8.0),
+                    hole(48.0, 6.0, 20.0, 8.0),
+                    hole(33.0, 35.0, 20.0, 8.0)
+                ]),
+            ),
+            (
                 "stepped-shaft",
                 json!([
                     {"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 10, "height": 30, "body_name": "Shaft"}},
@@ -1918,6 +1942,11 @@ mod coverage {
                 }
             }
         }
+        if out.is_empty() {
+            for b in &s.design.as_ref().unwrap().bodies {
+                eprintln!("  no face on x[{axis}] = {at}: {} has {:?}", b.name, b.face_surfaces().unwrap());
+            }
+        }
         out
     }
 
@@ -1960,7 +1989,7 @@ mod coverage {
     #[test]
     #[ignore = "heavy: cargo xtask test --heavy (monthly heavy run)"]
     fn cut_hex_against_tet() {
-        for name in ["angle-holes", "bracket", "t-bracket"] {
+        for name in ["angle-holes", "bracket", "t-bracket", "angle-long", "t-long"] {
             let (_n, script) = parts().into_iter().find(|(n, _)| *n == name).unwrap();
             let (_d, mut native) = super::super::datum::tests::scripted(script);
             let dir = crate::tests::TempDir::new();
@@ -1981,6 +2010,13 @@ mod coverage {
                 "bracket" => {
                     ((0, 60.0), (1, 50.0), [0.0, 1000.0, 0.0], vec![[4.0, 44.0, 10.0], [4.0, 50.0, 20.0], [30.0, 0.0, 20.0]], 1000.0 / 320.0)
                 }
+                // 70 mm (17 radii) from the hole, 50 mm from the loaded end (more than the 40 mm width).
+                "angle-long" => {
+                    ((0, 50.0), (1, 150.0), [0.0, 1000.0, 0.0], vec![[3.0, 100.0, 20.0], [3.0, 150.0, 20.0], [25.0, 0.0, 20.0]], 1000.0 / 240.0)
+                }
+                "t-long" => {
+                    ((1, 0.0), (1, 150.0), [0.0, 1000.0, 0.0], vec![[30.0, 100.0, 20.0], [30.0, 150.0, 20.0], [30.0, 44.0, 10.0]], 1000.0 / 240.0)
+                }
                 _ => ((1, 0.0), (1, 50.0), [0.0, 1000.0, 0.0], vec![[30.0, 44.0, 10.0], [30.0, 50.0, 20.0], [5.0, 0.0, 20.0]], 1000.0 / 240.0),
             };
             eprintln!(
@@ -1995,15 +2031,18 @@ mod coverage {
                 let r = solve(s, fixed, loaded, force, &probes);
                 eprintln!("| {label} | {elements} | {sj:.3} | {:.4} | {:.6} | {:.3} |", r[0].1, r[1].0, r[2].2);
             };
-            let mut h = open();
-            match cut_and_mesh(&mut h, &cuts, Some(3.0), 2) {
-                (_, Ok(r)) => {
-                    let n = r["elements"].as_u64().unwrap_or(0);
-                    row("hex20 cut cells, 3 mm", &mut h, n);
-                }
-                (_, Err(e)) => eprintln!("hex20 failed: {e}"),
-            }
             for size in [3.0, 1.5] {
+                let mut h = open();
+                match cut_and_mesh(&mut h, &cuts, Some(size), 2) {
+                    (_, Ok(r)) => {
+                        let n = r["elements"].as_u64().unwrap_or(0);
+                        row(&format!("hex20 cut cells, {size} mm"), &mut h, n);
+                    }
+                    (_, Err(e)) => eprintln!("hex20 failed: {e}"),
+                }
+            }
+            let tets: &[f64] = if name.ends_with("-long") { &[3.0] } else { &[3.0, 1.5] };
+            for &size in tets {
                 let mut t = open();
                 let body = t.design.as_ref().unwrap().bodies[0].name.clone();
                 let r = t.execute("mesh.tet.generate", &json!({"body": body, "size": size, "order": "quadratic"})).unwrap();
