@@ -1716,3 +1716,142 @@ pub(in crate::cmd) mod tests {
         assert_eq!(r["bodies"][0]["method"], "extrude");
     }
 }
+
+/// Meshing hunt, round 2 (fork only): parts a structural engineer imports, each through STEP,
+/// meshed with tet10, structured hex and the octree at several sizes.
+#[cfg(test)]
+mod hunt2 {
+    use serde_json::{Value, json};
+
+    use crate::Session;
+
+    fn parts() -> Vec<(&'static str, Value)> {
+        let hole = |x: f64, y: f64, z: f64, d: f64| json!({"command": "solid.hole", "params": {"position": [x, y, z], "diameter": d}});
+        let mut flange = vec![
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 50, "height": 12, "body_name": "Flange"}}),
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 12], "radius": 25, "height": 20, "operation": "join", "targets": ["Flange"]}}),
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, -1], "radius": 15, "height": 34, "operation": "cut", "targets": ["Flange"]}}),
+        ];
+        for k in 0..8 {
+            let a = std::f64::consts::PI / 4.0 * k as f64 + std::f64::consts::PI / 8.0;
+            flange.push(json!({"command": "solid.cylinder", "params": {"base": [35.0 * a.cos(), 35.0 * a.sin(), -1], "radius": 4, "height": 14, "operation": "cut", "targets": ["Flange"]}}));
+        }
+        flange.push(json!({"command": "solid.chamfer", "params": {"edges": [[25, 0, 32]], "distance": 1}}));
+        vec![
+            (
+                "casting",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Casting", "corner": [0, 0, 0], "length": 80, "width": 50, "height": 10}},
+                    {"command": "solid.cylinder", "params": {"base": [20, 25, 10], "radius": 9, "height": 25, "operation": "join", "targets": ["Casting"]}},
+                    {"command": "solid.cylinder", "params": {"base": [60, 25, 10], "radius": 9, "height": 25, "operation": "join", "targets": ["Casting"]}},
+                    {"command": "solid.box", "params": {"body_name": "Rib", "corner": [20, 23.5, 10], "length": 40, "width": 3, "height": 18}},
+                    {"command": "solid.combine", "params": {"target": "Casting", "tools": ["Rib"], "operation": "join"}},
+                    {"command": "solid.fillet", "params": {"edges": [[40, 23.5, 10], [40, 26.5, 10]], "radius": 2}},
+                    hole(20.0, 25.0, 35.0, 8.0),
+                    hole(60.0, 25.0, 35.0, 8.0)
+                ]),
+            ),
+            (
+                "welded-tee",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Base", "corner": [0, 0, 0], "length": 100, "width": 60, "height": 8}},
+                    {"command": "solid.box", "params": {"body_name": "Web", "corner": [46, 0, 8], "length": 8, "width": 60, "height": 50}}
+                ]),
+            ),
+            (
+                "thin-bracket",
+                json!([
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+                    {"command": "sketch.line", "params": {"points": [[0, 0], [40, 0], [40, 2], [2, 2], [2, 30], [0, 30]], "closed": true}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 25, "body_name": "Sheet"}},
+                    {"command": "solid.fillet", "params": {"edges": [[2, 2, 12.5]], "radius": 3}},
+                    {"command": "solid.fillet", "params": {"edges": [[0, 0, 12.5]], "radius": 5}},
+                    hole(20.0, 2.0, 12.5, 5.0),
+                    hole(2.0, 18.0, 12.5, 5.0)
+                ]),
+            ),
+            (
+                "lug",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Lug", "corner": [0, -15, 0], "length": 40, "width": 30, "height": 12}},
+                    {"command": "solid.cylinder", "params": {"base": [40, 0, 0], "radius": 15, "height": 12, "operation": "join", "targets": ["Lug"]}},
+                    hole(40.0, 0.0, 12.0, 12.0)
+                ]),
+            ),
+            ("bolt-flange", Value::Array(flange)),
+            (
+                "sliver-step",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Block", "corner": [0, 0, 0], "length": 60, "width": 40, "height": 20}},
+                    {"command": "solid.box", "params": {"body_name": "Pad", "corner": [30, 0, 0], "length": 30, "width": 40, "height": 20.2}},
+                    {"command": "solid.combine", "params": {"target": "Block", "tools": ["Pad"], "operation": "join"}}
+                ]),
+            ),
+            (
+                "tiny-chamfer",
+                json!([
+                    {"command": "solid.box", "params": {"body_name": "Block", "corner": [0, 0, 0], "length": 40, "width": 40, "height": 20}},
+                    hole(20.0, 20.0, 20.0, 10.0),
+                    {"command": "solid.chamfer", "params": {"edges": [[25, 20, 20]], "distance": 0.3}}
+                ]),
+            ),
+        ]
+    }
+
+    #[test]
+    #[ignore = "heavy: cargo xtask test --heavy (monthly heavy run)"]
+    fn hunt_round_two() {
+        let only = std::env::var("FC_PART").ok();
+        for (name, script) in parts() {
+            if only.as_deref().is_some_and(|o| o != name) {
+                continue;
+            }
+            let (_d, mut native) = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::super::datum::tests::scripted(script))) {
+                Ok(x) => x,
+                Err(_) => {
+                    eprintln!("\n### {name}: the script failed to build");
+                    continue;
+                }
+            };
+            let dir = crate::tests::TempDir::new();
+            let path = dir.path().join("part.step");
+            native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap()})).unwrap();
+            let mut s = Session::default();
+            s.execute("geometry.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+            let cad: f64 = s.design.as_ref().unwrap().bodies.iter().map(|b| b.measure().map(|m| m.volume).unwrap_or(f64::NAN)).sum();
+            let faces: usize = s.design.as_ref().unwrap().bodies.iter().map(|b| b.faces().len()).sum();
+            eprintln!("\n### {name}: {} bodies, {faces} faces, CAD volume {cad:.1} mm³", s.design.as_ref().unwrap().bodies.len());
+            let runs: Vec<(&str, Value)> = vec![
+                ("mesh.tet.generate", json!({"order": "quadratic"})),
+                ("mesh.tet.generate", json!({"order": "quadratic", "size": 2.3})),
+                ("mesh.tet.generate", json!({"order": "quadratic", "size": 3.7})),
+                ("mesh.hex.generate", json!({"order": 1})),
+                ("mesh.hex.generate", json!({"order": 2, "size": 3.7})),
+                ("mesh.hex.octree", json!({})),
+                ("mesh.hex.octree", json!({"size": 3.7})),
+            ];
+            for (cmd, p) in runs {
+                let t = std::time::Instant::now();
+                let r = s.execute(cmd, &p);
+                let secs = t.elapsed().as_secs_f64();
+                let line = match r {
+                    Ok(r) => {
+                        let q = s.execute("mesh.quality", &json!({})).unwrap();
+                        let vol = q["volume"].as_f64().unwrap_or(f64::NAN);
+                        format!(
+                            "ok {} el, SJmin {:.3}, invalid {}, undetermined {}, volume {vol:.6e} (CAD {cad:.1}), warnings {}",
+                            r["elements"],
+                            q["metrics"]["scaled_jacobian"]["min"].as_f64().unwrap_or(f64::NAN),
+                            q["invalid"]["count"],
+                            q["undetermined"]["count"],
+                            r.get("warnings").map(|w| w.to_string().chars().take(300).collect::<String>()).unwrap_or_default()
+                        )
+                    }
+                    Err(e) => format!("FAILED: {}", e.to_string().chars().take(500).collect::<String>()),
+                };
+                eprintln!("{cmd} {p}: {line} ({secs:.1} s)");
+            }
+        }
+    }
+}
