@@ -2,6 +2,9 @@
 //! out of the open design by suppressing their SolidCraft features (virtually, as a face merge,
 //! when a feature cannot be suppressed on its own), and `geometry.defeature.propose` lists the
 //! candidates of a body against size thresholds and the last geometry.check.
+//! `geometry.defeature.recognise` finds a body's fillets, chamfers and holes on its B-rep alone,
+//! for a part without a feature tree (an imported STEP or IGES file), and says how each is taken
+//! out for meshing.
 //!
 //! A defeature is part of the model (`fieldcraft_model::Defeature`, by feature id); the geometry
 //! layer applies it to the design as opened (`fieldcraft_geometry::defeature`), before the
@@ -46,6 +49,16 @@ pub const DEFEATURE_PROPOSE: CommandSpec = CommandSpec {
     kind: CommandKind::Model,
     requires: &[Requirement::Design],
     run: propose,
+};
+
+pub const DEFEATURE_RECOGNISE: CommandSpec = CommandSpec {
+    id: "geometry.defeature.recognise",
+    label: "Recognise Features",
+    params: r#"{"body": "Base", "below"?: {"hole_diameter"?: 6, "fillet_radius"?: 2, "chamfer"?: 1} (lengths)} — finds the fillets, chamfers and holes of a body on its B-rep alone, for a part without a feature tree such as an imported STEP or IGES file (read-only): a fillet is an open cylinder, torus or sphere face that meets two or more neighbours tangentially (within 1°), sized by its radius; a chamfer a plane face that meets two or more neighbours at more than 1° and less than 89°, sized by its mean width (2 × area / perimeter); a hole a cylinder face that closes round its axis with the material outside it, sized by its diameter. One face is one feature. A recognised feature is `proposed` when it is smaller than its `below` threshold. Replies `recognised` ([{category, face, size, proposed, take_out}]): a fillet's or chamfer's `take_out` is the geometry.face.absorb that merges it into its best neighbour for meshing ({"command", "params"}, named `Fillet-1`, `Chamfer-1`, …); a hole has none, since filling it needs the B-rep changed (`reason`), and `proposal`, the proposed faces"#,
+    form: Some(super::forms::DEFEATURE_RECOGNISE),
+    kind: CommandKind::Model,
+    requires: &[Requirement::Design],
+    run: recognise,
 };
 
 /// A feature id: `3` or `"F3"`.
@@ -158,6 +171,58 @@ impl Below {
             _ => None,
         }
     }
+}
+
+fn recognise(s: &mut Session, p: &Value) -> Result<Value> {
+    let body: String = super::req(p, "body")?;
+    let below: Below = super::opt(p, "below")?.unwrap_or_default();
+    if below.boss_height.is_some() {
+        return Err(EngineError::invalid("below", "`boss_height`: bosses are not recognised without a feature tree yet"));
+    }
+    for (k, v) in [("hole_diameter", below.hole_diameter), ("fillet_radius", below.fillet_radius), ("chamfer", below.chamfer)] {
+        if v.is_some_and(|v| !(0.0..=fieldcraft_model::MAX_COORD).contains(&v)) {
+            return Err(EngineError::invalid("below", format!("`{k}` is a length of 0 or more")));
+        }
+    }
+    let design = s.design.as_deref().ok_or_else(|| EngineError::Params("open a design first".into()))?;
+    let shape = design
+        .body(&body)
+        .ok_or_else(|| EngineError::Params(format!("the open design has no body `{}`", body.chars().take(200).collect::<String>())))?;
+    let found = shape.recognise()?;
+    let (mut recognised, mut proposal) = (Vec::new(), Vec::new());
+    let mut taken: BTreeMap<&'static str, usize> = BTreeMap::new();
+    for r in found {
+        let proposed = below.of(r.category).is_some_and(|t| r.size < t);
+        if proposed {
+            proposal.push(r.face.clone());
+        }
+        let mut entry = json!({"category": r.category, "face": r.face, "size": r.size, "proposed": proposed});
+        if let Some(o) = entry.as_object_mut() {
+            if r.category == "hole" {
+                o.insert("take_out".into(), Value::Null);
+                o.insert("reason".into(), json!("filling a hole needs the B-rep changed, which meshing-only defeaturing cannot do yet"));
+            } else {
+                let into = shape.absorbing_neighbour(&r.face)?;
+                let k = taken.entry(r.category).or_default();
+                *k += 1;
+                let label = if r.category == "fillet" { "Fillet" } else { "Chamfer" };
+                o.insert(
+                    "take_out".into(),
+                    json!({"command": "geometry.face.absorb", "params": {"name": format!("{label}-{k}"), "face": {"body": body, "face": r.face}, "into": into}}),
+                );
+            }
+        }
+        recognised.push(entry);
+    }
+    let count = |c: &str| recognised.iter().filter(|r| r["category"] == c).count();
+    let summary = format!(
+        "`{body}`: {} fillets, {} chamfers, {} holes recognised; {} proposed",
+        count("fillet"),
+        count("chamfer"),
+        count("hole"),
+        proposal.len()
+    );
+    Ok(json!({"body": body, "recognised": recognised, "proposal": proposal, "summary": summary}))
 }
 
 fn propose(s: &mut Session, p: &Value) -> Result<Value> {
@@ -322,6 +387,68 @@ mod tests {
         }
         assert!(s.execute("geometry.defeature.propose", &json!({"body": "Nope"})).is_err());
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// On the bracket's B-rep alone, its 6 mm fillet and its two 8 mm holes are recognised, and
+    /// nothing else: the fillet is proposed below 8 mm and taken out with the absorb it names,
+    /// which merges it into a neighbour; a hole has no meshing-only take-out.
+    #[test]
+    fn a_brackets_fillet_and_holes_are_recognised_on_its_geometry() {
+        let (_dir, mut s) = super::super::datum::tests::scripted(json!([
+            {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+            {"command": "sketch.line", "params": {"points": [[0, 0], [60, 0], [60, 8], [8, 8], [8, 50], [0, 50]], "closed": true}},
+            {"command": "sketch.finish", "params": {}},
+            {"command": "solid.extrude", "params": {"distance": 40, "body_name": "Bracket"}},
+            {"command": "solid.fillet", "params": {"edges": [[8, 8, 20]], "radius": 6}},
+            {"command": "solid.hole", "params": {"position": [40, 8, 20], "diameter": 8}},
+            {"command": "solid.hole", "params": {"position": [8, 32, 20], "diameter": 8}}
+        ]));
+        let r = s.execute("geometry.defeature.recognise", &json!({"body": "Bracket", "below": {"fillet_radius": 8}})).unwrap();
+        let found: Vec<(String, f64)> = r["recognised"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| (x["category"].as_str().unwrap().to_string(), (x["size"].as_f64().unwrap() * 1e6).round() / 1e6))
+            .collect();
+        let mut sorted = found.clone();
+        sorted.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(sorted, [("fillet".to_string(), 6.0), ("hole".to_string(), 8.0), ("hole".to_string(), 8.0)], "{r}");
+        assert_eq!(r["proposal"].as_array().unwrap().len(), 1, "{r}");
+        let fillet = r["recognised"].as_array().unwrap().iter().find(|x| x["category"] == "fillet").unwrap().clone();
+        assert!(r["recognised"].as_array().unwrap().iter().filter(|x| x["category"] == "hole").all(|x| x["take_out"].is_null()), "{r}");
+        let before = faces(&s);
+        let take = &fillet["take_out"];
+        assert_eq!(take["command"], "geometry.face.absorb", "{r}");
+        s.execute("geometry.face.absorb", &take["params"]).unwrap();
+        assert_eq!(faces(&s), before - 1);
+        assert!(s.execute("geometry.defeature.recognise", &json!({"body": "Bracket", "below": {"boss_height": 2}})).is_err());
+        assert!(s.execute("geometry.defeature.recognise", &json!({"body": "Nope"})).is_err());
+    }
+
+    /// A block's 2 mm chamfer along one edge is recognised on its geometry, sized by its mean
+    /// width 2 × area / perimeter, and its square edges are not.
+    #[test]
+    fn a_chamfer_is_recognised_by_its_mean_width() {
+        let (_dir, mut s) = super::super::datum::tests::scripted(json!([
+            {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+            {"command": "sketch.line", "params": {"points": [[0, 0], [60, 0], [60, 40], [0, 40]], "closed": true}},
+            {"command": "sketch.finish", "params": {}},
+            {"command": "solid.extrude", "params": {"distance": 20, "body_name": "Block"}},
+            {"command": "solid.chamfer", "params": {"edges": [[60, 20, 20]], "distance": 2}}
+        ]));
+        let r = s.execute("geometry.defeature.recognise", &json!({"body": "Block", "below": {"chamfer": 3}})).unwrap();
+        let found = r["recognised"].as_array().unwrap();
+        assert_eq!(found.len(), 1, "{r}");
+        let c = &found[0];
+        // A 2 √2 × 40 strip: 2 A / P = 2 (2 √2 · 40) / (2 (40 + 2 √2)).
+        let (w, l) = (2.0 * std::f64::consts::SQRT_2, 40.0);
+        let width = 2.0 * w * l / (2.0 * (w + l));
+        assert_eq!(c["category"], "chamfer", "{r}");
+        assert!((c["size"].as_f64().unwrap() - width).abs() < 1e-3, "{r}");
+        assert_eq!(c["proposed"], true, "{r}");
+        let before = faces(&s);
+        s.execute("geometry.face.absorb", &c["take_out"]["params"]).unwrap();
+        assert_eq!(faces(&s), before - 1);
     }
 
     /// The bracket's 6 mm fillet is proposed below 8 mm, defeatured back to a sharp corner and
