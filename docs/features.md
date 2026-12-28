@@ -6,7 +6,7 @@ Every entry is a toolbar button. **Ready** entries run their command; **coming s
 shown greyed with the roadmap milestone that brings them (ROADMAP.md). Scripts, the command line,
 the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 
-137 ready, 46 coming soon.
+138 ready, 46 coming soon.
 
 ## Geometry
 
@@ -165,6 +165,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Shape | Mode Shapes — Mode shapes and frequencies of a frequency step | ready | `results.modes` |
 | Shape | Animate — Animate the deformed shape, a mode or an explicit step's frames | ready | `results.animate`, `results.frame` |
 | Fringes | Contours — Contours of displacement and stress, with a legend | ready | `results.contour`, `results.view.save` |
+| Fringes | Beam Diagrams — Force and moment diagrams on the beams, and members coloured by them | ready | `results.beam.show` |
 | Fringes | Cut — Section cuts through the model | coming soon (M9) |  |
 | Fringes | Flow Slice — A fluid step's velocity, pressure or temperature on a slice | ready | `results.slice` |
 | Fringes | Flow on Surfaces — Colour a fluid step's obstacles by a field | ready | `results.surface` |
