@@ -1154,7 +1154,7 @@ impl ModelApp {
         // The results display commands reply with what is shown, which the viewport shows.
         // The reaction sums and the forces show in the results panel, not the context panel.
         let in_panel = matches!(id, "results.reactions" | "results.fluid.forces");
-        let display = (id.starts_with("results.") && !in_panel && id != "results.beam.diagram") || id == "solve.run";
+        let display = (id.starts_with("results.") && !in_panel && !matches!(id, "results.beam.diagram" | "results.beam.stress")) || id == "solve.run";
         // A command of the Evaluate tab is asked for its values, which only its reply shows.
         let evaluates = catalogue::stage_tab(id) == Some(Tab::Evaluate);
         // The reaction sums show in the results panel, however they were asked for.
