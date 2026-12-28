@@ -286,7 +286,15 @@ fn rebuild_with_body_names(doc: &Document, naming: BodyNames) -> Result<Design> 
                 .collect())
         })?;
         let color = doc.model_body_look(b).map(|look| look.color);
-        bodies.push(Shape { name: b.name.clone(), body: b.body.clone(), faces, face_map: Vec::new(), cuts: Vec::new(), color });
+        bodies.push(Shape {
+            name: b.name.clone(),
+            body: b.body.clone(),
+            faces,
+            face_map: Vec::new(),
+            cuts: Vec::new(),
+            collapses: Vec::new(),
+            color,
+        });
     }
     // A feature that failed leaves a different solid than SolidCraft's: each one names the bodies
     // it would have changed, so opening never hands back a silently different solid.

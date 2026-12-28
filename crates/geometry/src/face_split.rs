@@ -96,6 +96,9 @@ impl Shape {
         if !(point.iter().chain(&normal).all(|v| v.is_finite() && v.abs() <= MAX_COORD) && len > MIN_NORMAL) {
             return Err(Error::Invalid("a split needs a plane with a finite point and a non-zero normal".into()));
         }
+        if !self.collapses.is_empty() {
+            return Err(Error::Invalid("splits come before edge collapses: split the face first".into()));
+        }
         let named = self.faces_named(face);
         let [a] = named.as_slice() else {
             return Err(Error::Invalid(format!("body `{}` has no face `{face}` (or several pieces of it: name one)", self.name)));

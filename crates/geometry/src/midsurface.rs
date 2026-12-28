@@ -405,7 +405,8 @@ fn build(source: &Shape, m: &Midsurface, name: &str) -> Result<Built> {
             });
         }
     };
-    let mut shape = Shape { name: name.to_string(), body, faces: Vec::new(), face_map: Vec::new(), cuts: Vec::new(), color: source.color };
+    let mut shape =
+        Shape { name: name.to_string(), body, faces: Vec::new(), face_map: Vec::new(), cuts: Vec::new(), collapses: Vec::new(), color: source.color };
     let exact = |f: usize| source.faces.get(f).is_some_and(|f| f.exact);
     // Each face after its sheet's wall; the pieces of one sheet numbered by centroid.
     let mut names: Vec<(String, bool)> = sheet_of

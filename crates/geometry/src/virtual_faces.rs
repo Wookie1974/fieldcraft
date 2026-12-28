@@ -228,6 +228,9 @@ impl Shape {
         if !self.cuts.is_empty() {
             return Err(Error::Invalid("merges come before splits: a merge cannot take a split face".into()));
         }
+        if !self.collapses.is_empty() {
+            return Err(Error::Invalid("merges come before edge collapses: merge the faces first".into()));
+        }
         let mut members = BTreeSet::new();
         for f in faces {
             let found = self.faces_named(f);
@@ -278,7 +281,15 @@ impl Shape {
         }
         let brep = if self.face_map.is_empty() { (0..u32::try_from(self.faces.len()).unwrap_or(0)).collect() } else { self.face_map.clone() };
         let face_map = brep.iter().map(|&v| renumber.get(v as usize).copied().unwrap_or(v)).collect();
-        Ok(Shape { name: self.name.clone(), body: self.body.clone(), faces: kept, face_map, cuts: Vec::new(), color: self.color })
+        Ok(Shape {
+            name: self.name.clone(),
+            body: self.body.clone(),
+            faces: kept,
+            face_map,
+            cuts: Vec::new(),
+            collapses: Vec::new(),
+            color: self.color,
+        })
     }
 
     /// The neighbour face `face` shares the longest edges with (by name): where a tiny or sliver
@@ -396,6 +407,13 @@ impl Shape {
     /// `mesh` (a tessellation of the B-rep) with the merged faces: triangles tagged by face,
     /// the edges inside a merged face dropped and the pieces of an edge it leaves joined.
     pub(crate) fn virtual_mesh(&self, mesh: SurfaceMesh) -> SurfaceMesh {
+        let mut mesh = self.merged_and_split(mesh);
+        crate::vertex_merge::apply(&mut mesh, None, &self.collapses);
+        mesh
+    }
+
+    /// [`Shape::virtual_mesh`] before its edge collapses: the merges and the splits.
+    pub(crate) fn merged_and_split(&self, mesh: SurfaceMesh) -> SurfaceMesh {
         let mut mesh = self.merged_mesh(mesh);
         crate::face_split::apply(&mut mesh, &self.cuts);
         mesh

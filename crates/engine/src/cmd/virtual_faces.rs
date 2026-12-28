@@ -806,3 +806,237 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 }
+
+/// The study of short edges at sharp corners shrunk to a point (#1903, fork only): imported
+/// parts meshed and solved as they are and with those edges collapsed.
+#[cfg(test)]
+mod vertex_study {
+    use std::sync::Arc;
+
+    use serde_json::{Value, json};
+
+    use crate::Session;
+
+    /// One case: a SolidCraft script, how the part is held and loaded, the mesh size and the
+    /// points probed away from the edits.
+    struct Case {
+        name: &'static str,
+        script: Value,
+        fixed: (usize, f64),
+        loaded: (usize, f64),
+        force: [f64; 3],
+        size: f64,
+        probes: Vec<[f64; 3]>,
+    }
+
+    /// The faces of `body` on the plane `x[axis] = at`, as set members.
+    fn faces_on(s: &Session, body: &str, axis: usize, at: f64) -> Vec<Value> {
+        let b = s.design.as_ref().unwrap().body(body).unwrap();
+        b.faces()
+            .iter()
+            .zip(b.face_surfaces().unwrap())
+            .filter(|(_, surface)| match surface {
+                Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) => normal[axis].abs() > 1.0 - 1e-9 && (point[axis] - at).abs() < 1e-6,
+                _ => false,
+            })
+            .map(|(f, _)| json!({"body": body, "face": f.name}))
+            .collect()
+    }
+
+    /// The shortest element edge (corner to corner) of the mesh, in the model's units.
+    fn shortest_edge(s: &Session) -> f64 {
+        let mut least = f64::INFINITY;
+        for e in s.model.elements().values() {
+            let corners: Vec<[f64; 3]> = e.nodes.iter().take(4).filter_map(|n| s.model.node(*n).map(|x| x.xyz)).collect();
+            for i in 0..corners.len() {
+                for j in i + 1..corners.len() {
+                    let d = (0..3).map(|k| (corners[i][k] - corners[j][k]).powi(2)).sum::<f64>().sqrt();
+                    least = least.min(d);
+                }
+            }
+        }
+        least
+    }
+
+    struct Run {
+        elements: u64,
+        worst: f64,
+        shortest: f64,
+        mesh_s: f64,
+        at: Vec<(f64, f64)>,
+    }
+
+    fn mesh_and_solve(s: &mut Session, case: &Case) -> Run {
+        let body = s.design.as_ref().unwrap().bodies[0].name.clone();
+        let t = std::time::Instant::now();
+        let m = s.execute("mesh.tet.generate", &json!({"body": body, "size": case.size, "order": "quadratic"})).unwrap();
+        let mesh_s = t.elapsed().as_secs_f64();
+        let q = s.execute("mesh.quality", &json!({})).unwrap();
+        let fixed = faces_on(s, &body, case.fixed.0, case.fixed.1);
+        let loaded = faces_on(s, &body, case.loaded.0, case.loaded.1);
+        assert!(!fixed.is_empty() && !loaded.is_empty(), "{}: support or load faces not found", case.name);
+        for c in [
+            json!({"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}}),
+            json!({"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": body}]}}),
+            json!({"command": "model.set.create", "params": {"name": "fixed", "geometry": fixed}}),
+            json!({"command": "model.set.create", "params": {"name": "loaded", "geometry": loaded}}),
+            json!({"command": "model.material.create", "params": {"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}}),
+            json!({"command": "model.section.create", "params": {"name": "Solid", "set": "all", "material": "Steel", "kind": {"type": "solid"}}}),
+            json!({"command": "model.boundary_condition.create", "params": {"name": "Fix", "type": "fixed", "target": {"set": "fixed"}}}),
+            json!({"command": "model.load.create", "params": {"name": "Pull", "type": "force", "target": {"set": "loaded"}, "vector": case.force}}),
+            json!({"command": "model.step.create", "params": {"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Fix"], "loads": ["Pull"]}}),
+        ] {
+            s.execute(c["command"].as_str().unwrap(), &c["params"]).unwrap();
+        }
+        s.execute("solve.static", &json!({})).unwrap();
+        let p = s.execute("solve.probe", &json!({"step": "Load", "at": case.probes})).unwrap();
+        let at = p["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| {
+                let d: Vec<f64> = (0..3).map(|k| n["displacement"][k].as_f64().unwrap()).collect();
+                ((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt(), n["von_mises"].as_f64().unwrap_or(f64::NAN))
+            })
+            .collect();
+        Run {
+            elements: m["elements"].as_u64().unwrap_or(0),
+            worst: q["metrics"]["scaled_jacobian"]["min"].as_f64().unwrap_or(f64::NAN),
+            shortest: shortest_edge(s),
+            mesh_s,
+            at,
+        }
+    }
+
+    /// The part of `script` through STEP, opened as an imported part.
+    fn imported(script: &Value) -> (crate::tests::TempDir, Session) {
+        let (_d, mut native) = super::super::datum::tests::scripted(script.clone());
+        let dir = crate::tests::TempDir::new();
+        let path = dir.path().join("part.step");
+        native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap()})).unwrap();
+        let mut s = Session::default();
+        s.execute("geometry.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+        (dir, s)
+    }
+
+    /// Collapse every edge of `s`'s body shorter than `short` whose faces meet at a sharp angle
+    /// (more than 1°), within `tolerance` (mm): the edges collapsed (name, length, moved) and
+    /// those refused with why.
+    fn collapse_short_sharp(s: &mut Session, short: f64, tolerance: f64) -> (Vec<(String, f64, f64)>, Vec<(String, String)>) {
+        let mut design = (**s.design.as_ref().unwrap()).clone();
+        let mut shape = design.bodies[0].clone();
+        let (mut done, mut refused) = (Vec::new(), Vec::new());
+        let edges = shape.edges().unwrap();
+        for e in edges.iter().filter(|e| e.length < short) {
+            match shape.edge_turn(&e.name) {
+                Ok(t) if t.turn.to_degrees() <= 1.0 => continue,
+                _ => {}
+            }
+            match shape.collapse_edge(&e.name, tolerance) {
+                Ok((next, c)) => {
+                    shape = next;
+                    done.push((e.name.clone(), c.length, c.moved));
+                }
+                Err(err) => refused.push((e.name.clone(), err.to_string())),
+            }
+        }
+        design.bodies[0] = shape;
+        s.design = Some(Arc::new(design));
+        (done, refused)
+    }
+
+    #[test]
+    #[ignore = "heavy: cargo xtask test --heavy (monthly heavy run)"]
+    fn short_edges_at_sharp_corners_collapse_to_a_point() {
+        let mut ribbed = vec![
+            json!({"command": "solid.box", "params": {"body_name": "Base", "corner": [0, 0, 0], "length": 80, "width": 60, "height": 5}}),
+            json!({"command": "solid.box", "params": {"body_name": "Rib1", "corner": [10, 0, 5], "length": 2, "width": 60, "height": 20}}),
+            json!({"command": "solid.box", "params": {"body_name": "Rib2", "corner": [39, 0, 5], "length": 2, "width": 60, "height": 20}}),
+            json!({"command": "solid.box", "params": {"body_name": "Rib3", "corner": [68, 0, 5], "length": 2, "width": 60, "height": 20}}),
+            json!({"command": "solid.combine", "params": {"target": "Base", "tools": ["Rib1", "Rib2", "Rib3"], "operation": "join"}}),
+        ];
+        let tops: Vec<Value> = [10.0, 12.0, 39.0, 41.0, 68.0, 70.0].iter().map(|x| json!([x, 30, 25])).collect();
+        ribbed.push(json!({"command": "solid.chamfer", "params": {"edges": tops, "distance": 0.5}}));
+        let cases = [
+            Case {
+                name: "bracket, 1.5 mm fillet and 1 mm chamfer",
+                script: json!([
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+                    {"command": "sketch.line", "params": {"points": [[0, 0], [60, 0], [60, 8], [8, 8], [8, 50], [0, 50]], "closed": true}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 40, "body_name": "Bracket"}},
+                    {"command": "solid.fillet", "params": {"edges": [[8, 8, 20]], "radius": 1.5}},
+                    {"command": "solid.chamfer", "params": {"edges": [[30, 0, 40]], "distance": 1}},
+                    {"command": "solid.hole", "params": {"position": [40, 8, 20], "diameter": 8}},
+                    {"command": "solid.hole", "params": {"position": [8, 32, 20], "diameter": 8}}
+                ]),
+                fixed: (1, 50.0),
+                loaded: (0, 60.0),
+                force: [0.0, -200.0, 0.0],
+                size: 3.0,
+                probes: vec![[25.0, 0.0, 20.0], [0.0, 25.0, 20.0], [60.0, 0.0, 20.0]],
+            },
+            Case {
+                name: "ribbed base, 0.5 mm chamfers on the rib tops",
+                script: Value::Array(ribbed),
+                fixed: (2, 0.0),
+                loaded: (2, 25.0),
+                force: [-300.0, 0.0, 0.0],
+                size: 3.0,
+                probes: vec![[40.0, 30.0, 15.0], [11.0, 30.0, 10.0], [70.0, 30.0, 12.0]],
+            },
+        ];
+        for case in &cases {
+            let (_a, mut raw) = imported(&case.script);
+            let before = mesh_and_solve(&mut raw, case);
+            // The mesh's own noise at the probes: the part as imported at a size 1 % finer.
+            let (_n, mut noisy) = imported(&case.script);
+            let finer = Case { size: 0.99 * case.size, script: Value::Null, probes: case.probes.clone(), ..*case };
+            let noise = mesh_and_solve(&mut noisy, &finer);
+            let (_t, mut tight) = imported(&case.script);
+            let (tight_done, tight_refused) = collapse_short_sharp(&mut tight, case.size, 0.25);
+            let (_b, mut s) = imported(&case.script);
+            let t = std::time::Instant::now();
+            let (done, refused) = collapse_short_sharp(&mut s, case.size, 0.5 * case.size);
+            let prep_s = t.elapsed().as_secs_f64();
+            let after = mesh_and_solve(&mut s, case);
+            eprintln!("\n## {}", case.name);
+            eprintln!("at tolerance {} mm: {} collapsed, {} refused; prep {prep_s:.2} s", 0.5 * case.size, done.len(), refused.len());
+            for (e, l, m) in &done {
+                eprintln!("  collapsed {e}: {l:.3} mm long, surface moved {m:.3} mm");
+            }
+            for (e, why) in &refused {
+                eprintln!("  refused {e}: {why}");
+            }
+            eprintln!("at tolerance 0.25 mm: {} collapsed, {} refused", tight_done.len(), tight_refused.len());
+            if let Some((e, why)) = tight_refused.first() {
+                eprintln!("  e.g. {e}: {why}");
+            }
+            eprintln!("| | tet10 | worst SJ | shortest element edge | mesh s |");
+            eprintln!("|---|---|---|---|---|");
+            eprintln!("| as imported | {} | {:.3} | {:.4} | {:.2} |", before.elements, before.worst, before.shortest, before.mesh_s);
+            eprintln!(
+                "| collapsed | {} | {:.3} | {:.4} ({:+.0} %) | {:.2} |",
+                after.elements,
+                after.worst,
+                after.shortest,
+                100.0 * (after.shortest - before.shortest) / before.shortest,
+                after.mesh_s
+            );
+            eprintln!(
+                "| probe | |u| as imported | collapsed | change | 1 % finer mesh | von Mises as imported | collapsed | change | 1 % finer mesh |"
+            );
+            eprintln!("|---|---|---|---|---|---|---|---|---|");
+            for (k, (((u0, s0), (u1, s1)), (un, sn))) in before.at.iter().zip(&after.at).zip(&noise.at).enumerate() {
+                eprintln!(
+                    "| {:?} | {u0:.5} | {u1:.5} | {:+.2} % | {:+.2} % | {s0:.2} | {s1:.2} | {:+.2} % | {:+.2} % |",
+                    case.probes[k],
+                    100.0 * (u1 - u0) / u0,
+                    100.0 * (un - u0) / u0,
+                    100.0 * (s1 - s0) / s0,
+                    100.0 * (sn - s0) / s0
+                );
+            }
+        }
+    }
+}

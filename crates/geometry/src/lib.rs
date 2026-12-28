@@ -39,6 +39,7 @@ mod script;
 mod step_export;
 pub use step_export::{StepBody, export_named_step};
 pub mod stitch;
+pub mod vertex_merge;
 pub mod virtual_faces;
 
 pub use curves::{Piece, SketchCurve, SketchCurves};
@@ -124,6 +125,8 @@ pub struct Shape {
     face_map: Vec<u32>,
     /// Faces split along a plane ([`face_split`]), applied after the merges, in order.
     cuts: Vec<face_split::Cut>,
+    /// Short edges shrunk to a point ([`vertex_merge`]), applied after the splits, in order.
+    collapses: Vec<vertex_merge::Collapse>,
     /// The body's colour in its design (sRGB; its own appearance, else its component's or
     /// material's), so it draws as the design shows it; `None` for bodies without one.
     pub color: Option<[u8; 3]>,
@@ -220,7 +223,7 @@ fn xyz(v: solidcore_record::Vec3) -> [f64; 3] {
 pub fn block(a: [f64; 3], b: [f64; 3]) -> Result<Shape> {
     let v = |p: [f64; 3]| solidcore_record::Vec3 { x: p[0], y: p[1], z: p[2] };
     let body = guard("block", || solidcraft_kernel::box_solid(v(a), v(b)))?;
-    Ok(Shape { name: "Block".into(), body, faces: Vec::new(), face_map: Vec::new(), cuts: Vec::new(), color: None })
+    Ok(Shape { name: "Block".into(), body, faces: Vec::new(), face_map: Vec::new(), cuts: Vec::new(), collapses: Vec::new(), color: None })
 }
 
 impl Shape {
@@ -429,8 +432,10 @@ impl Shape {
     /// is merged).
     pub fn tessellate_pieces(&self, tolerance: f64) -> Result<(SurfaceMesh, Vec<u32>)> {
         let brep = self.tessellate_brep(tolerance)?;
-        let pieces = brep.tri_face.clone();
-        Ok((self.virtual_mesh(brep), pieces))
+        let mut pieces = brep.tri_face.clone();
+        let mut mesh = self.merged_and_split(brep);
+        vertex_merge::apply(&mut mesh, Some(&mut pieces), &self.collapses);
+        Ok((mesh, pieces))
     }
 
     /// The B-rep's own tessellation, tagged by B-rep face.
@@ -819,7 +824,8 @@ mod tests {
             assert!(f.sag <= uncapped_sag_limit(f.tol), "sag {} exceeded uncapped limit {}", f.sag, uncapped_sag_limit(f.tol));
         }
 
-        let shape = Shape { name: "CornerBoss".into(), body, faces: Vec::new(), face_map: Vec::new(), cuts: Vec::new(), color: None };
+        let shape =
+            Shape { name: "CornerBoss".into(), body, faces: Vec::new(), face_map: Vec::new(), cuts: Vec::new(), collapses: Vec::new(), color: None };
         let mesh = shape.tessellate(tol).unwrap();
         let surfaces = shape.face_surfaces().unwrap();
         let mut checked = 0usize;
