@@ -509,6 +509,24 @@ pub fn plot(session: &Session, base: &DisplayMesh, bodies: &[&str], frame: Optio
             })
         })
     };
+    if let Some(turns) = fieldcraft_engine::beam_shape::rotations(result, pick).filter(|_| view.deformed) {
+        let imag_turns: &[[f64; 3]] = match result.kind() {
+            Kind::Harmonic(h) if lag != 0.0 => {
+                fieldcraft_engine::results::harmonic::frame(h, pick).map(|f| f.rotation_imag.as_slice()).unwrap_or(&[])
+            }
+            _ => &[],
+        };
+        // Real and imaginary parts as the nodes move.
+        let moved = |x: &[[f64; 3]], y: &[[f64; 3]], i: usize| {
+            let own = Vec3::from(*x.get(i)?) * factor;
+            Some(y.get(i).map_or(own, |y| own + Vec3::from(*y) * lag))
+        };
+        let motion = |label: u32| {
+            let i = nodes.binary_search(&label).ok()?;
+            Some([moved(u, imag, i)?, moved(turns, imag_turns, i)?])
+        };
+        fieldcraft_engine::beam_shape::bend(&mut display, base, &session.model, result, &motion, factor);
+    }
     // A plot colours a wireframe body's faces as any other, so they are drawn and picked here.
     for t in &mut display.tris {
         t.wire = false;

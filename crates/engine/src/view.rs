@@ -732,6 +732,13 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
         let i = nodes.binary_search(&label).ok()?;
         u.get(i).map(|d| Vec3::from(*d) * factor)
     });
+    if let Some(turns) = crate::beam_shape::rotations(result, pick).filter(|_| factor != 0.0) {
+        let motion = |label: u32| {
+            let i = nodes.binary_search(&label).ok()?;
+            Some([Vec3::from(*u.get(i)?) * factor, Vec3::from(*turns.get(i)?) * factor])
+        };
+        crate::beam_shape::bend(&mut drawn, base, &s.model, result, &motion, factor);
+    }
     // The sampled surfaces are their bodies' too, for a camera target that names a body: as
     // the faces of a mesh, they are not drawn again as geometry (their bodies are no context
     // bodies).

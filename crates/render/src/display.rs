@@ -81,6 +81,35 @@ pub struct BeamEdge {
     pub nodes: [u32; 2],
 }
 
+/// A point of a beam's axis: where it is undeformed, how it moves and how its section turns there
+/// (small rotations, as a vector).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AxisPoint {
+    pub at: Vec3,
+    pub shift: Vec3,
+    pub turn: Vec3,
+}
+
+impl AxisPoint {
+    /// Where the point `offset` from the axis goes.
+    fn carries(&self, offset: Vec3) -> Vec3 {
+        self.at + self.shift + offset + self.turn.cross(offset)
+    }
+}
+
+/// How the lines and sections of a [`DisplayMesh`] with bent beams lie along them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BentBeams {
+    /// Each bent beam's first node and its drawn axis: at fractions from it, the point and how the
+    /// section is turned there.
+    pub axes: std::collections::BTreeMap<u32, (u32, Vec<(f64, Vec3, Vec3)>)>,
+    /// For each of [`DisplayMesh::lines`]: the fractions of its ends.
+    pub lines: Vec<[f64; 2]>,
+    /// For each of [`DisplayMesh::beam_tris`]: each corner's fraction and its place in the
+    /// undeformed section, from the axis.
+    pub tris: Vec<[(f64, Vec3); 3]>,
+}
+
 /// A node.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DisplayNode {
@@ -126,6 +155,9 @@ pub struct DisplayMesh {
     pub beam_tris: Vec<DisplayTri>,
     /// Extruded 3D edges of beam sections along beam elements.
     pub beam_edges: Vec<BeamEdge>,
+    /// Where the parts of bent beams lie on them ([`DisplayMesh::bend`]); `None` while every beam
+    /// is drawn straight between its nodes.
+    pub bent: Option<BentBeams>,
     /// Every node, in label order.
     pub nodes: Vec<DisplayNode>,
     /// Geometry surface triangles.
@@ -727,7 +759,7 @@ impl DisplayMesh {
 
     /// The elements moved by `offset(label)` (no offset for a node it has none for): faces,
     /// edges, line elements, beam sections and nodes move, face normals follow the deformation.
-    /// A beam's section translates with its end nodes (it is not turned by their rotations).
+    /// A beam's section translates with its end nodes ([`DisplayMesh::bend`] turns and bends it).
     /// Geometry surfaces are left out (they do not deform).
     pub fn displaced(&self, offset: impl Fn(u32) -> Option<Vec3>) -> DisplayMesh {
         let at = |p: Vec3, label: u32| p + offset(label).filter(|d| d.is_finite()).unwrap_or(Vec3::ZERO);
@@ -771,6 +803,104 @@ impl DisplayMesh {
         out.surface_bounds = (0..).zip(&self.surface_bounds).map(|(b, &bounds)| if self.is_context(b) { bounds } else { Aabb3::EMPTY }).collect();
         (out.bodies, out.meshed, out.colors) = (self.bodies, self.meshed.clone(), self.colors.clone());
         out
+    }
+
+    /// Draw the beams of these elements, [`DisplayMesh::displaced`] from `base`, bent: `axis` gives
+    /// a point of an element's axis at a fraction from its first node (`None`: it stays straight).
+    /// Each is drawn in `pieces` pieces, its section turning with it.
+    pub fn bend(&mut self, base: &DisplayMesh, pieces: usize, axis: &dyn Fn(u32, f64) -> Option<AxisPoint>) {
+        let pieces = pieces.max(2);
+        let mut bent = BentBeams::default();
+        // A drawn segment's part of its element: a three-node beam is drawn in two halves.
+        let mut spans = std::collections::HashMap::new();
+        for l in base.lines.iter().filter(|l| l.kind.is_beam()) {
+            let halves = l.kind.is_quadratic();
+            let first = axis(l.element, 0.0).is_some_and(|p| p.at.dist(l.a) <= p.at.dist(l.b));
+            spans.insert(
+                (l.element, l.nodes),
+                if !halves {
+                    [0.0, 1.0]
+                } else if first {
+                    [0.0, 0.5]
+                } else {
+                    [0.5, 1.0]
+                },
+            );
+        }
+        let cuts = |[a, b]: [f64; 2]| {
+            let n = ((pieces as f64 * (b - a)).ceil() as usize).max(1);
+            (0..=n).map(move |k| a + (b - a) * k as f64 / n as f64)
+        };
+        let near = |nodes: [u32; 2], [a, b]: [f64; 2], t: f64| if t - a <= b - t { nodes[0] } else { nodes[1] };
+        let mut lines = Vec::with_capacity(self.lines.len());
+        for (drawn, l) in self.lines.iter().zip(&base.lines) {
+            let points = spans.get(&(l.element, l.nodes)).and_then(|&span| {
+                let points: Option<Vec<_>> = cuts(span).map(|t| axis(l.element, t).map(|p| (t, p.carries(Vec3::ZERO), p.turn))).collect();
+                Some((span, points.filter(|p| p.iter().all(|(_, p, turn)| p.is_finite() && turn.is_finite()))?))
+            });
+            let Some((span, points)) = points else {
+                bent.lines.push(spans.get(&(l.element, l.nodes)).copied().unwrap_or([0.0, 1.0]));
+                lines.push(*drawn);
+                continue;
+            };
+            let entry = bent.axes.entry(l.element).or_insert_with(|| (l.nodes[0], Vec::new()));
+            entry.1.extend(points.iter().skip(usize::from(!entry.1.is_empty())));
+            for w in points.windows(2) {
+                let [(t0, a, _), (t1, b, _)] = *w else { continue };
+                bent.lines.push([t0, t1]);
+                lines.push(DisplayLine { a, b, nodes: [near(l.nodes, span, t0), near(l.nodes, span, t1)], ..*l });
+            }
+        }
+        // [`extrude_beam_profile`] gives each side of a section two triangles, (a₀, a₁, b₁) and
+        // (a₀, b₁, b₀), and three edges: across each end, then along.
+        let (mut tris, mut edges) = (Vec::new(), Vec::new());
+        let sides = base.beam_tris.chunks(2).zip(base.beam_edges.chunks(3)).zip(self.beam_tris.chunks(2).zip(self.beam_edges.chunks(3)));
+        for ((flat, rim), (drawn, drawn_rim)) in sides {
+            let [one, two] = flat else { continue };
+            let nodes = [one.nodes[0], one.nodes[2]];
+            let element = one.element;
+            let offset = |p: Vec3, n: u32| base.node_position(n).map(|q| p - q);
+            let place = |span: [f64; 2]| {
+                let ([a0, a1], b0) = ([offset(one.p[0], nodes[0])?, offset(one.p[1], nodes[0])?], offset(two.p[2], nodes[1])?);
+                // The same section at both ends of the drawn segment.
+                let rings: Option<Vec<_>> = cuts(span).map(|t| axis(element, t).map(|p| (t, [p.carries(a0), p.carries(a1)]))).collect();
+                rings.filter(|r| r.iter().all(|(_, p)| p.iter().all(|p| p.is_finite())) && b0.is_finite()).map(|r| ([a0, a1], r))
+            };
+            let span = spans.get(&(element, nodes)).copied();
+            let Some((span, ([a0, a1], rings))) = span.and_then(|s| Some((s, place(s)?))) else {
+                for (t, b) in drawn.iter().zip(flat) {
+                    let span = span.unwrap_or([0.0, 1.0]);
+                    let at = |k: usize| (if b.nodes[k] == nodes[0] { span[0] } else { span[1] }, offset(b.p[k], b.nodes[k]).unwrap_or(Vec3::ZERO));
+                    bent.tris.push([at(0), at(1), at(2)]);
+                    tris.push(*t);
+                }
+                edges.extend_from_slice(drawn_rim);
+                continue;
+            };
+            for w in rings.windows(2) {
+                let [(t0, [p0, p1]), (t1, [q0, q1])] = *w else { continue };
+                let (n0, n1) = (near(nodes, span, t0), near(nodes, span, t1));
+                for (p, labels, on) in
+                    [([p0, p1, q1], [n0, n0, n1], [(t0, a0), (t0, a1), (t1, a1)]), ([p0, q1, q0], [n0, n1, n1], [(t0, a0), (t1, a1), (t1, a0)])]
+                {
+                    let side = if (one.p[1] - one.p[0]).cross(one.p[2] - one.p[0]).dot(one.normal) < 0.0 { -1.0 } else { 1.0 };
+                    let normal = ((p[1] - p[0]).cross(p[2] - p[0]) * side).normalized().unwrap_or(one.normal);
+                    tris.push(DisplayTri { p, nodes: labels, normal, ..*one });
+                    bent.tris.push(on);
+                }
+                edges.push(BeamEdge { p: [p0, q0], nodes: [n0, n1] });
+            }
+            for ((_, ring), rim) in [rings.first(), rings.last()].into_iter().flatten().zip(rim) {
+                edges.push(BeamEdge { p: *ring, nodes: rim.nodes });
+            }
+        }
+        for (_, axis) in bent.axes.values() {
+            for (_, p, _) in axis {
+                self.bounds.add(*p);
+                self.mesh_bounds.add(*p);
+            }
+        }
+        (self.lines, self.beam_tris, self.beam_edges, self.bent) = (lines, tris, edges, Some(bent));
     }
 }
 
