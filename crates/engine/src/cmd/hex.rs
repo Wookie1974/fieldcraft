@@ -1822,15 +1822,27 @@ mod hunt2 {
             let cad: f64 = s.design.as_ref().unwrap().bodies.iter().map(|b| b.measure().map(|m| m.volume).unwrap_or(f64::NAN)).sum();
             let faces: usize = s.design.as_ref().unwrap().bodies.iter().map(|b| b.faces().len()).sum();
             eprintln!("\n### {name}: {} bodies, {faces} faces, CAD volume {cad:.1} mm³", s.design.as_ref().unwrap().bodies.len());
-            let runs: Vec<(&str, Value)> = vec![
-                ("mesh.tet.generate", json!({"order": "quadratic"})),
-                ("mesh.tet.generate", json!({"order": "quadratic", "size": 2.3})),
-                ("mesh.tet.generate", json!({"order": "quadratic", "size": 3.7})),
-                ("mesh.hex.generate", json!({"order": 1})),
-                ("mesh.hex.generate", json!({"order": 2, "size": 3.7})),
-                ("mesh.hex.octree", json!({})),
-                ("mesh.hex.octree", json!({"size": 3.7})),
-            ];
+            let shells = std::env::var("FC_SHELLS").is_ok();
+            let runs: Vec<(&str, Value)> = if shells {
+                vec![
+                    ("mesh.shell", json!({"kind": "tri3"})),
+                    ("mesh.shell", json!({"kind": "tri3", "size": 2.3})),
+                    ("mesh.shell", json!({"kind": "quad4"})),
+                    ("mesh.shell", json!({"kind": "quad4", "size": 2.3})),
+                    ("mesh.shell", json!({"kind": "quad4", "size": 3.7})),
+                    ("mesh.shell", json!({"kind": "quad_dominant", "size": 3.7})),
+                ]
+            } else {
+                vec![
+                    ("mesh.tet.generate", json!({"order": "quadratic"})),
+                    ("mesh.tet.generate", json!({"order": "quadratic", "size": 2.3})),
+                    ("mesh.tet.generate", json!({"order": "quadratic", "size": 3.7})),
+                    ("mesh.hex.generate", json!({"order": 1})),
+                    ("mesh.hex.generate", json!({"order": 2, "size": 3.7})),
+                    ("mesh.hex.octree", json!({})),
+                    ("mesh.hex.octree", json!({"size": 3.7})),
+                ]
+            };
             for (cmd, p) in runs {
                 let t = std::time::Instant::now();
                 let r = s.execute(cmd, &p);
@@ -1838,7 +1850,7 @@ mod hunt2 {
                 let line = match r {
                     Ok(r) => {
                         let q = s.execute("mesh.quality", &json!({})).unwrap();
-                        let vol = q["volume"].as_f64().unwrap_or(f64::NAN);
+                        let vol = if shells { q["area"].as_f64().unwrap_or(f64::NAN) } else { q["volume"].as_f64().unwrap_or(f64::NAN) };
                         format!(
                             "ok {} el, SJmin {:.3}, invalid {}, undetermined {}, volume {vol:.6e} (CAD {cad:.1}), warnings {}",
                             r["elements"],
@@ -1889,22 +1901,50 @@ mod hunt2 {
                     let q = s.execute("mesh.quality", &json!({})).unwrap();
                     let v = q["volume"].as_f64().unwrap();
                     let mut r2 = r.clone();
-                    if let Some(o) = r2.as_object_mut() { o.remove("bodies"); }
+                    if let Some(o) = r2.as_object_mut() {
+                        o.remove("bodies");
+                    }
                     eprintln!("REPLY {}", r2.to_string().chars().take(3000).collect::<String>());
-                    if let Some(b0) = r["bodies"].get(0) { let mut b1 = b0.clone(); if let Some(o) = b1.as_object_mut() { o.remove("quality"); } eprintln!("BODY {}", b1.to_string().chars().take(3000).collect::<String>()); }
+                    if let Some(b0) = r["bodies"].get(0) {
+                        let mut b1 = b0.clone();
+                        if let Some(o) = b1.as_object_mut() {
+                            o.remove("quality");
+                        }
+                        eprintln!("BODY {}", b1.to_string().chars().take(3000).collect::<String>());
+                    }
                     let mut out: Vec<(f64, [f64; 3])> = Vec::new();
                     for n in s.model.nodes().values() {
                         let p = n.xyz.map(|x| x * 1000.0); // unit-factors: study only, model metres to mm
                         let mut d: f64 = 0.0;
                         d = d.max(-p[0]).max(p[2] - 12.0).max(-p[2]).max(p[1].abs() - 15.0);
-                        if p[0] > 40.0 { d = d.max(((p[0] - 40.0).powi(2) + p[1].powi(2)).sqrt() - 15.0); }
+                        if p[0] > 40.0 {
+                            d = d.max(((p[0] - 40.0).powi(2) + p[1].powi(2)).sqrt() - 15.0);
+                        }
                         let rh = ((p[0] - 40.0).powi(2) + p[1].powi(2)).sqrt();
                         d = d.max(6.0 - rh);
-                        if d > 0.05 { out.push((d, p)); }
+                        if d > 0.05 {
+                            out.push((d, p));
+                        }
                     }
                     out.sort_by(|a, b| b.0.total_cmp(&a.0));
                     eprintln!("OUTSIDE {} nodes more than 0.05 mm outside; worst {:?}", out.len(), out.iter().take(8).collect::<Vec<_>>());
-                    eprintln!("VOL {} {size}: {} el, SJmin {:.3}, volume {v:.1} vs CAD {cad:.1} ({:+.2} %), boundary_distance {}", b.name, r["elements"], q["metrics"]["scaled_jacobian"]["min"].as_f64().unwrap_or(f64::NAN), 100.0 * (v - cad) / cad, r.to_string().chars().filter(|_| true).collect::<String>().split("boundary").nth(1).unwrap_or("").chars().take(80).collect::<String>());
+                    eprintln!(
+                        "VOL {} {size}: {} el, SJmin {:.3}, volume {v:.1} vs CAD {cad:.1} ({:+.2} %), boundary_distance {}",
+                        b.name,
+                        r["elements"],
+                        q["metrics"]["scaled_jacobian"]["min"].as_f64().unwrap_or(f64::NAN),
+                        100.0 * (v - cad) / cad,
+                        r.to_string()
+                            .chars()
+                            .filter(|_| true)
+                            .collect::<String>()
+                            .split("boundary")
+                            .nth(1)
+                            .unwrap_or("")
+                            .chars()
+                            .take(80)
+                            .collect::<String>()
+                    );
                 }
                 Err(e) => eprintln!("VOL {} {size}: {e}", b.name),
             }
@@ -1918,7 +1958,14 @@ mod hunt2 {
         let (_d, mut s) = super::super::datum::tests::scripted(tee);
         let r = s.execute("mesh.hex.octree", &json!({})).unwrap();
         let mut r2 = r.clone();
-        if let Some(b) = r2.get_mut("bodies").and_then(|b| b.as_array_mut()) { for x in b.iter_mut() { if let Some(o) = x.as_object_mut() { o.remove("grid"); o.remove("quality"); } } }
+        if let Some(b) = r2.get_mut("bodies").and_then(|b| b.as_array_mut()) {
+            for x in b.iter_mut() {
+                if let Some(o) = x.as_object_mut() {
+                    o.remove("grid");
+                    o.remove("quality");
+                }
+            }
+        }
         eprintln!("OCTREE {}", r2.to_string().chars().take(1500).collect::<String>());
         let d = s.execute("mesh.check.duplicates", &json!({}));
         eprintln!("DUPS {}", d.map(|d| d.to_string().chars().take(1500).collect::<String>()).unwrap_or_else(|e| e.to_string()));
