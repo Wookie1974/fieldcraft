@@ -322,8 +322,11 @@ pub(in crate::cmd) fn merge_matching(model: &mut Model, m: &Meeting, tol: f64) -
 /// How far apart the two sides of a contact meeting really lie, measured on the exact surfaces:
 /// the largest distance by which a node of either side's element faces stands off the other
 /// side's face (`gap`, outside the other body) or lies behind it (`overlap`, inside it). Each
-/// side's nodes count only past that side's own tessellation tolerance (`chordal`, or a
-/// thousandth of the body's diagonal if finer: within it a node is on its face as tessellated),
+/// side's nodes are measured from their foot on their own exact face (a node on a curved face's
+/// tessellation lies up to a chord's sag inside it) and count past a thousandth of that side's
+/// own tessellation tolerance (`chordal`, or a thousandth of the body's diagonal if finer); a node
+/// on a face without an exact surface counts only past the whole tolerance (within it a node is
+/// on its face as tessellated),
 /// and only where they face the other side (their foot on its face lies on its element faces).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub(in crate::cmd) struct Separation {
@@ -346,6 +349,11 @@ pub(in crate::cmd) fn separation(model: &Model, shapes: &[&Shape], m: &Meeting, 
         let (Some(own), Some(other)) = (shape(&from.body), shape(&onto.body)) else { continue };
         let Some(index) = other.faces().iter().position(|f| f.name == onto.face) else { continue };
         let Some(Some(surface)) = super::super::mesh::analytic_surfaces(other).into_iter().nth(index) else { continue };
+        // A node of this side's mesh lies on its own face's tessellation, up to a chord's sag
+        // inside a curved face: measured from its foot on its own exact face where it has one,
+        // so the sag is not taken for a gap or an overlap.
+        let mine = own.faces().iter().position(|f| f.name == from.face);
+        let own_surface = mine.and_then(|i| super::super::mesh::analytic_surfaces(own).into_iter().nth(i).flatten());
         let tolerance = chordal.min(fieldcraft_mesh::DEFAULT_RELATIVE_TOLERANCE * own.size()?);
         // The other side's element faces: centre, reach (centre to its farthest node), the
         // outward normal (away from its element's centre) and its outline: the corners in their
@@ -377,6 +385,7 @@ pub(in crate::cmd) fn separation(model: &Model, shapes: &[&Shape], m: &Meeting, 
         let sep = out.get_or_insert_with(Separation::default);
         sep.sampled |= stride > 1;
         for p in nodes.iter().step_by(stride).filter_map(|&n| pos(n)) {
+            let p = own_surface.as_ref().and_then(|s| s.project(p)).unwrap_or(p);
             let Some(q) = surface.project(p) else { continue };
             // The sphere round a face is the broad look; the foot must then lie on the face itself
             // (within the tolerance), or the node overhangs the other side and is not measured.
@@ -390,7 +399,10 @@ pub(in crate::cmd) fn separation(model: &Model, shapes: &[&Shape], m: &Meeting, 
             };
             let normal = *normal;
             let d = dist(p, q);
-            if d <= tolerance {
+            // Both points on exact faces: only a skin of rounding is touching. A node left on its
+            // tessellation (no exact face of its own) is touching within the tolerance.
+            let touching = if own_surface.is_some() { tolerance * EXACT_SKIN } else { tolerance };
+            if d <= touching {
                 continue;
             }
             if dot(sub(p, q), normal) >= 0.0 {
@@ -439,6 +451,10 @@ fn on_face(q: [f64; 3], n: [f64; 3], corners: &[[f64; 3]], slack: f64) -> bool {
         !(le > 0.0) || dot(c, n) / (le * ln) >= -slack
     })
 }
+
+/// Of the tessellation tolerance, what counts as touching between two exact faces: rounding,
+/// not geometry (a press fit of a few hundredths of a millimetre is far above it).
+const EXACT_SKIN: f64 = 1e-3; // unit-factors: a fraction of the tolerance, not a conversion
 
 /// The most node-to-face looks [`separation`] takes for one side of a meeting.
 const MAX_SEPARATION_LOOKS: usize = 1 << 22;
