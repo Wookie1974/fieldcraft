@@ -81,6 +81,7 @@ fn find(s: &mut Session, p: &Value) -> Result<Value> {
     let mut surfaces = Vec::with_capacity(shapes.len());
     let mut chordal = Vec::with_capacity(shapes.len());
     let mut cells = Vec::with_capacity(shapes.len());
+    let (mut t_surf, mut t_cells) = (0.0, 0.0);
     for shape in &shapes {
         let diagonal = crate::units::geometry_length(shape.size()?);
         if !(diagonal > 0.0 && diagonal.is_finite()) {
@@ -88,14 +89,23 @@ fn find(s: &mut Session, p: &Value) -> Result<Value> {
         }
         let tolerance = default_chordal(diagonal)?;
         chordal.push(tolerance);
+        let t0 = std::time::Instant::now();
         let surface = super::static_grid::surface(shape, tolerance)?;
+        t_surf += t0.elapsed().as_secs_f64();
+        let t0 = std::time::Instant::now();
         cells.push(default_cells(&surface, diagonal)?);
+        t_cells += t0.elapsed().as_secs_f64();
         surfaces.push(surface);
     }
+    let t0 = std::time::Instant::now();
     let of = |body: usize| chordal.get(body).copied().unwrap_or(0.0);
     let tolerance = |first: usize, second: usize| asked.unwrap_or_else(|| fieldcraft_fcm_step::bond_tolerance(of(first), of(second)));
     let refs: Vec<_> = surfaces.iter().collect();
     let pairs = fieldcraft_fcm_step::touching_pairs(&refs, tolerance, of)?;
+    if std::env::var_os("FC_SCALE_DIR").is_some() {
+        let tris: usize = surfaces.iter().map(|s| s.triangles().len()).sum();
+        eprintln!("BONDFIND surfaces {t_surf:.2} s, cells {t_cells:.2} s, touching {:.2} s, triangles {tris}", t0.elapsed().as_secs_f64());
+    }
     // A face of the triangulation the design does not name (none is expected) is shown by its
     // number, and no set is made of it.
     let named_face = |body: usize, tag: u32| shapes.get(body).and_then(|b| b.faces().get(tag as usize)).map(|f| f.name.clone());

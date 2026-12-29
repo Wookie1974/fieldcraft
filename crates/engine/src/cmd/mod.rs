@@ -482,3 +482,5 @@ pub(crate) const LISTED: usize = 100;
 pub(crate) fn listed<T: serde::Serialize>(v: &[T]) -> Value {
     json!({"count": v.len(), "labels": v.get(..LISTED).unwrap_or(v)})
 }
+#[cfg(test)]
+mod scale_study;
