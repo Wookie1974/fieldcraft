@@ -238,6 +238,7 @@ impl Session {
         use fieldcraft_model::Procedure;
         use fieldcraft_model::{Entity, GeometryRef};
         use fieldcraft_render::glyphs::Definition;
+        use fieldcraft_render::glyphs::Place;
         let step = step.map(|name| self.model.step(name));
         let frequency = matches!(step, Some(Some(s)) if matches!(s.procedure, Procedure::Frequency { .. }));
         // Each drawn body's face names, by face tag; an imported surface's faces are named by
@@ -249,14 +250,33 @@ impl Session {
                 None => self.surfaces.iter().find(|s| s.name == *b).map(|s| (0..s.faces).map(|f| f.to_string()).collect()).unwrap_or_default(),
             })
             .collect();
-        let locate = |g: &GeometryRef| -> Option<(u32, u32)> {
+        // A body's edges and vertices, looked up once each, only for sets that name them.
+        type Wires = (Vec<fieldcraft_geometry::Edge>, Vec<fieldcraft_geometry::Vertex>);
+        let wires: std::cell::RefCell<std::collections::BTreeMap<String, Option<Wires>>> = std::cell::RefCell::default();
+        let wire = |body: &str, edge: Option<&str>, vertex: Option<&str>| -> Option<Place> {
+            let mut cache = wires.borrow_mut();
+            let found = cache.entry(body.to_string()).or_insert_with(|| {
+                let shape = self.design.as_deref()?.body(body)?;
+                Some((shape.edges().ok()?, shape.vertices().ok()?))
+            });
+            let (edges, vertices) = found.as_ref()?;
+            let at = |p: [f64; 3]| fieldcraft_render::Vec3::from(crate::units::geometry_point(p));
+            if let Some(name) = edge {
+                let e = edges.iter().find(|e| e.name == name)?;
+                return Some(Place::Edge(e.points.iter().map(|p| at(*p)).collect()));
+            }
+            let v = vertices.iter().find(|v| Some(v.name.as_str()) == vertex)?;
+            Some(Place::Point(at(v.point)))
+        };
+        let locate = |g: &GeometryRef| -> Option<Place> {
             let i = bodies.iter().position(|b| *b == g.body)?;
-            let face = match &g.entity {
-                Entity::Body => u32::MAX,
-                Entity::Face(name) => u32::try_from(faces.get(i)?.iter().position(|f| f == name)?).ok()?,
-                Entity::Edge(_) | Entity::Vertex(_) => return None,
-            };
-            Some((u32::try_from(i).ok()?, face))
+            let surface = u32::try_from(i).ok()?;
+            match &g.entity {
+                Entity::Body => Some(Place::Body(surface)),
+                Entity::Face(name) => Some(Place::Face { surface, face: u32::try_from(faces.get(i)?.iter().position(|f| f == name)?).ok()? }),
+                Entity::Edge(name) => wire(&g.body, Some(name), None),
+                Entity::Vertex(name) => wire(&g.body, None, Some(name)),
+            }
         };
         fieldcraft_render::glyphs::Glyphs::from_display_on_geometry(
             &self.model,

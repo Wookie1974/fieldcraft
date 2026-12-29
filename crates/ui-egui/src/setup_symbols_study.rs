@@ -51,6 +51,20 @@ fn step_run(app: &mut ModelApp, what: &str, id: &str, p: Value) -> Result<Value,
     r
 }
 
+/// The edge of body `Bracket` whose points all have x[a] = va and x[b] = vb.
+fn edge_along(app: &ModelApp, (a, va): (usize, f64), (b, vb): (usize, f64)) -> Value {
+    let body = app.session.design.as_ref().unwrap().body("Bracket").unwrap();
+    let e = body.edges().unwrap().into_iter().find(|e| e.points.iter().all(|p| (p[a] - va).abs() < 1e-6 && (p[b] - vb).abs() < 1e-6)).unwrap();
+    json!([{"body": "Bracket", "edge": e.name}])
+}
+
+/// The vertex of body `Bracket` at `at`.
+fn vertex_at(app: &ModelApp, at: [f64; 3]) -> Value {
+    let body = app.session.design.as_ref().unwrap().body("Bracket").unwrap();
+    let v = body.vertices().unwrap().into_iter().find(|v| (0..3).all(|k| (v.point[k] - at[k]).abs() < 1e-6)).unwrap();
+    json!([{"body": "Bracket", "vertex": v.name}])
+}
+
 #[test]
 #[ignore = "fork-only prototype pictures"]
 fn setup_symbols_before_meshing() {
@@ -95,6 +109,24 @@ fn setup_symbols_before_meshing() {
     );
     let _ = step_run(&mut app, "pressure", "model.load.create", json!({"name": "Press", "type": "pressure", "set": "pressed", "magnitude": 2}));
     shot(&mut app, &dir, "11-loads-before-mesh");
+    // An edge held and a point pulled, before meshing.
+    let held = edge_along(&app, (1, 0.0), (2, 40.0));
+    let tip = vertex_at(&app, [60.0, 8.0, 40.0]);
+    let _ = step_run(&mut app, "set held edge", "model.set.create", json!({"name": "held_edge", "geometry": held}));
+    let _ = step_run(&mut app, "set tip", "model.set.create", json!({"name": "tip", "geometry": tip}));
+    let _ = step_run(
+        &mut app,
+        "pin",
+        "model.boundary_condition.create",
+        json!({"name": "Pin", "type": "displacement", "target": {"set": "held_edge"}, "values": [0, 0, 0, null, null, null]}),
+    );
+    let _ = step_run(
+        &mut app,
+        "tip force",
+        "model.load.create",
+        json!({"name": "Tip", "type": "force", "target": {"set": "tip"}, "vector": [0, 0, -500]}),
+    );
+    shot(&mut app, &dir, "13-edge-and-point-before-mesh");
     let _ = step_run(&mut app, "mesh", "mesh.tet.generate", json!({"size": 4}));
     shot(&mut app, &dir, "12-after-mesh");
 }

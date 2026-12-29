@@ -48,7 +48,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use fieldcraft_model::{BoundaryCondition, ContactSurfaces, ElementFace, Entity, GeometryRef, Load, Model, Procedure, ResolvedSet, Target};
+use fieldcraft_model::{BoundaryCondition, ContactSurfaces, ElementFace, GeometryRef, Load, Model, Procedure, ResolvedSet, Target};
 
 use crate::display::{centre, polygon_normal};
 use crate::{Aabb3, DisplayMesh, Rgb, Scene, SceneFill, SceneLabel, SceneLine, ScenePoint, SceneTri, Vec3};
@@ -444,9 +444,22 @@ struct Builder<'m> {
     locate: Option<&'m Locate<'m>>,
 }
 
-/// Finds a geometry face ([`GeometryRef`]) among the drawn surfaces: the surface's index and the
-/// face's tag ([`crate::display::SurfaceTri`]).
-pub type Locate<'a> = dyn Fn(&GeometryRef) -> Option<(u32, u32)> + 'a;
+/// Where a geometry entity of a set ([`GeometryRef`]) is, for symbols drawn before meshing.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Place {
+    /// A face of a drawn surface: the surface's index and the face's tag
+    /// ([`crate::display::SurfaceTri`]).
+    Face { surface: u32, face: u32 },
+    /// A whole drawn surface (a body).
+    Body(u32),
+    /// An edge: a polyline along it.
+    Edge(Vec<Vec3>),
+    /// A vertex.
+    Point(Vec3),
+}
+
+/// Finds a geometry entity of a set ([`Place`]).
+pub type Locate<'a> = dyn Fn(&GeometryRef) -> Option<Place> + 'a;
 
 impl Builder<'_> {
     fn set(&mut self, name: &str) -> Option<&ResolvedSet> {
@@ -517,7 +530,7 @@ impl Builder<'_> {
                 if spots.is_empty() {
                     let places = self.geometry_places(s);
                     let n = places.len();
-                    let spots = places.into_iter().map(|(p, normal)| Spot { at: Anchor::Geometry(p), p, normal: Some(normal), dofs: 0 }).collect();
+                    let spots = places.into_iter().map(|(p, normal)| Spot { at: Anchor::Geometry(p), p, normal, dofs: 0 }).collect();
                     return (spots, n);
                 }
                 (spots, total)
@@ -525,25 +538,40 @@ impl Builder<'_> {
         }
     }
 
-    /// The places on the drawn geometry faces of set `name`, with their outward normals, while
-    /// the set has no nodes on the mesh (a support or load set up before meshing): the centres of
-    /// the faces' display triangles, thinned when drawn like nodes are.
-    fn geometry_places(&mut self, name: &str) -> Vec<(Vec3, Vec3)> {
+    /// The places on the geometry of set `name` (its faces, edges and vertices), with the
+    /// outward normal where it is on a face, while the set has no nodes on the mesh (a support or
+    /// load set up before meshing): points spread over the faces' display triangles and along the
+    /// edges, thinned when drawn like nodes are.
+    fn geometry_places(&mut self, name: &str) -> Vec<(Vec3, Option<Vec3>)> {
         let (Some(locate), Some(set)) = (self.locate, self.model.set(name)) else { return Vec::new() };
         if self.set(name).is_some_and(|r| !r.nodes.is_empty()) {
             return Vec::new();
         }
-        let wanted: BTreeSet<(u32, u32)> =
-            set.geometry.iter().filter(|g| matches!(g.entity, Entity::Face(_) | Entity::Body)).filter_map(locate).collect();
-        let bodies: BTreeSet<u32> = set.geometry.iter().filter(|g| g.entity == Entity::Body).filter_map(|g| locate(g).map(|(b, _)| b)).collect();
-        if wanted.is_empty() {
+        let places: Vec<Place> = set.geometry.iter().filter_map(locate).collect();
+        if places.is_empty() {
             return Vec::new();
         }
+        let wanted: BTreeSet<(u32, u32)> =
+            places.iter().filter_map(|p| if let Place::Face { surface, face } = p { Some((*surface, *face)) } else { None }).collect();
+        let bodies: BTreeSet<u32> = places.iter().filter_map(|p| if let Place::Body(b) = p { Some(*b) } else { None }).collect();
         // Points spread over each triangle about a symbol unit apart at the model's own size (a
         // face's display triangles can be few and long: a flat rectangle is two), which drawing
         // then thins to the screen's density.
         let step = 0.5 * model_unit(&self.display.visible_bounds(true, true, false));
-        let mut out = Vec::new();
+        let mut out: Vec<(Vec3, Option<Vec3>)> = Vec::new();
+        for p in &places {
+            match p {
+                Place::Point(q) => out.push((*q, None)),
+                Place::Edge(line) => {
+                    for w in line.windows(2) {
+                        let (Some(&a), Some(&b)) = (w.first(), w.get(1)) else { continue };
+                        let n = if step > 0.0 { ((b - a).len() / step).ceil().clamp(1.0, MAX_FACE_SPLIT) as usize } else { 1 };
+                        out.extend((0..n).map(|k| (a + (b - a) * ((k as f64 + 0.5) / n as f64), None)));
+                    }
+                }
+                Place::Face { .. } | Place::Body(_) => {}
+            }
+        }
         for t in scan(&self.display.surface_tris).filter(|t| wanted.contains(&(t.body, t.face)) || bodies.contains(&t.body)) {
             if !t.normal.is_finite() || out.len() >= MAX_SCAN {
                 continue;
@@ -554,9 +582,9 @@ impl Builder<'_> {
             let at = |i: f64, j: f64| a + (b - a) * (i / n as f64) + (c - a) * (j / n as f64);
             for i in 0..n {
                 for j in 0..n - i {
-                    out.push((at(i as f64 + 1.0 / 3.0, j as f64 + 1.0 / 3.0), t.normal));
+                    out.push((at(i as f64 + 1.0 / 3.0, j as f64 + 1.0 / 3.0), Some(t.normal)));
                     if i + j + 1 < n {
-                        out.push((at(i as f64 + 2.0 / 3.0, j as f64 + 2.0 / 3.0), t.normal));
+                        out.push((at(i as f64 + 2.0 / 3.0, j as f64 + 2.0 / 3.0), Some(t.normal)));
                     }
                 }
             }
@@ -576,7 +604,8 @@ impl Builder<'_> {
     /// The faces of a set (its element faces, else the edges of its 2D elements) with their
     /// centres, and how many it has.
     fn faces(&mut self, set: &str) -> (Vec<(Face, Vec3)>, usize) {
-        let places = self.geometry_places(set);
+        // Before meshing: the places on the set's faces (a face load has no direction on an edge).
+        let places: Vec<(Vec3, Vec3)> = self.geometry_places(set).into_iter().filter_map(|(p, n)| Some((p, n?))).collect();
         if !places.is_empty() {
             let n = places.len();
             let at = places.into_iter().map(|(p, outward)| (Face { corners: [0; 4], count: 0, outward, at: Some(p) }, p)).collect();
