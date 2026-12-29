@@ -23,7 +23,8 @@ frequencies, then the response to the earthquake.
 | 9 | 3.63 | 3.641 | 3.641 | 3.641 |
 | 10 | 4.31 | 3.985 | 3.985 | 4.327 |
 
-**Earthquake.** FieldCraft has no command for an earthquake record yet, so `quake.py` adds up the
+**Earthquake.** FieldCraft develop has no command for an earthquake record yet (pull
+requests #1767 and #1773 add one, #1744 a response spectrum), so `quake.py` adds up the
 modes it finds, with the paper's damping (2 % in the first mode, at most 10 %) and the stiffness
 before the earthquake.
 

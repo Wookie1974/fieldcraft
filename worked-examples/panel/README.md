@@ -40,5 +40,10 @@ and the strongest of the report's coupons FieldCraft gives 26.8 to 40.9 at 91 ki
 even the weakest gives only 12.9. The rest is not explained by the report.
 
 **What it shows.** Near full yield 1 % more load is several per cent more strain, so give the strain
-with a range, not as one number. Plane stress elements do not take yielding in FieldCraft yet and
-say so; one layer of solids does the job.
+with a range, not as one number.
+
+**Plane stress.** FieldCraft develop refuses plane stress elements that yield, so this example uses
+one layer of solids. Branch `claude/plane-stress-nonlinear` (issue #2066) adds them. On the same
+mesh they give the same strains as the solids (34.8 against 34.7 at 91 kips) in about a tenth of
+the time, and a collapse load within 0.5 % of the net section's with 24 elements around. In the
+scripts, `q='CPS8'` selects them.

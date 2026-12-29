@@ -16,7 +16,9 @@ def solve(curve,nth=24,q='C3D20R',geom=False,loads=None,full=False):
     rr=graded(0,1,math.pi*R/2/nth/(W-R)*.7,.15)
     # one layer of bricks, half the sheet's thickness
     N=[(0,0),(0,2),(2,2),(2,0),(0,1),(1,2),(2,1),(1,0)]
+    flat=q.startswith('CPS')
     def brick(P): # P: the quad's 8 points
+        if flat: return m.add(q[:4],[m.node((p[0],p[1],0.)) for p in P[:8 if q[3]=='8' else 4]],'p')
         h=T/2; z=lambda p,v:m.node((p[0],p[1],v)); n=[z(p,0.) for p in P[:4]]+[z(p,h) for p in P[:4]]
         if q=='C3D20R': n+=[z(p,0.) for p in P[4:]]+[z(p,h) for p in P[4:]]+[z(p,h/2) for p in P[:4]]
         return m.add('C3D20' if q=='C3D20R' else 'C3D8',n,'p')
@@ -27,19 +29,19 @@ def solve(curve,nth=24,q='C3D20R',geom=False,loads=None,full=False):
     tops=[]
     for i in range(len(ys)-1):
         for j in range(8): e_=brick([(mid(ys,2*i+x),mid(xs,2*j+y)) for x,y in ((0,0),(2,0),(2,2),(0,2),(1,0),(2,1),(1,2),(0,1))])
-        tops.append({"element":e_,"face":5})
+        tops.append({"element":e_,("edge" if q.startswith("CPS") else "face"):3 if q.startswith("CPS") else 5})
     m.write('hole.inp'); pts=[{"strain":round(max(0,e-s/E),7),"stress":s} for e,s in curve]; pts[0]["strain"]=0
     c=[("deck.read",{"format":"abaqus","units":"in-lbf-s-psi","path":os.path.abspath('hole.inp')}),("model.units",{"system":"in-lbf-s-psi"}),
        ("model.material.create",{"name":"Al24ST","elastic":{"type":"isotropic","young":E,"poisson":NU},"plastic":{"type":"table","points":pts}}),
-       ("model.set.create",{"name":"a","elements":m.sets['p']}),("model.section.create",{"name":"a","set":"a","material":"Al24ST","kind":{"type":"solid"},**({"formulation":{"integration":"reduced"}} if q=='C3D20R' and not full else {})})]
+       ("model.set.create",{"name":"a","elements":m.sets['p']}),("model.section.create",{"name":"a","set":"a","material":"Al24ST","kind":{"type":"plane_stress","thickness":T} if flat else {"type":"solid"},**({"formulation":{"integration":"reduced"}} if q in ('C3D20R','CPS8R') and not full else {})})]
     S=lambda n,f,v:c.extend([("model.set.create",{"name":n,"nodes":[i+1 for i,p in enumerate(m.xyz) if f(p)]}),("model.boundary_condition.create",{"name":n,"type":"displacement","target":{"set":n},"values":(v+[None]*6)[:6]})])
-    S('sx',lambda p:p[0]<1e-9,[0,None]); S('sy',lambda p:p[1]<1e-9,[None,0]); S('sz',lambda p:p[2]<1e-9,[None,None,0])
-    c.append(("model.set.create",{"name":"top","faces":tops}))
+    S('sx',lambda p:p[0]<1e-9,[0,None]); S('sy',lambda p:p[1]<1e-9,[None,0]); flat or S('sz',lambda p:p[2]<1e-9,[None,None,0])
+    c.append(("model.set.create",{"name":"top",("edges" if flat else "faces"):tops}))
     probe=sorted([i+1 for i,p in enumerate(m.xyz) if p[2]<1e-9 and (p[1]<1e-9 or abs(math.hypot(p[0],p[1])-R)<1e-6)]); tags=[]; prev=None
     for k,P in enumerate(loads if loads else sorted({x[0] for x in MEAS})):
         tags.append(P); ln=[]
         if P: c.append(("model.load.create",{"name":f"F{k}","type":"traction","set":"top","vector":[0,P*1e3/(2*W*T),0]})); ln.append(f"F{k}")
-        c.append(("model.step.create",{"name":f"P{k}","procedure":{"type":"nonlinear_static","nonlinear_geometry":geom,"initial_increment":.25,**({"continues_from":prev} if prev else {})},"boundary_conditions":["sx","sy","sz"],"loads":ln})); prev=f"P{k}"
+        c.append(("model.step.create",{"name":f"P{k}","procedure":{"type":"nonlinear_static","nonlinear_geometry":geom,"initial_increment":.25,**({"continues_from":prev} if prev else {})},"boundary_conditions":["sx","sy"]+([] if flat else ["sz"]),"loads":ln})); prev=f"P{k}"
         c+=[("solve.nonlinear",{"step":prev}),("solve.probe",{"step":prev,"nodes":probe})]
     r=[x for x in run(c,'hole.json') if x and 'nodes' in x and 'stress' in str(x)[:3000]]; out=[]
     r=[x for x in r if isinstance(x.get('nodes'),list) and x['nodes'] and 'displacement' in x['nodes'][0]]
