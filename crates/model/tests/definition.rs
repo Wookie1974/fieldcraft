@@ -247,7 +247,14 @@ fn a_line_load_needs_beams_or_trusses() {
         m.add_section(name, Section { set: name.into(), material: "Steel".into(), kind, formulation, reference_point: None }).unwrap();
     }
     m.add_set("none", Set { nodes: vec![1], ..Set::default() }).unwrap();
-    let on = |set: &str| Load::LineLoad { set: set.into(), vector: [0.0, 0.0, -5.0], per: fieldcraft_model::LineMeasure::Projected };
+    let on = |set: &str| Load::LineLoad {
+        set: set.into(),
+        vector: [0.0, 0.0, -5.0],
+        per: fieldcraft_model::LineMeasure::Projected,
+        from: None,
+        to: None,
+        end_vector: None,
+    };
     let said = |m: &Model, what: &str| m.check().iter().any(|d| d.subject == "load `snow`" && d.message.contains(what));
     m.add_load("snow", on("block")).unwrap();
     assert!(said(&m, "elements 1 are not beams or trusses"), "{:?}", m.check());
@@ -255,9 +262,27 @@ fn a_line_load_needs_beams_or_trusses() {
     assert!(said(&m, "set `none` has no elements"));
     m.replace_load("snow", on("bar")).unwrap();
     assert!(!m.check().iter().any(|d| d.subject == "load `snow`" && d.severity == Severity::Error), "{:?}", m.check());
+    let beyond = Load::LineLoad {
+        set: "bar".into(),
+        vector: [0.0, 0.0, -5.0],
+        per: fieldcraft_model::LineMeasure::Length,
+        from: Some([2.0, 0.0, 0.0]),
+        to: Some([3.0, 0.0, 0.0]),
+        end_vector: None,
+    };
+    m.add_load("drift", beyond).unwrap();
+    assert!(m.check().iter().any(|d| d.subject == "load `drift`" && d.message.contains("no element of set `bar` lies between")));
+    m.remove_load("drift").unwrap();
     m.rename(rename::Kind::Set, "bar", "rafter").unwrap();
     assert_eq!(m.load("snow").and_then(Load::set), Some("rafter"));
-    let bad = Load::LineLoad { set: "rafter".into(), vector: [f64::NAN, 0.0, 0.0], per: fieldcraft_model::LineMeasure::Length };
+    let bad = Load::LineLoad {
+        set: "rafter".into(),
+        vector: [f64::NAN, 0.0, 0.0],
+        per: fieldcraft_model::LineMeasure::Length,
+        from: None,
+        to: None,
+        end_vector: None,
+    };
     assert!(m.add_load("bad", bad).is_err());
     let text = serde_json::to_value(m.load("snow").unwrap()).unwrap();
     assert_eq!(text, serde_json::json!({"type": "line_load", "set": "rafter", "vector": [0.0, 0.0, -5.0], "per": "projected"}));

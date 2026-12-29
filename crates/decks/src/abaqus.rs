@@ -585,6 +585,11 @@ fn check_expressible(model: &Model, r: &Resolved) -> Result<()> {
     bad.extend(crate::thermal_items(model));
     bad.extend(crate::amplitude_items(model));
     for (name, load) in model.loads() {
+        if matches!(load, Load::LineLoad { from: Some(_), .. }) {
+            bad.insert(format!(
+                "load `{name}`: a line load over part of the members or varying along them (PX, PY and PZ are uniform on an element)"
+            ));
+        }
         if let Load::LineLoad { set, .. } = load
             && let Some(trusses) = crate::trusses_of(model, r, set)
         {
@@ -1213,10 +1218,10 @@ impl<'a> StepLoads<'a> {
                 }
                 Some(Load::BodyForce { set, vector }) => body.push(ElementLoad::on_set(r, set, *vector)),
                 Some(Load::LineLoad { set, vector, .. }) if !varies => line.push(ElementLoad::on_set(r, set, *vector)),
-                Some(Load::LineLoad { set, vector, per }) => {
+                Some(load @ Load::LineLoad { set, .. }) => {
                     for e in r.sets.get(set).map(|s| s.elements.as_slice()).unwrap_or_default() {
-                        // A member the model's check refused never gets here.
-                        let Ok(q) = model.line_force(*e, *vector, *per) else { continue };
+                        // A member the model's check refused, or a load that varies, never gets here.
+                        let Some(q) = model.line_part(*e, load).ok().flatten().and_then(|p| p.uniform()) else { continue };
                         for (sum, c) in per_beam.entry(*e).or_default().iter_mut().zip(q) {
                             *sum += c;
                         }

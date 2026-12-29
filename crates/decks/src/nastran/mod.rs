@@ -31,7 +31,7 @@
 //!   grids), its dependent component one no `SPC` or rigid element constrains;
 //! - forces, moments and tractions: `FORCE` and `MOMENT` at the nodal values the model resolves,
 //!   so every writer and the solver share one distribution; pressure: `PLOAD4` per element face;
-//!   line loads on beams: `PLOAD1` over the whole length, along the basic axes; gravity: `GRAV`; a step with several loads combines them with `LOAD`;
+//!   line loads on beams: `PLOAD1` over the loaded part of each, linear along it, in the basic axes; gravity: `GRAV`; a step with several loads combines them with `LOAD`;
 //! - kinematic coupling: `RBE2` (the reference point independent); distributing coupling: `RBE3`
 //!   (each node weighted by ∫ N dA over the set's faces; a set of nodes only: equal weights; the
 //!   reference point dependent);
@@ -1252,13 +1252,15 @@ impl<'m> Deck<'m> {
                     let a = angular_velocity / (2.0 * std::f64::consts::PI);
                     entry(Card::new("RFORCE").int(*sid).blank().blank().real(a).reals(unit(*axis)), out, &mut first)?
                 }
-                Load::LineLoad { set, vector, per } => {
+                Load::LineLoad { set, .. } => {
                     for e in self.r.sets.get(set).map(|s| s.elements.as_slice()).unwrap_or_default() {
                         // PLOAD1 SID EID TYPE SCALE X1 P1 X2 P2: a force per length along a basic
-                        // axis, from fraction X1 to X2 of the beam.
-                        let q = self.model.line_force(*e, *vector, *per)?;
-                        for (axis, p) in ["FX", "FY", "FZ"].into_iter().zip(q).filter(|(_, p)| *p != 0.0) {
-                            let card = Card::new("PLOAD1").int(*sid).int(*e).text(axis).text("FR").real(0.0).real(p).real(1.0).real(p);
+                        // axis, linear from P1 at the fraction X1 of the beam to P2 at X2.
+                        let Some(part) = self.model.line_part(*e, load)? else { continue };
+                        for (axis, (p, q)) in
+                            ["FX", "FY", "FZ"].into_iter().zip(part.start.into_iter().zip(part.end)).filter(|(_, v)| *v != (0.0, 0.0))
+                        {
+                            let card = Card::new("PLOAD1").int(*sid).int(*e).text(axis).text("FR").real(part.from).real(p).real(part.to).real(q);
                             entry(card, out, &mut first)?;
                         }
                     }

@@ -86,6 +86,7 @@ pub mod frame;
 pub mod heat;
 pub mod hybrid;
 pub mod jet;
+pub mod line_load;
 pub mod locate;
 pub mod magnetostatic;
 pub mod material;

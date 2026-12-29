@@ -96,6 +96,31 @@ pub enum LineMeasure {
     Projected,
 }
 
+/// What a line load puts on one straight element: a force per length of the element, linear from
+/// `start` at the fraction `from` of its length (counted from its first node) to `end` at `to`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LinePart {
+    pub from: f64,
+    pub to: f64,
+    pub start: [f64; 3],
+    pub end: [f64; 3],
+}
+
+impl LinePart {
+    /// The same force per length over the whole element, if that is what it is.
+    pub fn uniform(&self) -> Option<[f64; 3]> {
+        (self.from == 0.0 && self.to == 1.0 && self.start == self.end).then_some(self.start)
+    }
+}
+
+/// Where `x` lies between two points, as a fraction of their distance along the line joining them.
+pub fn fraction_between(from: [f64; 3], to: [f64; 3], x: [f64; 3]) -> f64 {
+    let d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    let length = libm::hypot(libm::hypot(d[0], d[1]), d[2]);
+    let e = d.map(|c| c / length);
+    ((x[0] - from[0]) * e[0] + (x[1] - from[1]) * e[1] + (x[2] - from[2]) * e[2]) / length
+}
+
 /// A load.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -130,13 +155,21 @@ pub enum Load {
     },
     /// A force per volume on the set's elements.
     BodyForce { set: String, vector: [f64; 3] },
-    /// A force per length on the set's beams and trusses, in the global axes, uniform along each
-    /// ([`Model::line_force`]).
+    /// A force per length on the set's beams and trusses, in the global axes ([`Model::line_part`]):
+    /// uniform on all of them, or with `from` and `to` only between the two planes through these
+    /// points normal to the line joining them, where it goes linearly from `vector` to `end_vector`
+    /// (left out, it stays `vector`). A triangle has one of the two at zero.
     LineLoad {
         set: String,
         vector: [f64; 3],
         #[serde(default)]
         per: LineMeasure,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<[f64; 3]>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<[f64; 3]>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        end_vector: Option<[f64; 3]>,
     },
     /// The centrifugal load of a steady rotation at `angular_velocity` (radians per time unit)
     /// about the axis through `point` along `axis`: a force per volume ρ ω² r on the mass of the
@@ -428,11 +461,8 @@ impl Load {
 
     pub fn validate(&self) -> Result<()> {
         let vector = match self {
-            Load::Force { vector, .. }
-            | Load::Moment { vector, .. }
-            | Load::BodyForce { vector, .. }
-            | Load::LineLoad { vector, .. }
-            | Load::Traction { vector, .. } => vector,
+            Load::Force { vector, .. } | Load::Moment { vector, .. } | Load::BodyForce { vector, .. } | Load::Traction { vector, .. } => vector,
+            Load::LineLoad { vector, from, to, end_vector, .. } => return validate_line(vector, *from, *to, *end_vector),
             Load::Gravity { acceleration, .. } => acceleration,
             Load::Pressure { magnitude, .. } => {
                 finite("pressure", *magnitude)?;
@@ -614,45 +644,104 @@ impl Model {
     }
 }
 
+fn validate_line(vector: &[f64; 3], from: Option<[f64; 3]>, to: Option<[f64; 3]>, end_vector: Option<[f64; 3]>) -> Result<()> {
+    for c in vector.iter().chain(end_vector.iter().flatten()) {
+        finite("line load", *c)?;
+    }
+    for c in from.iter().chain(&to).flatten() {
+        finite("line load's point", *c)?;
+    }
+    match (from, to) {
+        (Some(a), Some(b)) if !(fraction_between(a, b, b) - 1.0).is_finite() => {
+            Err(Error::Invalid("a line load's `from` and `to` must be two different points".into()))
+        }
+        (Some(_), None) | (None, Some(_)) => Err(Error::Invalid("a line load over part of the members needs both `from` and `to`".into())),
+        (None, None) if end_vector.is_some() => {
+            Err(Error::Invalid("a line load with an `end_vector` needs the points `from` and `to` it varies between".into()))
+        }
+        _ => Ok(()),
+    }
+}
+
 impl Model {
-    /// The force per length of element `label`'s own axis that a line load `vector` puts on it: the
-    /// vector itself, or with [`LineMeasure::Projected`] the vector times sin θ, θ the angle between
-    /// the member and the load. A curved member has no one angle, so it takes no projected load.
-    pub fn line_force(&self, label: u32, vector: [f64; 3], per: LineMeasure) -> Result<[f64; 3]> {
-        /// Half of f64's digits (√ε): a middle node this far off the straight line, over the length,
-        /// is round-off of its coordinates and not a curve.
-        const STRAIGHT: f64 = 1.490_116_119_384_765_6e-8;
-        if per == LineMeasure::Length {
-            return Ok(vector);
+    /// What the line load `load` puts on element `label`, or `None` where the element lies outside
+    /// the load's points. The force is per length of the element: with [`LineMeasure::Projected`]
+    /// it is the load's times sin θ, θ the angle between the element and the load. A curved element
+    /// has no one angle and no one line, so it takes a uniform load per length of itself only.
+    pub fn line_part(&self, label: u32, load: &Load) -> Result<Option<LinePart>> {
+        /// Half of f64's digits (√ε): a middle node this far off the straight line, two directions
+        /// this far from parallel or a loaded part this short, relative to the length, is
+        /// round-off of the coordinates.
+        const ROUND_OFF: f64 = 1.490_116_119_384_765_6e-8;
+        let Load::LineLoad { vector, per, from, to, end_vector, .. } = load else {
+            return Err(Error::Invalid(format!("a {} is not a line load", load.kind())));
+        };
+        let (start, end) = (*vector, end_vector.unwrap_or(*vector));
+        let span = from.zip(*to);
+        if *per == LineMeasure::Length && span.is_none() {
+            return Ok(Some(LinePart { from: 0.0, to: 1.0, start, end: start }));
         }
         let xyz: Vec<[f64; 3]> = self
             .element(label)
             .map(|e| e.nodes.iter().filter_map(|n| self.node(*n).map(|n| n.xyz)).collect())
             .ok_or_else(|| Error::NotFound(format!("element {label}")))?;
-        let (Some(a), Some(b)) = (xyz.first(), xyz.get(1)) else { return Err(Error::Invalid(format!("element {label} has no two ends"))) };
-        let minus = |p: &[f64; 3], q: &[f64; 3]| [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+        let (Some(a), Some(b)) = (xyz.first().copied(), xyz.get(1).copied()) else {
+            return Err(Error::Invalid(format!("element {label} has no two ends")));
+        };
+        let minus = |p: [f64; 3], q: [f64; 3]| [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
         let cross = |u: [f64; 3], v: [f64; 3]| [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
         let norm = |v: [f64; 3]| v.iter().fold(0.0f64, |m, c| libm::hypot(m, *c));
         let axis = minus(b, a);
         let length = norm(axis);
-        let force = norm(vector);
         if !(length > 0.0 && length.is_finite()) {
             return Err(Error::Invalid(format!("element {label} has no length")));
         }
-        if force == 0.0 {
-            return Ok(vector);
-        }
-        if !force.is_finite() {
-            return Err(Error::Invalid("a line load's magnitude must be finite".into()));
-        }
         let along = axis.map(|c| c / length);
-        if xyz.iter().skip(2).any(|m| norm(cross(minus(m, a), along)) > STRAIGHT * length) {
+        if xyz.iter().skip(2).any(|m| norm(cross(minus(*m, a), along)) > ROUND_OFF * length) {
             return Err(Error::Invalid(format!(
-                "not supported yet: a line load per projected length on a curved member (element {label}); give it per length of the member"
+                "not supported yet: on a curved member (element {label}) a line load is uniform and per length of the member"
             )));
         }
-        let seen = norm(cross(along, vector.map(|c| c / force)));
-        Ok(vector.map(|c| seen * c))
+        let sizes = [norm(start), norm(end)];
+        if !sizes.iter().all(|s| s.is_finite()) {
+            return Err(Error::Invalid("a line load's magnitude must be finite".into()));
+        }
+        let seen = match (*per, sizes) {
+            (LineMeasure::Length, _) | (_, [0.0, 0.0]) => 1.0,
+            (_, [s, e]) => {
+                let units = [start.map(|c| c / s), end.map(|c| c / e)];
+                if s > 0.0 && e > 0.0 && norm(cross(units[0], units[1])) > ROUND_OFF {
+                    return Err(Error::Invalid(
+                        "a line load per projected length needs `vector` and `end_vector` along one line: the length seen depends on the direction"
+                            .into(),
+                    ));
+                }
+                norm(cross(along, if s > 0.0 { units[0] } else { units[1] }))
+            }
+        };
+        let part = match span {
+            None => LinePart { from: 0.0, to: 1.0, start, end },
+            Some((p, q)) => {
+                let (at_a, at_b) = (fraction_between(p, q, a), fraction_between(p, q, b));
+                let value = |f: f64| [0, 1, 2].map(|k| start[k] + f * (end[k] - start[k]));
+                let change = at_b - at_a;
+                if change.abs() <= ROUND_OFF {
+                    // Across the line: one value, all of it in or out.
+                    if !(-ROUND_OFF..=1.0 + ROUND_OFF).contains(&at_a) {
+                        return Ok(None);
+                    }
+                    LinePart { from: 0.0, to: 1.0, start: value(at_a), end: value(at_a) }
+                } else {
+                    let cuts = [-at_a / change, (1.0 - at_a) / change];
+                    let (lo, hi) = (cuts[0].min(cuts[1]).max(0.0), cuts[0].max(cuts[1]).min(1.0));
+                    if !(hi - lo > ROUND_OFF) {
+                        return Ok(None);
+                    }
+                    LinePart { from: lo, to: hi, start: value(at_a + lo * change), end: value(at_a + hi * change) }
+                }
+            }
+        };
+        Ok(Some(LinePart { start: part.start.map(|c| seen * c), end: part.end.map(|c| seen * c), ..part }))
     }
 }
 
@@ -808,18 +897,61 @@ mod tests {
         m.set_element(1, ElementKind::Beam2, vec![1, 2]).unwrap();
         m.set_element(2, ElementKind::Beam3, vec![1, 2, 3]).unwrap();
         m.set_element(3, ElementKind::Beam3, vec![1, 2, 4]).unwrap();
+        let line = |vector, per| Load::LineLoad { set: "s".into(), vector, per, from: None, to: None, end_vector: None };
         let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-12);
         for e in [1, 2] {
-            let on = |v| m.line_force(e, v, LineMeasure::Projected).unwrap();
+            let on = |v| m.line_part(e, &line(v, LineMeasure::Projected)).unwrap().unwrap().uniform().unwrap();
             assert!(near(on([0.0, 0.0, -4.0]), [0.0, 0.0, -4.0 * c]));
             assert!(near(on([0.0, 3.0, 0.0]), [0.0, 3.0, 0.0]));
             assert!(near(on([c, 0.0, s]), [0.0; 3]));
             assert_eq!(on([0.0; 3]), [0.0; 3]);
-            assert_eq!(m.line_force(e, [1.0, 2.0, 3.0], LineMeasure::Length).unwrap(), [1.0, 2.0, 3.0]);
+            assert_eq!(m.line_part(e, &line([1.0, 2.0, 3.0], LineMeasure::Length)).unwrap().unwrap().uniform(), Some([1.0, 2.0, 3.0]));
         }
-        assert!(m.line_force(3, [0.0, 0.0, -4.0], LineMeasure::Projected).unwrap_err().to_string().contains("curved"));
-        assert!(m.line_force(3, [0.0, 0.0, -4.0], LineMeasure::Length).is_ok());
-        assert!(m.line_force(9, [0.0, 0.0, -4.0], LineMeasure::Projected).is_err());
-        assert!(m.line_force(1, [f64::MAX, f64::MAX, 0.0], LineMeasure::Projected).is_err());
+        let down = |per| line([0.0, 0.0, -4.0], per);
+        assert!(m.line_part(3, &down(LineMeasure::Projected)).unwrap_err().to_string().contains("curved"));
+        assert!(m.line_part(3, &down(LineMeasure::Length)).is_ok());
+        assert!(m.line_part(9, &down(LineMeasure::Projected)).is_err());
+        assert!(m.line_part(1, &line([f64::MAX, f64::MAX, 0.0], LineMeasure::Projected)).is_err());
+    }
+
+    /// A load from 2 at x = 1 to 6 at x = 5 over elements of length 2 along x, one of them numbered
+    /// against it: each has its own stretch and end values, the first starts half way along, the
+    /// last is out. An element across the line has the value where it stands.
+    #[test]
+    fn a_varying_line_load_is_cut_at_its_points() {
+        use crate::ElementKind;
+        let mut m = Model::default();
+        for l in 0..=4u32 {
+            m.set_node(l + 1, [2.0 * f64::from(l), 0.0, 0.0]).unwrap();
+        }
+        m.set_node(9, [3.0, 1.0, 0.0]).unwrap();
+        m.set_node(10, [3.0, 2.0, 0.0]).unwrap();
+        for (e, nodes) in [(1, [1, 2]), (2, [3, 2]), (3, [3, 4]), (4, [4, 5]), (5, [9, 10])] {
+            m.set_element(e, ElementKind::Beam2, nodes.to_vec()).unwrap();
+        }
+        let load = Load::LineLoad {
+            set: "s".into(),
+            vector: [0.0, 0.0, 2.0],
+            per: LineMeasure::Length,
+            from: Some([1.0, 7.0, 0.0]),
+            to: Some([5.0, 7.0, 0.0]),
+            end_vector: Some([0.0, 0.0, 6.0]),
+        };
+        load.validate().unwrap();
+        let on = |e: u32| m.line_part(e, &load).unwrap().map(|p| [p.from, p.to, p.start[2], p.end[2]]);
+        assert_eq!(on(1), Some([0.5, 1.0, 2.0, 3.0]));
+        assert_eq!(on(2), Some([0.0, 1.0, 5.0, 3.0]));
+        assert_eq!(on(3), Some([0.0, 0.5, 5.0, 6.0]));
+        assert_eq!(on(4), None);
+        assert_eq!(on(5), Some([0.0, 1.0, 4.0, 4.0]));
+        let with =
+            |from, to, end_vector| Load::LineLoad { set: "s".into(), vector: [0.0, 0.0, 2.0], per: LineMeasure::Projected, from, to, end_vector };
+        let (p, q) = (Some([0.0; 3]), Some([1.0, 0.0, 0.0]));
+        for bad in [with(p, None, None), with(None, q, None), with(p, p, None), with(None, None, Some([1.0; 3])), with(p, Some([f64::NAN; 3]), None)]
+        {
+            assert!(bad.validate().is_err(), "{bad:?}");
+        }
+        assert!(m.line_part(1, &with(p, q, Some([0.0, 1.0, 0.0]))).unwrap_err().to_string().contains("along one line"));
+        assert!(m.line_part(1, &with(p, q, Some([0.0; 3]))).is_ok(), "a triangle");
     }
 }

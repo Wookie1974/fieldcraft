@@ -45,7 +45,7 @@
 //! Z is a principal axis of the profile and the block is uncoupled from Uz, Rx and Ry. The
 //! solver takes the block (`fieldcraft_solver::system::structural_kinds`).
 
-use fieldcraft_model::{BeamProfile, BeamProperties, BeamTheory, Elastic};
+use fieldcraft_model::{BeamProfile, BeamProperties, BeamTheory, Elastic, LinePart};
 
 use crate::dense::Matrix;
 use crate::dof::{DofSet, ElementDofs};
@@ -100,11 +100,40 @@ pub struct BeamForces {
     pub ends: [[f64; 6]; 2],
 }
 
+impl BeamForces {
+    /// Take the nodal forces and moments `loads` (global, six per node, the two ends first) of a
+    /// load along the element out of end forces found from the stiffness alone.
+    pub fn relieve(&mut self, loads: &[f64]) {
+        for (node, sign) in [(0, 1.0), (1, -1.0)] {
+            for part in 0..2 {
+                let v = std::array::from_fn(|c| loads.get(6 * node + 3 * part + c).copied().unwrap_or(0.0));
+                for (c, x) in to_local(&self.axes[node], v).into_iter().enumerate() {
+                    self.ends[node][3 * part + c] += sign * x;
+                }
+            }
+        }
+    }
+}
+
 /// The section stiffnesses: E A, G A_sy, G A_sz (axial strain, shear strains along y and z),
 /// then G J, E I_y, E I_z (twist, curvatures about y and z).
 pub(crate) fn section_stiffness(section: &BeamSection) -> ([f64; 3], [f64; 3]) {
     let (p, e, g) = (section.properties, section.young, section.shear_modulus);
     ([e * p.area, g * p.shear_y, g * p.shear_z], [g * p.torsion, e * p.iy, e * p.iz])
+}
+
+/// The deflection's shape functions of one bending plane at the fraction `xi` of the length `l`:
+/// a unit deflection and rotation at node 1, then at node 2, with φ = 12 E I / (G A_s l²).
+fn deflection(phi: f64, l: f64, xi: f64) -> [f64; 4] {
+    let mu = 1.0 / (1.0 + phi);
+    let x2 = xi * xi;
+    let x3 = x2 * xi;
+    [
+        mu * (2.0 * x3 - 3.0 * x2 - phi * xi + 1.0 + phi),
+        mu * l * (x3 - (2.0 + phi / 2.0) * x2 + (1.0 + phi / 2.0) * xi),
+        -mu * (2.0 * x3 - 3.0 * x2 - phi * xi),
+        mu * l * (x3 - (1.0 - phi / 2.0) * x2 - phi / 2.0 * xi),
+    ]
 }
 
 /// One bending plane's stiffness and mass (deflection, rotation at node 1, then node 2), with
@@ -120,13 +149,7 @@ fn bending_plane(ei: f64, shear: Option<f64>, rho_a: f64, rho_i: f64, l: f64) ->
         let xi = 0.5 * (x + 1.0);
         let w = 0.5 * w * l;
         let x2 = xi * xi;
-        let x3 = x2 * xi;
-        let nw = [
-            mu * (2.0 * x3 - 3.0 * x2 - phi * xi + 1.0 + phi),
-            mu * l * (x3 - (2.0 + phi / 2.0) * x2 + (1.0 + phi / 2.0) * xi),
-            -mu * (2.0 * x3 - 3.0 * x2 - phi * xi),
-            mu * l * (x3 - (1.0 - phi / 2.0) * x2 - phi / 2.0 * xi),
-        ];
+        let nw = deflection(phi, l, xi);
         let nt =
             [mu * 6.0 / l * (x2 - xi), mu * (3.0 * x2 - (4.0 + phi) * xi + 1.0 + phi), -mu * 6.0 / l * (x2 - xi), mu * (3.0 * x2 - (2.0 - phi) * xi)];
         // θ' and γ = w' − θ.
@@ -326,6 +349,40 @@ impl Beam {
     /// Consistent nodal forces and moments (global) of a uniform force per volume b.
     pub fn body_force(&self, b: [f64; 3]) -> Vec<f64> {
         rotate_to_global(&self.local_body_force(b), &self.axes)
+    }
+
+    /// Consistent nodal forces and moments (global, 12) of a force per length on part of the beam.
+    pub fn line_load(&self, part: &LinePart) -> Vec<f64> {
+        let (p, l) = (self.section.properties, self.length);
+        let phi = |i: f64, shear: f64| match self.section.theory {
+            BeamTheory::Timoshenko => 12.0 * self.section.young * i / (self.section.shear_modulus * shear * l * l),
+            BeamTheory::EulerBernoulli => 0.0,
+        };
+        let (phi_y, phi_z) = (phi(p.iz, p.shear_y), phi(p.iy, p.shear_z));
+        let mut f = vec![0.0; 12];
+        crate::line_load::integrate(part, l, |s, q| {
+            let q = to_local(&self.axes, q);
+            let (v, w) = (deflection(phi_y, l, s), deflection(phi_z, l, s));
+            // u; v with θ_z = dv/dx; w with θ_y = −dw/dx.
+            let at = [
+                (0, (1.0 - s) * q[0]),
+                (6, s * q[0]),
+                (1, v[0] * q[1]),
+                (5, v[1] * q[1]),
+                (7, v[2] * q[1]),
+                (11, v[3] * q[1]),
+                (2, w[0] * q[2]),
+                (4, -w[1] * q[2]),
+                (8, w[2] * q[2]),
+                (10, -w[3] * q[2]),
+            ];
+            for (dof, value) in at {
+                if let Some(x) = f.get_mut(dof) {
+                    *x += value;
+                }
+            }
+        });
+        rotate_to_global(&f, &self.axes)
     }
 
     /// The axial force pairs of a pipe pressure ([`crate::pipe`]): the closed-end force

@@ -1402,6 +1402,8 @@ mod tests {
             json!({"name": "A", "type": "pipe_pressure", "set": "all", "internal": 1e308, "external": -1e308}),
             json!({"name": "A", "type": "line_load", "set": "all", "vector": [1e308, 1e308, 1e308], "per": "projected"}),
             json!({"name": "A", "type": "line_load", "set": "nope", "vector": [1, 0]}),
+            json!({"name": "A", "type": "line_load", "set": "all", "vector": [1, 0, 0], "from": [1e308, 0, 0], "to": [-1e308, 0, 0], "end_vector": [0, 1e308, 0]}),
+            json!({"name": "A", "type": "line_load", "set": "all", "vector": [1, 0, 0], "from": [0, 0, 0], "to": [0, 0, 0]}),
             json!({"name": "A", "type": "line_load", "set": "all", "vector": [1, 0, 0], "per": "mile"}),
             json!({"name": "A", "type": "pipe_pressure", "set": "all"}),
             json!({"name": "A", "type": "pipe_pressure", "set": "all", "internal": "high"}),

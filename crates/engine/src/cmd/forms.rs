@@ -998,6 +998,13 @@ pub const LOAD: &[Field] = &[
                     choice("per", "Per length", &[("length", "Of the member"), ("projected", "Seen along the load")])
                         .help("Of the member: per metre along it, as cladding or pipes weigh. Seen along the load: per metre of the member's projection across the load, as snow is given per metre of plan; a member along the load gets none.")
                         .def("\"length\""),
+                    xyz("from", "Start point", D::Length)
+                        .help("Where the load starts, for a load on part of the members or one that varies. It acts between the planes through the start and the end point, normal to the line joining them. Empty: all of the members.")
+                        .hint("all of the members"),
+                    xyz("to", "End point", D::Length).help("Where the load ends.").hint("all of the members"),
+                    xyz("end_vector", "Force per length at the end", D::Of(Quantity::ForcePerLength))
+                        .help("The load goes in a straight line from the first value at the start point to this one at the end point. Zero in one of them makes a triangle. Empty: the same all along.")
+                        .hint("the same all along"),
                 ],
             ),
             variant(

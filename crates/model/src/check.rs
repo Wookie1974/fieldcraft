@@ -796,7 +796,7 @@ impl Model {
                     d.error(&subject, format!("set `{set}` has no elements to carry the current"))
                 }
                 Load::BodyForce { set, .. } if set_of(set).elements.is_empty() => d.error(&subject, format!("set `{set}` has no elements")),
-                Load::LineLoad { set, vector, per } => {
+                Load::LineLoad { set, .. } => {
                     let elements = &set_of(set).elements;
                     if elements.is_empty() {
                         d.error(&subject, format!("set `{set}` has no elements"));
@@ -808,8 +808,21 @@ impl Model {
                     let other: Vec<u32> = elements.iter().copied().filter(|e| !line(e)).collect();
                     if !other.is_empty() {
                         d.error(&subject, format!("elements {} are not beams or trusses; a line load acts on those only", first_labels(&other)));
-                    } else if let Some(Err(e)) = elements.iter().map(|e| self.line_force(*e, *vector, *per)).find(std::result::Result::is_err) {
-                        d.error(&subject, e.to_string());
+                    } else {
+                        let mut loaded = elements.is_empty();
+                        for e in elements {
+                            match self.line_part(*e, load) {
+                                Ok(part) => loaded |= part.is_some(),
+                                Err(e) => {
+                                    d.error(&subject, e.to_string());
+                                    loaded = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if !loaded {
+                            d.error(&subject, format!("no element of set `{set}` lies between the line load's `from` and `to`"));
+                        }
                     }
                 }
                 Load::Gravity { acceleration, set } => {
@@ -1617,7 +1630,8 @@ impl Model {
         let in_plane = match load {
             // With twist the Z component is the hoop one: a ring force or a hoop shear traction.
             Load::Force { vector, .. } | Load::Traction { vector, .. } => twist || vector[2] == 0.0,
-            Load::BodyForce { vector, .. } | Load::LineLoad { vector, .. } => vector[2] == 0.0,
+            Load::BodyForce { vector, .. } => vector[2] == 0.0,
+            Load::LineLoad { vector, end_vector, .. } => vector[2] == 0.0 && end_vector.is_none_or(|v| v[2] == 0.0),
             Load::Gravity { acceleration, .. } => acceleration[2] == 0.0,
             Load::Moment { vector, .. } => {
                 if twist {

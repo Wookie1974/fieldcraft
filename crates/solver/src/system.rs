@@ -18,6 +18,7 @@ use fieldcraft_fem::constitutive::MaterialModel;
 use fieldcraft_fem::dense::Matrix;
 use fieldcraft_fem::element::{Formulation, Solid, ThermalStrain};
 use fieldcraft_fem::finite::{Kinematics, Temperature};
+use fieldcraft_fem::line_load;
 use fieldcraft_fem::pipe::PipePressure;
 use fieldcraft_fem::plane::{GENERALIZED_KINDS, Plane, Theory};
 use fieldcraft_fem::plasticity::J2;
@@ -30,7 +31,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use fieldcraft_model::{
-    Elastic, ElementKind, Hyperelastic, Integration, Load, Model, Resolved, SectionKind, Step, Target, centrifugal_acceleration, step_temperatures,
+    Elastic, ElementKind, Hyperelastic, Integration, LinePart, Load, Model, Resolved, SectionKind, Step, Target, centrifugal_acceleration,
+    step_temperatures,
 };
 
 use crate::analysis::MassKind;
@@ -1252,18 +1254,23 @@ pub fn loads(model: &Model, resolved: &Resolved, mesh: &Mesh, step: &Step, activ
                     body(&mut f, mesh, e, *vector)?;
                 }
             }
-            Load::LineLoad { set, vector, per } => {
+            Load::LineLoad { set, .. } => {
                 for label in resolved.sets.get(set).map(|r| r.elements.as_slice()).unwrap_or_default() {
-                    let per_length = model.line_force(*label, *vector, *per).map_err(|e| Error::Invalid(format!("load `{name}`: {e}")))?;
                     if let Some(t) = mesh.truss(*label) {
-                        bar_body(&mut f, mesh, t, per_length.map(|q| q / t.area))?;
+                        let Some(part) = line_part(model, name, *label, load)? else { continue };
+                        let forces = line_load::lagrange(&part, span(&t.xyz), middle(&t.xyz));
+                        for (node, v) in t.nodes.iter().zip(forces) {
+                            add(&mut f, &translations(mesh, *node)?, v);
+                        }
                         continue;
                     }
                     let e = mesh
                         .structural_index(*label)
                         .and_then(|i| mesh.structural.get(i))
                         .ok_or_else(|| Error::Invalid(format!("load `{name}`: element {label} is not a beam or a truss")))?;
-                    structural_body(&mut f, mesh, e, per_volume(name, e, per_length)?)?;
+                    if let Some(forces) = beam_line_load(model, name, load, e)? {
+                        add_structural(&mut f, mesh, e, &forces)?;
+                    }
                 }
             }
             Load::Dipole { .. } | Load::PlaneWave { .. } => {
@@ -1321,12 +1328,59 @@ fn bar_body(f: &mut [f64], mesh: &Mesh, t: &Bar, b: [f64; 3]) -> Result<()> {
     Ok(())
 }
 
-/// The force per volume of a beam that is `per_length` along it: over its area.
-fn per_volume(load: &str, e: &Structural, per_length: [f64; 3]) -> Result<[f64; 3]> {
-    let Section::Beam { section, .. } = e.section else {
-        return Err(Error::Invalid(format!("load `{load}`: element {} is not a beam or a truss", e.label)));
+/// The part of element `label` a line load acts on ([`Model::line_part`]).
+fn line_part(model: &Model, name: &str, label: u32, load: &Load) -> Result<Option<LinePart>> {
+    model.line_part(label, load).map_err(|e| Error::Invalid(format!("load `{name}`: {e}")))
+}
+
+/// The distance between a line element's ends.
+fn span(xyz: &[[f64; 3]]) -> f64 {
+    let (Some(a), Some(b)) = (xyz.first(), xyz.get(1)) else { return 0.0 };
+    a.iter().zip(b).fold(0.0f64, |l, (p, q)| libm::hypot(l, q - p))
+}
+
+/// Where a straight line element's middle node lies along it, if it has one.
+fn middle(xyz: &[[f64; 3]]) -> Option<f64> {
+    let (a, b, m) = (xyz.first()?, xyz.get(1)?, xyz.get(2)?);
+    Some(fieldcraft_model::fraction_between(*a, *b, *m))
+}
+
+/// The consistent nodal forces and moments (global, six per node) of a line load on a beam, or
+/// `None` where the beam lies outside the load's points.
+fn beam_line_load(model: &Model, name: &str, load: &Load, e: &Structural) -> Result<Option<Vec<f64>>> {
+    let Some(part) = line_part(model, name, e.label, load)? else { return Ok(None) };
+    let not_a_beam = || Error::Invalid(format!("load `{name}`: element {} is not a beam or a truss", e.label));
+    let Section::Beam { section, .. } = e.section else { return Err(not_a_beam()) };
+    let forces = match e.kernel()? {
+        StructuralKernel::Beam(beam) => beam.line_load(&part),
+        // Straight or curved, over the arc.
+        StructuralKernel::Beam3(beam) => match part.uniform() {
+            Some(q) => beam.body_force(q.map(|q| q / section.properties.area)),
+            None => line_load::lagrange(&part, span(&e.xyz), middle(&e.xyz)).into_iter().flat_map(|[x, y, z]| [x, y, z, 0.0, 0.0, 0.0]).collect(),
+        },
+        _ => return Err(not_a_beam()),
     };
-    Ok(per_length.map(|q| q / section.properties.area))
+    Ok(Some(forces))
+}
+
+/// The nodal forces and moments of a step's line loads on each shell and beam element
+/// ([`Mesh::structural`] order; `None` where none acts), which its end forces are relieved of.
+pub fn structural_line_loads(model: &Model, resolved: &Resolved, mesh: &Mesh, step: &Step) -> Result<Vec<Option<Vec<f64>>>> {
+    let mut out: Vec<Option<Vec<f64>>> = vec![None; mesh.structural.len()];
+    for name in &step.loads {
+        let load = model.load(name).ok_or_else(|| Error::Invalid(format!("load `{name}` is missing")))?;
+        let Load::LineLoad { set, .. } = load else { continue };
+        for label in resolved.sets.get(set).map(|r| r.elements.as_slice()).unwrap_or_default() {
+            let Some(i) = mesh.structural_index(*label) else { continue };
+            let (Some(e), Some(sum)) = (mesh.structural.get(i), out.get_mut(i)) else { continue };
+            let Some(forces) = beam_line_load(model, name, load, e)? else { continue };
+            match sum {
+                Some(sum) => sum.iter_mut().zip(forces).for_each(|(s, f)| *s += f),
+                None => *sum = Some(forces),
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Consistent forces and moments of a uniform force per volume on a shell or beam.
@@ -1507,16 +1561,6 @@ pub fn structural_body_forces(model: &Model, resolved: &Resolved, mesh: &Mesh, s
                 for label in resolved.sets.get(set).map(|r| r.elements.as_slice()).unwrap_or_default() {
                     if let Some(b) = mesh.structural_index(*label).and_then(|i| out.get_mut(i)) {
                         *b = [0, 1, 2].map(|k| b[k] + vector[k]);
-                    }
-                }
-            }
-            Load::LineLoad { set, vector, per } => {
-                for label in resolved.sets.get(set).map(|r| r.elements.as_slice()).unwrap_or_default() {
-                    let Some(i) = mesh.structural_index(*label) else { continue };
-                    if let (Some(e), Some(b)) = (mesh.structural.get(i), out.get_mut(i)) {
-                        let per_length = model.line_force(*label, *vector, *per).map_err(|e| Error::Invalid(format!("load `{name}`: {e}")))?;
-                        let v = per_volume(name, e, per_length)?;
-                        *b = [0, 1, 2].map(|k| b[k] + v[k]);
                     }
                 }
             }

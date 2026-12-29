@@ -21,7 +21,7 @@ use crate::ldlt::{Kind, Symmetric};
 use crate::sparse::{Csr, ElementMatrix, NodeGraph, Scatter};
 use crate::system::{
     InitialState, Mesh, StructuralKernel, add_thermal_loads, inelastic_warnings, kind_block, kind_spread, loads, pipe_pressures, prescribed,
-    structural_body_forces, temperature_loads, translation_block,
+    structural_body_forces, structural_line_loads, temperature_loads, translation_block,
 };
 use crate::{Error, Limits, Result};
 
@@ -760,8 +760,9 @@ pub(crate) fn static_on(setup: &Setup<'_>, limits: &Limits) -> Result<StaticResu
     let (mut shells, mut beams) = (Vec::new(), Vec::new());
     let per_volume = structural_body_forces(model, resolved, mesh, step)?;
     let pressures = pipe_pressures(model, resolved, mesh, step)?;
+    let line_loads = structural_line_loads(model, resolved, mesh, step)?;
     let structural = mesh.structural_kinds();
-    for ((s, body), pressure) in mesh.structural.iter().zip(&per_volume).zip(&pressures) {
+    for (((s, body), pressure), line) in mesh.structural.iter().zip(&per_volume).zip(&pressures).zip(&line_loads) {
         let at = |err| Error::element(s.label, err);
         let dofs =
             mesh.layout.element_dofs(&s.nodes, structural).ok_or_else(|| Error::Internal(format!("element {} degrees of freedom", s.label)))?;
@@ -771,7 +772,8 @@ pub(crate) fn static_on(setup: &Setup<'_>, limits: &Limits) -> Result<StaticResu
             StructuralKernel::Shell(shell) => shell.stresses(&ue).map_err(at)?,
             StructuralKernel::AxiShell(shell) => shell.stresses(&ue).map_err(at)?,
             StructuralKernel::Beam(beam) => {
-                let forces = beam.forces(&ue, *body, *pressure).map_err(at)?;
+                let mut forces = beam.forces(&ue, *body, *pressure).map_err(at)?;
+                line.iter().for_each(|f| forces.relieve(f));
                 let pipe = pressure.map(|p| beam.pipe_stress(&forces, p)).transpose().map_err(at)?;
                 beams.push(BeamResult { label: s.label, kind: s.kind, forces, pipe });
                 continue;
@@ -780,7 +782,8 @@ pub(crate) fn static_on(setup: &Setup<'_>, limits: &Limits) -> Result<StaticResu
                 if pressure.is_some() {
                     return Err(Error::NotSupported(format!("a pipe pressure on the three-node beam {}", s.label)));
                 }
-                let forces = beam.forces(&ue, *body).map_err(at)?;
+                let mut forces = beam.forces(&ue, *body).map_err(at)?;
+                line.iter().for_each(|f| forces.relieve(f));
                 beams.push(BeamResult { label: s.label, kind: s.kind, forces, pipe: None });
                 continue;
             }

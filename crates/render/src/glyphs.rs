@@ -48,7 +48,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use fieldcraft_model::{BoundaryCondition, ContactSurfaces, ElementFace, Load, Model, Procedure, ResolvedSet, Target};
+use fieldcraft_model::{BoundaryCondition, ContactSurfaces, ElementFace, Load, Model, Procedure, ResolvedSet, Target, fraction_between};
 
 use crate::display::{centre, polygon_normal};
 use crate::{Aabb3, DisplayMesh, Rgb, Scene, SceneFill, SceneLabel, SceneLine, ScenePoint, SceneTri, Vec3};
@@ -264,6 +264,14 @@ enum Shape {
     /// The constrained translations (bits 0..3) and rotations (bits 3..6) of each spot.
     Constraint,
     Force(Vec3),
+    /// A force per length that goes linearly from `start` at the point `from` to `end` at `to`:
+    /// arrows whose length is the load there, the larger of the two at full length 1.
+    Varying {
+        from: [f64; 3],
+        to: [f64; 3],
+        start: Vec3,
+        end: Vec3,
+    },
     Moment(Vec3),
     /// Heat generated in a set's elements: a dot at each node.
     Thermal,
@@ -446,8 +454,8 @@ impl Builder<'_> {
 
     fn group(&mut self, owner: usize, shape: Shape, nodes: Vec<Spot>, faces: Vec<(Face, Vec3)>, total: usize, cell: f64) {
         if !(nodes.is_empty() && faces.is_empty()) {
-            let concentrated =
-                matches!(shape, Shape::Force(_) | Shape::Moment(_)) || matches!(nodes.first(), Some(Spot { at: Anchor::Point { .. }, .. }));
+            let concentrated = matches!(shape, Shape::Force(_) | Shape::Varying { .. } | Shape::Moment(_))
+                || matches!(nodes.first(), Some(Spot { at: Anchor::Point { .. }, .. }));
             let on_top = total == 1 && faces.is_empty() && concentrated;
             self.groups.push(Group { owner, shape, nodes, faces, total, cell, on_top });
         }
@@ -641,11 +649,26 @@ impl Builder<'_> {
             }
             Load::Gravity { acceleration, .. } => self.free_arrow(owner, Vec3::from(*acceleration)),
             Load::BodyForce { vector, .. } => self.free_arrow(owner, Vec3::from(*vector)),
-            // Arrows on the members' nodes, spread evenly.
-            Load::LineLoad { set, vector, .. } => {
-                let Some(dir) = Vec3::from(*vector).normalized() else { return };
-                let (spots, total) = self.spots(&Target::Set(set.clone()));
-                self.group(owner, Shape::Force(dir), spots, Vec::new(), total, 2.8);
+            // Arrows on the loaded members' nodes, spread evenly, as long as the load is large there.
+            Load::LineLoad { set, vector, from, to, end_vector, .. } => {
+                let (start, end) = (Vec3::from(*vector), Vec3::from(end_vector.unwrap_or(*vector)));
+                let largest = start.len().max(end.len());
+                if !(largest > 0.0 && largest.is_finite()) {
+                    return;
+                }
+                let (mut spots, mut total) = self.spots(&Target::Set(set.clone()));
+                let shape = match from.zip(*to) {
+                    Some((from, to)) => {
+                        /// A node this far past the load's end, over its length, is on it (round-off).
+                        const PAST: f64 = 1e-6; // unit-factors: relative to the load's length
+                        let all = spots.len();
+                        spots.retain(|s| (-PAST..=1.0 + PAST).contains(&fraction_between(from, to, [s.p.x, s.p.y, s.p.z])));
+                        total = total * spots.len() / all.max(1);
+                        Shape::Varying { from, to, start: start * (1.0 / largest), end: end * (1.0 / largest) }
+                    }
+                    None => Shape::Force(start * (1.0 / largest)),
+                };
+                self.group(owner, shape, spots, Vec::new(), total, 2.8);
             }
             Load::Centrifugal { point, axis, .. } => {
                 let (Some(axis), point) = (Vec3::from(*axis).normalized(), Vec3::from(*point)) else { return };
@@ -1268,6 +1291,14 @@ impl Draw<'_> {
                 let (len, head) = if spread { (2.5 * u, 0.8 * u) } else { (4.0 * u, u) };
                 self.arrow(p - dir * len, dir, len, head);
             }
+            Shape::Varying { from, to, start, end } => {
+                let at = start + (end - start) * fraction_between(from, to, [s.p.x, s.p.y, s.p.z]);
+                // Nothing where the load goes through zero.
+                let Some(dir) = at.normalized() else { return };
+                let (full, head) = if spread { (2.5 * u, 0.8 * u) } else { (4.0 * u, u) };
+                let len = at.len() * full;
+                self.arrow(p - dir * len, dir, len, head.min(0.5 * len));
+            }
             Shape::Moment(dir) => {
                 let (radius, head) = if spread { (0.8 * u, 0.6 * u) } else { (1.3 * u, 0.8 * u) };
                 self.line(p - dir * (1.6 * radius), p + dir * (1.6 * radius));
@@ -1352,6 +1383,7 @@ impl Draw<'_> {
             Shape::Constraint
             | Shape::Support(_)
             | Shape::Force(_)
+            | Shape::Varying { .. }
             | Shape::Moment(_)
             | Shape::Thermal
             | Shape::Temperature
@@ -1444,6 +1476,56 @@ mod tests {
 
     fn near(v: &[Vec3], p: Vec3) -> usize {
         v.iter().filter(|q| q.dist(p) < 1e-9).count()
+    }
+
+    /// A line load growing from nothing at x = 1 to its full size at x = 5 on a row of beams along
+    /// x: no arrow outside, and each as long as the load at its node, along the load.
+    #[test]
+    fn a_varying_line_loads_arrows_grow_with_it() {
+        let mut m = Model::default();
+        for i in 0..=6u32 {
+            m.set_node(i + 1, [10.0 * f64::from(i), 0.0, 0.0]).unwrap();
+        }
+        for i in 1..=6u32 {
+            m.set_element(i, ElementKind::Beam2, vec![i, i + 1]).unwrap();
+        }
+        m.add_set("beams", Set { elements: (1..=6).collect(), ..Set::default() }).unwrap();
+        let load = Load::LineLoad {
+            set: "beams".into(),
+            vector: [0.0; 3],
+            per: fieldcraft_model::LineMeasure::Length,
+            from: Some([10.0, 3.0, 0.0]),
+            to: Some([50.0, 3.0, 0.0]),
+            end_vector: Some([0.0, 0.0, -8.0]),
+        };
+        m.add_load("drift", load).unwrap();
+        let g = Glyphs::from_model(&m);
+        let (s, _) = drawn_at(&g, &m, &view(GlyphShow::ALL, 1.0));
+        // The shaft onto each node: the longest line that ends there.
+        let shaft = |x: f64| {
+            let at = Vec3::new(x, 0.0, 0.0);
+            s.lines
+                .iter()
+                .filter_map(|l| {
+                    if l.b == at {
+                        Some(l.a - at)
+                    } else if l.a == at {
+                        Some(l.b - at)
+                    } else {
+                        None
+                    }
+                })
+                .max_by(|a, b| a.dist(Vec3::ZERO).total_cmp(&b.dist(Vec3::ZERO)))
+        };
+        let full = shaft(50.0).unwrap().z;
+        assert!(full > 0.0, "a downward load's arrows stand on the beam");
+        for (x, share) in [(20.0, 0.25), (30.0, 0.5), (40.0, 0.75)] {
+            let v = shaft(x).unwrap();
+            assert!((v.z - share * full).abs() < 1e-9 && v.x == 0.0, "{x}: {v:?} of {full}");
+        }
+        for x in [0.0, 10.0, 60.0] {
+            assert!(shaft(x).is_none(), "{x}");
+        }
     }
 
     #[test]

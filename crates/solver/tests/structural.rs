@@ -392,7 +392,10 @@ fn a_line_load_on_a_clamped_beam_is_exact() {
         let p = profile.properties(0.3);
         let (mut b, _, z) = cantilever(2, length, profile, Procedure::Static {});
         b.hold_nodes("far", [Some(0.0); 6], vec![3]);
-        b.load("cladding", Load::LineLoad { set: "beam".into(), vector: z.map(|c| 4.0 * c), per: LineMeasure::Length });
+        b.load(
+            "cladding",
+            Load::LineLoad { set: "beam".into(), vector: z.map(|c| 4.0 * c), per: LineMeasure::Length, from: None, to: None, end_vector: None },
+        );
         let r = b.solve();
         let along = |v: [f64; 3]| v[0] * z[0] + v[1] * z[1] + v[2] * z[2];
         let got = along(r.displacement[at(&r, 2)]);
@@ -407,6 +410,128 @@ fn a_line_load_on_a_clamped_beam_is_exact() {
         // The middle: no shear, and the moment q L² / 24.
         let middle = r.beams[0].forces.ends[1];
         assert!(middle[2].abs() < 1e-6 && rel(middle[4].abs(), 4.0 * length * length / 24.0) < 1e-9, "{middle:?}");
+    }
+}
+
+/// A trapezoidal load that starts and ends inside elements of a skew cantilever, from q₁ at a to
+/// q₂ at b: the clamp's shear is its area and its moment the area times its lever arm, the free
+/// end's deflection the unit-load integral ∫ q(x) (x² (3L − x)/(6 E I) + x/(G A_s)) dx, and the
+/// moments at the nodes between are those of statics, on uneven beam2 and beam3 meshes. The
+/// triangle on the whole of a beam clamped at both ends has the moments q L²/30 and q L²/20.
+#[test]
+fn a_varying_line_load_on_part_of_a_beam_is_exact() {
+    let (length, a, b): (f64, f64, f64) = (1000.0, 130.0, 710.0);
+    let (qa, qb): (f64, f64) = (2.0, 7.0);
+    let profile = BeamProfile::I { height: 200.0, width: 100.0, web: 6.0, flange: 10.0 };
+    let p = profile.properties(0.3);
+    let (ei, gas) = (210e3 * p.iy, 210e3 / 2.6 * p.shear_z);
+    let q = |x: f64| if (a..=b).contains(&x) { qa + (qb - qa) * (x - a) / (b - a) } else { 0.0 };
+    // Simpson's rule on the loaded part from x on: exact for the cubics, fine for the rest.
+    let integral = |x: f64, f: &dyn Fn(f64) -> f64| {
+        let (lo, n) = (x.max(a), 2000);
+        let h = (b - lo).max(0.0) / f64::from(n);
+        (0..=n).map(|i| f64::from(if i == 0 || i == n { 1 } else { 2 + 2 * (i % 2) }) * f(lo + h * f64::from(i))).sum::<f64>() * h / 3.0
+    };
+    let stations = [0.0, 90.0, 340.0, 400.0, 720.0, 850.0, 1000.0];
+    let (_, _, z) = cantilever(1, length, profile, Procedure::Static {});
+    let dir = [2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0];
+    let along = |v: [f64; 3]| v[0] * z[0] + v[1] * z[1] + v[2] * z[2];
+    for kind in [ElementKind::Beam2, ElementKind::Beam3] {
+        let mut m = Build::new(Elastic::Isotropic { young: 210e3, poisson: 0.3 }, 7.85e-9, Procedure::Static {});
+        for (i, s) in stations.iter().enumerate() {
+            m.node(i as u32 + 1, dir.map(|c| c * s));
+        }
+        let mut beams = Vec::new();
+        for i in 1..stations.len() as u32 {
+            let (x, y) = (stations[i as usize - 1], stations[i as usize]);
+            let nodes = if kind == ElementKind::Beam3 {
+                // The middle node off centre.
+                m.node(100 + i, dir.map(|c| c * (x + 0.45 * (y - x))));
+                vec![i, i + 1, 100 + i]
+            } else {
+                vec![i, i + 1]
+            };
+            beams.push(m.element(kind, nodes));
+        }
+        m.section("beam", beams, SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0] });
+        m.hold_nodes("clamp", [Some(0.0); 6], vec![1]);
+        m.load(
+            "soil",
+            Load::LineLoad {
+                set: "beam".into(),
+                vector: z.map(|c| qa * c),
+                per: LineMeasure::Length,
+                from: Some(dir.map(|c| c * a)),
+                to: Some(dir.map(|c| c * b)),
+                end_vector: Some(z.map(|c| qb * c)),
+            },
+        );
+        let r = m.solve();
+        assert!(rel(along(r.reaction[at(&r, 1)]), -integral(0.0, &q)) < 1e-9, "{kind:?}");
+        for (i, x) in stations.iter().enumerate().take(6) {
+            let end = r.beams[i].forces.ends[0];
+            let (shear, moment) = (integral(*x, &q), integral(*x, &|s| q(s) * (s - x)));
+            assert!((end[2].abs() - shear).abs() < 1e-6 * qb * length, "{kind:?} {x}: {} {shear}", end[2]);
+            assert!((end[4].abs() - moment).abs() < 1e-6 * qb * length * length, "{kind:?} {x}: {} {moment}", end[4]);
+        }
+        let want = integral(0.0, &|x| q(x) * (x * x * (3.0 * length - x) / (6.0 * ei) + x / gas));
+        let got = along(r.displacement[at(&r, 7)]);
+        // beam3's assumed strains make its deflection converge, beam2's is exact.
+        assert!(rel(got, want) < if kind == ElementKind::Beam2 { 1e-9 } else { 2e-3 }, "{kind:?} {got} {want}");
+    }
+
+    let (mut m, _, z) = cantilever(2, length, profile, Procedure::Static {});
+    m.euler_bernoulli("beam");
+    m.hold_nodes("far", [Some(0.0); 6], vec![3]);
+    m.load(
+        "water",
+        Load::LineLoad {
+            set: "beam".into(),
+            vector: [0.0; 3],
+            per: LineMeasure::Length,
+            from: Some([0.0; 3]),
+            to: Some(dir.map(|c| c * length)),
+            end_vector: Some(z.map(|c| qb * c)),
+        },
+    );
+    let r = m.solve();
+    for (end, node, share) in [(0, 1, 30.0), (1, 3, 20.0)] {
+        let want = qb * length * length / share;
+        assert!(rel(r.beams[end].forces.ends[end][4].abs(), want) < 1e-9);
+        let m = r.reaction_moment[at(&r, node)];
+        assert!(rel((m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt(), want) < 1e-9);
+    }
+    // A hanging truss with the load on its lower half: N = q L/2 above, the bottom moves by
+    // q L²/(8 E A) + q (L/2)²/(E A) (its two halves' stretch: the lower by its own load).
+    for n in [2u32, 3] {
+        let mut m = Build::new(Elastic::Isotropic { young: 210e3, poisson: 0.3 }, 7.85e-9, Procedure::Static {});
+        m.node(1, [0.0; 3]);
+        m.node(2, [0.0, 0.0, -length]);
+        let (kind, mut nodes) = (if n == 2 { ElementKind::Rod2 } else { ElementKind::Rod3 }, vec![1, 2]);
+        if n == 3 {
+            m.node(3, [0.0, 0.0, -0.5 * length]);
+            nodes.push(3);
+        }
+        let rod = m.element(kind, nodes.clone());
+        m.section("cable", vec![rod], SectionKind::Rod { area: 50.0 });
+        m.hold_nodes("top", [Some(0.0), Some(0.0), Some(0.0), FREE, FREE, FREE], vec![1]);
+        m.hold_nodes("guide", [Some(0.0), Some(0.0), FREE, FREE, FREE, FREE], nodes[1..].to_vec());
+        m.load(
+            "ice",
+            Load::LineLoad {
+                set: "cable".into(),
+                vector: [0.0, 0.0, -qa],
+                per: LineMeasure::Length,
+                from: Some([5.0, 0.0, -0.5 * length]),
+                to: Some([5.0, 0.0, -length]),
+                end_vector: None,
+            },
+        );
+        let r = m.solve();
+        assert!(rel(r.reaction[at(&r, 1)][2], qa * length / 2.0) < 1e-12);
+        let half = length / 2.0;
+        let want = -(qa * half * half + qa * half * half / 2.0) / (210e3 * 50.0);
+        assert!(rel(r.displacement[at(&r, 2)][2], want) < 1e-9, "{n}: {} {want}", r.displacement[at(&r, 2)][2]);
     }
 }
 
@@ -433,7 +558,7 @@ fn a_projected_line_load_is_per_length_of_plan() {
             b.section("rafter", rafter, SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0] });
             b.hold_nodes("pin", [Some(0.0), Some(0.0), Some(0.0), Some(0.0), FREE, Some(0.0)], vec![1]);
             b.hold_nodes("roller", [FREE, Some(0.0), Some(0.0), FREE, FREE, FREE], vec![9]);
-            b.load("snow", Load::LineLoad { set: "rafter".into(), vector: [0.0, 0.0, -q], per });
+            b.load("snow", Load::LineLoad { set: "rafter".into(), vector: [0.0, 0.0, -q], per, from: None, to: None, end_vector: None });
             let r = b.solve();
             for node in [1, 9] {
                 let f = r.reaction[at(&r, node)];
@@ -452,7 +577,7 @@ fn a_projected_line_load_is_per_length_of_plan() {
         b.section("cable", vec![rod], SectionKind::Rod { area: 50.0 });
         b.hold_nodes("top", [Some(0.0), Some(0.0), Some(0.0), FREE, FREE, FREE], vec![1]);
         b.hold_nodes("guide", [Some(0.0), Some(0.0), FREE, FREE, FREE, FREE], vec![2]);
-        b.load("ice", Load::LineLoad { set: "cable".into(), vector: [0.0, 0.0, -q], per });
+        b.load("ice", Load::LineLoad { set: "cable".into(), vector: [0.0, 0.0, -q], per, from: None, to: None, end_vector: None });
         b.solve()
     };
     let r = hanging(LineMeasure::Length);

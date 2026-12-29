@@ -246,8 +246,9 @@ impl<'m> Sector<'m> {
             // The nodes a vector on a set reaches, and whether it lies along the axis.
             let (nodes, along): (&[u32], bool) = match load {
                 Load::Force { target, vector, .. } | Load::Moment { target, vector, .. } => (resolved.target_nodes(target), self.along_axis(*vector)),
-                Load::Traction { set, vector } | Load::BodyForce { set, vector } | Load::LineLoad { set, vector, .. } => {
-                    (set_nodes(set), self.along_axis(*vector))
+                Load::Traction { set, vector } | Load::BodyForce { set, vector } => (set_nodes(set), self.along_axis(*vector)),
+                Load::LineLoad { set, vector, end_vector, from, .. } => {
+                    (set_nodes(set), from.is_none() && self.along_axis(*vector) && end_vector.is_none_or(|v| self.along_axis(v)))
                 }
                 // Its pressure varies about its own axis, along whatever the force points to.
                 Load::BearingLoad { set, .. } => (set_nodes(set), false),

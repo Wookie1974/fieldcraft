@@ -1311,8 +1311,16 @@ fn line_loads_on_beams_are_forces_per_length() {
         |set: &str, kind| Section { set: set.into(), material: "Steel".into(), kind, formulation: Formulation::default(), reference_point: None };
     m.add_section("roof", section("roof", kind)).unwrap();
     m.add_boundary_condition("clamp", BoundaryCondition::Fixed { target: Target::Set("base".into()) }).unwrap();
-    m.add_load("tiles", Load::LineLoad { set: "roof".into(), vector: [0.0, 0.0, -2.0], per: LineMeasure::Length }).unwrap();
-    m.add_load("snow", Load::LineLoad { set: "roof".into(), vector: [0.0, 0.0, -4.0], per: LineMeasure::Projected }).unwrap();
+    m.add_load(
+        "tiles",
+        Load::LineLoad { set: "roof".into(), vector: [0.0, 0.0, -2.0], per: LineMeasure::Length, from: None, to: None, end_vector: None },
+    )
+    .unwrap();
+    m.add_load(
+        "snow",
+        Load::LineLoad { set: "roof".into(), vector: [0.0, 0.0, -4.0], per: LineMeasure::Projected, from: None, to: None, end_vector: None },
+    )
+    .unwrap();
     m.add_step(step("Dead", Procedure::Static {}, &["clamp"], &["tiles"]), None).unwrap();
     let deck = abaqus::write(&m).unwrap();
     assert!(deck.contains("\nroof, PZ, -2.0\n"), "{deck}");
@@ -1333,10 +1341,32 @@ fn line_loads_on_beams_are_forces_per_length() {
         other => panic!("expected {wanted}, got {other:?}"),
     };
     refused(lsdyna::write(&m).map(|w| w.text), "load `tiles`: a line load");
+    // A triangle from the first beam's middle to its end: PLOAD1 from the fraction 0.5 to 1.
+    let triangle = Load::LineLoad {
+        set: "roof".into(),
+        vector: [0.0; 3],
+        per: LineMeasure::Length,
+        from: Some([50.0, 0.0, 0.0]),
+        to: Some([100.0, 0.0, 0.0]),
+        end_vector: Some([0.0, 0.0, -8.0]),
+    };
+    m.replace_load("snow", triangle).unwrap();
+    let deck = nastran::write(&m).unwrap();
+    let lines: Vec<&str> = deck.lines().collect();
+    let cards: Vec<String> = (0..lines.len()).filter(|i| lines[*i].starts_with("PLOAD1")).map(|i| lines[i..i + 2].concat()).collect();
+    assert_eq!(cards.len(), 3, "{deck}");
+    // The large-field form: X1, P1, X2, P2 on the second line.
+    let values = |c: &String| -> Vec<f64> { c.split_whitespace().rev().take(4).map(|v| v.trim_start_matches('*').parse().unwrap()).collect() };
+    assert!(cards.iter().any(|c| values(c) == [-8.0, 1.0, 0.0, 0.5]), "{cards:?}");
+    refused(abaqus::write(&m), "load `snow`: a line load over part of the members or varying");
     m.set_element(3, ElementKind::Rod2, vec![1, 3]).unwrap();
     m.add_set("tie", elements([3])).unwrap();
     m.add_section("tie", section("tie", SectionKind::Rod { area: 3.0 })).unwrap();
-    m.replace_load("tiles", Load::LineLoad { set: "tie".into(), vector: [0.0, 0.0, -2.0], per: LineMeasure::Length }).unwrap();
+    m.replace_load(
+        "tiles",
+        Load::LineLoad { set: "tie".into(), vector: [0.0, 0.0, -2.0], per: LineMeasure::Length, from: None, to: None, end_vector: None },
+    )
+    .unwrap();
     refused(abaqus::write(&m), "a line load on trusses (elements 3;");
     refused(nastran::write(&m), "a line load on trusses (elements 3;");
 }
