@@ -634,10 +634,16 @@ impl Dim {
     /// Its unit in `display` for a value held in `parent` ([`Dim::resolve`]): a rotational
     /// spring's stiffness in N·mm/rad, not N/mm.
     pub fn unit_in(self, display: &DisplaySystem, parent: Option<&Value>) -> Option<String> {
+        self.unit_at(display, parent, 0)
+    }
+
+    /// Its unit in `display` for entry `index` of a value held in `parent`: the fourth number of a
+    /// motion is a rotation, in rad and not in mm.
+    pub fn unit_at(self, display: &DisplaySystem, parent: Option<&Value>, index: usize) -> Option<String> {
         if let Some(fixed) = self.fixed() {
             return Some(fixed.to_string());
         }
-        let q = self.resolve(parent, 0)?;
+        let q = self.resolve(parent, index)?;
         let symbol = display.symbol(q);
         (symbol != "1").then(|| symbol.to_string())
     }
