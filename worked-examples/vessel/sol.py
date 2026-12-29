@@ -54,7 +54,7 @@ def go(nphi=18,n1=3,nt=2):
     assert len(m.xyz)==n0
     c.append(("solve.probe",{"step":"S","nodes":sorted({i for i,_ in want.values()})})); rs=run(c,'s.json',threads=6); by={x['node']:x['stress'] for x in rs[-1]['nodes']}; out={}
     for (side,part,a,d),(i,geo) in want.items():
-        g=by[i]; M=[[g[0],g[3],g[5]],[g[3],g[1],g[4]],[g[5],g[4],g[2]]]
+        g=by[i]; M=[[g[0],g[3],g[4]],[g[3],g[1],g[5]],[g[4],g[5],g[2]]]
         if part=='cyl': (nx,ns),s=geo; th=s/R; ln=(nx,-ns*math.sin(th),ns*math.cos(th)); tr=(-ns,-nx*math.sin(th),nx*math.cos(th))
         else: f=geo[0]; ln=(0,1,0); tr=(-math.sin(f),0,math.cos(f))
         pj=lambda u:sum(u[x]*M[x][y]*u[y] for x in range(3) for y in range(3)); out['p',side,part,a,d]=(pj(tr),pj(ln))

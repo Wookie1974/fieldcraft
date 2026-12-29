@@ -81,7 +81,7 @@ def solve(cases,nphi=72,n1=3,ang=(0,30,60,90,120,150,180,210,240,270,300,330)):
                 for l in near[i]:
                     if prt[l]!=part: continue
                     z=E[l][sel][el[l].index(i)]; acc=[u+w for u,w in zip(acc,z)]; cnt+=1
-                g=[v/cnt for v in acc]; Smat=[[g[0],g[3],g[5]],[g[3],g[1],g[4]],[g[5],g[4],g[2]]]
+                g=[v/cnt for v in acc]; Smat=[[g[0],g[3],g[4]],[g[3],g[1],g[5]],[g[4],g[5],g[2]]]
                 if part=='cyl':
                     (nx,ns),ss=geo; th=ss/R; ln=(nx,-ns*math.sin(th),ns*math.cos(th)); tr=(-ns,-nx*math.sin(th),nx*math.cos(th))
                 else: f=geo[0]; ln=(0,1,0); tr=(-math.sin(f),0,math.cos(f))
