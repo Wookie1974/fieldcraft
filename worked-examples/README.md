@@ -1,6 +1,6 @@
 # Worked examples of whole structures
 
-Five published examples, each modelled from start to finish in FieldCraft and compared with
+Nine published examples, each modelled from start to finish in FieldCraft and compared with
 everything the source gives. They use FieldCraft develop 816c2382 (December 2026). Each folder has
 the scripts that build the model. Run them inside the folder with `FC` set to the command line
 tool, for example `FC=target/ci/fieldcraft-cli python3 beam.py`. The meshes are our own; the
@@ -13,11 +13,15 @@ sources are cited, not copied.
 | [Bolted bracket](bracket/README.md) | Brandt, AISC Engineering Journal, 2nd quarter 1982, Example 2 | springs, shells, solids | exact under the paper's assumption |
 | [Stiffened plate](plate/README.md) | NACA TN 1825 (1949) | shells, solids | buckling stress within 0.2 % |
 | [Vessel with nozzle](vessel/README.md) | ORNL-4553 (1972), strain gauge test | shells, solids | 13 load cases against the gauges |
+| [Twenty-storey building](tower/README.md) | Benchmark building, Spencer et al., 1999 | beams | sideways frequencies and earthquake response within about 1 % |
+| [Heated plate](heated-plate/README.md) | NACA TN 2769 (1952), strain gauge test | plane stress, solids | as close to the gauges as the report's theory |
+| [Pin in a hole](lug/README.md) | NASA TP-1862 (1981) | plane stress with contact | 24 cases; within 5 % except under the pin, where NASA is too low |
+| [Panel to full yield](panel/README.md) | NACA TN 1705 (1948), strain gauge test | solids with plasticity | collapse load within 0.2 %; strains 6 to 12 % below the test |
 
 What a learner can take from them:
 
 - **Two models that agree say more than one.** Shells and solids are built differently, so an
   agreement within 1 or 2 % is a real check.
-- **A hand calculation has assumptions too.** Three of the five differences are the source's:
+- **A hand calculation has assumptions too.** In the first five, three are the source's:
   shear left out of a deflection, a rigid plate, a haunch weaker than drawn.
 - **Tests scatter.** Opposite sides of the same machined vessel differ by up to 70 %.
