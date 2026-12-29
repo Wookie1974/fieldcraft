@@ -231,23 +231,51 @@ pub(crate) fn forget_missing(s: &mut Session) {
 }
 
 impl Session {
-    /// Visible symbols for the analysis setup, or those used by the given results step.
-    pub fn glyphs(&self, display: &fieldcraft_render::DisplayMesh, step: Option<&str>) -> fieldcraft_render::glyphs::Glyphs {
+    /// Visible symbols for the analysis setup, or those used by the given results step. `bodies`
+    /// names the surfaces `display` draws, in order: a support or load whose set is not on the
+    /// mesh yet is drawn on the set's faces of those bodies.
+    pub fn glyphs(&self, display: &fieldcraft_render::DisplayMesh, step: Option<&str>, bodies: &[&str]) -> fieldcraft_render::glyphs::Glyphs {
         use fieldcraft_model::Procedure;
+        use fieldcraft_model::{Entity, GeometryRef};
         use fieldcraft_render::glyphs::Definition;
         let step = step.map(|name| self.model.step(name));
         let frequency = matches!(step, Some(Some(s)) if matches!(s.procedure, Procedure::Frequency { .. }));
-        fieldcraft_render::glyphs::Glyphs::from_display_hiding(&self.model, display, &|definition, name| {
-            let (kind, used) = match definition {
-                Definition::BoundaryCondition => (ItemKind::BoundaryCondition, step.map(|s| s.is_some_and(|s| s.boundary_conditions.contains(name)))),
-                Definition::Load => (ItemKind::Load, step.map(|s| !frequency && s.is_some_and(|s| s.loads.contains(name)))),
-                Definition::ReferencePoint => (ItemKind::ReferencePoint, None),
-                Definition::Coupling => (ItemKind::Coupling, None),
-                Definition::Step => return step.is_some_and(|s| s.is_none_or(|s| s.name != name)),
-                Definition::Contact | Definition::Tie => return false,
+        // Each drawn body's face names, by face tag; an imported surface's faces are named by
+        // their tags.
+        let faces: Vec<Vec<String>> = bodies
+            .iter()
+            .map(|b| match self.design.as_deref().and_then(|d| d.body(b)) {
+                Some(shape) => shape.faces().iter().map(|f| f.name.clone()).collect(),
+                None => self.surfaces.iter().find(|s| s.name == *b).map(|s| (0..s.faces).map(|f| f.to_string()).collect()).unwrap_or_default(),
+            })
+            .collect();
+        let locate = |g: &GeometryRef| -> Option<(u32, u32)> {
+            let i = bodies.iter().position(|b| *b == g.body)?;
+            let face = match &g.entity {
+                Entity::Body => u32::MAX,
+                Entity::Face(name) => u32::try_from(faces.get(i)?.iter().position(|f| f == name)?).ok()?,
+                Entity::Edge(_) | Entity::Vertex(_) => return None,
             };
-            used == Some(false) || self.view.is_hidden(kind, name)
-        })
+            Some((u32::try_from(i).ok()?, face))
+        };
+        fieldcraft_render::glyphs::Glyphs::from_display_on_geometry(
+            &self.model,
+            display,
+            &|definition, name| {
+                let (kind, used) = match definition {
+                    Definition::BoundaryCondition => {
+                        (ItemKind::BoundaryCondition, step.map(|s| s.is_some_and(|s| s.boundary_conditions.contains(name))))
+                    }
+                    Definition::Load => (ItemKind::Load, step.map(|s| !frequency && s.is_some_and(|s| s.loads.contains(name)))),
+                    Definition::ReferencePoint => (ItemKind::ReferencePoint, None),
+                    Definition::Coupling => (ItemKind::Coupling, None),
+                    Definition::Step => return step.is_some_and(|s| s.is_none_or(|s| s.name != name)),
+                    Definition::Contact | Definition::Tie => return false,
+                };
+                used == Some(false) || self.view.is_hidden(kind, name)
+            },
+            Some(&locate),
+        )
     }
 
     /// The elements of the bodies the view hides: hiding a body hides its mesh and its results.
