@@ -8,6 +8,7 @@ mod cyclic;
 pub(crate) mod datum;
 pub(crate) mod deck;
 mod defeature;
+mod defeature_remove;
 pub(crate) mod define;
 pub mod diagnostics;
 mod difference;
@@ -146,6 +147,8 @@ pub static ALL: &[CommandSpec] = &[
     defeature::DEFEATURE_DELETE,
     defeature::DEFEATURE_PROPOSE,
     defeature::DEFEATURE_RECOGNISE,
+    defeature_remove::DETAILS,
+    defeature_remove::REMOVE,
     midsurface::MIDSURFACE,
     midsurface::MIDSURFACE_DELETE,
     midsurface::MIDSURFACE_PROPOSE,
