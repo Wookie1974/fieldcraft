@@ -735,7 +735,11 @@ mod tests {
                 s.execute("geometry.open", &json!({"path": path.to_str().unwrap()})).unwrap();
                 s
             };
+            let no_mesh = std::env::var("FC_NO_MESH").is_ok();
             let tet = |s: &mut Session| -> String {
+                if no_mesh {
+                    return "not meshed".into();
+                }
                 let body = s.design.as_ref().unwrap().bodies[0].name.clone();
                 let t = std::time::Instant::now();
                 match s.execute("mesh.tet.generate", &json!({"body": body, "size": size, "order": "quadratic"})) {
@@ -753,6 +757,9 @@ mod tests {
                 }
             };
             let hex = |s: &mut Session| -> String {
+                if no_mesh {
+                    return "not meshed".into();
+                }
                 match s.execute("mesh.cells", &json!({"default": "auto", "size": size})) {
                     Ok(m) => format!("{} el, {}", m["elements"], m["cells"][0]["method"]),
                     Err(e) => format!("REFUSED {}", e.to_string().chars().take(150).collect::<String>()),
@@ -792,13 +799,22 @@ mod tests {
                 }
             }
             eprintln!("take-outs: {taken} taken, {failed} failed; without one: {no_take_out:?}");
-            let _ = s.execute("geometry.check", &json!({"size": size, "mark": false}));
-            let collapsed =
-                s.execute("geometry.edge.collapse", &json!({"from_check": true})).map(|r| r["collapsed"].as_array().map_or(0, Vec::len)).unwrap_or(0);
-            let merged = s
-                .execute("geometry.faces.merge.same_surface", &json!({"body": body}))
-                .map(|r| r["merged"].as_array().map_or(0, Vec::len))
-                .unwrap_or(0);
+            let _ = s.execute("geometry.check", &json!({"size": size, "mark": true}));
+            let absorb = s.execute("geometry.face.absorb", &json!({"from_check": true}));
+            eprintln!(
+                "face.absorb from check: {}",
+                absorb.as_ref().map_or_else(
+                    |e| format!("ERR {}", e.to_string().chars().take(400).collect::<String>()),
+                    |r| r.to_string().chars().take(400).collect()
+                )
+            );
+            let _ = s.execute("geometry.check", &json!({"size": size, "mark": true}));
+            let collapse = s.execute("geometry.edge.collapse", &json!({"from_check": true}));
+            eprintln!("edge.collapse: {}", collapse.as_ref().map_or_else(|e| format!("ERR {e}"), |r| r.to_string().chars().take(600).collect()));
+            let collapsed = collapse.map(|r| r["collapsed"].as_array().map_or(0, Vec::len)).unwrap_or(0);
+            let merge = s.execute("geometry.faces.merge.same_surface", &json!({"body": body}));
+            eprintln!("merge.same_surface: {}", merge.as_ref().map_or_else(|e| format!("ERR {e}"), |r| r.to_string().chars().take(600).collect()));
+            let merged = merge.map(|r| r["merged"].as_array().map_or(0, Vec::len)).unwrap_or(0);
             let left = s.execute("geometry.check", &json!({"size": size, "mark": false})).unwrap();
             let mut kinds: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
             for f in left["findings"].as_array().into_iter().flatten() {
@@ -828,6 +844,24 @@ mod tests {
             }
             let v0 = design.source_body(&body).and_then(|b| b.measure().ok()).map(|m| m.volume).unwrap_or(f64::NAN);
             let t = std::time::Instant::now();
+            if let Ok(Err(why)) = design.with_faces_deleted(&body, &faces) {
+                // One refused face must not block the rest: keep each face whose deletion still
+                // builds together with those kept before it.
+                eprintln!("all {} together REFUSED: {}", faces.len(), why.chars().take(200).collect::<String>());
+                let mut kept: Vec<String> = Vec::new();
+                let mut refused = Vec::new();
+                for f in &faces {
+                    let mut trial = kept.clone();
+                    trial.push(f.clone());
+                    match design.with_faces_deleted(&body, &trial) {
+                        Ok(Ok(_)) => kept = trial,
+                        Ok(Err(why)) => refused.push(format!("{f}: {}", why.chars().take(140).collect::<String>())),
+                        Err(e) => refused.push(format!("{f}: ERROR {e}")),
+                    }
+                }
+                eprintln!("one by one: {} of {} kept; refused: {refused:?}", kept.len(), faces.len());
+                faces = kept;
+            }
             match design.with_faces_deleted(&body, &faces) {
                 Ok(Ok(new)) => {
                     let v1 = new.source_body(&body).and_then(|b| b.measure().ok()).map(|m| m.volume).unwrap_or(f64::NAN);
