@@ -229,6 +229,11 @@ pub struct Committed {
     pub multipliers: Vec<f64>,
     pub traction: Vec<Vec3>,
     pub slipping: Vec<bool>,
+    /// Prototype (#2018): the stick/slip set held fixed for the rest of a Newton solve (per
+    /// secondary node, true: slipping), so that the iterations run on one smooth system; checked
+    /// against the return map once they converge.
+    #[serde(skip)]
+    pub frozen: Option<Vec<bool>>,
 }
 
 impl Committed {
@@ -1156,6 +1161,7 @@ impl Interface {
             multipliers: vec![0.0; n],
             traction: if friction { vec![[0.0; 3]; n] } else { Vec::new() },
             slipping: vec![false; if friction { n } else { 0 }],
+            frozen: None,
         }
     }
 
@@ -1294,7 +1300,7 @@ impl Interface {
             }
         }
         // (ε_A / A_A) ∂g̃_A ⊗ ∂g̃_A per closed node.
-        for (i, gradient) in node_gradients {
+        for (&i, gradient) in &node_gradients {
             let Some((a, e, _)) = state.normalization.at(i) else { continue };
             let c = e / a;
             let nodes: Vec<usize> = gradient.keys().copied().collect();
@@ -1317,7 +1323,7 @@ impl Interface {
             eprintln!("NORMAL closed {closed} maxp {maxp:.3e} umax {umax:.3e}");
         }
         if let Some(law) = self.friction {
-            self.friction(mesh, u, reference, committed, (&pairs, &corner_index, &active), law, tangent, &mut state, internal, blocks)?;
+            self.friction(mesh, u, reference, committed, (&pairs, &corner_index, &active), law, tangent, &mut state, internal, blocks, &node_gradients)?;
         }
         Ok(state)
     }
@@ -1349,6 +1355,7 @@ impl Interface {
         state: &mut State,
         internal: &mut [f64],
         blocks: &mut Blocks,
+        node_gradients: &BTreeMap<usize, BTreeMap<usize, Vec3>>,
     ) -> Result<()> {
         let n = self.nodes.len();
         state.traction = vec![[0.0; 3]; n];
@@ -1407,7 +1414,12 @@ impl Interface {
             let trial: Vec3 = std::array::from_fn(|k| old[k] - along * normal[k] - eps * slip[k]);
             let mu = if committed.slipping.get(i).copied().unwrap_or(false) { law.kinetic_coefficient() } else { law.static_coefficient };
             let (limit, size) = (mu * p, norm(trial));
-            let (traction, slipping, m) = if size <= limit {
+            // A held set decides stick or slip; else the return map does.
+            let slides = match committed.frozen.as_ref().and_then(|f| f.get(i)) {
+                Some(&held) => held,
+                None => size > limit,
+            };
+            let (traction, slipping, m) = if !slides || size == 0.0 {
                 (trial, false, std::array::from_fn(|k| std::array::from_fn(|l| if k == l { eps / area } else { 0.0 })))
             } else {
                 let dir = trial.map(|c| c / size);
@@ -1451,6 +1463,52 @@ impl Interface {
                         (0..3).for_each(|l| own[l] += on[l]);
                     }
                 }
+            }
+        }
+        // Prototype (#2018, FC_SYM_COUPLING): the symmetric part of the slip force's dependence on
+        // the pressure, ½ (C + Cᵀ) with C_cd = (μ ε/A) (J_cᵀ t̂) ⊗ ∂g̃_d (f_c = −J_cᵀ μ p t̂ and
+        // ∂p/∂x_d = −(ε/A) ∂g̃_d).
+        if tangent && std::env::var_os("FC_SYM_COUPLING").is_some() {
+            for (&i, reach) in &jacobians {
+                let (Some(true), Some(t), Some(grad), Some((area, eps, _))) =
+                    (state.slipping.get(i).copied(), state.traction.get(i).copied(), node_gradients.get(&i), state.normalization.at(i))
+                else {
+                    continue;
+                };
+                let size = norm(t);
+                if !(size > 0.0) {
+                    continue;
+                }
+                let dir = t.map(|c| c / size);
+                let mu = if committed.slipping.get(i).copied().unwrap_or(false) { law.kinetic_coefficient() } else { law.static_coefficient };
+                let scale = mu * eps / area;
+                let mut nodes: Vec<usize> = reach.keys().chain(grad.keys()).copied().collect();
+                nodes.sort_unstable();
+                nodes.dedup();
+                let at = |node: usize| nodes.binary_search(&node).ok();
+                let width = 3 * nodes.len();
+                let mut c = vec![0.0; width * width];
+                for (&rn, jc) in reach {
+                    let Some(r) = at(rn) else { continue };
+                    let jt: Vec3 = std::array::from_fn(|l| (0..3).map(|k| jc[k][l] * dir[k]).sum());
+                    for (&dn, gd) in grad {
+                        let Some(d) = at(dn) else { continue };
+                        for l in 0..3 {
+                            for m in 0..3 {
+                                if let Some(x) = c.get_mut((3 * r + l) * width + 3 * d + m) {
+                                    *x += scale * jt[l] * gd[m];
+                                }
+                            }
+                        }
+                    }
+                }
+                let mut sym = vec![0.0; width * width];
+                for r in 0..width {
+                    for s in 0..width {
+                        sym[r * width + s] = 0.5 * (c[r * width + s] + c[s * width + r]);
+                    }
+                }
+                blocks.push((nodes, sym));
             }
         }
         // Jᵀ M J per closed node.

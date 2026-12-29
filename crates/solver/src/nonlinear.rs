@@ -1332,8 +1332,26 @@ impl Run<'_> {
         // before the last (chattering).
         let mut sets = (None, active_sets(&eval));
         let mut flips = 0usize;
+        // Prototype (#2018): after FREEZE_AFTER iterations the friction's stick/slip set is held
+        // (FC_FREEZE_SET), and checked against the return map once the iterations converge.
+        let freeze = std::env::var("FC_FREEZE_SET").ok().and_then(|v| v.parse::<usize>().ok());
+        for c in &mut self.contact {
+            c.frozen = None;
+        }
+        let mut rechecks = 0usize;
         let max_iterations = usize::try_from(self.settings.max_iterations).unwrap_or(usize::MAX);
-        for _ in 0..max_iterations {
+        for iteration in 0..max_iterations {
+            if let Some(after) = freeze
+                && iteration == after
+            {
+                for (c, s) in self.contact.iter_mut().zip(&eval.contact) {
+                    if !s.slipping.is_empty() {
+                        c.frozen = Some(s.slipping.clone());
+                    }
+                }
+                eval = self.state(&current, lambda, true)?;
+                r = self.residual(&eval, lambda);
+            }
             fieldcraft_model::progress::check().map_err(Error::from)?;
             // The round-off rule: nothing left to correct.
             if self.force_within(&r, ROUND_OFF * tol.force) && self.force_floor.is_some() {
@@ -1385,11 +1403,41 @@ impl Run<'_> {
                 augmentation: self.augmentation,
             };
             iterations.push(it);
+            if std::env::var_os("FC_FRIC_DEBUG").is_some() {
+                let held = self.contact.iter().any(|c| c.frozen.is_some());
+                eprintln!("IT lambda {lambda:.3e} #{iteration} force {:.3e} disp {:.3e} energy {:.3e} ls {s:.3} held {held}", it.force, it.displacement, it.energy);
+            }
             if !it.force.is_finite() {
                 return Err(Failure::Cutback("the residual is not finite".into()));
             }
             let energy_met = it.energy <= tol.energy || started_converged;
             if (it.force <= tol.force && it.displacement <= tol.displacement && energy_met) || it.force <= ROUND_OFF * tol.force {
+                // A held stick/slip set: the return map at the converged state must give the same
+                // set, else the iterations go on with the set it gives.
+                if self.contact.iter().any(|c| c.frozen.is_some()) {
+                    let held: Vec<Option<Vec<bool>>> = self.contact.iter_mut().map(|c| c.frozen.take()).collect();
+                    let free = self.state(&current, lambda, true)?;
+                    let same = free.contact.iter().zip(&held).all(|(s, h)| h.as_ref().is_none_or(|h| *h == s.slipping));
+                    if std::env::var_os("FC_FRIC_DEBUG").is_some() {
+                        eprintln!("FREEZE check: same set {same} (recheck {rechecks})");
+                    }
+                    if same || rechecks >= 8 {
+                        if !same {
+                            return Err(Failure::Cutback("the friction's stick/slip set does not settle".into()));
+                        }
+                        return Ok(Converged { state: current, evaluation: free, energy: first_energy });
+                    }
+                    rechecks += 1;
+                    for (c, s) in self.contact.iter_mut().zip(&free.contact) {
+                        if !s.slipping.is_empty() {
+                            c.frozen = Some(s.slipping.clone());
+                        }
+                    }
+                    eval = self.state(&current, lambda, true)?;
+                    r = self.residual(&eval, lambda);
+                    history.clear();
+                    continue;
+                }
                 return Ok(Converged { state: current, evaluation: eval, energy: first_energy });
             }
             history.push(it.force);

@@ -136,8 +136,8 @@ fn contacts() -> Vec<ContactResult> {
 /// The end-state contact history of `contacts()`, in the same order.
 fn committed() -> Vec<Committed> {
     vec![
-        Committed { multipliers: vec![-10.0, 0.0], traction: vec![[0.0, 0.0, 10.0], [0.0; 3]], slipping: vec![false, true] },
-        Committed { multipliers: vec![0.5, 0.25, 0.0], traction: Vec::new(), slipping: Vec::new() },
+        Committed { multipliers: vec![-10.0, 0.0], traction: vec![[0.0, 0.0, 10.0], [0.0; 3]], slipping: vec![false, true], frozen: None },
+        Committed { multipliers: vec![0.5, 0.25, 0.0], traction: Vec::new(), slipping: Vec::new(), frozen: None },
     ]
 }
 

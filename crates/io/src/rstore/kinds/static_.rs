@@ -873,7 +873,7 @@ fn read_end_state<S: ReadStore + ?Sized>(
                 other => Err(Error::Invalid(format!("a slip flag {other} is not 0 or 1"))),
             })
             .collect::<Result<Vec<bool>>>()?;
-        contact.push(fieldcraft_solver::contact::Committed { multipliers: m, traction: t, slipping });
+        contact.push(fieldcraft_solver::contact::Committed { multipliers: m, traction: t, slipping, frozen: None });
     }
     let temperatures = if temperatures {
         let weights = r.field_f64("end_state_temperature_weights", "nodes", 1)?;
