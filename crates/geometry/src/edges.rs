@@ -367,10 +367,13 @@ fn surface_normal(s: &FaceSurface, p: [f64; 3]) -> Option<[f64; 3]> {
 /// Whether the triangles of faces `a` and `b` on the first segment of edge `edge` of `mesh` face
 /// the same side (their normals less than a right angle apart): two faces meeting smoothly do,
 /// one folded back over the other does not (at a right angle either answer gives π/2).
+/// Relative rounding allowed when two welded positions are compared.
+const ROUNDING: f64 = 1e-12; // unit-factors: a relative rounding tolerance, not a conversion
+
 fn same_side(mesh: &SurfaceMesh, edge: usize, a: u32, b: u32) -> bool {
     let Some([p, q]) = mesh.edges.get(edge).and_then(|pts| pts.get(0..2)).map(|w| [w[0], w[1]]) else { return false };
     let at = |v: u32| mesh.positions.get(v as usize).copied().unwrap_or([f64::NAN; 3]);
-    let close = |x: [f64; 3], y: [f64; 3]| (0..3).all(|k| (x[k] - y[k]).abs() <= mesh.weld_distance.max(0.0) + 1e-12 * (1.0 + x[k].abs()));
+    let close = |x: [f64; 3], y: [f64; 3]| (0..3).all(|k| (x[k] - y[k]).abs() <= mesh.weld_distance.max(0.0) + ROUNDING * (1.0 + x[k].abs()));
     let normal = |face: u32| {
         mesh.triangles.iter().zip(&mesh.tri_face).filter(|(_, f)| **f == face).find_map(|(t, _)| {
             let c = t.map(at);

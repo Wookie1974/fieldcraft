@@ -562,8 +562,7 @@ mod tests {
             let dir = crate::tests::TempDir::new();
             let path = dir.path().join("part.step");
             s.execute("geometry.export.step", &json!({"path": path.to_str().unwrap()})).unwrap();
-            let bytes = std::fs::read(&path).unwrap();
-            bytes
+            std::fs::read(&path).unwrap()
         };
         let (_d1, mut bracket) = super::super::datum::tests::scripted(json!([
             {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
@@ -657,6 +656,194 @@ mod tests {
                     100.0 * (u1 - u0) / u0,
                     100.0 * (s1 - s0) / s0
                 );
+            }
+        }
+    }
+
+    /// Simplification round of 29 Dec: four realistic imported parts, from STEP to a tet10 mesh,
+    /// through check, recognise and the take-outs; what is found, what can be taken out, what it
+    /// costs and how the mesh changes.
+    #[test]
+    #[ignore = "fork-only simplification round"]
+    fn simplification_round() {
+        let parts: Vec<(&str, serde_json::Value, f64)> = vec![
+            (
+                "cast-housing",
+                json!([
+                    {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 120, "width": 80, "height": 50, "body_name": "Housing"}},
+                    {"command": "solid.fillet", "params": {"edges": [[0, 0, 25], [120, 0, 25], [120, 80, 25], [0, 80, 25]], "radius": 6}},
+                    {"command": "solid.fillet", "params": {"edges": [[60, 0, 0], [60, 80, 0], [0, 40, 0], [120, 40, 0]], "radius": 2}},
+                    {"command": "solid.shell", "params": {"faces": [[60, 40, 50]], "thickness": 5, "body": "Housing"}},
+                    {"command": "solid.cylinder", "params": {"base": [20, 20, 5], "radius": 6, "height": 15, "operation": "join", "targets": ["Housing"]}},
+                    {"command": "solid.cylinder", "params": {"base": [100, 60, 5], "radius": 6, "height": 15, "operation": "join", "targets": ["Housing"]}},
+                    {"command": "solid.hole", "params": {"position": [20, 20, 20], "diameter": 5}},
+                    {"command": "solid.hole", "params": {"position": [100, 60, 20], "diameter": 5}}
+                ]),
+                5.0,
+            ),
+            (
+                "engraved-plate",
+                json!([
+                    {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 100, "width": 60, "height": 8, "body_name": "Plate"}},
+                    {"command": "solid.box", "params": {"corner": [10, 10, 7.5], "length": 2, "width": 12, "height": 1, "operation": "cut", "targets": ["Plate"]}},
+                    {"command": "solid.box", "params": {"corner": [14, 10, 7.5], "length": 6, "width": 2, "height": 1, "operation": "cut", "targets": ["Plate"]}},
+                    {"command": "solid.box", "params": {"corner": [14, 20, 7.5], "length": 6, "width": 2, "height": 1, "operation": "cut", "targets": ["Plate"]}},
+                    {"command": "solid.cylinder", "params": {"base": [30, 16, 7.5], "radius": 4, "height": 1, "operation": "cut", "targets": ["Plate"]}},
+                    {"command": "solid.box", "params": {"corner": [40, 10, 7.5], "length": 1.5, "width": 12, "height": 1, "operation": "cut", "targets": ["Plate"]}}
+                ]),
+                4.0,
+            ),
+            (
+                "bracket-threaded-holes",
+                json!([
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+                    {"command": "sketch.line", "params": {"points": [[0, 0], [60, 0], [60, 10], [10, 10], [10, 50], [0, 50]], "closed": true}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 40, "body_name": "Bracket"}},
+                    {"command": "solid.cylinder", "params": {"base": [40, -1, 20], "radius": 4, "height": 12, "axis": "Y", "operation": "cut", "targets": ["Bracket"]}},
+                    {"command": "solid.cylinder", "params": {"base": [40, 2, 20], "radius": 4.6, "height": 0.6, "axis": "Y", "operation": "cut", "targets": ["Bracket"]}},
+                    {"command": "solid.cylinder", "params": {"base": [40, 4, 20], "radius": 4.6, "height": 0.6, "axis": "Y", "operation": "cut", "targets": ["Bracket"]}},
+                    {"command": "solid.cylinder", "params": {"base": [40, 6, 20], "radius": 4.6, "height": 0.6, "axis": "Y", "operation": "cut", "targets": ["Bracket"]}},
+                    {"command": "solid.chamfer", "params": {"edges": [[44, 10, 20]], "distance": 0.5}}
+                ]),
+                3.0,
+            ),
+            (
+                "slivers-and-steps",
+                json!([
+                    {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 60, "width": 40, "height": 20, "body_name": "Block"}},
+                    {"command": "solid.box", "params": {"corner": [30, 0, 0], "length": 30, "width": 40, "height": 20.05, "body_name": "Pad"}},
+                    {"command": "solid.combine", "params": {"target": "Block", "tools": ["Pad"], "operation": "join"}},
+                    {"command": "solid.chamfer", "params": {"edges": [[15, 0, 20]], "distance": 0.2}},
+                    {"command": "solid.fillet", "params": {"edges": [[0, 20, 20]], "radius": 0.3}}
+                ]),
+                3.0,
+            ),
+        ];
+        let only = std::env::var("FC_PART").ok();
+        for (name, script, size) in parts {
+            if only.as_deref().is_some_and(|o| o != name) {
+                continue;
+            }
+            eprintln!("\n### {name}");
+            let (_d, mut native) = super::super::datum::tests::scripted(script);
+            let dir = crate::tests::TempDir::new();
+            let path = dir.path().join("part.step");
+            native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap()})).unwrap();
+            let open = || {
+                let mut s = Session::default();
+                s.execute("geometry.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+                s
+            };
+            let tet = |s: &mut Session| -> String {
+                let body = s.design.as_ref().unwrap().bodies[0].name.clone();
+                let t = std::time::Instant::now();
+                match s.execute("mesh.tet.generate", &json!({"body": body, "size": size, "order": "quadratic"})) {
+                    Ok(m) => {
+                        let q = s.execute("mesh.quality", &json!({})).unwrap();
+                        format!(
+                            "{} tet10, SJ min {:.3}, vol {:.1} ({:.1} s)",
+                            m["elements"],
+                            q["metrics"]["scaled_jacobian"]["min"].as_f64().unwrap_or(f64::NAN),
+                            q["volume"].as_f64().unwrap_or(f64::NAN) * 1e9,
+                            t.elapsed().as_secs_f64()
+                        )
+                    }
+                    Err(e) => format!("REFUSED {}", e.to_string().chars().take(200).collect::<String>()),
+                }
+            };
+            let hex = |s: &mut Session| -> String {
+                match s.execute("mesh.cells", &json!({"default": "auto", "size": size})) {
+                    Ok(m) => format!("{} el, {}", m["elements"], m["cells"][0]["method"]),
+                    Err(e) => format!("REFUSED {}", e.to_string().chars().take(150).collect::<String>()),
+                }
+            };
+            let mut raw = open();
+            let body = raw.design.as_ref().unwrap().bodies[0].name.clone();
+            let faces = raw.design.as_ref().unwrap().bodies[0].faces().len();
+            let check = raw.execute("geometry.check", &json!({"size": size, "mark": false})).unwrap();
+            let mut kinds: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+            for f in check["findings"].as_array().into_iter().flatten() {
+                *kinds.entry(f["kind"].as_str().unwrap_or("?").to_string()).or_default() += 1;
+            }
+            eprintln!("imported: {faces} faces; check: {kinds:?}");
+            eprintln!("as imported: {} | auto: {}", tet(&mut raw), hex(&mut open()));
+            let mut s = open();
+            let r = s
+                .execute("geometry.defeature.recognise", &json!({"body": body, "below": {"fillet_radius": 2.5, "chamfer": 2, "hole_diameter": 6}}))
+                .unwrap();
+            let mut cats: std::collections::BTreeMap<String, (usize, usize)> = std::collections::BTreeMap::new();
+            for x in r["recognised"].as_array().into_iter().flatten() {
+                let e = cats.entry(x["category"].as_str().unwrap_or("?").to_string()).or_default();
+                e.0 += 1;
+                e.1 += usize::from(x["proposed"] == true);
+            }
+            eprintln!("recognised (found, proposed): {cats:?}; summary {}", r["summary"]);
+            let (mut taken, mut failed, mut no_take_out) = (0, 0, Vec::new());
+            for x in r["recognised"].as_array().into_iter().flatten().filter(|x| x["proposed"] == true) {
+                if x["take_out"].is_null() {
+                    no_take_out.push(format!("{} {}: {}", x["category"], x["face"], x["reason"].as_str().unwrap_or("")));
+                    continue;
+                }
+                if s.execute("geometry.face.absorb", &x["take_out"]["params"]).is_ok() {
+                    taken += 1;
+                } else {
+                    failed += 1;
+                }
+            }
+            eprintln!("take-outs: {taken} taken, {failed} failed; without one: {no_take_out:?}");
+            let _ = s.execute("geometry.check", &json!({"size": size, "mark": false}));
+            let collapsed =
+                s.execute("geometry.edge.collapse", &json!({"from_check": true})).map(|r| r["collapsed"].as_array().map_or(0, Vec::len)).unwrap_or(0);
+            let merged = s
+                .execute("geometry.faces.merge.same_surface", &json!({"body": body}))
+                .map(|r| r["merged"].as_array().map_or(0, Vec::len))
+                .unwrap_or(0);
+            let left = s.execute("geometry.check", &json!({"size": size, "mark": false})).unwrap();
+            let mut kinds: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+            for f in left["findings"].as_array().into_iter().flatten() {
+                *kinds.entry(f["kind"].as_str().unwrap_or("?").to_string()).or_default() += 1;
+            }
+            eprintln!("edges collapsed {collapsed}, same-surface merges {merged}; check after: {kinds:?}");
+            eprintln!("simplified: {} | auto: {}", tet(&mut s), hex(&mut s));
+            // The B-rep route: the proposed features (holes too) and the check's faces deleted
+            // and healed (SolidCraft's Delete Face).
+            let mut d = open();
+            let design = d.design.clone().unwrap();
+            let mut faces: Vec<String> = r["recognised"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|x| x["proposed"] == true)
+                .filter_map(|x| x["face"].as_str().map(String::from))
+                .collect();
+            for f in check["findings"].as_array().into_iter().flatten() {
+                if matches!(f["kind"].as_str(), Some("small_face" | "sliver_face")) {
+                    for name in f["faces"].as_array().into_iter().flatten().filter_map(|x| x.as_str()) {
+                        if !faces.iter().any(|g| g == name) {
+                            faces.push(name.to_string());
+                        }
+                    }
+                }
+            }
+            let v0 = design.source_body(&body).and_then(|b| b.measure().ok()).map(|m| m.volume).unwrap_or(f64::NAN);
+            let t = std::time::Instant::now();
+            match design.with_faces_deleted(&body, &faces) {
+                Ok(Ok(new)) => {
+                    let v1 = new.source_body(&body).and_then(|b| b.measure().ok()).map(|m| m.volume).unwrap_or(f64::NAN);
+                    let nf = new.source_body(&body).map(|b| b.faces().len()).unwrap_or(0);
+                    d.design = Some(std::sync::Arc::new(new));
+                    let left = d.execute("geometry.check", &json!({"size": size, "mark": false})).map(|c| c["summary"].clone()).unwrap_or_default();
+                    eprintln!(
+                        "deleted {} faces ({:.2} s): {nf} faces left, volume {v0:.1} -> {v1:.1} mm³ ({:+.3} %); check after: {left}",
+                        faces.len(),
+                        t.elapsed().as_secs_f64(),
+                        100.0 * (v1 - v0) / v0
+                    );
+                    eprintln!("B-rep simplified: {} | auto: {}", tet(&mut d), hex(&mut d));
+                }
+                Ok(Err(why)) => eprintln!("delete REFUSED ({} faces): {why}", faces.len()),
+                Err(e) => eprintln!("delete ERROR: {e}"),
             }
         }
     }

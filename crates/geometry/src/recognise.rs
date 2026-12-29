@@ -65,7 +65,8 @@ impl Shape {
                 own()
                     .filter(|(e, t)| {
                         let other = e.faces.iter().copied().find(|&g| g != face);
-                        let elsewhere = other.is_some_and(|g| !crate::partition::same_surface(Some(surface), surfaces.get(g as usize).copied().flatten(), tol));
+                        let elsewhere =
+                            other.is_some_and(|g| !crate::partition::same_surface(Some(surface), surfaces.get(g as usize).copied().flatten(), tol));
                         elsewhere && t.as_ref().is_ok_and(|t| t.turn <= SMOOTH_TURN)
                     })
                     .count()
