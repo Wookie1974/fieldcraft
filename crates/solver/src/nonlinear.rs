@@ -1130,7 +1130,10 @@ impl Run<'_> {
             self.force_scale = self.force_scale.max(current);
             self.moment_scale = self.moment_scale.max(moment);
         } else {
-            self.force_scale = self.converged_scale.max(current);
+            // What the parts press on each other with: a preloaded joint balances within itself, so
+            // no load, support or node's internal force has its size.
+            let pressed = e.contact.iter().flat_map(|c| &c.nodal_force).fold(0.0f64, |m, f| m.max(norm_inf(f)));
+            self.force_scale = self.converged_scale.max(current).max(pressed);
             self.moment_scale = self.converged_moment.max(moment);
         }
         self.problem.free_residual_at(e, lambda)
@@ -1411,7 +1414,9 @@ impl Run<'_> {
             }
             let r_old = std::mem::replace(&mut r, self.residual(&eval, lambda));
             let energy = (s * dot(&dq, &r_old)).abs();
-            let first = *first_energy.get_or_insert(energy);
+            // An extrapolated start's estimate is no less than the first correction's own work.
+            let first = if history.is_empty() { energy.max(first_energy.unwrap_or(0.0)) } else { first_energy.unwrap_or(energy) };
+            first_energy = Some(first);
             let moved = self.problem.diff_state(state0, &current);
             let (translated, rotated) = norm_inf_split(&moved, &self.rotation_eq);
             let reference = self.motion_references(translated.max(prescribed.0), rotated.max(prescribed.1));
@@ -2202,8 +2207,9 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
         let mut size = settings.initial_increment;
         let mut fast = 0usize;
         let mut last: Option<Evaluation> = None;
-        // The last converged increment's free motion and the change of the load factor over it.
-        let mut previous: Option<(Vec<f64>, f64)> = None;
+        // The last converged increment's free motion, the change of the load factor over it, and the
+        // work its energy criterion was measured against.
+        let mut previous: Option<(Vec<f64>, f64, Option<f64>)> = None;
         let max_increments = usize::try_from(settings.max_increments).unwrap_or(usize::MAX);
         fieldcraft_model::progress::stage("Load factor", Some(1.0), "");
         while t < 1.0 {
@@ -2227,10 +2233,13 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
             // the change of the load factor (so it turns with the load path).
             let mut predictor: Option<NonlinearState> = previous
                 .as_ref()
-                .filter(|(_, prev)| *prev != 0.0)
-                .map(|(dq, prev): &(Vec<f64>, f64)| run.problem.advance_state(&state, dq, change / prev, target_lambda));
+                .filter(|(_, prev, _)| *prev != 0.0)
+                .map(|(dq, prev, _)| run.problem.advance_state(&state, dq, change / prev, target_lambda));
             // Path-dependent materials start without one from the tangent predictor.
-            let mut predicted_energy = None;
+            let mut predicted_energy = previous
+                .as_ref()
+                .filter(|(_, prev, _)| *prev != 0.0)
+                .and_then(|(_, prev, energy)| energy.map(|e| e * (change / prev) * (change / prev)));
             if predictor.is_none() && path_dependent {
                 match run.tangent_predictor(&state, lambda, target_lambda) {
                     Ok(Some((p, energy))) => (predictor, predicted_energy) = (Some(p), Some(energy)),
@@ -2251,7 +2260,8 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
                 Ok(c) => {
                     // Loads with their own paths turn at their points independently: no
                     // extrapolation across one.
-                    previous = (settings.load_paths.is_empty() || target != turn).then(|| (run.problem.diff_state(&state, &c.state), change));
+                    previous =
+                        (settings.load_paths.is_empty() || target != turn).then(|| (run.problem.diff_state(&state, &c.state), change, c.energy));
                     // The increment's own Newton iterations size the next one (augmentations
                     // solve the same increment again).
                     let count = iterations.iter().filter(|i| i.augmentation == 0).count();

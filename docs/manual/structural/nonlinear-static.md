@@ -318,7 +318,7 @@ pressures with their current faces.
    | moment | largest residual moment | the largest moment seen, at least the force scale times L |
    | translation | largest translation of the correction | the increment's largest translation (or prescribed one), at least 10⁻¹² L |
    | rotation | largest rotation of the correction, in radians | the increment's largest rotation (or prescribed one), at least the translation reference over L |
-   | energy | work of the correction against the residual, s δq · r (N·m for both kinds) | that of the first iteration (Bathe & Cimento 1980) |
+   | energy | work of the correction against the residual, s δq · r (N·m for both kinds) | that of the first iteration (Bathe & Cimento 1980), and for an extrapolated start at least the previous increment's reference times the square of the ratio of their sizes |
 
    L is the diagonal of the model's bounding box. Force and moment share the `force` tolerance,
    translation and rotation the `displacement` tolerance; each iteration records the larger
@@ -326,7 +326,9 @@ pressures with their current faces.
    stiffness counts over L². Only coupled reference points carry rotations in a nonlinear step,
    so a model without them converges exactly as with one norm. With path-dependent materials an
    increment that starts within the force tolerance waives the energy criterion. With contact,
-   the force scale is that of the converged states, the loads and the current state.
+   the force scale is that of the converged states, the loads and the current state, and no less than
+   the largest contact force at a node (a preloaded joint balances within itself, without load or
+   support).
 5. **Adapt.** Two increments in a row that converge in at most four iterations let the next grow
    by half (up to `max_increment`); one that needs more than eight shrinks the next to three
    quarters. An increment is cut back to a quarter of its size when an element inverts, the
