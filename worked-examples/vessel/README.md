@@ -74,3 +74,24 @@ What is not known is why the loads were off. The report does not say.
 
 An earlier version of this page had two stress components swapped in the comparison script on the
 slanted gauge lines. FieldCraft's order is xx, yy, zz, xy, xz, yz.
+
+## Open it in the app
+
+The joint of the two cylinders needs a curved mesh that the block form cannot make. Inside this folder, the
+pressure case:
+
+```
+SAVE=vessel.fieldcraft FC=... python3 v.py
+```
+
+1. *File, Open*, choose `vessel.fieldcraft`.
+2. In the browser, open *Results* and click **Sp**; choose *Von Mises stress* as the contour.
+3. Evaluate tab, **Reactions**, Sets **fix**: the force along X is -3,771 lbf. By hand: the pressure on the closed
+   end, 50 x pi x 4.9^2 = 3,771 lbf.
+4. Evaluate tab, **Probe**, Step **Sp**, Points (-15, 4.95, 0), far from the nozzle: 2,378 psi around the cylinder and
+   1,283 psi along it. By hand: 50 x 4.9 / 0.1 = 2,450 and half of it, 1,225.
+5. The highest stress, 23,935 psi, lies on the line where the two shells meet. It is not a real stress: that line is
+   inside the wall. Click a node one wall thickness away instead.
+
+**What to take from it.** Check a model where the answer is known, far from the detail, before you believe it
+at the detail.

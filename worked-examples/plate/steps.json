@@ -1,0 +1,554 @@
+[
+ {
+  "command": "model.units",
+  "params": {
+   "system": "mm-t-s-N-MPa"
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Plate",
+   "kind": "hex20",
+   "corners": [
+    [
+     0,
+     0,
+     -5
+    ],
+    [
+     2000,
+     0,
+     -5
+    ],
+    [
+     2000,
+     495,
+     -5
+    ],
+    [
+     0,
+     495,
+     -5
+    ],
+    [
+     0,
+     0,
+     5
+    ],
+    [
+     2000,
+     0,
+     5
+    ],
+    [
+     2000,
+     495,
+     5
+    ],
+    [
+     0,
+     495,
+     5
+    ]
+   ],
+   "divisions": [
+    30,
+    8,
+    1
+   ],
+   "faces": {
+    "6": "x0",
+    "4": "x1"
+   },
+   "edges": [
+    {
+     "corners": [
+      1,
+      4
+     ],
+     "name": "rim"
+    },
+    {
+     "corners": [
+      2,
+      3
+     ],
+     "name": "rim"
+    },
+    {
+     "corners": [
+      1,
+      2
+     ],
+     "name": "rim"
+    }
+   ],
+   "vertices": {
+    "1": "A",
+    "2": "B"
+   }
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Plate",
+   "kind": "hex20",
+   "corners": [
+    [
+     0,
+     495,
+     -5
+    ],
+    [
+     2000,
+     495,
+     -5
+    ],
+    [
+     2000,
+     505,
+     -5
+    ],
+    [
+     0,
+     505,
+     -5
+    ],
+    [
+     0,
+     495,
+     5
+    ],
+    [
+     2000,
+     495,
+     5
+    ],
+    [
+     2000,
+     505,
+     5
+    ],
+    [
+     0,
+     505,
+     5
+    ]
+   ],
+   "divisions": [
+    30,
+    1,
+    1
+   ],
+   "faces": {
+    "6": "x0",
+    "4": "x1"
+   },
+   "edges": [
+    {
+     "corners": [
+      1,
+      4
+     ],
+     "name": "rim"
+    },
+    {
+     "corners": [
+      2,
+      3
+     ],
+     "name": "rim"
+    }
+   ]
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Plate",
+   "kind": "hex20",
+   "corners": [
+    [
+     0,
+     505,
+     -5
+    ],
+    [
+     2000,
+     505,
+     -5
+    ],
+    [
+     2000,
+     1000,
+     -5
+    ],
+    [
+     0,
+     1000,
+     -5
+    ],
+    [
+     0,
+     505,
+     5
+    ],
+    [
+     2000,
+     505,
+     5
+    ],
+    [
+     2000,
+     1000,
+     5
+    ],
+    [
+     0,
+     1000,
+     5
+    ]
+   ],
+   "divisions": [
+    30,
+    8,
+    1
+   ],
+   "faces": {
+    "6": "x0",
+    "4": "x1"
+   },
+   "edges": [
+    {
+     "corners": [
+      1,
+      4
+     ],
+     "name": "rim"
+    },
+    {
+     "corners": [
+      2,
+      3
+     ],
+     "name": "rim"
+    },
+    {
+     "corners": [
+      3,
+      4
+     ],
+     "name": "rim"
+    }
+   ]
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Plate",
+   "kind": "hex20",
+   "corners": [
+    [
+     0,
+     495,
+     5
+    ],
+    [
+     2000,
+     495,
+     5
+    ],
+    [
+     2000,
+     505,
+     5
+    ],
+    [
+     0,
+     505,
+     5
+    ],
+    [
+     0,
+     495,
+     50
+    ],
+    [
+     2000,
+     495,
+     50
+    ],
+    [
+     2000,
+     505,
+     50
+    ],
+    [
+     0,
+     505,
+     50
+    ]
+   ],
+   "divisions": [
+    30,
+    1,
+    2
+   ],
+   "faces": {
+    "6": "x0",
+    "4": "x1"
+   }
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Plate",
+   "kind": "hex20",
+   "corners": [
+    [
+     0,
+     495,
+     -50
+    ],
+    [
+     2000,
+     495,
+     -50
+    ],
+    [
+     2000,
+     505,
+     -50
+    ],
+    [
+     0,
+     505,
+     -50
+    ],
+    [
+     0,
+     495,
+     -5
+    ],
+    [
+     2000,
+     495,
+     -5
+    ],
+    [
+     2000,
+     505,
+     -5
+    ],
+    [
+     0,
+     505,
+     -5
+    ]
+   ],
+   "divisions": [
+    30,
+    1,
+    2
+   ],
+   "faces": {
+    "6": "x0",
+    "4": "x1"
+   }
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "all",
+   "geometry": [
+    {
+     "body": "Plate"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "x0",
+   "geometry": [
+    {
+     "body": "Plate",
+     "face": "x0"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "x1",
+   "geometry": [
+    {
+     "body": "Plate",
+     "face": "x1"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "rim",
+   "geometry": [
+    {
+     "body": "Plate",
+     "edge": "rim"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "A",
+   "geometry": [
+    {
+     "body": "Plate",
+     "vertex": "A"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "B",
+   "geometry": [
+    {
+     "body": "Plate",
+     "vertex": "B"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.material.create",
+  "params": {
+   "name": "Steel",
+   "elastic": {
+    "type": "isotropic",
+    "young": 210000,
+    "poisson": 0.3
+   }
+  }
+ },
+ {
+  "command": "model.section.create",
+  "params": {
+   "name": "plate",
+   "set": "all",
+   "material": "Steel",
+   "kind": {
+    "type": "solid"
+   }
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "rim",
+   "type": "displacement",
+   "target": {
+    "set": "rim"
+   },
+   "values": [
+    null,
+    null,
+    0,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "cornerA",
+   "type": "displacement",
+   "target": {
+    "set": "A"
+   },
+   "values": [
+    0,
+    0,
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "cornerB",
+   "type": "displacement",
+   "target": {
+    "set": "B"
+   },
+   "values": [
+    null,
+    0,
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "command": "model.load.create",
+  "params": {
+   "name": "push_x0",
+   "type": "pressure",
+   "set": "x0",
+   "magnitude": 1
+  }
+ },
+ {
+  "command": "model.load.create",
+  "params": {
+   "name": "push_x1",
+   "type": "pressure",
+   "set": "x1",
+   "magnitude": 1
+  }
+ },
+ {
+  "command": "model.step.create",
+  "params": {
+   "name": "Buckling",
+   "procedure": {
+    "type": "buckle",
+    "modes": 3
+   },
+   "boundary_conditions": [
+    "rim",
+    "cornerA",
+    "cornerB"
+   ],
+   "loads": [
+    "push_x0",
+    "push_x1"
+   ]
+  }
+ },
+ {
+  "command": "solve.buckle",
+  "params": {
+   "step": "Buckling"
+  }
+ }
+]

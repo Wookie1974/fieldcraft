@@ -8,15 +8,14 @@ sources are cited, not copied.
 
 ## How to use them
 
-- **Build one by hand.** The portal frame, the runway beam, the bolted bracket and the heated plate
-  have a section *Build it in the app*: ten to twelve numbered steps with the buttons and fields as
-  the app names them, what to read at the end, and why each number is what it is. Start with the
-  runway beam, the shortest.
-- **Open a finished one.** The others are too large to type. Run the script with `SAVE` set and open
-  the file with *File, Open*:
-  `SAVE=panel.fieldcraft FC=target/ci/fieldcraft-cli python3 limit.py 24`. A script that solves
-  several models keeps the last one. The *Results* branch of the browser lists the solved steps;
-  click one to see it, choose the contour in the results panel, and click the model to read a node.
+- **Build one by hand.** Seven examples have a section *Build it in the app*: nine to thirteen numbered
+  steps with the buttons and fields as the app names them, what to read at the end, and why each number
+  is what it is. A good order: the runway beam (shortest), the portal frame, the bolted bracket, the
+  heated plate, the stiffened plate (buckling), the panel (yielding), the pin in a hole (contact).
+- **Open a finished one.** The tower and the vessel are too large to type. Their section *Open it in the app*
+  says how to make the file, what to click and which values to find.
+  Any other script saves its model too: run it with `SAVE=name.fieldcraft`. A script that solves several
+  models keeps the last one.
 - `steps.json` in a folder is the same model as a script: `fieldcraft-cli run steps.json --results`.
   `steps.py` turns it into the numbered steps.
 

@@ -40,3 +40,21 @@ up and down. The paper leaves most vertical motions out of its model (a Guyan re
 raises exactly those three; the last column does the same and lands on the paper's values. Beams
 with shear flexibility (`timoshenko`) give frequencies 7 to 8 % lower: the paper leaves shear out,
 a real frame does not.
+
+## Open it in the app
+
+The frame has 180 joints and 279 members, too many to type. Inside this folder:
+
+```
+SAVE=tower.fieldcraft FC=... python3 -c "from tower import *; run(model()[0])"
+```
+
+1. *File, Open*, choose `tower.fieldcraft`.
+2. In the browser, open *Results* and click **F**. The results panel lists twelve modes.
+3. Click mode 1: 0.263 Hz, the whole building leaning over. Tick *Animate*.
+4. Click mode 2, 0.756 Hz: one floor in the upper half stands still. Mode 3, 1.306 Hz, has two such floors.
+5. Click mode 6, 2.451 Hz: the floors move up and down instead of sideways. This is one of the three modes that
+   the paper's model raises by leaving vertical motion out.
+
+**What to take from it.** Before comparing a frequency with a source, compare the shape. Number 6 here and
+number 6 in the paper are the same motion at different frequencies, and numbers 7 and 8 have swapped places.

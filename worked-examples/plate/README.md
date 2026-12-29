@@ -25,3 +25,45 @@ the buckling stress settles.
 
 FieldCraft does not take beams in buckling steps yet (#694) and says so, so the stiffener could
 not be modelled as a beam.
+
+## Build it in the app
+
+The plate and its stiffener as five blocks of solids that share their faces. Lengths in mm, stresses in MPa.
+
+1. Tools tab, **Units**: Unit system **mm-t-s-N-MPa**
+2. Mesh tab, Volume menu, **Mesh Block**, 5 times:
+   - Body **Plate**; Element **hex20**; Corners (0, 0, -5), (2000, 0, -5), (2000, 495, -5), (0, 495, -5), (0, 0, 5), (2000, 0, 5), (2000, 495, 5), (0, 495, 5); Divisions (30, 8, 1); Face names: Face 6 (4-1-5-8) **x0**; Face 4 (2-3-7-6) **x1**; Curved and named edges: corners 1 to 4, named rim; corners 2 to 3, named rim; corners 1 to 2, named rim; Corner names: Corner 1 **A**; Corner 2 **B**
+   - Body **Plate**; Element **hex20**; Corners (0, 495, -5), (2000, 495, -5), (2000, 505, -5), (0, 505, -5), (0, 495, 5), (2000, 495, 5), (2000, 505, 5), (0, 505, 5); Divisions (30, 1, 1); Face names: Face 6 (4-1-5-8) **x0**; Face 4 (2-3-7-6) **x1**; Curved and named edges: corners 1 to 4, named rim; corners 2 to 3, named rim
+   - Body **Plate**; Element **hex20**; Corners (0, 505, -5), (2000, 505, -5), (2000, 1000, -5), (0, 1000, -5), (0, 505, 5), (2000, 505, 5), (2000, 1000, 5), (0, 1000, 5); Divisions (30, 8, 1); Face names: Face 6 (4-1-5-8) **x0**; Face 4 (2-3-7-6) **x1**; Curved and named edges: corners 1 to 4, named rim; corners 2 to 3, named rim; corners 3 to 4, named rim
+   - Body **Plate**; Element **hex20**; Corners (0, 495, 5), (2000, 495, 5), (2000, 505, 5), (0, 505, 5), (0, 495, 50), (2000, 495, 50), (2000, 505, 50), (0, 505, 50); Divisions (30, 1, 2); Face names: Face 6 (4-1-5-8) **x0**; Face 4 (2-3-7-6) **x1**
+   - Body **Plate**; Element **hex20**; Corners (0, 495, -50), (2000, 495, -50), (2000, 505, -50), (0, 505, -50), (0, 495, -5), (2000, 495, -5), (2000, 505, -5), (0, 505, -5); Divisions (30, 1, 2); Face names: Face 6 (4-1-5-8) **x0**; Face 4 (2-3-7-6) **x1**
+3. Geometry tab, **Set**, 6 times:
+   - Name **all**; click the body **Plate**
+   - Name **x0**; click the three faces at x = 0
+   - Name **x1**; click the three faces at x = 2000
+   - Name **rim**; click the lower edge all round the plate
+   - Name **A**; click the corner at (0, 0, -5)
+   - Name **B**; click the corner at (2000, 0, -5)
+4. Model workspace, Materials tab, **Material**: Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
+5. Materials tab, **Section**: Name **plate**; Region **all**; Material **Steel**; Kind: Type **Solid**
+6. Loads & BCs tab, **Support**, 3 times:
+   - Name **rim**; Type **Displacement**; Set **rim**; Values (empty, empty, 0, empty, empty, empty)
+   - Name **cornerA**; Type **Displacement**; Set **A**; Values (0, 0, empty, empty, empty, empty)
+   - Name **cornerB**; Type **Displacement**; Set **B**; Values (empty, 0, empty, empty, empty, empty)
+7. Loads & BCs tab, **Load**, 2 times:
+   - Name **push_x0**; Type **Pressure**; Region **x0**; Pressure **1**
+   - Name **push_x1**; Type **Pressure**; Region **x1**; Pressure **1**
+8. Steps tab, **Step**: Name **Buckling**; Procedure: Type **Buckling**; Modes **3**; Boundary conditions rim, cornerA, cornerB; Loads push_x0, push_x1
+9. Steps tab, **Solve**: Step **Buckling**
+
+**What to read.** The results panel lists the modes. The first load factor is 173.5: the plate buckles at
+173.5 MPa, where the theory for this cross-section has 173.2. Its shape is one half-wave with the
+stiffener bending in the middle. The next two, 310 and 323, are far above.
+
+**Why these numbers.** The pressure is 1 MPa, so the load factor is the stress itself. The five blocks
+join because their divisions agree where they touch. The support holds only the lower edge line, so
+the plate can turn there and can get thicker as it is pressed. Try holding the whole edge faces
+instead: the plate then cannot thicken at its rim, and this mesh gives 166 MPa.
+
+**If a warning says that loads and reactions differ:** the two pressures balance each other, so the
+supports carry nothing and the ratio means nothing (#2000).

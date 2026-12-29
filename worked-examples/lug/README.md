@@ -37,3 +37,57 @@ diameters are not wide yet.
 
 **Bug found.** With 300 or more elements the ±45° case stopped with "the residual grows" although it
 was nearly solved. Issue #2064, fixed by pull request #2065.
+
+## Build it in the app
+
+One case: the steel-like plate, five hole diameters wide. Half of it, in plane stress, 1 mm thick, with
+a hole of 1 mm. Lengths in mm, stresses in MPa. Ten blocks; the last four are the pin.
+
+1. Tools tab, **Units**: Unit system **mm-t-s-N-MPa**
+2. Mesh tab, Volume menu, **Mesh Block**, 10 times:
+   - Body **Plate**; Element **quad4**; Corners (0.5, 0, 0), (2.5, 0, 0), (2.5, 2.5, 0), (0.3, 0.4, 0); Divisions (20, 30); Bias (12, 1); Curved and named edges: corners 4 to 1, arc about (0, 0, 0), named hole; corners 1 to 2, named mid
+   - Body **Plate**; Element **quad4**; Corners (0.3, 0.4, 0), (2.5, 2.5, 0), (0, 2.5, 0), (0, 0.5, 0); Divisions (20, 30); Bias (12, 1); Curved and named edges: corners 4 to 1, arc about (0, 0, 0), named hole
+   - Body **Plate**; Element **quad4**; Corners (0, 0.5, 0), (0, 2.5, 0), (-2.5, 2.5, 0), (-0.3, 0.4, 0); Divisions (20, 30); Bias (12, 1); Curved and named edges: corners 4 to 1, arc about (0, 0, 0), named hole
+   - Body **Plate**; Element **quad4**; Corners (-0.3, 0.4, 0), (-2.5, 2.5, 0), (-2.5, 0, 0), (-0.5, 0, 0); Divisions (20, 30); Bias (12, 1); Curved and named edges: corners 4 to 1, arc about (0, 0, 0), named hole; corners 3 to 4, named mid
+   - Body **Plate**; Element **quad4**; Corners (2.5, 0, 0), (10, 0, 0), (10, 2.5, 0), (2.5, 2.5, 0); Divisions (15, 30); Curved and named edges: corners 1 to 2, named mid
+   - Body **Plate**; Element **quad4**; Corners (-10, 0, 0), (-2.5, 0, 0), (-2.5, 2.5, 0), (-10, 2.5, 0); Divisions (15, 30); Curved and named edges: corners 1 to 2, named mid; corners 4 to 1, named end
+   - Body **Pin**; Element **quad4**; Corners (0.12, 0, 0), (0.5, 0, 0), (0.3, 0.4, 0), (0.072, 0.096, 0); Divisions (15, 30); Curved and named edges: corners 2 to 3, arc about (0, 0, 0), named rim; corners 4 to 1, arc about (0, 0, 0), named core; corners 1 to 2, named mid; Merge distance **0**
+   - Body **Pin**; Element **quad4**; Corners (0.072, 0.096, 0), (0.3, 0.4, 0), (0, 0.5, 0), (0, 0.12, 0); Divisions (15, 30); Curved and named edges: corners 2 to 3, arc about (0, 0, 0), named rim; corners 4 to 1, arc about (0, 0, 0), named core; Merge distance **0**
+   - Body **Pin**; Element **quad4**; Corners (0, 0.12, 0), (0, 0.5, 0), (-0.3, 0.4, 0), (-0.072, 0.096, 0); Divisions (15, 30); Curved and named edges: corners 2 to 3, arc about (0, 0, 0), named rim; corners 4 to 1, arc about (0, 0, 0), named core; Merge distance **0**
+   - Body **Pin**; Element **quad4**; Corners (-0.072, 0.096, 0), (-0.3, 0.4, 0), (-0.5, 0, 0), (-0.12, 0, 0); Divisions (15, 30); Curved and named edges: corners 2 to 3, arc about (0, 0, 0), named rim; corners 4 to 1, arc about (0, 0, 0), named core; corners 3 to 4, named mid; Merge distance **0**
+3. Geometry tab, **Set**, 2 times:
+   - Name **plate**; click the body **Plate**
+   - Name **pin**; click the body **Pin**
+4. Mesh workspace, Mesh tab, Edit group, **Merge**: Set **pin**
+5. Geometry tab, **Set**, 5 times:
+   - Name **hole**; click the four arcs of the hole, on the plate
+   - Name **rim**; click the four outer arcs of the pin
+   - Name **core**; click the four inner arcs of the pin
+   - Name **end**; click the edge at x = -10
+   - Name **line**; click every edge on y = 0, of the plate and of the pin
+6. Model workspace, Materials tab, **Material**, 2 times:
+   - Name **Plate**; Elasticity: Type **Isotropic**; Young's modulus **57890**; Poisson's ratio **0.31**
+   - Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
+7. Materials tab, **Section**, 2 times:
+   - Name **plate**; Region **plate**; Material **Plate**; Kind: Type **Plane stress**; Thickness **1**
+   - Name **pin**; Region **pin**; Material **Steel**; Kind: Type **Plane stress**; Thickness **1**
+8. Interactions tab, Contact group, **Pair**: Name **fit**; Main surface **rim**; Secondary surface **hole**
+9. Loads & BCs tab, **Support**, 3 times:
+   - Name **half**; Type **Displacement**; Set **line**; Values (empty, 0, empty, empty, empty, empty)
+   - Name **axle**; Type **Displacement**; Set **core**; Values (0, 0, empty, empty, empty, empty)
+   - Name **pull**; Type **Displacement**; Set **end**; Values (-0.01, empty, empty, empty, empty, empty)
+10. Steps tab, **Step**: Name **Pull**; Procedure: Type **Nonlinear static**; Nonlinear geometry **off**; Initial increment **1**; Iterations per increment **60**; Boundary conditions half, axle, pull
+11. Steps tab, **Solve**: Step **Pull**
+12. Results workspace, Evaluate tab, **Reactions**: Step **Pull**; Sets end
+13. Evaluate tab, **Probe**: Step **Pull**; Set **hole**
+
+**What to read.** The reaction of the set *end* along X is -91.65 N, so the whole plate is pulled with
+183.3 N, and the bearing stress is 183.3 / (1 x 1) = 183.3 MPa. In the probe of the hole the largest
+principal stress is 226.4 MPa. Their ratio is 1.235; NASA has 1.22.
+
+**Why these numbers.** The pin's blocks have merge distance 0, or they would grow together with the
+plate where they touch. Step 4 then joins the four parts of the pin to each other. The corners
+(0.3, 0.4) lie on the circle of radius 0.5 exactly; rounded ones are refused (#2184). The solve needs
+more than the usual 16 iterations, so the step allows 60.
+
+**Picking hole and rim:** they lie on top of each other. Hide the other body in the browser first.

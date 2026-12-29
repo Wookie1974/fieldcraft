@@ -1,0 +1,835 @@
+[
+ {
+  "command": "model.units",
+  "params": {
+   "system": "mm-t-s-N-MPa"
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Plate",
+   "kind": "quad4",
+   "corners": [
+    [
+     0.5,
+     0,
+     0
+    ],
+    [
+     2.5,
+     0,
+     0
+    ],
+    [
+     2.5,
+     2.5,
+     0
+    ],
+    [
+     0.3,
+     0.4,
+     0
+    ]
+   ],
+   "divisions": [
+    20,
+    30
+   ],
+   "bias": [
+    12,
+    1
+   ],
+   "edges": [
+    {
+     "corners": [
+      4,
+      1
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     },
+     "name": "hole"
+    },
+    {
+     "corners": [
+      1,
+      2
+     ],
+     "name": "mid"
+    }
+   ]
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Plate",
+   "kind": "quad4",
+   "corners": [
+    [
+     0.3,
+     0.4,
+     0
+    ],
+    [
+     2.5,
+     2.5,
+     0
+    ],
+    [
+     0,
+     2.5,
+     0
+    ],
+    [
+     0,
+     0.5,
+     0
+    ]
+   ],
+   "divisions": [
+    20,
+    30
+   ],
+   "bias": [
+    12,
+    1
+   ],
+   "edges": [
+    {
+     "corners": [
+      4,
+      1
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     },
+     "name": "hole"
+    }
+   ]
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Plate",
+   "kind": "quad4",
+   "corners": [
+    [
+     0,
+     0.5,
+     0
+    ],
+    [
+     0,
+     2.5,
+     0
+    ],
+    [
+     -2.5,
+     2.5,
+     0
+    ],
+    [
+     -0.3,
+     0.4,
+     0
+    ]
+   ],
+   "divisions": [
+    20,
+    30
+   ],
+   "bias": [
+    12,
+    1
+   ],
+   "edges": [
+    {
+     "corners": [
+      4,
+      1
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     },
+     "name": "hole"
+    }
+   ]
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Plate",
+   "kind": "quad4",
+   "corners": [
+    [
+     -0.3,
+     0.4,
+     0
+    ],
+    [
+     -2.5,
+     2.5,
+     0
+    ],
+    [
+     -2.5,
+     0,
+     0
+    ],
+    [
+     -0.5,
+     0,
+     0
+    ]
+   ],
+   "divisions": [
+    20,
+    30
+   ],
+   "bias": [
+    12,
+    1
+   ],
+   "edges": [
+    {
+     "corners": [
+      4,
+      1
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     },
+     "name": "hole"
+    },
+    {
+     "corners": [
+      3,
+      4
+     ],
+     "name": "mid"
+    }
+   ]
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Plate",
+   "kind": "quad4",
+   "corners": [
+    [
+     2.5,
+     0,
+     0
+    ],
+    [
+     10,
+     0,
+     0
+    ],
+    [
+     10,
+     2.5,
+     0
+    ],
+    [
+     2.5,
+     2.5,
+     0
+    ]
+   ],
+   "divisions": [
+    15,
+    30
+   ],
+   "edges": [
+    {
+     "corners": [
+      1,
+      2
+     ],
+     "name": "mid"
+    }
+   ]
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Plate",
+   "kind": "quad4",
+   "corners": [
+    [
+     -10,
+     0,
+     0
+    ],
+    [
+     -2.5,
+     0,
+     0
+    ],
+    [
+     -2.5,
+     2.5,
+     0
+    ],
+    [
+     -10,
+     2.5,
+     0
+    ]
+   ],
+   "divisions": [
+    15,
+    30
+   ],
+   "edges": [
+    {
+     "corners": [
+      1,
+      2
+     ],
+     "name": "mid"
+    },
+    {
+     "corners": [
+      4,
+      1
+     ],
+     "name": "end"
+    }
+   ]
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Pin",
+   "kind": "quad4",
+   "corners": [
+    [
+     0.12,
+     0.0,
+     0
+    ],
+    [
+     0.5,
+     0,
+     0
+    ],
+    [
+     0.3,
+     0.4,
+     0
+    ],
+    [
+     0.072,
+     0.096,
+     0
+    ]
+   ],
+   "divisions": [
+    15,
+    30
+   ],
+   "edges": [
+    {
+     "corners": [
+      2,
+      3
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     },
+     "name": "rim"
+    },
+    {
+     "corners": [
+      4,
+      1
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     },
+     "name": "core"
+    },
+    {
+     "corners": [
+      1,
+      2
+     ],
+     "name": "mid"
+    }
+   ],
+   "merge": 0
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Pin",
+   "kind": "quad4",
+   "corners": [
+    [
+     0.072,
+     0.096,
+     0
+    ],
+    [
+     0.3,
+     0.4,
+     0
+    ],
+    [
+     0,
+     0.5,
+     0
+    ],
+    [
+     0.0,
+     0.12,
+     0
+    ]
+   ],
+   "divisions": [
+    15,
+    30
+   ],
+   "edges": [
+    {
+     "corners": [
+      2,
+      3
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     },
+     "name": "rim"
+    },
+    {
+     "corners": [
+      4,
+      1
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     },
+     "name": "core"
+    }
+   ],
+   "merge": 0
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Pin",
+   "kind": "quad4",
+   "corners": [
+    [
+     0.0,
+     0.12,
+     0
+    ],
+    [
+     0,
+     0.5,
+     0
+    ],
+    [
+     -0.3,
+     0.4,
+     0
+    ],
+    [
+     -0.072,
+     0.096,
+     0
+    ]
+   ],
+   "divisions": [
+    15,
+    30
+   ],
+   "edges": [
+    {
+     "corners": [
+      2,
+      3
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     },
+     "name": "rim"
+    },
+    {
+     "corners": [
+      4,
+      1
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     },
+     "name": "core"
+    }
+   ],
+   "merge": 0
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Pin",
+   "kind": "quad4",
+   "corners": [
+    [
+     -0.072,
+     0.096,
+     0
+    ],
+    [
+     -0.3,
+     0.4,
+     0
+    ],
+    [
+     -0.5,
+     0,
+     0
+    ],
+    [
+     -0.12,
+     0.0,
+     0
+    ]
+   ],
+   "divisions": [
+    15,
+    30
+   ],
+   "edges": [
+    {
+     "corners": [
+      2,
+      3
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     },
+     "name": "rim"
+    },
+    {
+     "corners": [
+      4,
+      1
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     },
+     "name": "core"
+    },
+    {
+     "corners": [
+      3,
+      4
+     ],
+     "name": "mid"
+    }
+   ],
+   "merge": 0
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "plate",
+   "geometry": [
+    {
+     "body": "Plate"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "pin",
+   "geometry": [
+    {
+     "body": "Pin"
+    }
+   ]
+  }
+ },
+ {
+  "command": "mesh.node.merge",
+  "params": {
+   "set": "pin"
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "hole",
+   "geometry": [
+    {
+     "body": "Plate",
+     "edge": "hole"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "rim",
+   "geometry": [
+    {
+     "body": "Pin",
+     "edge": "rim"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "core",
+   "geometry": [
+    {
+     "body": "Pin",
+     "edge": "core"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "end",
+   "geometry": [
+    {
+     "body": "Plate",
+     "edge": "end"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "line",
+   "geometry": [
+    {
+     "body": "Plate",
+     "edge": "mid"
+    },
+    {
+     "body": "Pin",
+     "edge": "mid"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.material.create",
+  "params": {
+   "name": "Plate",
+   "elastic": {
+    "type": "isotropic",
+    "young": 57890,
+    "poisson": 0.31
+   }
+  }
+ },
+ {
+  "command": "model.material.create",
+  "params": {
+   "name": "Steel",
+   "elastic": {
+    "type": "isotropic",
+    "young": 210000,
+    "poisson": 0.3
+   }
+  }
+ },
+ {
+  "command": "model.section.create",
+  "params": {
+   "name": "plate",
+   "set": "plate",
+   "material": "Plate",
+   "kind": {
+    "type": "plane_stress",
+    "thickness": 1
+   }
+  }
+ },
+ {
+  "command": "model.section.create",
+  "params": {
+   "name": "pin",
+   "set": "pin",
+   "material": "Steel",
+   "kind": {
+    "type": "plane_stress",
+    "thickness": 1
+   }
+  }
+ },
+ {
+  "command": "interaction.contact.pair",
+  "params": {
+   "name": "fit",
+   "main": "rim",
+   "secondary": "hole"
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "half",
+   "type": "displacement",
+   "target": {
+    "set": "line"
+   },
+   "values": [
+    null,
+    0,
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "axle",
+   "type": "displacement",
+   "target": {
+    "set": "core"
+   },
+   "values": [
+    0,
+    0,
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "pull",
+   "type": "displacement",
+   "target": {
+    "set": "end"
+   },
+   "values": [
+    -0.01,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "command": "model.step.create",
+  "params": {
+   "name": "Pull",
+   "procedure": {
+    "type": "nonlinear_static",
+    "nonlinear_geometry": false,
+    "initial_increment": 1,
+    "max_iterations": 60
+   },
+   "boundary_conditions": [
+    "half",
+    "axle",
+    "pull"
+   ],
+   "loads": []
+  }
+ },
+ {
+  "command": "solve.nonlinear",
+  "params": {
+   "step": "Pull"
+  }
+ },
+ {
+  "command": "results.reactions",
+  "params": {
+   "step": "Pull",
+   "sets": [
+    "end"
+   ]
+  }
+ },
+ {
+  "command": "solve.probe",
+  "params": {
+   "step": "Pull",
+   "set": "hole"
+  }
+ }
+]

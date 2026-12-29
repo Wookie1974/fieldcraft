@@ -1,7 +1,7 @@
 """steps.json -> the same steps in the app's words: tab, button, field names from the command list"""
 import json,sys
 C={x['id']:x for x in (lambda d:d if isinstance(d,list) else d['commands'])(json.load(open(sys.argv[2])))}
-WHERE={"mesh.node.add":"Mesh workspace, Mesh tab, **Add Node**","mesh.member.create":"Mesh tab, **Straight Member**","mesh.block":"Mesh tab, Volume menu, **Mesh Block**","model.set.create":"Geometry tab, **Set**","model.material.create":"Model workspace, Materials tab, **Material**","model.section.create":"Materials tab, **Section**","model.spring.create":"Interactions tab, **Spring**","model.boundary_condition.create":"Loads & BCs tab, **Support**","model.load.create":"Loads & BCs tab, **Load**","model.step.create":"Steps tab, **Step**","solve.static":"Steps tab, **Solve**","results.reactions":"Results workspace, Evaluate tab, **Reactions**","solve.probe":"Evaluate tab, **Probe**","model.units":"Tools tab, **Units**"}
+WHERE={"mesh.node.add":"Mesh workspace, Mesh tab, **Add Node**","mesh.member.create":"Mesh tab, **Straight Member**","mesh.block":"Mesh tab, Volume menu, **Mesh Block**","model.set.create":"Geometry tab, **Set**","model.material.create":"Model workspace, Materials tab, **Material**","model.section.create":"Materials tab, **Section**","model.spring.create":"Interactions tab, **Spring**","model.boundary_condition.create":"Loads & BCs tab, **Support**","model.load.create":"Loads & BCs tab, **Load**","model.step.create":"Steps tab, **Step**","solve.static":"Steps tab, **Solve**","results.reactions":"Results workspace, Evaluate tab, **Reactions**","solve.probe":"Evaluate tab, **Probe**","model.units":"Tools tab, **Units**","mesh.node.merge":"Mesh workspace, Mesh tab, Edit group, **Merge**","interaction.contact.pair":"Interactions tab, Contact group, **Pair**","solve.buckle":"Steps tab, **Solve**","solve.nonlinear":"Steps tab, **Solve**"}
 def props(s):
     """the properties of a schema and of the alternatives in it"""
     out=[]
@@ -40,7 +40,7 @@ def show(s,v):
             out.append(('%s: '%t if set(x)-{'set','dof'} else '')+'; '.join(show(f or {},x))); continue
         if isinstance(x,list):
             if x and isinstance(x[0],list): out.append('%s %s'%(t,', '.join('(%s)'%', '.join(num(c) for c in p) for p in x)))
-            elif x and isinstance(x[0],dict): out.append('%s: %s'%(t,'; '.join((r.get('body','')+' '+r.get('edge',r.get('face','')) if 'body' in r else 'corners %s to %s named %s'%(*r['corners'],r['name'])) for r in x)))
+            elif x and isinstance(x[0],dict): out.append('%s: %s'%(t,'; '.join((r.get('body','')+' '+r.get('edge',r.get('face','')) if 'body' in r else 'corners %s to %s%s%s'%(*r['corners'],', arc about (%s)'%', '.join(num(c) for c in r['arc']['center']) if 'arc' in r else '',', named %s'%r['name'] if 'name' in r else '')) for r in x)))
             elif x and all(isinstance(c,int) and not isinstance(c,bool) for c in x) and k in('nodes','elements'): out.append('%s, Ids: %s'%({'nodes':'Nodes','elements':'Elements'}[k],runs(x)))
             else: out.append('%s %s'%(t,'(%s)'%', '.join('empty' if c is None else num(c) for c in x) if not x or not isinstance(x[0],str) else ', '.join(x)))
             continue

@@ -1,0 +1,441 @@
+[
+ {
+  "command": "model.units",
+  "params": {
+   "system": "in-lbf-s-psi"
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Panel",
+   "kind": "hex20",
+   "corners": [
+    [
+     2,
+     0,
+     0
+    ],
+    [
+     12,
+     0,
+     0
+    ],
+    [
+     12,
+     12,
+     0
+    ],
+    [
+     1.2,
+     1.6,
+     0
+    ],
+    [
+     2,
+     0,
+     0.0446
+    ],
+    [
+     12,
+     0,
+     0.0446
+    ],
+    [
+     12,
+     12,
+     0.0446
+    ],
+    [
+     1.2,
+     1.6,
+     0.0446
+    ]
+   ],
+   "divisions": [
+    10,
+    12,
+    1
+   ],
+   "edges": [
+    {
+     "corners": [
+      4,
+      1
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    {
+     "corners": [
+      8,
+      5
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0.0446
+      ]
+     }
+    }
+   ],
+   "bias": [
+    6,
+    1,
+    1
+   ],
+   "faces": {
+    "1": "middle",
+    "3": "y0"
+   }
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Panel",
+   "kind": "hex20",
+   "corners": [
+    [
+     1.2,
+     1.6,
+     0
+    ],
+    [
+     12,
+     12,
+     0
+    ],
+    [
+     0,
+     12,
+     0
+    ],
+    [
+     0,
+     2,
+     0
+    ],
+    [
+     1.2,
+     1.6,
+     0.0446
+    ],
+    [
+     12,
+     12,
+     0.0446
+    ],
+    [
+     0,
+     12,
+     0.0446
+    ],
+    [
+     0,
+     2,
+     0.0446
+    ]
+   ],
+   "divisions": [
+    10,
+    12,
+    1
+   ],
+   "edges": [
+    {
+     "corners": [
+      4,
+      1
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    {
+     "corners": [
+      8,
+      5
+     ],
+     "arc": {
+      "center": [
+       0,
+       0,
+       0.0446
+      ]
+     }
+    }
+   ],
+   "bias": [
+    6,
+    1,
+    1
+   ],
+   "faces": {
+    "1": "middle",
+    "5": "x0"
+   }
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Panel",
+   "kind": "hex20",
+   "corners": [
+    [
+     0,
+     12,
+     0
+    ],
+    [
+     12,
+     12,
+     0
+    ],
+    [
+     12,
+     29,
+     0
+    ],
+    [
+     0,
+     29,
+     0
+    ],
+    [
+     0,
+     12,
+     0.0446
+    ],
+    [
+     12,
+     12,
+     0.0446
+    ],
+    [
+     12,
+     29,
+     0.0446
+    ],
+    [
+     0,
+     29,
+     0.0446
+    ]
+   ],
+   "divisions": [
+    12,
+    8,
+    1
+   ],
+   "faces": {
+    "1": "middle",
+    "6": "x0",
+    "5": "top"
+   }
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "all",
+   "geometry": [
+    {
+     "body": "Panel"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "x0",
+   "geometry": [
+    {
+     "body": "Panel",
+     "face": "x0"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "y0",
+   "geometry": [
+    {
+     "body": "Panel",
+     "face": "y0"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "middle",
+   "geometry": [
+    {
+     "body": "Panel",
+     "face": "middle"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "top",
+   "geometry": [
+    {
+     "body": "Panel",
+     "face": "top"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.material.create",
+  "params": {
+   "name": "Aluminium",
+   "elastic": {
+    "type": "isotropic",
+    "young": 10500000.0,
+    "poisson": 0.3333
+   },
+   "plastic": {
+    "type": "bilinear",
+    "yield_stress": 50000
+   }
+  }
+ },
+ {
+  "command": "model.section.create",
+  "params": {
+   "name": "sheet",
+   "set": "all",
+   "material": "Aluminium",
+   "kind": {
+    "type": "solid"
+   }
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "sx",
+   "type": "displacement",
+   "target": {
+    "set": "x0"
+   },
+   "values": [
+    0,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "sy",
+   "type": "displacement",
+   "target": {
+    "set": "y0"
+   },
+   "values": [
+    null,
+    0,
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "sz",
+   "type": "displacement",
+   "target": {
+    "set": "middle"
+   },
+   "values": [
+    null,
+    null,
+    0,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "pull",
+   "type": "displacement",
+   "target": {
+    "set": "top"
+   },
+   "values": [
+    null,
+    0.4,
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "command": "model.step.create",
+  "params": {
+   "name": "Collapse",
+   "procedure": {
+    "type": "nonlinear_static",
+    "nonlinear_geometry": false,
+    "initial_increment": 0.05,
+    "max_increment": 0.05,
+    "max_iterations": 30
+   },
+   "boundary_conditions": [
+    "sx",
+    "sy",
+    "sz",
+    "pull"
+   ],
+   "loads": []
+  }
+ },
+ {
+  "command": "solve.nonlinear",
+  "params": {
+   "step": "Collapse"
+  }
+ },
+ {
+  "command": "results.reactions",
+  "params": {
+   "step": "Collapse",
+   "sets": [
+    "top"
+   ]
+  }
+ }
+]
