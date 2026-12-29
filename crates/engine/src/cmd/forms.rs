@@ -990,6 +990,17 @@ pub const LOAD: &[Field] = &[
                 &[LOAD_SET, xyz("vector", "Force per volume", D::ForcePerVolume).help("A body force per unit volume, X, Y and Z components.").req()],
             ),
             variant(
+                "line_load",
+                "Line load",
+                &[
+                    reference("set", "Region", C::Set).help("The beams and trusses the load lies on.").req(),
+                    xyz("vector", "Force per length", D::Of(Quantity::ForcePerLength)).help("Force per length, X, Y and Z components.").req(),
+                    choice("per", "Per length", &[("length", "Of the member"), ("projected", "Seen along the load")])
+                        .help("Of the member: per metre along it, as cladding or pipes weigh. Seen along the load: per metre of the member's projection across the load, as snow is given per metre of plan; a member along the load gets none.")
+                        .def("\"length\""),
+                ],
+            ),
+            variant(
                 "pipe_pressure",
                 "Pipe pressure",
                 &[
@@ -1135,7 +1146,7 @@ pub const LOAD: &[Field] = &[
             ),
         ],
     )
-    .help("What kind of load: forces, pressures, gravity, hydrostatic, bearing and remote loads, heat, electromagnetic sources and more.")
+    .help("What kind of load: forces, pressures, line loads, gravity, hydrostatic, bearing and remote loads, heat, electromagnetic sources and more.")
     .req()
     .def("\"force\""),
     reference("amplitude", "Amplitude", C::Amplitude)
