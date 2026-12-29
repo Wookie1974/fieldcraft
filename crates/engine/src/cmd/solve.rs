@@ -405,7 +405,7 @@ fn largest_stress(model: &fieldcraft_model::Model, r: &StaticResult) -> Value {
 /// The force the springs and elastic connectors to the ground hold the model with, which is no
 /// node's reaction; `None` without one.
 fn ground_total(model: &fieldcraft_model::Model, r: &StaticResult) -> Result<Option<[f64; 3]>> {
-    let rows = super::results::ground_rows(model, r, None, [0.0; 3])?;
+    let rows = super::results::ground_rows(model, r, None, super::results::Lever::new(model, &r.step, [0.0; 3]))?;
     let mut total = [0.0; 3];
     for row in &rows {
         for (sum, v) in total.iter_mut().zip(row["force"].as_array().into_iter().flatten()) {
