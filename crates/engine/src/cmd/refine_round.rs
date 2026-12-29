@@ -51,18 +51,45 @@ fn kt(s: &mut Session, nominal: f64, z_lo: f64, z_hi: f64) -> Result<(f64, usize
     let side = near([5.0, 0.0, zmax]);
     e(s.execute("model.set.create", &json!({"name": "c", "nodes": [c]})))?;
     e(s.execute("model.set.create", &json!({"name": "side", "nodes": [side]})))?;
-    e(s.execute("model.boundary_condition.create", &json!({"name": "Axial", "type": "displacement", "target": {"set": "top"}, "values": [null, null, 0.0]})))?;
-    e(s.execute("model.boundary_condition.create", &json!({"name": "Pin", "type": "displacement", "target": {"set": "c"}, "values": [0.0, 0.0, 0.0]})))?;
-    e(s.execute("model.boundary_condition.create", &json!({"name": "Turn", "type": "displacement", "target": {"set": "side"}, "values": [null, 0.0, 0.0]})))?;
-    e(s.execute("model.load.create", &json!({"name": "Pull", "type": "force", "target": {"set": "bottom"}, "vector": [0.0, 0.0, -1000.0]})))?;
+    e(s.execute("model.boundary_condition.create", &json!({"name": "Axial", "type": "displacement", "target": {"set": "top"}, "values": [null, null, 0.0, null, null, null]})))?;
+    e(s.execute("model.boundary_condition.create", &json!({"name": "Pin", "type": "displacement", "target": {"set": "c"}, "values": [0.0, 0.0, 0.0, null, null, null]})))?;
+    e(s.execute("model.boundary_condition.create", &json!({"name": "Turn", "type": "displacement", "target": {"set": "side"}, "values": [null, 0.0, 0.0, null, null, null]})))?;
+    // The end face (z = 0) by its geometry, so the force is split by area, not per node.
+    let end: Vec<Value> = s
+        .design
+        .as_ref()
+        .map(|d| {
+            d.bodies
+                .iter()
+                .flat_map(|b| {
+                    b.faces().iter().zip(b.face_surfaces().unwrap_or_default()).filter_map(|(f, srf)| match srf {
+                        Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) if normal[2].abs() > 1.0 - 1e-9 && point[2].abs() < 1e-6 => {
+                            Some(json!({"body": b.name, "face": f.name}))
+                        }
+                        _ => None,
+                    }).collect::<Vec<_>>()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    e(s.execute("model.set.create", &json!({"name": "end", "geometry": end})))?;
+    e(s.execute("model.load.create", &json!({"name": "Pull", "type": "force", "target": {"set": "end"}, "vector": [0.0, 0.0, -1000.0]})))?;
     e(s.execute("model.step.create", &json!({"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Axial", "Pin", "Turn"], "loads": ["Pull"]})))?;
     let r = e(s.execute("solve.static", &json!({})))?;
     let region: Vec<u32> = nodes.iter().filter(|(_, p)| p[2] >= z_lo && p[2] <= z_hi).map(|(l, _)| *l).collect();
-    let p = e(s.execute("solve.probe", &json!({"step": "Load", "nodes": region})))?;
     let mut peak = f64::NEG_INFINITY;
-    let list = p.as_object().and_then(|o| o.values().find(|v| v.as_array().is_some_and(|a| a.first().is_some_and(|x| x.get("principal").is_some())))).cloned();
-    for n in list.as_ref().and_then(Value::as_array).into_iter().flatten() {
+    let mut all: Vec<Value> = Vec::new();
+    let mut p = Value::Null;
+    for chunk in region.chunks(10000) {
+        p = e(s.execute("solve.probe", &json!({"step": "Load", "nodes": chunk})))?;
+        let list = p.as_object().and_then(|o| o.values().find(|v| v.as_array().is_some_and(|a| a.first().is_some_and(|x| x.get("principal").is_some())))).cloned();
+        all.extend(list.and_then(|l| l.as_array().cloned()).unwrap_or_default());
+    }
+    for n in &all {
         if let Some(v) = n["principal"][0].as_f64() {
+            if v > peak && std::env::var_os("FC_PEAKS").is_some() {
+                eprintln!("    peak so far {v:.2} at node {} {:?} vm {}", n["node"], n["node"].as_u64().and_then(|l| s.model.node(l as u32)).map(|x| x.xyz.map(|c| (c * 1e4).round() / 10.0)), n["von_mises"]);
+            }
             peak = peak.max(v);
         }
     }
@@ -107,34 +134,57 @@ fn refine_round() {
         }
         eprintln!("concentration faces: {}", faces.len());
         let (z_lo, z_hi) = if name == "stepped-shaft" { (44.0, 56.0) } else { (52.0, 68.0) };
-        let runs: Vec<(String, Vec<(&str, Value)>)> = vec![
-            ("tet10 default".into(), vec![("mesh.tet.generate", json!({"order": 2}))]),
+        let mut runs: Vec<(String, Vec<(&str, Value)>)> = vec![
+            ("tet10 default".into(), vec![("mesh.tet.generate", json!({"order": "quadratic"}))]),
             ("hex8 auto default".into(), vec![("mesh.cells", json!({"default": "auto"}))]),
             ("hex20 auto default".into(), vec![("mesh.cells", json!({"default": "auto", "order": 2}))]),
-            ("tet10 size 2".into(), vec![("mesh.tet.generate", json!({"order": 2, "size": 2}))]),
+            ("tet10 size 2".into(), vec![("mesh.tet.generate", json!({"order": "quadratic", "size": 2}))]),
+            ("tet10 size 5".into(), vec![("mesh.tet.generate", json!({"order": "quadratic", "size": 5}))]),
+            ("tet10 size 4".into(), vec![("mesh.tet.generate", json!({"order": "quadratic", "size": 4}))]),
+            ("tet10 size 3".into(), vec![("mesh.tet.generate", json!({"order": "quadratic", "size": 3}))]),
+            ("tet10 size 1.5".into(), vec![("mesh.tet.generate", json!({"order": "quadratic", "size": 1.5}))]),
+            ("tet4 default".into(), vec![("mesh.tet.generate", json!({}))]),
+            ("tet10 default exact midside".into(), vec![("mesh.tet.generate", json!({"order": "quadratic", "project_midside": true}))]),
             ("hex20 auto size 2".into(), vec![("mesh.cells", json!({"default": "auto", "order": 2, "size": 2}))]),
             ("hex20 auto size 1".into(), vec![("mesh.cells", json!({"default": "auto", "order": 2, "size": 1}))]),
             (
                 "tet10 local 0.4 at the concentration".into(),
-                vec![("mesh.size.set", json!({"name": "Fillet", "size": 0.4, "faces": faces.clone()})), ("mesh.tet.generate", json!({"order": 2}))],
+                vec![("mesh.size.set", json!({"name": "Fillet", "size": 0.4, "faces": faces.clone()})), ("mesh.tet.generate", json!({"order": "quadratic"}))],
             ),
             (
                 "hex20 auto local 0.4".into(),
                 vec![("mesh.size.set", json!({"name": "Fillet", "size": 0.4, "faces": faces.clone()})), ("mesh.cells", json!({"default": "auto", "order": 2}))],
             ),
             (
+                "hex extrude local 0.4".into(),
+                vec![("mesh.size.set", json!({"name": "Fillet", "size": 0.4, "faces": faces.clone()})), ("mesh.hex.generate", json!({"method": "extrude"}))],
+            ),
+            (
+                "hex extrude local 1".into(),
+                vec![("mesh.size.set", json!({"name": "Fillet", "size": 1.0, "faces": faces.clone()})), ("mesh.hex.generate", json!({"method": "extrude"}))],
+            ),
+            (
                 "tet10 local 0.2".into(),
-                vec![("mesh.size.set", json!({"name": "Fillet", "size": 0.2, "faces": faces.clone()})), ("mesh.tet.generate", json!({"order": 2}))],
+                vec![("mesh.size.set", json!({"name": "Fillet", "size": 0.2, "faces": faces.clone()})), ("mesh.tet.generate", json!({"order": "quadratic"}))],
             ),
         ];
+        if let Ok(keep) = std::env::var("FC_RUNS") {
+            runs.retain(|(l, _)| keep.split(',').any(|k| l == k));
+        }
         for (label, steps) in runs {
             let mut s = open();
             let t = std::time::Instant::now();
             let mut ok = true;
             let mut note = String::new();
             for (id, p) in steps {
-                match s.execute(id, &p) {
+                let ts = std::time::Instant::now();
+                let res = s.execute(id, &p);
+                eprintln!("  {id} took {:.1} s", ts.elapsed().as_secs_f64());
+                match res {
                     Ok(r) => {
+                        if id == "mesh.hex.generate" {
+                            note = format!("{} el, SJ {}, {}", r["elements"], r["bodies"][0]["quality"]["min_scaled_jacobian"], short(&r["bodies"][0]["method"], 40));
+                        }
                         if id.starts_with("mesh.cells") {
                             note = short(&json!(r["cells"].as_array().into_iter().flatten().map(|c| c["method"].clone()).collect::<Vec<_>>()), 80);
                         }
@@ -150,7 +200,19 @@ fn refine_round() {
                 continue;
             }
             match kt(&mut s, nominal, z_lo, z_hi) {
-                Ok((k, n)) => eprintln!("{label}: Kt {k:.3} ({n} el, {:.1} s) {note}", t.elapsed().as_secs_f64()),
+                Ok((k, n)) => {
+                    eprintln!("{label}: Kt {k:.3} ({n} el, {:.1} s) {note}", t.elapsed().as_secs_f64());
+                    if let Ok(c) = s.execute("results.contour", &json!({"step": "Load", "field": "max_principal"})) {
+                        let node = c["contour"]["range"]["max"]["node"].as_u64().unwrap_or(0) as u32;
+                        let at = s.model.node(node).map(|n| n.xyz.map(|x| (x * 1e4).round() / 10.0));
+                        eprintln!("  global max principal {} at node {node} {:?}", c["contour"]["range"]["max"]["value"], at);
+                        let p = s.execute("solve.probe", &json!({"step": "Load", "nodes": [node], "elements": true}));
+                        eprintln!("  probe {}", p.map(|v| short(&v, 1500)).unwrap_or_default());
+                    }
+                    if let Ok(q) = s.execute("mesh.quality", &json!({})) {
+                        eprintln!("  quality SJ min {} radius ratio {}", q["metrics"]["scaled_jacobian"]["min"], short(&q["metrics"]["radius_ratio"], 120));
+                    }
+                }
                 Err(e) => eprintln!("{label}: solve REFUSED {}", short(&json!(e), 300)),
             }
         }
