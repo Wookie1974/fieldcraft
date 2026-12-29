@@ -863,4 +863,108 @@ mod shell_round {
             }
         }
     }
+
+    /// Round 18 (30 Dec): (name, script, the axis whose held end is at its least, element size).
+    fn thin_parts() -> Vec<(&'static str, Vec<Value>, usize, f64)> {
+        let mut bracket = extrude("Bracket", json!([[0, 0], [60, 0], [60, 2], [2, 2], [2, 50], [0, 50]]), 30.0);
+        bracket.push(json!({"command": "solid.fillet", "params": {"edges": [[2, 2, 15]], "radius": 2}}));
+        bracket.push(json!({"command": "solid.fillet", "params": {"edges": [[0, 0, 15]], "radius": 4}}));
+        for z in [8.0, 22.0] {
+            bracket.push(json!({"command": "solid.cylinder", "params": {"base": [40, -1, z], "radius": 3, "height": 4, "axis": "Y", "operation": "cut", "targets": ["Bracket"]}}));
+        }
+        let boxed = vec![
+            json!({"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 300, "width": 60, "height": 60, "body_name": "Box"}}),
+            json!({"command": "solid.shell", "params": {"faces": [[0, 30, 30], [300, 30, 30]], "thickness": 3, "body": "Box"}}),
+        ];
+        let ribbed = extrude(
+            "Cover",
+            json!([[0, 0], [200, 0], [200, 3], [150, 3], [150, 18], [147, 18], [147, 3], [53, 3], [53, 18], [50, 18], [50, 3], [0, 3]]),
+            120.0,
+        );
+        let step = extrude("Step", json!([[0, 0], [200, 0], [200, 2], [100, 2], [100, 4], [0, 4]]), 40.0);
+        // Held: the bracket at its upright's top (the most y, so -1), the others at their least x or z.
+        vec![("sheet-bracket", bracket, 4, 2.0), ("box-section", boxed, 0, 3.0), ("ribbed-cover", ribbed, 2, 3.0), ("thickness-step", step, 0, 2.0)]
+    }
+
+    /// Clamp where `axis` is least (or most, for 4 meaning y at its most), gravity -y (or -z for a
+    /// part held at its least y), solve; returns the largest displacement in mm.
+    fn held_and_solved(s: &mut Session, axis: usize) -> Result<f64, String> {
+        let (k, most) = if axis == 4 { (1, true) } else { (axis, false) };
+        let pick = |x: f64, y: f64| if most { x.max(y) } else { x.min(y) };
+        let end = s.model.nodes().values().map(|n| n.xyz[k]).fold(if most { f64::NEG_INFINITY } else { f64::INFINITY }, pick);
+        let held: Vec<u32> = s.model.nodes().iter().filter(|(_, n)| (n.xyz[k] - end).abs() < 1e-7).map(|(l, _)| *l).collect();
+        s.execute("model.set.create", &json!({"name": "held", "nodes": held})).map_err(|e| e.to_string())?;
+        s.execute("model.boundary_condition.create", &json!({"name": "clamp", "type": "fixed", "target": {"set": "held"}})).map_err(|e| e.to_string())?;
+        s.execute("model.load.create", &json!({"name": "g", "type": "gravity", "acceleration": [0.0, -9810.0, 0.0]})).map_err(|e| e.to_string())?;
+        s.execute("model.step.create", &json!({"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["clamp"], "loads": ["g"]})).map_err(|e| e.to_string())?;
+        let r = s.execute("solve.static", &json!({})).map_err(|e| e.to_string().chars().take(300).collect::<String>())?;
+        // The reply is in the display units: millimetres here.
+        Ok(r["max_displacement"]["value"].as_f64().unwrap_or(f64::NAN))
+    }
+
+    #[test]
+    #[ignore = "fork-only shell round 2"]
+    fn shells_against_solids() {
+        let only = std::env::var("FC_PART").ok();
+        let steel = json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000.0, "poisson": 0.3}, "density": 7.85e-9});
+        for (name, script, axis, size) in thin_parts() {
+            if only.as_deref().is_some_and(|o| o != name) {
+                continue;
+            }
+            eprintln!("\n### {name}");
+            let (_d, mut native) = super::super::datum::tests::scripted(Value::Array(script));
+            let dir = crate::tests::TempDir::new();
+            let path = dir.path().join("part.step");
+            native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap()})).unwrap();
+            let open = || {
+                let mut s = Session::default();
+                s.execute("geometry.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+                s
+            };
+            // Shell: midsurface, quad4, a section per thickness.
+            let mut s = open();
+            let body = s.design.as_ref().unwrap().bodies[0].name.clone();
+            let shell = (|| -> Result<String, String> {
+                let mid = s.execute("geometry.midsurface", &json!({"name": "Mid", "body": body})).map_err(|e| format!("midsurface: {e}"))?;
+                let th: Vec<String> = mid["thicknesses"].as_array().into_iter().flatten().map(|x| x["thickness"].to_string()).collect();
+                let m = s.execute("mesh.shell", &json!({"size": size, "kind": "quad4"})).map_err(|e| format!("mesh.shell: {}", e.to_string().chars().take(300).collect::<String>()))?;
+                s.execute("model.material.create", &steel).map_err(|e| e.to_string())?;
+                for (k, t) in mid["thicknesses"].as_array().cloned().unwrap_or_default().iter().enumerate() {
+                    s.execute("model.set.create", &json!({"name": format!("t{k}"), "geometry": t["geometry"]})).map_err(|e| e.to_string())?;
+                    s.execute("model.section.create", &json!({"name": format!("S{k}"), "set": format!("t{k}"), "material": "Steel", "kind": {"type": "shell", "thickness": t["thickness"]}}))
+                        .map_err(|e| e.to_string())?;
+                }
+                let check = s.execute("model.check", &json!({})).map_err(|e| e.to_string())?;
+                let diags: Vec<String> = check["diagnostics"].as_array().into_iter().flatten().map(|d| d["message"].as_str().unwrap_or("").chars().take(140).collect()).collect();
+                let u = held_and_solved(&mut s, axis)?;
+                Ok(format!(
+                    "{} sheets, thickness {}, {} el ({} quads, {} tris), free edges {}, SJ min {}, pieces {}; check {:?}; max |u| {u:.5} mm",
+                    mid["sheets"].as_array().map_or(0, Vec::len),
+                    th.join("/"),
+                    m["elements"],
+                    m["quads"],
+                    m["triangles"],
+                    m["free_edges"],
+                    m["quality"]["scaled_jacobian"]["min"],
+                    pieces(&s),
+                    diags
+                ))
+            })();
+            eprintln!("shell: {}", shell.unwrap_or_else(|e| format!("FAILED {e}")));
+            // Solid reference: tet10 at the thickness, then half of it.
+            for h in [size, 0.5 * size] {
+                let mut d = open();
+                let solid = (|| -> Result<String, String> {
+                    let m = d.execute("mesh.tet.generate", &json!({"body": body, "size": h, "order": "quadratic"})).map_err(|e| e.to_string().chars().take(200).collect::<String>())?;
+                    d.execute("model.material.create", &steel).map_err(|e| e.to_string())?;
+                    d.execute("model.set.create", &json!({"name": "all", "geometry": [{"body": body}]})).map_err(|e| e.to_string())?;
+                    d.execute("model.section.create", &json!({"name": "Solid", "set": "all", "material": "Steel", "kind": {"type": "solid"}})).map_err(|e| e.to_string())?;
+                    let t = std::time::Instant::now();
+                    let u = held_and_solved(&mut d, axis)?;
+                    Ok(format!("{} tet10, max |u| {u:.5} mm ({:.0} s)", m["elements"], t.elapsed().as_secs_f64()))
+                })();
+                eprintln!("solid tet10 at {h}: {}", solid.unwrap_or_else(|e| format!("FAILED {e}")));
+            }
+        }
+    }
 }
