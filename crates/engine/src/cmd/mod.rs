@@ -1,5 +1,7 @@
 //! The command registry. Each area has its own module; [`ALL`] lists every command.
 
+#[cfg(test)]
+mod assembly_round;
 mod block;
 pub(crate) mod bond_find;
 mod cells;
