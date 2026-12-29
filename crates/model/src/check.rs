@@ -1871,6 +1871,7 @@ impl Model {
                     bodies.insert(entity.body.as_str());
                 }
             }
+            let owned: Vec<String> = bodies.iter().map(|b| (*b).to_string()).collect();
             let label = if !bodies.is_empty() {
                 let names: Vec<&str> = bodies.into_iter().collect();
                 format_names("body", "bodies", &names)
@@ -1881,7 +1882,7 @@ impl Model {
             } else {
                 format!("elements {}", first_labels(&elems))
             };
-            parts.push(ConnectedPart { label, elements: elems.len() });
+            parts.push(ConnectedPart { label, elements: elems.len(), bodies: owned });
         }
         ConnectedParts { parts, node_part, everything_touches }
     }
@@ -1927,8 +1928,16 @@ impl Model {
             .take(LISTED)
             .map(|part| {
                 let noun = if part.elements == 1 { "element" } else { "elements" };
+                // A loose body of an imported assembly (a clip, a label plate) is often best left
+                // out: say how.
+                let leave_out = if part.bodies.is_empty() {
+                    String::new()
+                } else {
+                    let list = part.bodies.iter().map(|b| format!("\"{b}\"")).collect::<Vec<_>>().join(", ");
+                    format!(", or leave it out of the analysis (mesh.clear {{\"bodies\": [{list}]}})")
+                };
                 format!(
-                    "{} ({} {noun}) is not connected to any active boundary condition: no shared node, tie, coupling, contact, spring or connector links it to a held part, so it can move as a rigid body and the stiffness is singular (tie it, hold it, or merge coincident nodes)",
+                    "{} ({} {noun}) is not connected to any active boundary condition: no shared node, tie, coupling, contact, spring or connector links it to a held part, so it can move as a rigid body and the stiffness is singular (tie it, hold it, or merge coincident nodes{leave_out})",
                     part.label, part.elements
                 )
             })
@@ -1951,6 +1960,8 @@ impl Model {
 struct ConnectedPart {
     label: String,
     elements: usize,
+    /// The design bodies its elements were meshed from (empty for elements of no body).
+    bodies: Vec<String>,
 }
 
 /// The structural mesh joined into parts ([`Model::connected_parts`]).
@@ -2230,6 +2241,7 @@ mod disconnected_part_tests {
         tagged.tag_element(2, tb).unwrap();
         let w = disconnected_warnings(&tagged);
         assert!(w.len() == 1 && w[0].contains("body `Pin` (1 element)"), "{w:?}");
+        assert!(w[0].contains(r#"leave it out of the analysis (mesh.clear {"bodies": ["Pin"]})"#), "{w:?}");
 
         // Tie connects part_b to part_a.
         let mut tied = two_part_model(Procedure::Static {});
