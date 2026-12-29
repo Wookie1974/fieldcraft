@@ -1043,7 +1043,9 @@ impl ResultsView {
         ResultsView {
             step: r.step().to_string(),
             deformed: true_scale || r.kind().modal().is_some() || harmonic,
-            scale: true_scale.then_some(1.0),
+            // A nonlinear static step's scale is automatic: true scale, or magnified when its
+            // displacements are small ([`magnified_scale`]); an explicit step's is true.
+            scale: (true_scale && !matches!(r.kind(), Kind::Static(_))).then_some(1.0),
             // None for a result without the field (a driven step has no nodal field at all).
             contour: Field::available(r).any(|f| f == contour).then_some(contour),
             bands: DEFAULT_BANDS,
@@ -1097,7 +1099,7 @@ pub fn true_scale(r: &StepResult) -> bool {
 /// displacement [`AUTO_FRACTION`] of the size; 0 when nothing moves.
 pub fn auto_scale(r: &StepResult, pick: Pick, size: f64) -> f64 {
     if true_scale(r) {
-        return 1.0;
+        return magnified_scale(r, size).unwrap_or(1.0);
     }
     let largest = match r.kind() {
         Kind::Harmonic(h) => {
@@ -1106,6 +1108,22 @@ pub fn auto_scale(r: &StepResult, pick: Pick, size: f64) -> f64 {
         _ => displacements(r, pick).map_or(0.0, |u| u.iter().map(|v| magnitude(*v)).filter(|m| m.is_finite()).fold(0.0, f64::max)),
     };
     if largest > 0.0 && size.is_finite() && size > 0.0 { AUTO_FRACTION * size / largest } else { 0.0 }
+}
+
+/// A nonlinear static step's displacements smaller than this fraction of the model's size are
+/// drawn magnified even though such a step is otherwise drawn at true scale ([`true_scale`]): at
+/// true scale they would be under a few pixels on screen, and the part would look unloaded.
+pub const SMALL_FRACTION: f64 = 0.01;
+
+/// The automatic scale of a nonlinear static step whose largest displacement (at its last
+/// increment, so every increment of an animation shares it) is under [`SMALL_FRACTION`] of the
+/// model's `size`: the factor that draws it [`AUTO_FRACTION`] of the size; `None` for larger
+/// displacements (drawn at true scale), no motion and any other result.
+pub fn magnified_scale(r: &StepResult, size: f64) -> Option<f64> {
+    let Kind::Static(s) = r.kind() else { return None };
+    s.nonlinear.as_ref()?;
+    let largest = s.displacement.iter().map(|v| magnitude(*v)).filter(|m| m.is_finite()).fold(0.0, f64::max);
+    (largest > 0.0 && size.is_finite() && size > 0.0 && largest < SMALL_FRACTION * size).then(|| AUTO_FRACTION * size / largest)
 }
 
 /// The shape of the mode `pick` asks for (from 1) of a frequency or buckling step's `modes`.

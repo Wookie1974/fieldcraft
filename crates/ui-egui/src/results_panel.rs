@@ -185,6 +185,8 @@ fn deformation(plot: &Plot) -> String {
     }
     let how = match plot.view.scale {
         _ if plot.scale == 1.0 && true_scale(&plot.result) => " (true scale)",
+        // A large-deformation result drawn magnified: its displacements are small.
+        None if true_scale(&plot.result) => " (auto: small displacements magnified)",
         None => " (auto)",
         Some(_) => "",
     };
@@ -927,7 +929,7 @@ fn deformation_rows(plot: &Plot, ui: &mut egui::Ui, run: &mut Vec<(&'static str,
     kit::row(ui, "Scale", |ui| {
         let mut auto = plot.view.scale.is_none();
         let tip = if true_scale(&plot.result) {
-            "Draw the displacements at true scale (they are large already)"
+            "Draw the displacements at true scale, or magnified when they are under 1 % of the model"
         } else {
             "Scale the largest displacement to a tenth of the model"
         };
@@ -944,6 +946,14 @@ fn deformation_rows(plot: &Plot, ui: &mut egui::Ui, run: &mut Vec<(&'static str,
             run.push(("results.deformed", json!({"scale": scale})));
         }
     });
+    // A magnified large-deformation result: true scale one click away.
+    if true_scale(&plot.result) && plot.view.deformed && plot.scale != 1.0 {
+        kit::row(ui, "", |ui| {
+            if kit::button(ui, "True scale", kit::Button::Normal).backing_on_hover_text("Draw the displacements as they are (× 1)").clicked() {
+                run.push(("results.deformed", json!({"scale": 1.0})));
+            }
+        });
+    }
     kit::row(ui, "Animate", |ui| {
         let mut animate = plot.view.animate;
         if kit::checkbox(ui, "", &mut animate)
