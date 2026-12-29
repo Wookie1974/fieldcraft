@@ -206,6 +206,15 @@ fn assembly_round() {
             .map(|d| d["message"].as_str().or(d.as_str()).unwrap_or("").chars().take(200).collect())
             .collect();
         eprintln!("model.check: {} errors; {}", check["errors"], diags.join(" | "));
+        // Leaving the loose bodies out, as the warning says.
+        let loose: Vec<String> = diags.iter().filter(|d| d.contains("not connected")).filter_map(|d| d.split('`').nth(1).map(String::from)).collect();
+        if !loose.is_empty() {
+            let full: Vec<String> = check["diagnostics"].as_array().into_iter().flatten().filter_map(|d| d["message"].as_str().or(d.as_str()).map(String::from)).filter(|d| d.contains("not connected")).collect();
+            eprintln!("  says: {}", full.join(" | ").chars().rev().take(160).collect::<String>().chars().rev().collect::<String>());
+            let c = s.execute("mesh.clear", &json!({"bodies": loose})).map(|r| short(&r["replaced"], 100)).unwrap_or_else(|e| e.to_string());
+            let again = s.execute("model.check", &json!({})).unwrap();
+            eprintln!("  mesh.clear {loose:?}: {c}; model.check after: {} diagnostics", again["diagnostics"].as_array().map_or(0, Vec::len));
+        }
         match s.execute("solve.static", &json!({})) {
             Ok(r) => {
                 let rx = s.execute("results.reactions", &json!({"step": "Load"})).ok();
