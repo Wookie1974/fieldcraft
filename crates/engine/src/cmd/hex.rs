@@ -2236,7 +2236,109 @@ mod coverage {
         (made, s.execute("mesh.cells", &p).map_err(|e| e.to_string()))
     }
 
+        /// Round 2 (29 Dec): more typical engineering parts, each through the structured hex mesher,
+    /// the octree mesher and mesh.cells (auto: hex where it fits, else tet).
+    fn parts_round2() -> Vec<(&'static str, Value)> {
+        let mut flange = vec![
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 50, "height": 12, "body_name": "Flange"}}),
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 12], "radius": 25, "height": 25, "operation": "join", "targets": ["Flange"]}}),
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, -1], "radius": 15, "height": 40, "operation": "cut", "targets": ["Flange"]}}),
+        ];
+        for k in 0..6 {
+            let a = std::f64::consts::PI / 3.0 * k as f64;
+            flange.push(json!({"command": "solid.cylinder", "params": {"base": [38.0 * a.cos(), 38.0 * a.sin(), -1], "radius": 5, "height": 14, "operation": "cut", "targets": ["Flange"]}}));
+        }
+        let shaft = |extra: Vec<Value>| -> Value {
+            let mut c = vec![
+                json!({"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 10, "height": 40, "body_name": "Shaft"}}),
+                json!({"command": "solid.cylinder", "params": {"base": [0, 0, 40], "radius": 15, "height": 40, "operation": "join", "targets": ["Shaft"]}}),
+                json!({"command": "solid.cylinder", "params": {"base": [0, 0, 80], "radius": 10, "height": 30, "operation": "join", "targets": ["Shaft"]}}),
+            ];
+            c.extend(extra);
+            Value::Array(c)
+        };
+        vec![
+            ("flange-hub", Value::Array(flange)),
+            ("shaft-plain", shaft(vec![])),
+            ("shaft-keyway", shaft(vec![json!({"command": "solid.box", "params": {"corner": [-2.5, 12, 50], "length": 5, "width": 4, "height": 20, "body_name": "Key"}}), json!({"command": "solid.combine", "params": {"target": "Shaft", "tools": ["Key"], "operation": "cut"}})])),
+            ("shaft-crosshole", shaft(vec![json!({"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 3, "height": 40, "body_name": "Pin"}}), json!({"command": "solid.move", "params": {"bodies": ["Pin"], "axis": [0, 1, 0], "angle": "90 deg"}}), json!({"command": "solid.move", "params": {"bodies": ["Pin"], "offset": [-20, 0, 60]}}), json!({"command": "solid.combine", "params": {"target": "Shaft", "tools": ["Pin"], "operation": "cut"}})])),
+            (
+                "housing-ribs",
+                json!([
+                    {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 100, "width": 60, "height": 40, "body_name": "Case"}},
+                    {"command": "solid.shell", "params": {"faces": [[50, 30, 40]], "thickness": 4, "body": "Case"}},
+                    {"command": "solid.box", "params": {"corner": [30, 4, 4], "length": 3, "width": 52, "height": 25, "body_name": "Rib1"}},
+                    {"command": "solid.box", "params": {"corner": [67, 4, 4], "length": 3, "width": 52, "height": 25, "body_name": "Rib2"}},
+                    {"command": "solid.combine", "params": {"target": "Case", "tools": ["Rib1", "Rib2"], "operation": "join"}}
+                ]),
+            ),
+            (
+                "housing-bosses",
+                json!([
+                    {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 100, "width": 60, "height": 40, "body_name": "Case"}},
+                    {"command": "solid.shell", "params": {"faces": [[50, 30, 40]], "thickness": 4, "body": "Case"}},
+                    {"command": "solid.cylinder", "params": {"base": [12, 12, 4], "radius": 6, "height": 36, "operation": "join", "targets": ["Case"]}},
+                    {"command": "solid.cylinder", "params": {"base": [88, 48, 4], "radius": 6, "height": 36, "operation": "join", "targets": ["Case"]}},
+                    {"command": "solid.cylinder", "params": {"base": [12, 12, 10], "radius": 2.5, "height": 31, "operation": "cut", "targets": ["Case"]}},
+                    {"command": "solid.cylinder", "params": {"base": [88, 48, 10], "radius": 2.5, "height": 31, "operation": "cut", "targets": ["Case"]}}
+                ]),
+            ),
+            (
+                "bracket-filleted",
+                json!([
+                    {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+                    {"command": "sketch.line", "params": {"points": [[0, 0], [60, 0], [60, 8], [8, 8], [8, 50], [0, 50]], "closed": true}},
+                    {"command": "sketch.finish", "params": {}},
+                    {"command": "solid.extrude", "params": {"distance": 40, "body_name": "Bracket"}},
+                    {"command": "solid.fillet", "params": {"edges": [[8, 8, 20]], "radius": 6}},
+                    {"command": "solid.fillet", "params": {"edges": [[0, 0, 20]], "radius": 10}}
+                ]),
+            ),
+        ]
+    }
+
     #[test]
+    #[ignore = "fork-only study"]
+    fn typical_parts_round2() {
+        for (name, script) in parts_round2() {
+            let (_d, mut native) = super::super::datum::tests::scripted(script);
+            let dir = crate::tests::TempDir::new();
+            let path = dir.path().join("part.step");
+            if let Err(e) = native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap()})) {
+                eprintln!("\n### {name}\nexport failed: {e}");
+                continue;
+            }
+            let open = || {
+                let mut s = Session::default();
+                s.execute("geometry.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+                s
+            };
+            let quality = |s: &mut Session| -> String {
+                let q = s.execute("mesh.quality", &json!({})).unwrap();
+                let sj = &q["metrics"]["scaled_jacobian"];
+                format!("SJmin={:.3} mean={:.3}", sj["min"].as_f64().unwrap_or(f64::NAN), sj["mean"].as_f64().unwrap_or(f64::NAN))
+            };
+            eprintln!("\n### {name}");
+            for (label, id, params) in [
+                ("hex auto", "mesh.hex.generate", json!({"order": 1})),
+                ("octree", "mesh.hex.octree", json!({})),
+                ("cells auto", "mesh.cells", json!({"default": "auto"})),
+            ] {
+                let mut s = open();
+                let t = std::time::Instant::now();
+                match s.execute(id, &params) {
+                    Ok(r) => {
+                        let method = r["description"].as_str().map(|d| d.chars().take(80).collect::<String>()).or_else(|| r["cells"][0]["method"].as_str().map(String::from)).unwrap_or_default();
+                        let why = r["cells"][0]["why"].as_str().unwrap_or("").chars().take(160).collect::<String>();
+                        eprintln!("{label}: OK {} el, {} ({:.1} s) [{method}] {why}", r["elements"], quality(&mut s), t.elapsed().as_secs_f64());
+                    }
+                    Err(e) => eprintln!("{label}: REFUSED ({:.1} s): {}", t.elapsed().as_secs_f64(), e.to_string().chars().take(300).collect::<String>()),
+                }
+            }
+        }
+    }
+
+#[test]
     #[ignore = "heavy: cargo xtask test --heavy (monthly heavy run)"]
     fn which_parts_the_hex_meshers_fit() {
         for (name, script) in parts() {
