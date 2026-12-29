@@ -1934,7 +1934,7 @@ impl Model {
                     String::new()
                 } else {
                     let list = part.bodies.iter().map(|b| format!("\"{b}\"")).collect::<Vec<_>>().join(", ");
-                    format!(", or leave it out of the analysis (mesh.clear {{\"bodies\": [{list}]}})")
+                    format!(", or leave it out of the analysis: mesh.clear {{\"bodies\": [{list}]}}, then take it out of the sets that name it")
                 };
                 format!(
                     "{} ({} {noun}) is not connected to any active boundary condition: no shared node, tie, coupling, contact, spring or connector links it to a held part, so it can move as a rigid body and the stiffness is singular (tie it, hold it, or merge coincident nodes{leave_out})",
@@ -2241,7 +2241,7 @@ mod disconnected_part_tests {
         tagged.tag_element(2, tb).unwrap();
         let w = disconnected_warnings(&tagged);
         assert!(w.len() == 1 && w[0].contains("body `Pin` (1 element)"), "{w:?}");
-        assert!(w[0].contains(r#"leave it out of the analysis (mesh.clear {"bodies": ["Pin"]})"#), "{w:?}");
+        assert!(w[0].contains(r#"leave it out of the analysis: mesh.clear {"bodies": ["Pin"]}, then take it out of the sets"#), "{w:?}");
 
         // Tie connects part_b to part_a.
         let mut tied = two_part_model(Procedure::Static {});

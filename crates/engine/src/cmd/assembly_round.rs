@@ -213,7 +213,15 @@ fn assembly_round() {
             eprintln!("  says: {}", full.join(" | ").chars().rev().take(160).collect::<String>().chars().rev().collect::<String>());
             let c = s.execute("mesh.clear", &json!({"bodies": loose})).map(|r| short(&r["replaced"], 100)).unwrap_or_else(|e| e.to_string());
             let again = s.execute("model.check", &json!({})).unwrap();
-            eprintln!("  mesh.clear {loose:?}: {c}; model.check after: {} diagnostics", again["diagnostics"].as_array().map_or(0, Vec::len));
+            eprintln!("  mesh.clear {loose:?}: {c}; model.check after: {}", short(&again["diagnostics"], 300));
+            let kept: Vec<Value> = bodies.iter().filter(|b| !loose.contains(b)).map(|b| json!({"body": b})).collect();
+            let set = s.execute("model.set.edit", &json!({"name": "all", "geometry": kept})).map(|_| "ok".to_string()).unwrap_or_else(|e| e.to_string());
+            let again = s.execute("model.check", &json!({})).unwrap();
+            eprintln!("  set `all` without them: {set}; model.check: {}", short(&again["diagnostics"], 300));
+            match s.execute("solve.static", &json!({})) {
+                Ok(r) => eprintln!("  solve without them: OK applied {}", r["applied_total"]),
+                Err(e) => eprintln!("  solve without them REFUSED: {}", short(&json!(e.to_string()), 300)),
+            }
         }
         match s.execute("solve.static", &json!({})) {
             Ok(r) => {
