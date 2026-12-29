@@ -1430,7 +1430,17 @@ impl Run<'_> {
                 .zip(&self.contact)
                 .zip(&c.evaluation.contact)
                 .fold(0.0f64, |m, ((i, l), s)| m.max(i.augmentation_error(&l.multipliers, s)));
-            if error <= contact::GAP_TOLERANCE {
+            let bound = self
+                .problem
+                .contacts
+                .iter()
+                .zip(&self.contact)
+                .zip(&c.evaluation.contact)
+                .fold(0.0f64, |m, ((i, l), s)| m.max(i.friction_bound_error(&l.multipliers, s)));
+            if std::env::var_os("FC_FRIC_DEBUG").is_some() {
+                eprintln!("AUG lambda {lambda:.4e} count {count} gap_err {error:.2e} bound_err {bound:.2e}");
+            }
+            if error <= contact::GAP_TOLERANCE && bound <= contact::FRICTION_BOUND_TOLERANCE {
                 return Ok(c);
             }
             if *count >= contact::MAX_AUGMENTATIONS {

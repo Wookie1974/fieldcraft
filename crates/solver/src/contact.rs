@@ -161,6 +161,16 @@ pub const GAP_TOLERANCE: f64 = 1e-5;
 /// help under proportional loading.
 pub const ENGAGED_BAND: f64 = 1e-3; // unit-factors: relative to the element's thickness
 
+/// Prototype (#2018): whether the friction's slip bound is frozen at μ λ_A per augmentation
+/// (`FC_FROZEN_BOUND` set) instead of following μ p_A.
+pub fn frozen_bound() -> bool {
+    std::env::var_os("FC_FROZEN_BOUND").is_some()
+}
+
+/// Prototype (#2018): the largest relative change of the frozen friction bound
+/// ([`Interface::friction_bound_error`]) at which the augmentations stop.
+pub const FRICTION_BOUND_TOLERANCE: f64 = 1e-3;
+
 /// Most augmentations of one increment.
 pub const MAX_AUGMENTATIONS: usize = 25;
 
@@ -1406,8 +1416,20 @@ impl Interface {
             let slip = total.get(i).copied().unwrap_or_default().map(|w| w / area);
             let trial: Vec3 = std::array::from_fn(|k| old[k] - along * normal[k] - eps * slip[k]);
             let mu = if committed.slipping.get(i).copied().unwrap_or(false) { law.kinetic_coefficient() } else { law.static_coefficient };
-            let (limit, size) = (mu * p, norm(trial));
-            let (traction, slipping, m) = if size <= limit {
+            // The slip bound: μ times the pressure, or with the bound frozen per augmentation μ
+            // times the node's multiplier (Tresca within an augmentation, Coulomb at the
+            // augmentations' fixed point), so that the slip tangent below is exact.
+            let bound = if frozen_bound() {
+                let frozen = committed.multipliers.get(i).copied().unwrap_or(0.0).max(0.0);
+                if std::env::var_os("FC_BOUND_MIN").is_some() { frozen.min(p) } else { frozen }
+            } else {
+                p
+            };
+            let (limit, size) = (mu * bound, norm(trial));
+            let (traction, slipping, m) = if !(limit > 0.0) {
+                // No bound yet (a node the last augmentation left without pressure): frictionless.
+                ([0.0; 3], true, [[0.0; 3]; 3])
+            } else if size <= limit {
                 (trial, false, std::array::from_fn(|k| std::array::from_fn(|l| if k == l { eps / area } else { 0.0 })))
             } else {
                 let dir = trial.map(|c| c / size);
@@ -1556,6 +1578,21 @@ impl Interface {
     /// How far the augmentation is from converged at `state`, computed with `multipliers`: the
     /// largest gap of a closed node, or the gap equivalent λ_A / ε_A of the multiplier an open
     /// node keeps, over the thickness of the element under the node.
+    /// With friction and the bound frozen per augmentation ([`frozen_bound`]): how far the bound
+    /// is from its fixed point, the largest |p_A − λ_A| over the closed nodes relative to the
+    /// largest pressure; 0 otherwise.
+    pub fn friction_bound_error(&self, multipliers: &[f64], state: &State) -> f64 {
+        if self.friction.is_none() || !frozen_bound() {
+            return 0.0;
+        }
+        let largest = state.pressure.iter().fold(0.0f64, |m, p| m.max(*p));
+        if !(largest > 0.0) {
+            return 0.0;
+        }
+        let worst = state.pressure.iter().enumerate().filter(|(_, p)| **p > 0.0).fold(0.0f64, |m, (i, p)| m.max((p - multipliers.get(i).copied().unwrap_or(0.0)).abs()));
+        worst / largest
+    }
+
     pub fn augmentation_error(&self, multipliers: &[f64], state: &State) -> f64 {
         let mut worst = 0.0f64;
         for i in 0..self.nodes.len() {
