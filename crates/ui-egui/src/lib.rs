@@ -708,6 +708,9 @@ pub struct ModelApp {
     /// Whether a fluid solve's monitor was live last frame (the Results tab, which draws it, comes up when it starts).
     monitor_shown: bool,
     external_fit: Option<(u64, usize, u64, Option<String>)>,
+    /// The native results plot's step, whether it is deformed and its scale, as last framed: a
+    /// change brings the deformed shape back into view when it has left it.
+    results_fit: Option<(String, bool, u64)>,
     external_bounds: Aabb3,
     external_clock: Option<(u64, f64, usize)>,
     external_display_error: Option<String>,
@@ -956,6 +959,7 @@ impl ModelApp {
             results_shown: false,
             monitor_shown: false,
             external_fit: None,
+            results_fit: None,
             external_bounds: Aabb3::EMPTY,
             external_clock: None,
             external_display_error: None,
@@ -3862,6 +3866,16 @@ impl ModelApp {
 
     /// Do the framing asked for ([`framing::Reframe`]) once there is something to frame; the
     /// viewport calls it when it knows its size and its overlays, before drawing.
+    /// A deformed shape drawn at another scale (a larger magnification, another step, the
+    /// deformed shape turned on) can leave the view: it is brought back in when it does.
+    fn refit_deformed(&mut self) {
+        let plotted = self.plot.1.as_ref().map(|p| (p.view.step.clone(), p.view.deformed, p.scale.to_bits()));
+        if plotted.is_some() && self.results_fit.is_some() && plotted != self.results_fit {
+            self.reframe = framing::Reframe::merge(self.reframe, framing::Reframe::IfOffscreen);
+        }
+        self.results_fit = plotted;
+    }
+
     pub(crate) fn apply_reframe(&mut self) {
         let Some(r) = self.reframe else { return };
         if self.external_drawn().is_none() && self.drawn_bounds().is_empty() {
@@ -3920,6 +3934,7 @@ impl ModelApp {
             }
         }
         self.external_fit = external;
+        self.refit_deformed();
         let shown = self.session.results_view.is_some() || self.external_fit.is_some();
         if shown && !self.results_shown {
             self.ui.select_tab(Tab::View);
@@ -6022,6 +6037,25 @@ mod tests {
         assert!(marked > 0 && marked < app.scene().1.tris.len(), "{marked}");
         app.run("mesh.quality.mark", json!({})).unwrap();
         assert_eq!(red(&mut app), 0);
+    }
+
+    /// Drawing the deformed shape at another scale asks for the view to be refitted when the
+    /// shape has left it; an unchanged plot asks for nothing.
+    #[test]
+    fn a_new_deformation_scale_refits_an_offscreen_shape() {
+        let mut app = ModelApp::new(Session::default());
+        app.run("file.sample", json!({"name": "cantilever"})).unwrap();
+        app.run("solve.run", json!({})).unwrap();
+        app.run("results.deformed", json!({"show": true, "scale": 1})).unwrap();
+        app.scene();
+        app.refit_deformed();
+        app.reframe = None;
+        app.refit_deformed();
+        assert_eq!(app.reframe, None, "nothing changed");
+        app.run("results.deformed", json!({"scale": 5000})).unwrap();
+        app.scene();
+        app.refit_deformed();
+        assert_eq!(app.reframe, Some(framing::Reframe::IfOffscreen));
     }
 
     /// Check Geometry's findings draw in the error colour (faces, and a dot at each over

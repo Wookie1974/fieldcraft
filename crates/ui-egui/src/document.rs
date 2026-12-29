@@ -80,6 +80,7 @@ impl ModelApp {
             results_shown: shown,
             monitor_shown,
             external_fit,
+            results_fit,
             external_bounds,
             external_clock,
             external_display_error,
@@ -213,6 +214,7 @@ impl ModelApp {
         *shown = results_shown;
         *monitor_shown = monitoring;
         *external_fit = None;
+        *results_fit = None;
         *external_bounds = fieldcraft_render::Aabb3::EMPTY;
         *external_clock = None;
         *external_display_error = None;
