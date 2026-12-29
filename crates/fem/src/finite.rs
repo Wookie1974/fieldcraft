@@ -94,7 +94,14 @@
 //! hex8 cube loses that stiffness at the same stretch). (With plasticity a fully plastic
 //! element may legitimately soften in such a mode, so the check is left to the global
 //! tangent's negative pivots.)
-//! Plane stress stays refused, with or without the modes.
+//!
+//! **Plane stress** (tri3, tri6, quad4 with or without the modes, quad8): the strain ε₃₃ (the
+//! stretch F₃₃ at finite strain) of each point is the one at which the three-dimensional
+//! material gives σ₃₃ = 0, and the tangent is condensed over it,
+//! c*_ab = c_ab − c_a3 c_3b / c_33 (E. A. de Souza Neto, D. Perić, D. R. J. Owen,
+//! *Computational Methods for Plasticity*, Wiley 2008, ch. 9, the nested iteration at the
+//! integration points). It takes every material as it is. The stretch is solved anew at every
+//! evaluation from the committed history (see `free_thickness`), so nothing more is stored.
 
 use crate::constitutive::{MaterialModel, Response, add_pressure, logarithmic_strain};
 use crate::dense::{Cholesky, Matrix, inverse3};
@@ -843,6 +850,55 @@ struct PlaneKinematics {
     fibre: Option<Fibre>,
 }
 
+/// Most local iterations for the thickness strain of a plane stress point.
+const MAX_THICKNESS_ITERATIONS: usize = 60;
+
+/// The thickness strain's iteration ends when |σ₃₃| is within this fraction of the largest
+/// stress component.
+const THICKNESS_TOLERANCE: f64 = 1e-12; // unit-factors: relative to the largest stress
+
+/// The largest change of the thickness strain in one local iteration.
+const MAX_THICKNESS_STEP: f64 = 0.5;
+
+/// The thickness strain y (ε₃₃ at small strain, the logarithm of the thickness stretch at finite
+/// strain) at which `response` has no stress through the thickness, and the response there with
+/// its tangent condensed. Newton's method on σ₃₃(y), whose slope is c₃₃ (+ 2 τ₃₃ at finite strain:
+/// the spatial tangent is that of the Lie derivative), kept between the largest y known to be in
+/// compression and the smallest in tension: a hardening table's corners cannot make it cycle.
+fn free_thickness(finite: bool, mut response: impl FnMut(f64) -> Result<Response>) -> Result<(f64, Response)> {
+    let (mut low, mut high) = (f64::NEG_INFINITY, f64::INFINITY);
+    let mut y = 0.0;
+    for _ in 0..MAX_THICKNESS_ITERATIONS {
+        let mut r = response(y)?;
+        let (s, c) = (r.stress[2], r.tangent[2][2]);
+        if !(s.is_finite() && c.is_finite()) {
+            break;
+        }
+        let largest = r.stress.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        // Round-off: of the stresses, and of a strain of order one times the stiffness.
+        let round_off = 4.0 * f64::EPSILON * c.abs();
+        if s.abs() <= THICKNESS_TOLERANCE * largest || s.abs() <= round_off || high - low <= 4.0 * f64::EPSILON * y.abs() {
+            if c <= 0.0 {
+                return Err(Error::Degenerate("a plane stress point has lost its stiffness through the thickness".into()));
+            }
+            let t = r.tangent;
+            r.tangent = std::array::from_fn(|a| std::array::from_fn(|b| if a == 2 || b == 2 { 0.0 } else { t[a][b] - t[a][2] * t[2][b] / c }));
+            r.stress[2] = 0.0;
+            return Ok((y, r));
+        }
+        if s > 0.0 {
+            high = y;
+        } else {
+            low = y;
+        }
+        let slope = if finite { c + 2.0 * s } else { c };
+        let step = if slope > 0.0 { -s / slope } else { -MAX_THICKNESS_STEP * s.signum() };
+        let next = y + step.clamp(-MAX_THICKNESS_STEP, MAX_THICKNESS_STEP);
+        y = if next > low && next < high { next } else { 0.5 * (low + high) };
+    }
+    Err(Error::Degenerate(format!("the thickness of a plane stress point did not settle in {MAX_THICKNESS_ITERATIONS} local iterations")))
+}
+
 /// One integration point of a 2D element in a nonlinear step: the total deformation gradient,
 /// det F_m, the reference position and the response.
 struct PlanePoint {
@@ -852,22 +908,39 @@ struct PlanePoint {
     response: Response,
 }
 
+impl PlaneKinematics {
+    /// The response of a plane stress point, its thickness strain and what follows from it (F₃₃, J)
+    /// set to those without stress through the thickness.
+    fn free_thickness(&mut self, m: &MaterialModel, small: bool, committed: &[f64], updated: &mut [f64]) -> Result<Response> {
+        let thermal = self.heat.stretch[2];
+        if small {
+            let mut strain = self.strain;
+            let (y, r) = free_thickness(false, |y| {
+                strain[2] = y;
+                m.small_strain(&strain, self.heat.temperature, committed, updated, true)
+            })?;
+            self.strain[2] = y;
+            self.f[2][2] = y + thermal;
+            return Ok(r);
+        }
+        let mut f = self.f;
+        let (y, r) = free_thickness(true, |y| {
+            f[2][2] = thermal * libm::exp(y);
+            m.response(&self.heat.mechanical(&f), self.heat.temperature, committed, updated)
+        })?;
+        self.f[2][2] = thermal * libm::exp(y);
+        self.j *= self.f[2][2];
+        Ok(r)
+    }
+}
+
 impl Plane<'_> {
-    fn check_nonlinear(&self, m: &MaterialModel, u: &[[f64; 2]], kin: Kinematics) -> Result<()> {
+    fn check_nonlinear(&self, m: &MaterialModel, u: &[[f64; 2]]) -> Result<()> {
         check_displacements(u, self.ty.nodes)?;
         if matches!(self.formulation, Formulation::Hybrid { .. }) && !m.is_decoupled() {
             return Err(Error::NotSupported(format!(
                 "hybrid elements of a {} material in nonlinear steps (the mixed formulation needs a volumetric–isochoric split of the strain energy; give the material the neo-Hookean option)",
                 m.name()
-            )));
-        }
-        if let Theory::PlaneStress { .. } = self.theory {
-            let why = match kin {
-                Kinematics::Finite => "the thickness change needs a local iteration",
-                Kinematics::Small => "σ_zz = 0 needs a local iteration of the inelastic material",
-            };
-            return Err(Error::NotSupported(format!(
-                "plane stress elements in nonlinear steps ({why}; use plane strain, axisymmetric or solid elements)"
             )));
         }
         Ok(())
@@ -893,7 +966,7 @@ impl Plane<'_> {
         updated: &mut [f64],
         tangent: bool,
     ) -> Result<(Finite, Vec<PlanePoint>)> {
-        self.check_nonlinear(m, u, kin)?;
+        self.check_nonlinear(m, u)?;
         let extra = self.theory.generalized_dofs();
         if reference.len() != extra {
             return Err(Error::Invalid(format!("{} reference node unknowns for a 2D element with {extra}", reference.len())));
@@ -1014,9 +1087,13 @@ impl Plane<'_> {
             self.mean_dilatation(m, &kinematics, small, committed, updated, k.as_mut())?
         } else {
             let mut out = Vec::with_capacity(kinematics.len());
-            for (i, p) in kinematics.iter().enumerate() {
+            for (i, p) in kinematics.iter_mut().enumerate() {
                 let updated_point = updated.get_mut(i * len..(i + 1) * len).unwrap_or_default();
                 let history = point_history(committed, len, i);
+                if let Theory::PlaneStress { .. } = self.theory {
+                    out.push(p.free_thickness(m, small, history, updated_point)?);
+                    continue;
+                }
                 out.push(if small {
                     m.small_strain(&p.strain, p.heat.temperature, history, updated_point, true)?
                 } else {
@@ -1470,7 +1547,7 @@ mod tests {
     }
 
     #[test]
-    fn plastic_plane_strain_and_axisymmetric_tangents_are_the_derivative_of_the_forces() {
+    fn plastic_2d_tangents_are_the_derivative_of_the_forces() {
         for hardening in [fieldcraft_model::Hardening::Isotropic, fieldcraft_model::Hardening::Kinematic] {
             check_plastic_plane_tangents(hardening);
         }
@@ -1496,7 +1573,7 @@ mod tests {
             [1.5, 1.1, 0.0],
             [0.95, 0.5, 0.0],
         ];
-        for theory in [Theory::PlaneStrain { thickness: 2.0 }, Theory::Axisymmetric] {
+        for theory in [Theory::PlaneStrain { thickness: 2.0 }, Theory::PlaneStress { thickness: 2.0 }, Theory::Axisymmetric] {
             for (kind, x) in [(ElementKind::Quad8, &quad8[..]), (ElementKind::Tri3, &quad8[..3])] {
                 let plane = Plane::new(kind, x, Formulation::Full, theory).unwrap();
                 let points = plane.rule().points().len();
@@ -1528,11 +1605,6 @@ mod tests {
                 }
             }
         }
-        let stress = Plane::new(ElementKind::Quad4, &quad8[..4], Formulation::Full, Theory::PlaneStress { thickness: 1.0 }).unwrap();
-        assert!(matches!(
-            stress.nonlinear(&m, &[[0.0; 2]; 4], Kinematics::Small, None, &[0.0; 4 * HISTORY], &mut [0.0; 4 * HISTORY], true),
-            Err(Error::NotSupported(_))
-        ));
     }
 
     #[test]
@@ -1660,7 +1732,7 @@ mod tests {
     }
 
     #[test]
-    fn plane_strain_and_axisymmetric_tangents_are_the_derivative_of_the_forces() {
+    fn elastic_2d_tangents_are_the_derivative_of_the_forces() {
         let quad8 = [
             [1.0, 0.0, 0.0],
             [2.0, 0.1, 0.0],
@@ -1673,7 +1745,7 @@ mod tests {
         ];
         let neo = MaterialModel::NeoHookean { shear: 300.0, bulk: 3000.0 };
         let svk = MaterialModel::StVenantKirchhoff(Box::new(isotropic(1000.0, 0.3).unwrap()));
-        for theory in [Theory::PlaneStrain { thickness: 2.0 }, Theory::Axisymmetric] {
+        for theory in [Theory::PlaneStrain { thickness: 2.0 }, Theory::PlaneStress { thickness: 2.0 }, Theory::Axisymmetric] {
             for (kind, x) in [(ElementKind::Quad8, &quad8[..]), (ElementKind::Quad4, &quad8[..4]), (ElementKind::Tri3, &quad8[..3])] {
                 let plane = Plane::new(kind, x, Formulation::Full, theory).unwrap();
                 for m in [&neo, &svk] {
@@ -1702,10 +1774,6 @@ mod tests {
                 }
             }
         }
-        let stress = Plane::new(ElementKind::Quad4, &quad8[..4], Formulation::Full, Theory::PlaneStress { thickness: 1.0 }).unwrap();
-        assert!(matches!(stress.finite_strain(&svk, &[[0.0; 2]; 4], &[], &mut [], true), Err(Error::NotSupported(_))));
-        let stress = Plane::new(ElementKind::Quad4, &quad8[..4], Formulation::IncompatibleModes, Theory::PlaneStress { thickness: 1.0 }).unwrap();
-        assert!(matches!(stress.finite_strain(&svk, &[[0.0; 2]; 4], &[0.0; 4], &mut [0.0; 4], true), Err(Error::NotSupported(_))));
     }
 
     /// Central-difference check of a generalized plane strain element at (u, q) from the history `committed`.
@@ -1918,7 +1986,7 @@ mod tests {
         let neo = MaterialModel::NeoHookean { shear: 300.0, bulk: 3000.0 };
         let svk = MaterialModel::StVenantKirchhoff(Box::new(isotropic(1000.0, 0.3).unwrap()));
         let u = |scale: f64| -> Vec<[f64; 2]> { displacement(4, scale).iter().map(|v| [v[0], v[1]]).collect() };
-        for theory in [Theory::PlaneStrain { thickness: 2.0 }, Theory::Axisymmetric] {
+        for theory in [Theory::PlaneStrain { thickness: 2.0 }, Theory::PlaneStress { thickness: 2.0 }, Theory::Axisymmetric] {
             let plane = Plane::new(ElementKind::Quad4, &quad4, Formulation::IncompatibleModes, theory).unwrap();
             for (m, kin) in [(&neo, Kinematics::Finite), (&svk, Kinematics::Finite), (&plastic, Kinematics::Finite), (&plastic, Kinematics::Small)] {
                 let len = plane.nonlinear_history_len(m);
@@ -2011,6 +2079,52 @@ mod tests {
         let svk = MaterialModel::StVenantKirchhoff(Box::new(isotropic(1000.0, 0.3).unwrap()));
         let plane = Plane::new(ElementKind::Quad4, &quad8[..4], hybrid, Theory::Axisymmetric).unwrap();
         assert!(matches!(plane.finite_strain(&svk, &[[0.0; 2]; 4], &[], &mut [], true), Err(Error::NotSupported(_))));
+    }
+
+    /// A rubber sheet stretched two ways: the principal stresses of an incompressible neo-Hookean
+    /// sheet are σ₁ = μ (λ₁² − 1/(λ₁ λ₂)²) and the thickness stretch 1/(λ₁ λ₂) (R. W. Ogden,
+    /// *Non-Linear Elastic Deformations*, 1984, §4.3); a bulk modulus 10⁷ times μ comes within
+    /// 10⁻⁵ of them, from strong compression to strong tension.
+    #[test]
+    fn a_stretched_sheet_thins_without_stress_through_it() {
+        let m = MaterialModel::NeoHookean { shear: 2.0, bulk: 2e7 };
+        let x = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
+        for formulation in [Formulation::Full, Formulation::IncompatibleModes] {
+            let plane = Plane::new(ElementKind::Quad4, &x, formulation, Theory::PlaneStress { thickness: 0.5 }).unwrap();
+            let history = vec![0.0; plane.nonlinear_history_len(&m)];
+            for (a, b) in [(1.0, 1.0), (1.3, 1.0), (2.0, 2.0), (4.0, 0.6), (0.7, 0.8), (6.0, 5.0)] {
+                let u: Vec<[f64; 2]> = x.iter().map(|p| [(a - 1.0) * p[0], (b - 1.0) * p[1]]).collect();
+                let thin = 1.0 / (a * b);
+                for p in plane.nonlinear_stresses(&m, &u, Kinematics::Finite, None, &history).unwrap() {
+                    assert_eq!(p.stress[2], 0.0);
+                    assert!((p.strain[2] - f64::ln(thin)).abs() < 1e-5, "{a} {b}: {:?}", p.strain);
+                    for (stress, stretch) in [(p.stress[0], a), (p.stress[1], b)] {
+                        let exact = 2.0 * (stretch * stretch - thin * thin);
+                        assert!((stress - exact).abs() < 1e-5 * (1.0 + exact.abs()), "{a} {b}: {stress} {exact}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The local iteration on a material whose stress has a corner (a hardening table): it settles
+    /// from any side; on one that never comes to zero stress it stops with an error.
+    #[test]
+    fn the_thickness_iteration_is_bounded() {
+        let at = |stress: f64, slope: f64| {
+            let mut tangent = [[0.0; 6]; 6];
+            tangent[2][2] = slope;
+            Ok(Response { stress: [1.0, 0.0, stress, 0.0, 0.0, 0.0], tangent })
+        };
+        for root in [-0.8, -1e-9, 0.0, 0.3, 2.0] {
+            // Slopes 1 and 1000 on either side of the root: plain Newton cycles between them.
+            let (y, r) = free_thickness(false, |y| if y < root { at(y - root, 1.0) } else { at(1000.0 * (y - root), 1000.0) }).unwrap();
+            assert!((y - root).abs() < 1e-11 && r.stress[2] == 0.0, "{y} {root}");
+        }
+        for bad in [f64::NAN, f64::INFINITY, -1.0, 1.0] {
+            assert!(free_thickness(false, |_| at(bad, 1.0)).is_err());
+            assert!(free_thickness(true, |_| at(bad, -1.0)).is_err());
+        }
     }
 
     /// A nearly incompressible neo-Hookean cube in homogeneous compression, free laterally: the

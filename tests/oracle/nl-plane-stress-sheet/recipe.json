@@ -1,0 +1,17 @@
+[
+ {"command": "mesh.block", "params": {"body": "Sheet", "kind": "quad4", "corners": [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], "divisions": [2, 2], "edges": [{"corners": [4, 1], "name": "x0"}, {"corners": [1, 2], "name": "y0"}, {"corners": [2, 3], "name": "x1"}, {"corners": [3, 4], "name": "y1"}]}},
+ {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "Sheet", "face": "area"}]}},
+ {"command": "model.set.create", "params": {"name": "x0", "geometry": [{"body": "Sheet", "edge": "x0"}]}},
+ {"command": "model.set.create", "params": {"name": "y0", "geometry": [{"body": "Sheet", "edge": "y0"}]}},
+ {"command": "model.set.create", "params": {"name": "x1", "geometry": [{"body": "Sheet", "edge": "x1"}]}},
+ {"command": "model.set.create", "params": {"name": "y1", "geometry": [{"body": "Sheet", "edge": "y1"}]}},
+ {"command": "model.material.create", "params": {"name": "Rubber", "elastic": {"type": "isotropic", "young": 10.0, "poisson": 0.3}, "hyperelastic": {"type": "neo_hookean"}}},
+ {"command": "model.section.create", "params": {"name": "sheet", "set": "all", "material": "Rubber", "kind": {"type": "plane_stress", "thickness": 0.1}, "formulation": {"incompatible_modes": true}}},
+ {"command": "model.boundary_condition.create", "params": {"name": "sx", "type": "symmetry", "target": {"set": "x0"}, "plane": "x"}},
+ {"command": "model.boundary_condition.create", "params": {"name": "sy", "type": "symmetry", "target": {"set": "y0"}, "plane": "y"}},
+ {"command": "model.boundary_condition.create", "params": {"name": "px", "type": "displacement", "target": {"set": "x1"}, "values": [1.0, null, null, null, null, null]}},
+ {"command": "model.boundary_condition.create", "params": {"name": "py", "type": "displacement", "target": {"set": "y1"}, "values": [null, 0.5, null, null, null, null]}},
+ {"command": "model.step.create", "params": {"name": "Stretch", "procedure": {"type": "nonlinear_static"}, "boundary_conditions": ["sx", "sy", "px", "py"], "loads": []}},
+ {"command": "solve.nonlinear", "params": {"step": "Stretch"}},
+ {"command": "results.reactions", "params": {"step": "Stretch", "sets": ["x1"]}, "id": "grip"}
+]

@@ -1,0 +1,20 @@
+{
+ "title": "Panel with a circular hole pulled to collapse, 2D plane stress: the limit load of the net section",
+ "kind": "theory",
+ "source": "Limit analysis (W. Prager, P. G. Hodge, Theory of Perfectly Plastic Solids, Wiley 1951, ch. 8, the lower-bound theorem): the strips beside a hole of radius a in a panel of width 2W carry the yield stress, in equilibrium with everything around them stress-free, so the collapse load of the quarter is at least σ_y (W − a) t = 625 (σ_y = 250, W = 6, a = 1, t = 0.5); compatible finite elements come to it from above",
+ "quantities": [
+  {
+   "id": "collapse_force",
+   "quantity": "force on the quarter panel's end at an elongation of 0.15, 10 times that at which the net section's mean stress reaches yield",
+   "measure": {
+    "from": "end",
+    "pointer": "/sets/0/force/1"
+   },
+   "value": 625.0,
+   "tolerance": {
+    "relative": 0.005
+   },
+   "reason": "the lower bound is also the limit for this narrow a hole: refined from 8 to 32 elements around the quarter hole the force settles onto it from above; quad8, 24 elements around"
+  }
+ ]
+}

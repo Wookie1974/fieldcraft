@@ -637,7 +637,7 @@ beams warns that only solid, 2D and truss elements are strained ([Heat transfer]
 |---|---|---|---|---|---|
 | tet4, tet10, wedge6, pyramid5, pyramid13, hex8 (full, incompatible), hex20 (full, reduced) | yes | yes | yes (conduction on the element's full rule; the formulation does not apply) | yes (hex8 incompatible: enhanced assumed strain, stopped by an hourglass check in large compression) | tet4 (nodal-pressure) and one-point hex8 only |
 | hybrid hex8, hex20, tet10 | yes | yes | yes (as the displacement element) | yes (needs the neo-Hookean option or another hyperelastic or plastic model with a volumetric split) | refused |
-| plane stress tri3, tri6, quad4, quad8 | yes | yes | refused | refused | tri3 (full integration) and quad4 (one-point reduced integration with hourglass control) |
+| plane stress tri3, tri6, quad4, quad8 | yes | yes | refused | yes (the thickness strain solved at each point) | tri3 (full integration) and quad4 (one-point reduced integration with hourglass control) |
 | plane strain tri3, tri6, quad4, quad8 (and hybrid quad4, quad8, tri6) | yes | yes | refused | yes | tri3 (full integration) and quad4 (one-point reduced integration with hourglass control); hybrid refused |
 | axisymmetric tri3, tri6, quad4, quad8 (and hybrid quad4, quad8, tri6) | yes | yes | refused | yes | tri3 (full integration) and quad4 (one-point reduced integration with hourglass control); hybrid refused |
 | axisymmetric with twist tri3, tri6, quad4, quad8 | yes | refused | refused | refused | refused |

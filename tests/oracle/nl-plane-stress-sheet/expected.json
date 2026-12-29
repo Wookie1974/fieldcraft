@@ -1,0 +1,66 @@
+{
+ "title": "Rubber sheet stretched two ways, 2D plane stress",
+ "kind": "theory",
+ "source": "Closed form of the compressible neo-Hookean model W = μ/2 (Ī₁ − 3) + κ/2 (J − 1)² in plane stress (G. A. Holzapfel, Nonlinear Solid Mechanics, Wiley 2000, §6.5, eq. 6.148 with the volumetric term of §6.4): σ_zz = μ J^(−5/3)(l² − I/3) + κ(J − 1) = 0 with I = λ₁² + λ₂² + l² fixes the thickness stretch l, then σ_i = μ J^(−5/3)(λ_i² − l²)",
+ "quantities": [
+  {
+   "id": "sigma_x",
+   "quantity": "Cauchy stress along the stretch λ₁ = 2 (E = 10, ν = 0.3)",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Stretch",
+     "at": [
+      [
+       1,
+       1,
+       0
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/stress/0"
+   },
+   "value": 7.626425957342398,
+   "tolerance": {
+    "relative": 1e-06
+   },
+   "reason": "a homogeneous deformation every element represents exactly: the tolerance only admits rounding and the Newton tolerance"
+  },
+  {
+   "id": "sigma_y",
+   "quantity": "Cauchy stress along the stretch λ₂ = 1.5",
+   "measure": {
+    "command": "solve.probe",
+    "params": {
+     "step": "Stretch",
+     "at": [
+      [
+       1,
+       1,
+       0
+      ]
+     ]
+    },
+    "pointer": "/nodes/0/stress/1"
+   },
+   "value": 4.077367741761036,
+   "tolerance": {
+    "relative": 1e-06
+   },
+   "reason": "a homogeneous deformation every element represents exactly: the tolerance only admits rounding and the Newton tolerance"
+  },
+  {
+   "id": "grip",
+   "quantity": "force on the edge pulled to λ₁ = 2, σ_x λ₂ l t with t = 0.1: the sheet has thinned to l t",
+   "measure": {
+    "from": "grip",
+    "pointer": "/sets/0/force/0"
+   },
+   "value": 0.5598375299995655,
+   "tolerance": {
+    "relative": 1e-06
+   },
+   "reason": "a homogeneous deformation every element represents exactly: the tolerance only admits rounding and the Newton tolerance"
+  }
+ ]
+}

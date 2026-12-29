@@ -8,8 +8,8 @@ use std::f64::consts::PI;
 
 use fieldcraft_fem::constitutive::MaterialModel;
 use fieldcraft_model::{
-    BoundaryCondition, Distribution, Elastic, ElementEdge, ElementKind, Formulation, Hyperelastic, Integration, Load, Material, Model,
-    NonlinearStatic, Procedure, Section, SectionKind, Set, Step, Symmetry, Target, Tolerances,
+    BoundaryCondition, Distribution, Elastic, ElementEdge, ElementKind, Formulation, Hardening, Hyperelastic, Integration, Load, Material, Model,
+    NonlinearStatic, Plastic, Procedure, Section, SectionKind, Set, Step, Symmetry, Target, Tolerances,
 };
 use fieldcraft_solver::{FrequencyOptions, Limits, StaticResult, solve_buckle, solve_frequency, solve_nonlinear, solve_static};
 
@@ -273,6 +273,112 @@ fn uniform_traction_is_exact() {
             assert!(eu < 1e-13, "{} {name}: {eu:e}", theory.name());
             assert!((total - s0 * area).abs() < 1e-11 * s0 * area, "{} {name}: {total} vs {}", theory.name(), s0 * area);
         }
+    }
+}
+
+/// Plane stress past yield: a plate pulled by s one way and s/2 the other, isotropic linear
+/// hardening, small strain. Von Mises stress is √3/2 s and stays proportional, so the plastic
+/// strains are (√3/2, 0, −√3/2) ε_p with ε_p = (√3/2 s − σ_y)/H (Hill, *The Mathematical Theory
+/// of Plasticity*, 1950, ch. II): every element, on a distorted mesh, gives the closed form.
+#[test]
+fn a_plate_yields_in_plane_stress_by_the_closed_form() {
+    let (young, nu, yield_stress, hardening_modulus, s0) = (200e3, 0.3, 250.0, 2000.0, 320.0);
+    let c = 0.75f64.sqrt();
+    let plastic = (c * s0 - yield_stress) / hardening_modulus;
+    let strain = [s0 * (1.0 - 0.5 * nu) / young + c * plastic, s0 * (0.5 - nu) / young, -1.5 * nu * s0 / young - c * plastic];
+    let map = |p: [f64; 2]| {
+        let b = (PI * p[0]).sin() * (PI * p[1]).sin();
+        [p[0] + 0.15 * b, p[1] - 0.1 * b]
+    };
+    for (kind, formulation, name) in variants() {
+        let mut g = grid([2, 2], kind, map);
+        let settings = NonlinearStatic { nonlinear_geometry: false, ..NonlinearStatic::default() };
+        g.define(STRESS, young, nu, None, formulation, Procedure::NonlinearStatic(settings));
+        let mut material = g.model.materials()["Mat"].clone();
+        material.plastic = Some(Plastic::Bilinear { yield_stress, hardening_modulus, hardening: Hardening::Isotropic });
+        g.model.replace_material("Mat", material).unwrap();
+        g.symmetry("left", Symmetry::X, |p| near(p[0], 0.0));
+        g.symmetry("bottom", Symmetry::Y, |p| near(p[1], 0.0));
+        for (set, axis, pull) in [("right", 0, s0), ("top", 1, 0.5 * s0)] {
+            g.edge_set(set, |p| near(p[axis], 1.0));
+            g.load(set, Load::Pressure { set: set.into(), magnitude: -pull });
+        }
+        let r = solve_nonlinear(&g.model, Some("Step"), &Limits::default()).unwrap();
+        for (label, u) in r.nodes.iter().zip(&r.displacement) {
+            let x = g.model.node(*label).unwrap().xyz;
+            for k in 0..2 {
+                assert!((u[k] - strain[k] * x[k]).abs() < 1e-7 * strain[0], "{name}: {u:?} at {x:?}");
+            }
+        }
+        for p in r.elements.iter().flat_map(|e| &e.points) {
+            for (got, want) in p.stress.iter().zip([s0, 0.5 * s0, 0.0, 0.0]) {
+                assert!((got - want).abs() < 1e-6 * s0, "{name}: {:?}", p.stress);
+            }
+            assert_eq!(p.stress[2], 0.0);
+            assert!((p.strain[2] - strain[2]).abs() < 1e-7 * strain[0], "{name}: {:?}", p.strain);
+        }
+    }
+}
+
+/// Large rotation and strain in plane stress against one layer of solids free to thin: a cantilever
+/// strip of a plastic material, its tip pushed sideways by a third of its length.
+#[test]
+fn a_bent_strip_in_plane_stress_matches_a_free_layer_of_solids() {
+    let (length, height, thickness, push) = (6.0, 1.0, 0.05, -2.0);
+    let settings = NonlinearStatic { initial_increment: 0.05, max_increments: 400, ..NonlinearStatic::default() };
+    let material = |g: &mut Model| {
+        let mut m = g.materials()["Mat"].clone();
+        m.plastic = Some(Plastic::Bilinear { yield_stress: 250.0, hardening_modulus: 2000.0, hardening: Hardening::Isotropic });
+        g.replace_material("Mat", m).unwrap();
+    };
+    let mut plane = grid([24, 4], ElementKind::Quad8, |p| [length * p[0], height * p[1]]);
+    plane.define(SectionKind::PlaneStress { thickness }, 200e3, 0.3, None, full(), Procedure::NonlinearStatic(settings.clone()));
+    material(&mut plane.model);
+    // The root held along the strip only, one node across: nothing resists the thinning there.
+    plane.symmetry("root", Symmetry::X, |p| near(p[0], 0.0));
+    plane.symmetry("pin", Symmetry::Y, |p| near(p[0], 0.0) && near(p[1], 0.0));
+    let tip = plane.nodes_where(|p| near(p[0], 1.0));
+    plane.model.add_set("tip", Set { nodes: tip, ..Set::default() }).unwrap();
+    let down = |z| BoundaryCondition::Displacement { target: Target::Set("tip".into()), values: [None, Some(push), z, None, None, None] };
+    plane.bc("tip", down(None));
+    let flat = solve_nonlinear(&plane.model, Some("Step"), &Limits::default()).unwrap();
+
+    // The same nodes at z = 0 and z = t, and mid-side nodes between the corners: hex20.
+    let mut solid = Grid { model: Model::default(), param: BTreeMap::new() };
+    let shift = 1000u32;
+    for (l, p) in &plane.param {
+        let x = plane.model.node(*l).unwrap().xyz;
+        for (k, z) in [0.0, thickness, 0.5 * thickness].into_iter().enumerate() {
+            let corner = [2.0 * 24.0 * p[0], 2.0 * 4.0 * p[1]].iter().all(|v| (v / 2.0 - (v / 2.0).round()).abs() < 1e-9);
+            if k < 2 || corner {
+                solid.model.set_node(l + shift * k as u32, [x[0], x[1], z]).unwrap();
+                solid.param.insert(l + shift * k as u32, *p);
+            }
+        }
+    }
+    for (label, e) in plane.model.elements() {
+        let at = |range: std::ops::Range<usize>, k: u32| e.nodes[range].iter().map(move |n| n + shift * k).collect::<Vec<_>>();
+        solid.model.set_element(*label, ElementKind::Hex20, [at(0..4, 0), at(0..4, 1), at(4..8, 0), at(4..8, 1), at(0..4, 2)].concat()).unwrap();
+    }
+    solid.define(SectionKind::Solid {}, 200e3, 0.3, None, full(), Procedure::NonlinearStatic(settings));
+    material(&mut solid.model);
+    solid.symmetry("root", Symmetry::X, |p| near(p[0], 0.0));
+    solid.symmetry("pin", Symmetry::Y, |p| near(p[0], 0.0) && near(p[1], 0.0));
+    let (tip, back): (Vec<u32>, Vec<u32>) = (solid.nodes_where(|p| near(p[0], 1.0)), solid.param.keys().copied().filter(|l| *l < shift).collect());
+    solid.model.add_set("tip", Set { nodes: tip, ..Set::default() }).unwrap();
+    solid.bc("tip", down(None));
+    solid.model.add_set("back", Set { nodes: back, ..Set::default() }).unwrap();
+    solid.bc("back", BoundaryCondition::Symmetry { target: Target::Set("back".into()), plane: Symmetry::Z });
+    let thick = solve_nonlinear(&solid.model, Some("Step"), &Limits::default()).unwrap();
+
+    let force =
+        |r: &StaticResult, g: &Grid| -> f64 { r.nodes.iter().zip(&r.reaction).filter(|(l, _)| near(g.param[l][0], 1.0)).map(|(_, f)| f[1]).sum() };
+    let (a, b) = (force(&flat, &plane), force(&thick, &solid));
+    eprintln!("tip force: plane stress {a:.6}, solids {b:.6}");
+    assert!((a - b).abs() < 5e-3 * b.abs(), "{a} {b}");
+    for (l, u) in flat.nodes.iter().zip(&flat.displacement) {
+        let v = thick.displacement[at(&thick, *l)];
+        assert!((u[0] - v[0]).abs().max((u[1] - v[1]).abs()) < 2e-3 * push.abs(), "node {l}: {u:?} {v:?}");
     }
 }
 

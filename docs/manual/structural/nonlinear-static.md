@@ -13,7 +13,7 @@ materials from locking.
 | **Step procedure** | `"nonlinear_static"` |
 | **Solver** | `crates/solver` (CPU, f64): `fieldcraft_solver::nonlinear`, `fieldcraft_solver::contact`; element and material kernels in `crates/fem` |
 | **Method** | Total Lagrangian finite strain, Newton–Raphson with the consistent tangent (Bathe 2014 §8.4; Crisfield 1991 ch. 9); J2 plasticity by Simo's exponential return map (Simo 1992) or the Lagrangian logarithmic-strain return (Miehe, Apel & Lambrecht 2002); arc length after Riks (1979) and Crisfield (1981) |
-| **Verified by** | `crates/solver/tests/{nonlinear,plasticity,hybrid,nonlinear_thermal,arc_length}.rs`; oracle cases `nl-*`, `j2-bauschinger`, `j2-heated-bar`, `plastic-thick-cylinder`, `plastic-hinge-cantilever`, `arc-shallow-arch` |
+| **Verified by** | `crates/solver/tests/{nonlinear,plasticity,hybrid,nonlinear_thermal,arc_length}.rs`; oracle cases `nl-*`, `j2-bauschinger`, `j2-heated-bar`, `plastic-thick-cylinder`, `plastic-panel-hole`, `plastic-hinge-cantilever`, `arc-shallow-arch` |
 
 ## Synopsis
 
@@ -187,7 +187,7 @@ of its forces.
 | plane strain, axisymmetric (tri3, tri6, quad4, quad8) | total Lagrangian with F₃₃ = 1 or r/R (hoop column N/r, geometric term τ_θθ N_a N_b/r²) |
 | generalized plane strain (tri3, tri6, quad4, quad8; hybrid refused) | total Lagrangian with F₃₃ = λz = 1 + r(x)·q at the current position (ring-sector reading of Rivlin's flexure); the point's forces and tangent are symmetric for a hyperelastic material; pressure and contact refused with nonlinear geometry |
 | hex8 and quad4 incompatible modes (plane strain, axisymmetric) | enhanced assumed strain (Simo & Armero 1992): F = I + Σ u_a ⊗ ∇₀N_a + Σ α_k ⊗ G̃_k with the linear element's mapped mode gradients; the modes α solved element by element at every evaluation (bounded local Newton iteration from the last converged α) and condensed into the consistent tangent; an hourglass check stops the step in large compression (see Limitations) |
-| plane stress | refused |
+| plane stress (tri3, tri6, quad4 with or without incompatible modes, quad8) | as plane strain, with F₃₃ (ε₃₃ without nonlinear geometry) solved at each point for σ₃₃ = 0 by a bounded local Newton iteration on the three-dimensional material, and the tangent condensed: c*_ab = c_ab − c_a3 c_3b / c₃₃ (de Souza Neto, Perić & Owen 2008, ch. 9) |
 | trusses, shells, beams | refused |
 
 Without nonlinear geometry (`"nonlinear_geometry": false`) an elastic element is the linear one
@@ -499,6 +499,8 @@ Oracle cases ([results](../../oracle.md)):
 | `nl-j2-bauschinger` | theory: logarithmic strain 0.2, unloading to zero | residual stress, plastic strain | < 10⁻⁶ | 10⁻⁶ rel. |
 | `j2-bauschinger` | theory: load path back to zero strain | stress, plastic strain | < 10⁻⁶ | 10⁻⁶ rel. |
 | `plastic-thick-cylinder` | theory: Hill's thick cylinder | bore displacement at plastic radius 1.5a; collapse force | 0.0089 %; < 10⁻⁶ | 0.2 %; 0.1 % |
+| `plastic-panel-hole` | theory: the net section's limit load (lower bound), plane stress | collapse force | 0.11 % | 0.5 % |
+| `nl-plane-stress-sheet` | theory: closed form, a rubber sheet at λ = 2 and 1.5 | Cauchy stresses, edge force | < 10⁻⁶ | 10⁻⁶ rel. |
 | `plastic-hinge-cantilever` | theory: beam theory's plastic hinge | tip force at 4.5 times first-yield deflection | −3.2 % | 5 % |
 | `nl-thermal-expansion` | theory: free and fully held block, α ΔT = 0.2 | displacement; stresses | < 10⁻⁶ | 10⁻⁸ rel. |
 | `j2-heated-bar` | theory: bar held at its ends heated past yield | stress, plastic strain | < 10⁻⁶ | 10⁻⁸ / 10⁻⁷ rel. |
@@ -525,6 +527,9 @@ Tests:
   strain) and 2.3 (finite strain) in a plastic cantilever; a cantilever's collapse 3.1 % above
   the hinge load, converged under refinement; the refusals and the softening material that stops
   at the minimum increment.
+- `crates/solver/tests/plane.rs`: plane stress past yield under s and s/2 in every 2D element on a
+  distorted mesh (closed form); a plastic strip bent by a third of its length against one layer of
+  solids free to thin (tip force 0.21 % apart, 0.88 % on a mesh twice as coarse).
 - `crates/solver/tests/hybrid.rs`: a block in uniaxial strain at ν = 0.4999 for hybrid hex8,
   hex20 and tet10 (displacements to 10⁻⁹, stresses to 10⁻⁶ of the closed form); Lamé's thick cylinder in plane strain at ν = 0.4999, the bore
   displacement within 1 % (hex8 hybrid), 10⁻⁴ (hex20 hybrid) and 0.5 % (tet10 hybrid), while the
@@ -541,7 +546,8 @@ Tests:
 
 - Trusses, shells and beams are refused (large rotations of structural elements are not
   implemented).
-- Plane stress is refused (σ_zz = 0 needs a local iteration for the thickness).
+- A plane stress plate thins under strain, but pressures, tractions and contacts on its edges keep
+  acting over the section's thickness.
 - Incompatible-mode hex8 and quad4 hourglass in large compression (Wriggers & Reese 1996), and no
   published stabilisation (Glaser & Armero 1997; Reese, Wriggers & Reddy 2000) is implemented.
   Instead, with nonlinear geometry and an elastic material, every tangent evaluation checks that
@@ -605,6 +611,7 @@ Tests:
 - M. A. Crisfield. *Non-linear Finite Element Analysis of Solids and Structures*, vol. 1, Wiley 1991 (ch. 9).
 - M. A. Crisfield. *A fast incremental/iterative solution procedure that handles "snap-through".* Comput. Struct. 13:55–62, 1981.
 - M. Feng, D. Perić, D. R. J. Owen. *A new criterion for determination of initial loading parameter in arc-length methods.* Comput. Struct. 58(3):479–485, 1996.
+- E. A. de Souza Neto, D. Perić, D. R. J. Owen. *Computational Methods for Plasticity*, Wiley 2008 (ch. 9, plane stress).
 - J. C. Simo. CMAME 99:61–112, 1992 (the exponential return map of finite-strain plasticity).
 - E. Hinton, J. S. Campbell. *Local and global smoothing of discontinuous finite element functions using a least squares method.* IJNME 8:461–480, 1974 (extrapolating integration-point values to the nodes).
 - J. C. Simo, T. J. R. Hughes. *Computational Inelasticity*, Springer 1998 (Box 3.2).

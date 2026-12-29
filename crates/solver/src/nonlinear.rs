@@ -83,7 +83,7 @@
 //! elastic one its linear stiffness (K u). Incompatible-mode elements keep their enhanced modes
 //! after the material history and solve them element by element at every evaluation, so the
 //! solver's history contract is unchanged. Springs act along their fixed directions. Trusses,
-//! shells and beams (large rotations), plane stress and centrifugal loads are refused by name.
+//! shells and beams (large rotations) and centrifugal loads are refused by name.
 //!
 //! **Thermal strain.** The step's temperatures are its temperature loads, or, when it has
 //! temperature boundary conditions or heat loads, their steady conduction solved first (one-way
