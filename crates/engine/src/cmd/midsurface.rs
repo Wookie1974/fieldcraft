@@ -644,3 +644,223 @@ mod tests {
         assert_eq!(bodies(&s), ["Bracket"]);
     }
 }
+
+/// Fork-only shell round (29 Dec): typical thin parts from an imported solid to a midsurface
+/// shell model and a solve.
+#[cfg(test)]
+mod shell_round {
+    use serde_json::{Value, json};
+
+    use crate::Session;
+
+    fn extrude(name: &str, profile: Value, length: f64) -> Vec<Value> {
+        vec![
+            json!({"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}}),
+            json!({"command": "sketch.line", "params": {"points": profile, "closed": true}}),
+            json!({"command": "sketch.finish", "params": {}}),
+            json!({"command": "solid.extrude", "params": {"distance": length, "body_name": name}}),
+        ]
+    }
+
+    /// (name, body, script, the axis whose lowest nodes are held, size)
+    pub(super) fn parts() -> Vec<(&'static str, &'static str, Value, usize, f64)> {
+        let mut bracket = extrude("Bracket", json!([[0, 0], [60, 0], [60, 2], [2, 2], [2, 50], [0, 50]]), 40.0);
+        bracket.push(json!({"command": "solid.fillet", "params": {"edges": [[2, 2, 20]], "radius": 3}}));
+        bracket.push(json!({"command": "solid.fillet", "params": {"edges": [[0, 0, 20]], "radius": 5}}));
+        bracket.push(json!({"command": "solid.cylinder", "params": {"base": [40, -1, 20], "radius": 4, "height": 4, "axis": "Y", "operation": "cut", "targets": ["Bracket"]}}));
+        let mut channel = extrude("Channel", json!([[0, 0], [50, 0], [50, 30], [48, 30], [48, 2], [2, 2], [2, 30], [0, 30]]), 200.0);
+        for z in [50, 100, 150] {
+            channel.push(json!({"command": "solid.cylinder", "params": {"base": [25, -1, z], "radius": 5, "height": 4, "axis": "Y", "operation": "cut", "targets": ["Channel"]}}));
+        }
+        channel.push(json!({"command": "solid.cylinder", "params": {"base": [-1, 18, 100], "radius": 4, "height": 4, "axis": "X", "operation": "cut", "targets": ["Channel"]}}));
+        let boxed = vec![
+            json!({"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 80, "width": 60, "height": 300, "body_name": "Box"}}),
+            json!({"command": "solid.shell", "params": {"faces": [[40, 30, 0], [40, 30, 300]], "thickness": 3, "body": "Box"}}),
+            json!({"command": "solid.box", "params": {"corner": [3, 3, 148.5], "length": 74, "width": 54, "height": 3, "body_name": "Rib"}}),
+            json!({"command": "solid.combine", "params": {"target": "Box", "tools": ["Rib"], "operation": "join"}}),
+        ];
+        let tee = vec![
+            json!({"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 200, "width": 100, "height": 8, "body_name": "Tee"}}),
+            json!({"command": "solid.box", "params": {"corner": [96, 0, 8], "length": 8, "width": 100, "height": 100, "body_name": "Web"}}),
+            json!({"command": "solid.combine", "params": {"target": "Tee", "tools": ["Web"], "operation": "join"}}),
+        ];
+        let tank = vec![
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 100, "height": 300, "body_name": "Tank"}}),
+            json!({"command": "solid.shell", "params": {"faces": [[0, 0, 300]], "thickness": 4, "body": "Tank"}}),
+            json!({"command": "solid.cylinder", "params": {"base": [98, 0, 150], "radius": 25, "height": 52, "axis": "X", "body_name": "Nozzle"}}),
+            json!({"command": "solid.combine", "params": {"target": "Tank", "tools": ["Nozzle"], "operation": "join"}}),
+            json!({"command": "solid.cylinder", "params": {"base": [90, 0, 150], "radius": 21, "height": 70, "axis": "X", "operation": "cut", "targets": ["Tank"]}}),
+        ];
+        let tank_plain = vec![
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 100, "height": 300, "body_name": "Tank"}}),
+            json!({"command": "solid.shell", "params": {"faces": [[0, 0, 300]], "thickness": 4, "body": "Tank"}}),
+        ];
+        let pipe_flange = vec![
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 30, "height": 200, "body_name": "Pipe"}}),
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, -1], "radius": 26, "height": 202, "operation": "cut", "targets": ["Pipe"]}}),
+            json!({"command": "solid.box", "params": {"corner": [-60, -60, 0], "length": 120, "width": 120, "height": 10, "body_name": "Flange"}}),
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, -1], "radius": 26, "height": 12, "operation": "cut", "targets": ["Flange"]}}),
+            json!({"command": "solid.combine", "params": {"target": "Pipe", "tools": ["Flange"], "operation": "join"}}),
+        ];
+        let tube_t = vec![
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 40, "height": 300, "body_name": "Run"}}),
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 150], "radius": 20, "height": 100, "axis": "X", "body_name": "Branch"}}),
+            json!({"command": "solid.combine", "params": {"target": "Run", "tools": ["Branch"], "operation": "join"}}),
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, -1], "radius": 36, "height": 302, "operation": "cut", "targets": ["Run"]}}),
+            json!({"command": "solid.cylinder", "params": {"base": [0, 0, 150], "radius": 16, "height": 101, "axis": "X", "operation": "cut", "targets": ["Run"]}}),
+        ];
+        let size_sweep = std::env::var("FC_SIZES").is_ok();
+        let _ = size_sweep;
+        vec![
+            ("tank-plain", "Tank", Value::Array(tank_plain), 2, 10.0),
+            ("pipe-flange", "Pipe", Value::Array(pipe_flange), 2, 5.0),
+            ("pipe-tee", "Run", Value::Array(tube_t), 2, 6.0),
+            ("folded-bracket", "Bracket", Value::Array(bracket), 2, 3.0),
+            ("channel-holes", "Channel", Value::Array(channel), 2, 4.0),
+            ("box-stiffener", "Box", Value::Array(boxed), 2, 6.0),
+            ("welded-tee", "Tee", Value::Array(tee), 0, 6.0),
+            ("tank-nozzle", "Tank", Value::Array(tank), 2, 10.0),
+        ]
+    }
+
+    /// Node-connected pieces of the elements.
+    fn pieces(s: &Session) -> usize {
+        let mut parent: std::collections::BTreeMap<u32, u32> = std::collections::BTreeMap::new();
+        fn find(p: &mut std::collections::BTreeMap<u32, u32>, x: u32) -> u32 {
+            let mut r = x;
+            while let Some(&q) = p.get(&r) {
+                if q == r {
+                    break;
+                }
+                r = q;
+            }
+            p.insert(x, r);
+            r
+        }
+        for e in s.model.elements().values() {
+            for &n in &e.nodes {
+                parent.entry(n).or_insert(n);
+            }
+            let a = find(&mut parent, e.nodes[0]);
+            for &n in &e.nodes[1..] {
+                let b = find(&mut parent, n);
+                if a != b {
+                    parent.insert(b, a);
+                }
+            }
+        }
+        let keys: Vec<u32> = parent.keys().copied().collect();
+        let roots: std::collections::BTreeSet<u32> = keys.into_iter().map(|k| find(&mut parent, k)).collect();
+        roots.len()
+    }
+
+    #[test]
+    #[ignore = "fork-only shell round"]
+    fn shell_round() {
+        let only = std::env::var("FC_PART").ok();
+        for (name, body, script, axis, size) in parts() {
+            if only.as_deref().is_some_and(|o| o != name) {
+                continue;
+            }
+            eprintln!("\n### {name}");
+            let (_d, mut native) = super::super::datum::tests::scripted(script);
+            let dir = crate::tests::TempDir::new();
+            let path = dir.path().join("part.step");
+            if let Err(e) = native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap()})) {
+                eprintln!("export failed: {e}");
+                continue;
+            }
+            let mut s = Session::default();
+            let opened = s.execute("geometry.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+            let body = opened["bodies"].as_array().and_then(|b| b.first()).and_then(|b| b["name"].as_str().or(b.as_str())).unwrap_or(body).to_string();
+            match s.execute("geometry.midsurface.propose", &json!({"body": body})) {
+                Ok(p) => {
+                    let walls = p["walls"].as_array().cloned().unwrap_or_default();
+                    let clear = walls.iter().filter(|w| w["clear"] == true).count();
+                    eprintln!("propose: {} walls ({clear} clear), uncovered {}, summary {}", walls.len(), p["uncovered"], p["summary"]);
+                    for w in walls.iter().filter(|w| w["clear"] != true) {
+                        eprintln!("  needs decision: {} & {} t {} notes {}", w["a"], w["b"], w["thickness"], w["notes"]);
+                    }
+                }
+                Err(e) => eprintln!("propose REFUSED: {e}"),
+            }
+            let mid = match s.execute("geometry.midsurface", &json!({"name": "Mid", "body": body})) {
+                Ok(m) => m,
+                Err(e) => {
+                    eprintln!("midsurface REFUSED: {}", e.to_string().chars().take(600).collect::<String>());
+                    continue;
+                }
+            };
+            eprintln!(
+                "midsurface: {} sheets, thicknesses {}, uncovered {}, warnings {}",
+                mid["sheets"].as_array().map_or(0, Vec::len),
+                mid["thicknesses"].as_array().map(|t| t.iter().map(|x| x["thickness"].to_string()).collect::<Vec<_>>().join(",")).unwrap_or_default(),
+                mid["uncovered"],
+                mid["warnings"]
+            );
+            for h in [0.75 * size, 1.25 * size, 1.5 * size] {
+                let r = s.execute("mesh.shell", &json!({"size": h, "kind": "quad4"}));
+                eprintln!("  quad4 at {h}: {}", r.map(|m| format!("OK {} el", m["elements"])).unwrap_or_else(|e| format!("REFUSED {}", e.to_string().chars().take(160).collect::<String>())));
+            }
+            let t = std::time::Instant::now();
+            let m = match s.execute("mesh.shell", &json!({"size": size, "kind": "quad4"})) {
+                Ok(m) => m,
+                Err(e) => {
+                    eprintln!("mesh.shell quad4 REFUSED ({:.1} s): {}", t.elapsed().as_secs_f64(), e.to_string().chars().take(600).collect::<String>());
+                    match s.execute("mesh.shell", &json!({"size": size, "kind": "quad4", "allow_triangles": true})) {
+                        Ok(m) => {
+                            eprintln!("  quad-dominant instead: OK");
+                            m
+                        }
+                        Err(e) => {
+                            eprintln!("  quad-dominant REFUSED: {}", e.to_string().chars().take(400).collect::<String>());
+                            continue;
+                        }
+                    }
+                }
+            };
+            eprintln!(
+                "mesh.shell: {} el ({} quads, {} tris), free edges {}, junction edges {}, free_curves {}, warnings {}, min SJ {} ({:.1} s)",
+                m["elements"], m["quads"], m["triangles"], m["free_edges"], m["junction_edges"], m["free_curves"], m["warnings"], m["quality"]["scaled_jacobian"]["min"], t.elapsed().as_secs_f64()
+            );
+            eprintln!("pieces (node-connected): {}", pieces(&s));
+            // Thicknesses: one set and section each, as the reply gives them.
+            s.execute("model.material.create", &json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000.0, "poisson": 0.3}, "density": 7.85e-9})).unwrap();
+            for (k, th) in mid["thicknesses"].as_array().cloned().unwrap_or_default().iter().enumerate() {
+                let set = format!("t{k}");
+                if let Err(e) = s.execute("model.set.create", &json!({"name": set, "geometry": th["geometry"]})) {
+                    eprintln!("set {set} REFUSED: {e}");
+                    continue;
+                }
+                if let Err(e) = s.execute("model.section.create", &json!({"name": format!("S{k}"), "set": set, "material": "Steel", "kind": {"type": "shell", "thickness": th["thickness"]}})) {
+                    eprintln!("section {k} REFUSED: {e}");
+                }
+            }
+            let check = s.execute("model.check", &json!({})).unwrap();
+            let diags: Vec<String> = check["diagnostics"].as_array().into_iter().flatten().map(|d| d["message"].as_str().or(d.as_str()).unwrap_or("").chars().take(160).collect()).collect();
+            eprintln!("model.check: {} errors; {}", check["errors"], diags.join(" | "));
+            // Held where the axis is least, gravity across it.
+            let lo = s.model.nodes().values().map(|n| n.xyz[axis]).fold(f64::INFINITY, f64::min);
+            let held: Vec<u32> = s.model.nodes().iter().filter(|(_, n)| n.xyz[axis] - lo < 1e-6).map(|(l, _)| *l).collect();
+            s.execute("model.set.create", &json!({"name": "held", "nodes": held})).unwrap();
+            s.execute("model.boundary_condition.create", &json!({"name": "clamp", "type": "fixed", "target": {"set": "held"}})).unwrap();
+            let g = if axis == 1 { [0.0, 0.0, -9810.0] } else { [0.0, -9810.0, 0.0] };
+            s.execute("model.load.create", &json!({"name": "g", "type": "gravity", "acceleration": g})).unwrap();
+            s.execute("model.step.create", &json!({"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["clamp"], "loads": ["g"]})).unwrap();
+            let t = std::time::Instant::now();
+            match s.execute("solve.static", &json!({})) {
+                Ok(r) => {
+                    let rx = s.execute("results.reactions", &json!({"step": "Load"})).ok();
+                    eprintln!(
+                        "solve: OK ({:.1} s) applied {} reaction {} max displacement {}",
+                        t.elapsed().as_secs_f64(),
+                        r["applied_total"],
+                        rx.as_ref().map(|x| x["total"]["force"].clone()).unwrap_or_default(),
+                        r["max_displacement"]["value"]
+                    );
+                }
+                Err(e) => eprintln!("solve REFUSED: {}", e.to_string().chars().take(500).collect::<String>()),
+            }
+        }
+    }
+}
