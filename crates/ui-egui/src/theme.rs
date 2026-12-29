@@ -282,6 +282,14 @@ pub struct Tokens {
     pub pick_hover: Color32,
 }
 
+/// Prototype (fork only): the report view's sequential map, light to dark with rising value so
+/// that it reads in greyscale and with any colour vision (CIELAB L* 95, 83, 67, 50, 32 at hues
+/// 95°, 80°, 55°, 35°, 20°: pale yellow to dark red).
+const REPORT_CONTOUR: [Rgb; 5] = [Rgb(0xff, 0xf0, 0xc1), Rgb(0xff, 0xc5, 0x5d), Rgb(0xf9, 0x83, 0x3a), Rgb(0xd6, 0x41, 0x36), Rgb(0x95, 0x14, 0x31)];
+
+/// Prototype (fork only): whether contours use [`REPORT_CONTOUR`].
+pub static REPORT_MAP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The contour colour scale: blue, cyan, green, yellow, red.
 const CONTOUR: [Color32; 5] = [
     Color32::from_rgb(0x2b, 0x4f, 0xd8),
@@ -492,6 +500,9 @@ impl Tokens {
 
     /// The contour colour scale for the renderer, low to high.
     pub fn contour_stops(&self) -> [Rgb; 5] {
+        if REPORT_MAP.load(std::sync::atomic::Ordering::Relaxed) {
+            return REPORT_CONTOUR;
+        }
         self.contour.map(rgb)
     }
 

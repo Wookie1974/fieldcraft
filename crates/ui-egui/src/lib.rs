@@ -857,6 +857,9 @@ pub struct ModelApp {
     capturing: bool,
     /// Set while [`ModelApp::capture_clean`] draws: the viewport and the results legend alone, with no cards, bars or toasts.
     clean: bool,
+    /// Prototype (fork only): a report picture: the clean capture with the Max/Min pins and a
+    /// title line.
+    pub(crate) report_view: bool,
     /// What a left drag in the viewport does.
     pub nav: BarMode,
     /// Where the window's regions were drawn last frame (`ui.inspect`'s `layout`).
@@ -1026,6 +1029,7 @@ impl ModelApp {
             pick: PickState::default(),
             capturing: false,
             clean: false,
+            report_view: false,
             nav: BarMode::default(),
             layout: std::collections::BTreeMap::new(),
             panel_rects: Vec::new(),
@@ -4992,6 +4996,9 @@ fn takes_picks_as_region(command: &str, text: &str, set: &str) -> bool {
     // Only the field the command takes its set from: a pressure's stale `target` is not its region.
     selection::region(command, &params) == Some(set)
 }
+
+#[cfg(test)]
+mod report_study;
 
 #[cfg(test)]
 mod tests {

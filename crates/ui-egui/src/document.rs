@@ -156,6 +156,7 @@ impl ModelApp {
             pick,
             capturing: _,
             clean: _,
+            report_view: _,
             // The navigation bar's mode, the user's.
             nav: _,
             layout: _,

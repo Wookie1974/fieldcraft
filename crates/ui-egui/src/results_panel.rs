@@ -60,7 +60,10 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui, rect: Rect, t: &Tokens) {
     let covered = plot.contour.as_ref().map(|_| layout.frame);
     let extremes = legend(&plot, &painter, layout, t);
     // A clean capture is the picture alone: no pins and no probe card over it.
-    let placed = if app.ui.result_extremes && app.chrome_drawn() { markers(app, &plot, &painter, rect, covered, t) } else { Vec::new() };
+    let placed = if app.ui.result_extremes && (app.chrome_drawn() || app.report_view) { markers(app, &plot, &painter, rect, covered, t) } else { Vec::new() };
+    if app.report_view {
+        report_title(app, &plot, &painter, rect, t);
+    }
     // The probe card keeps clear of the cards and the controls over the viewport, so its close
     // button can be hit.
     let avoid: Vec<Rect> = placed.iter().chain(&app.viewport.overlays).copied().collect();
@@ -461,6 +464,21 @@ fn markers(app: &ModelApp, plot: &Plot, painter: &egui::Painter, rect: Rect, leg
         placed.extend(label_beside(painter, at, text, rect, legend, &placed, t));
     }
     placed
+}
+
+/// Prototype (fork only): the report picture's title line at the bottom left: the model, the
+/// step, the field and its peak, and how the shape is drawn.
+fn report_title(app: &ModelApp, plot: &Plot, painter: &egui::Painter, rect: Rect, t: &Tokens) {
+    let model = app.model_name();
+    let mut parts = vec![model, format!("step {}", plot.view.step)];
+    if let Some(l) = &plot.contour {
+        let unit = l.field.unit(&plot.result, &plot.units);
+        let scale = l.max.1.abs().max(l.min.1.abs());
+        parts.push(format!("{}: max {} at node {}", l.field.title(&plot.result, &plot.units), with_unit(number_in(l.max.1, scale), unit.as_deref()), l.max.0));
+    }
+    parts.push(deformation(plot));
+    let font = egui::FontId::proportional(13.0);
+    painter.text(pos2(rect.left() + 16.0, rect.bottom() - 16.0), Align2::LEFT_BOTTOM, parts.join("   ·   "), font, t.text_dim);
 }
 
 /// `results.contour`'s parameters that change one end of the legend's range (`key` `min` or
