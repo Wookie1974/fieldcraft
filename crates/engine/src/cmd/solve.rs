@@ -404,7 +404,10 @@ fn run_static(s: &mut Session, p: &Value) -> Result<Value> {
         "equations": r.stats.equations,
         "factor_entries": r.stats.factor_entries,
         "max_displacement": largest(r.nodes.iter().zip(&r.displacement).map(|(l, u)| (*l, crate::results::magnitude(*u)))),
-        "max_von_mises": largest(r.nodes.iter().zip(&r.von_mises).map(|(l, v)| (*l, *v))),
+        "max_von_mises": crate::results::static_peak(&s.model, &r).map(|(node, value, surface)| match surface {
+            Some(surface) => json!({"node": node, "value": value, "surface": surface}),
+            None => json!({"node": node, "value": value}),
+        }),
         "applied_total": settled(r.applied_total, &r.reaction),
         "reaction_total": settled(r.reaction_total, &r.reaction),
         "reference_points": r.reference_points.iter().map(|p| json!({
@@ -2183,8 +2186,11 @@ fn probe_implicit(model: &fieldcraft_model::Model, result: &ImplicitResult, step
         return probe_nonlinear_frame(r, step, k, f, nodes, &elements, locate);
     }
     let out: Vec<Value> = match result {
-        ImplicitResult::Static(r) => nodes
-            .iter()
+        ImplicitResult::Static(r) => {
+            // The von Mises stress of a shell is that of the surface where it is larger, named;
+            // the stress components are the top surface's, as their contours.
+            let read = crate::results::NodeStresses::new(model, r);
+            nodes.iter()
             .map(|&l| {
                 Ok(match locate(l)? {
                     Location::Point(k) => {
@@ -2192,6 +2198,7 @@ fn probe_implicit(model: &fieldcraft_model::Model, result: &ImplicitResult, step
                         json!({"node": l, "reference_point": p.map(|p| &p.name), "displacement": p.map(|p| p.displacement), "reaction": p.map(|p| p.reaction)})
                     }
                     Location::Node(i) => {
+                        let (surface, worst) = r.stress.get(i).map(|t| read.worst(l, t, &fieldcraft_fem::von_mises)).unzip();
                         let mut v = json!({
                             "node": l,
                             "displacement": r.displacement.get(i),
@@ -2200,9 +2207,12 @@ fn probe_implicit(model: &fieldcraft_model::Model, result: &ImplicitResult, step
                             "reaction_moment": r.reaction_moment.get(i),
                             "stress": r.stress.get(i),
                             "principal": r.stress.get(i).map(fieldcraft_fem::principal),
-                            "von_mises": r.von_mises.get(i),
+                            "von_mises": worst.as_ref().map(fieldcraft_fem::von_mises),
                             "temperature": r.temperature.as_ref().and_then(|t| t.get(i)),
                         });
+                        if let Some(surface) = surface.flatten() {
+                            v["surface"] = json!(surface);
+                        }
                         if let Some(ep) = r.plastic_strain.get(i) {
                             v["plastic_strain"] = json!(ep);
                         }
@@ -2214,7 +2224,8 @@ fn probe_implicit(model: &fieldcraft_model::Model, result: &ImplicitResult, step
                     }
                 })
             })
-            .collect::<Result<_>>()?,
+            .collect::<Result<_>>()?
+        }
         ImplicitResult::Frequency(_) | ImplicitResult::Buckling(_) => {
             if !elements.is_empty() {
                 return Err(EngineError::Params("element results are kept for static and explicit steps".into()));
@@ -2247,7 +2258,10 @@ fn probe_implicit(model: &fieldcraft_model::Model, result: &ImplicitResult, step
             nodes
                 .iter()
                 .map(|&l| {
-                    let i = r.nodes.binary_search(&l).map_err(|_| EngineError::Params(format!("node {l} has no field (it belongs to no tetrahedron)")))?;
+                    let i = r
+                        .nodes
+                        .binary_search(&l)
+                        .map_err(|_| EngineError::Params(format!("node {l} has no field (it belongs to no tetrahedron)")))?;
                     Ok(json!({"node": l, "electric_field": m.field.get(i)}))
                 })
                 .collect::<Result<_>>()?
@@ -2292,7 +2306,10 @@ fn probe_implicit(model: &fieldcraft_model::Model, result: &ImplicitResult, step
             let out = nodes
                 .iter()
                 .map(|&l| {
-                    let i = r.nodes.binary_search(&l).map_err(|_| EngineError::Params(format!("node {l} has no temperature (it belongs to no solid element)")))?;
+                    let i = r
+                        .nodes
+                        .binary_search(&l)
+                        .map_err(|_| EngineError::Params(format!("node {l} has no temperature (it belongs to no solid element)")))?;
                     let mut value = json!({"node": l, "temperature": t.get(i), "heat_flux": flux.get(i)});
                     // Only the last increment's temperature rate and reactions are retained.
                     if frame + 1 == r.frames.len() {
@@ -2514,6 +2531,16 @@ fn probe_frame(r: &ExplicitResult, step: &str, nodes: &[u32], elements: &[u32], 
             if let Some(shell) = by_label(&f.shells, l, |s| s.label)
                 && let Some(map) = obj.as_object_mut()
             {
+                // The largest of both surfaces (`stress` is the top one's).
+                let sides = [("top", &shell.stress.top), ("bottom", &shell.stress.bottom)];
+                let largest = sides
+                    .iter()
+                    .flat_map(|(name, side)| side.iter().map(|t| (*name, fieldcraft_fem::von_mises(t))))
+                    .fold(None, |best: Option<(&str, f64)>, (n, v)| if best.is_none_or(|b| v > b.1 * (1.0 + 1e-9)) { Some((n, v)) } else { best }); // unit-factors: round-off
+                if let Some((surface, value)) = largest {
+                    map.insert("von_mises".into(), json!(value));
+                    map.insert("surface".into(), json!(surface));
+                }
                 map.insert("shell".into(), json!(shell.stress));
             }
             Ok(obj)

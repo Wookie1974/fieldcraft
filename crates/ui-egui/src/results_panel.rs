@@ -255,6 +255,9 @@ fn legend_layout(plot: &Plot, painter: &egui::Painter, view: Rect, rect: Rect, a
     if plot.result.kind().has_displacements() {
         lines.push((deformation(plot), t.text_dim));
     }
+    if let Some(surface) = plot.contour.as_ref().and_then(|c| fieldcraft_engine::results::shell_reading(&plot.result, c.field)) {
+        lines.push((format!("Shells: {surface}"), t.text_dim));
+    }
     if plot.unavailable {
         lines.push(("Field not saved at this increment".into(), t.warm));
         lines.push(("No stress output, or past the step's field cap".into(), t.warm));

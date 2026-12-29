@@ -178,17 +178,6 @@ fn governing(a: NodeFatigue, b: NodeFatigue) -> NodeFatigue {
     keep
 }
 
-/// The nodes of the shells (`surfaces`) that a solid or 2D continuum shares: their nodal stress is an
-/// average of both.
-fn continuum_nodes(model: &Model, r: &StaticResult, surfaces: &BTreeMap<u32, Vec<crate::results::Surfaces>>) -> BTreeSet<u32> {
-    if surfaces.is_empty() {
-        return BTreeSet::new();
-    }
-    let shells: BTreeSet<u32> = r.shells.iter().map(|s| s.label).collect();
-    let others = model.elements().iter().filter(|(label, e)| e.kind.dimension() >= 2 && !shells.contains(label));
-    others.flat_map(|(_, e)| &e.nodes).copied().filter(|n| surfaces.contains_key(n)).collect()
-}
-
 /// The fatigue assessment of `r`'s step evaluated at its nodes (all of them, or those at the
 /// indices `only` into [`StepResult::nodes`]; the others get `None`).
 pub fn evaluate(model: &Model, r: &StepResult, only: Option<&[usize]>) -> Result<Evaluation> {
@@ -287,25 +276,14 @@ pub(crate) fn evaluate_within(model: &Model, r: &StepResult, only: Option<&[usiz
         None => (0..s.nodes.len()).collect(),
     };
     // The stress read at a node: of shells both surfaces, the damage of one says nothing of the
-    // other's; where they meet solids, the average the step stores too.
-    let surfaces = crate::results::shell_surfaces(model, s);
-    let shared = continuum_nodes(model, s, &surfaces);
-    let stresses = |label: u32, nodal: &[f64; 6]| -> Vec<(Option<&'static str>, [f64; 6])> {
-        let Some(sheets) = surfaces.get(&label) else { return vec![(None, *nodal)] };
-        let mut out: Vec<(Option<&'static str>, [f64; 6])> =
-            sheets.iter().flat_map(|[top, bottom]| [(Some("top"), *top), (Some("bottom"), *bottom)]).collect();
-        if shared.contains(&label) {
-            out.push((None, *nodal));
-        }
-        out
-    };
+    // other's.
+    let stresses = crate::results::NodeStresses::new(model, s);
     // The work dispatched: every cycle once for each material with data and each stress read at
     // each node assessed.
     let per_node = |i: usize| -> usize {
         let Some(label) = s.nodes.get(i) else { return 0 };
         let materials = around.get(label).map_or(0, |m| m.iter().filter(|n| data.contains_key(*n)).count());
-        let read = surfaces.get(label).map_or(1, |sheets| 2 * sheets.len() + usize::from(shared.contains(label)));
-        materials.saturating_mul(read).saturating_mul(cycles.len().max(1))
+        materials.saturating_mul(stresses.count(*label)).saturating_mul(cycles.len().max(1))
     };
     let work = wanted.iter().fold(0usize, |w, i| w.saturating_add(per_node(*i)));
     if work > limit {
@@ -335,7 +313,7 @@ pub(crate) fn evaluate_within(model: &Model, r: &StepResult, only: Option<&[usiz
         let (Some((label, slot)), Some(t)) = (nodes.get_mut(i).map(|(l, v)| (*l, v)), s.stress.get(i)) else { continue };
         let Some(materials) = around.get(&label) else { continue };
         let mut worst: Option<NodeFatigue> = None;
-        for (surface, t) in stresses(label, t) {
+        for (surface, t) in stresses.at(label, t) {
             if t.iter().any(|x| !x.is_finite()) {
                 continue;
             }

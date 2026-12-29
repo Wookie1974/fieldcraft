@@ -1191,7 +1191,7 @@ fn export_vtu(s: &mut Session, p: &Value) -> Result<Value> {
         }
         let (time, fields, data, units) = match (fv, state) {
             (Some(f), State::Frame(k)) => fluid_forces::frame_fields(f, k, &display)?,
-            _ => vtu_fields(&r, state, &nodes, &elements, &display),
+            _ => vtu_fields(model, &r, state, &nodes, &elements, &display),
         };
         let data: Vec<(&str, f64)> = data.iter().map(|(n, v)| (*n, *v)).collect();
         Ok((time, vtk::write_vtu_in(model, &fields, &data, encoding, &units)?))
@@ -1286,6 +1286,7 @@ fn scalars(values: &[f64]) -> Vec<[f64; 1]> {
 /// The fields of one state of a result, its time (load factor, mode number), its field data and
 /// the units of each, every value in `display`.
 fn vtu_fields(
+    model: &fieldcraft_model::Model,
     r: &crate::StepResult,
     state: State,
     nodes: &[u32],
@@ -1358,9 +1359,13 @@ fn vtu_fields(
             }
             // The final stress on the last state, a nonlinear frame's own before it (#205).
             let (stress, von_mises) = if last {
-                (st.stress.as_slice(), std::borrow::Cow::Borrowed(st.von_mises.as_slice()))
+                // Of shells the larger of the two surfaces', as the contour (`stress` is the top one's).
+                let read = crate::results::NodeStresses::new(model, st);
+                let von_mises =
+                    st.nodes.iter().zip(&st.stress).map(|(n, t)| fieldcraft_fem::von_mises(&read.worst(*n, t, &fieldcraft_fem::von_mises).1));
+                (st.stress.as_slice(), von_mises.collect::<Vec<f64>>())
             } else {
-                (frame_stress, std::borrow::Cow::Owned(frame_stress.iter().map(fieldcraft_fem::von_mises).collect()))
+                (frame_stress, frame_stress.iter().map(fieldcraft_fem::von_mises).collect())
             };
             if !stress.is_empty() {
                 let stress: Vec<[f64; 6]> = stress.iter().map(vtk_tensor).collect();

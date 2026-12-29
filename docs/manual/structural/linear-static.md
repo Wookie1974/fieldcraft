@@ -129,6 +129,16 @@ nodes take the mean of their edge's corners; Hinton & Campbell 1974). The nodal 
 plain average over the elements sharing the node; a shell contributes its top surface (the side
 its normal points to). The von Mises stress is that of the averaged tensor.
 
+**Shells carry another stress on each surface.** The von Mises stress, the safety factor and the
+largest and smallest principal stress of a shell are read on the surface where they are worse, in
+the solve's `max_von_mises`, contours, probes and exports alike. Both surfaces are averaged over the
+shells that join by their edges at the node, so opposed normals do not matter. The surfaces are
+enough: the stress is linear through the thickness, and these measures are convex in it, so none is
+worse inside. Replies name the `surface`, and a contour says what it reads of the shells. A stress
+component has no worse side: its contour is the top surface's, and says so. The `stress` and
+`principal` of a probed node are the top surface's too; `elements` gives every surface. Contours and
+probed elements of an [explicit step](explicit-dynamics.md) read shells the same way.
+
 ![The linear static pipeline](../../media/manual/linear-static-1.svg)
 
 ### Cyclic symmetry
@@ -245,7 +255,7 @@ The reply (in the display units):
 |---|---|
 | `step`, `dofs`, `equations`, `factor_entries` | the step, its unknowns, the free ones solved for, the factor's entries |
 | `max_displacement` | `{node, value}`: the largest displacement magnitude |
-| `max_von_mises` | `{node, value}`: the largest nodal von Mises stress |
+| `max_von_mises` | `{node, value}`: the largest nodal von Mises stress; at a shell also the `surface` it is on |
 | `applied_total`, `reaction_total` | force sums along X, Y, Z (moments excluded); a component below 10⁻⁹ of the sum of the terms' magnitudes is set to 0 |
 | `reference_points` | per coupled reference point: `name`, `label`, `displacement` (3 translations, 3 rotations), `reaction` (forces, moments) |
 | `max_temperature` | coupled steps: `{node, value}` |

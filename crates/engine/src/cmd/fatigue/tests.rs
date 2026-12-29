@@ -973,6 +973,92 @@ fn a_shell_is_assessed_on_its_worse_surface() {
     }
 }
 
+/// The strip's worse surface carries 90 MPa and its other one −30 (yield 235: a factor of 235/90),
+/// whichever way it is bent and its normals point. The solve's peak, the probe, the contours, their
+/// extremes and the export all say so; a stress component is the top surface's, and says that.
+#[test]
+fn every_stress_readout_finds_a_shells_worse_surface() {
+    let dir = std::env::temp_dir().join(format!("fieldcraft-shell-readouts-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (moment, turned, surface) in [
+        (100.0, vec![], Some("top")),
+        (-100.0, vec![], Some("bottom")),
+        (100.0, vec![1, 2, 3, 4], Some("bottom")),
+        (-100.0, vec![1, 2, 3, 4], Some("top")),
+        (100.0, vec![2], None),
+        (-100.0, vec![2], None),
+    ] {
+        let what = format!("moment {moment}, turned {turned:?}");
+        let mut s = bent_strip(moment, &turned, json!({"type": "constant_amplitude", "max": 1, "min": -1}), "none");
+        let is = |v: &Value, want: f64, r: &Value| assert!((v.as_f64().unwrap() - want).abs() <= 1e-6 * want.abs().max(1.0), "{what}: {v}, {r}");
+        let solve = s.execute("solve.static", &json!({"step": "Load"})).unwrap();
+        is(&solve["max_von_mises"]["value"], 90.0, &solve);
+        assert!(surface.is_none_or(|side| solve["max_von_mises"]["surface"] == side), "{what}: {solve}");
+        let result = s.result("Load").unwrap();
+        for (field, want) in [(Field::VonMises, 90e6), (Field::SafetyFactor, 235.0 / 90.0), (Field::MaxPrincipal, 90e6), (Field::MinPrincipal, -30e6)]
+        {
+            for v in field_values(&s.model, result, field, Pick::default()).unwrap() {
+                assert!((v - want).abs() <= 1e-6 * want.abs(), "{what}, {field:?}: {v}");
+            }
+        }
+        let probe = s.execute("solve.probe", &json!({"step": "Load", "nodes": [2, 5]})).unwrap();
+        for n in probe["nodes"].as_array().unwrap() {
+            is(&n["von_mises"], 90.0, &probe);
+            assert!(surface.is_none_or(|side| n["surface"] == side), "{what}: {probe}");
+        }
+        let contour = s.execute("results.contour", &json!({"step": "Load", "field": "safety_factor"})).unwrap();
+        is(&contour["contour"]["range"]["min"]["value"], 235.0 / 90.0, &contour);
+        assert_eq!(contour["contour"]["shells"], "worse surface", "{contour}");
+        let contour = s.execute("results.contour", &json!({"step": "Load", "field": "stress_xx"})).unwrap();
+        assert_eq!(contour["contour"]["shells"], "top surface", "{contour}");
+        let path = dir.join("strip.vtu");
+        s.execute("results.export.vtu", &json!({"step": "Load", "path": path.to_str().unwrap()})).unwrap();
+        let xml = std::fs::read_to_string(&path).unwrap();
+        let from = xml.find("Name=\"von_mises\"").unwrap();
+        let from = from + xml[from..].find('>').unwrap() + 1;
+        for v in xml[from..from + xml[from..].find("</DataArray>").unwrap()].split_whitespace() {
+            assert!((v.parse::<f64>().unwrap() - 90.0).abs() < 1e-4, "{what}: {v}");
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// An explicit step reads its shells the same way: bent one way or the other, with its normals up, down
+/// or mixed, the strip shows the same largest stresses.
+#[test]
+fn explicit_shells_show_their_worse_surface() {
+    let mut shown = Vec::new();
+    for (moment, turned) in [(100.0, vec![]), (-100.0, vec![]), (100.0, vec![1, 2, 3, 4]), (-100.0, vec![2])] {
+        let mut s = bent_strip(moment, &turned, json!({"type": "constant_amplitude", "max": 1, "min": -1}), "none");
+        s.run_script(&json!([
+            {"command": "model.material.edit", "params": {"name": "Mat", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0}, "density": 7.85e-9}},
+            {"command": "model.section.edit", "params": {"name": "skin", "set": "strip", "material": "Mat", "kind": {"type": "shell", "thickness": 1}, "formulation": {"integration": "reduced"}}},
+            {"command": "model.step.create", "params": {"name": "Hit", "procedure": {"type": "explicit_dynamic", "end_time": 2e-4, "nonlinear_geometry": false},
+                "boundary_conditions": ["clamp"], "loads": ["pull", "bend"]}},
+            {"command": "solve.explicit", "params": {"step": "Hit"}},
+        ]))
+        .unwrap();
+        let result = s.result("Hit").unwrap();
+        let of = |field| field_values(&s.model, result, field, Pick::default()).unwrap();
+        shown.push((of(Field::VonMises), of(Field::MaxPrincipal), of(Field::MinPrincipal)));
+        let probe = s.execute("solve.probe", &json!({"step": "Hit", "elements": [1]})).unwrap();
+        let e = &probe["elements"][0];
+        let vm = |side: &str| fieldcraft_fem::von_mises(&serde_json::from_value(e["shell"][side][0].clone()).unwrap());
+        let largest = vm("top").max(vm("bottom"));
+        assert!(largest > 1.0 && (e["von_mises"].as_f64().unwrap() - largest).abs() <= 1e-9 * largest, "{probe}");
+        let contour = s.execute("results.contour", &json!({"step": "Hit", "field": "von_mises"})).unwrap();
+        assert_eq!(contour["contour"]["shells"], "worse surface", "{contour}");
+    }
+    let (first, others) = shown.split_first().unwrap();
+    let scale = first.0.iter().copied().fold(0.0, f64::max);
+    for other in others {
+        for (a, b) in [(&first.0, &other.0), (&first.1, &other.1), (&first.2, &other.2)] {
+            assert!(a.iter().zip(b).all(|(a, b)| (a - b).abs() <= 1e-6 * scale), "{a:?} {b:?}");
+        }
+    }
+    assert!(scale > 1e6, "{scale}");
+}
+
 /// Where a shell and a solid share nodes the averaged stress counts too, and a node of solids alone
 /// names no surface.
 #[test]
@@ -1017,8 +1103,9 @@ fn a_surface_is_named_at_shells_only() {
         ]))
         .unwrap();
         let r = s.execute("solve.probe", &json!({"step": "Load", "nodes": [5], "elements": [4]})).unwrap();
+        // The probe gives the worst of the three as well.
         let (own, both) = (own(&r), r["nodes"][0]["von_mises"].as_f64().unwrap());
-        assert_eq!(both > own, governs, "{own} {both}");
+        assert_eq!(both > own * (1.0 + 1e-9), governs, "{own} {both}");
         let fatigue = &r["nodes"][0]["fatigue"];
         assert!((fatigue["stress_amplitude"].as_f64().unwrap() - own.max(both)).abs() < 1e-6 * own.max(both), "{own} {both}: {fatigue}");
         assert_eq!(fatigue.get("surface").is_none(), governs, "{fatigue}");

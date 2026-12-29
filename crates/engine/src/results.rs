@@ -9,6 +9,7 @@
 //! earlier revision is still shown, marked stale ([`Session::latest_result`]).
 
 use fieldcraft_explicit::{ExplicitResult, Frame};
+use fieldcraft_fem::shell::ShellStress;
 use fieldcraft_model::Model;
 use fieldcraft_model::units::DisplaySystem;
 pub use fieldcraft_model::units::Quantity;
@@ -1221,7 +1222,42 @@ pub(crate) fn stresses_and_yields<'a>(
 
 /// A field's value at every node of the result, in [`StepResult::nodes`] order. `model` gives
 /// the element connectivity an explicit frame's element stresses are averaged over.
+///
+/// Of shells, the von Mises stress, the safety factor and the largest and smallest principal stress
+/// are those of the surface where they are worse; a stress component and the middle principal stress,
+/// which have no worse side, are the top surface's ([`shell_reading`]).
 pub fn field_values(model: &Model, r: &StepResult, field: Field, pick: Pick) -> Result<Vec<f64>> {
+    // The shells whose surfaces are read, with every node's average.
+    let shells: Vec<(u32, &ShellStress)> = match r.kind() {
+        Kind::Static(s) if s.stress.len() == s.nodes.len() && saved_frame(r, field, pick)?.is_none() => {
+            s.shells.iter().map(|s| (s.label, &s.stress)).collect()
+        }
+        Kind::Explicit(e) => frame(e, pick)?.shells.iter().map(|s| (s.label, &s.stress)).collect(),
+        _ => Vec::new(),
+    };
+    if !shells.is_empty() && matches!(field, Field::VonMises | Field::SafetyFactor | Field::MaxPrincipal | Field::MinPrincipal) {
+        let averages = nodal_stresses(model, r, field, pick, None)?;
+        let read = NodeStresses::of(model, &shells);
+        let of = |measure: &dyn Fn(&[f64; 6]) -> f64| -> Vec<[f64; 6]> {
+            r.nodes().iter().zip(averages.iter()).map(|(n, t)| read.worst(*n, t, measure).1).collect()
+        };
+        let principal = |t: &[f64; 6], k: usize| fieldcraft_fem::principal(t).get(k).copied().unwrap_or(f64::NAN);
+        match field {
+            Field::VonMises => return Ok(of(&fieldcraft_fem::von_mises).iter().map(fieldcraft_fem::von_mises).collect()),
+            Field::SafetyFactor if matches!(r.kind(), Kind::Static(_)) => {
+                return safety_factors(model, r.nodes(), &of(&fieldcraft_fem::von_mises));
+            }
+            Field::MaxPrincipal => return Ok(of(&|t| principal(t, 0)).iter().map(|t| principal(t, 0)).collect()),
+            Field::MinPrincipal => return Ok(of(&|t| -principal(t, 2)).iter().map(|t| principal(t, 2)).collect()),
+            _ => {}
+        }
+    }
+    averaged_values(model, r, field, pick)
+}
+
+/// [`field_values`] from the nodal averages the result stores, in which a shell has its top surface
+/// alone: what a path through the solids is interpolated from.
+pub(crate) fn averaged_values(model: &Model, r: &StepResult, field: Field, pick: Pick) -> Result<Vec<f64>> {
     let unavailable = || EngineError::Params(format!("{} is not available for step `{}`", field.label(), r.step()));
     let frame_fields = saved_frame(r, field, pick)?;
     let component = |f: fn(&[f64; 3]) -> f64| -> Result<Vec<f64>> { Ok(displacements(r, pick)?.iter().map(f).collect()) };
@@ -1435,10 +1471,10 @@ pub(crate) type Surfaces = [[f64; 6]; 2];
 /// by their edges there ([`sheets`]), `[top, bottom]` as its first shell (by label) has them,
 /// averaged over its shells. The top of a shell wound the other way continues the first one's
 /// bottom and is averaged with it, so the two sides never cancel out.
-pub(crate) fn shell_surfaces(model: &Model, r: &StaticResult) -> std::collections::BTreeMap<u32, Vec<Surfaces>> {
+fn shell_surfaces(model: &Model, stresses: &[(u32, &ShellStress)]) -> std::collections::BTreeMap<u32, Vec<Surfaces>> {
     // Per node, the shells there with the place of the node in each.
     let mut at: std::collections::BTreeMap<u32, Vec<(usize, usize)>> = std::collections::BTreeMap::new();
-    let nodes: Vec<&[u32]> = r.shells.iter().map(|s| model.element(s.label).map_or(&[][..], |e| e.nodes.as_slice())).collect();
+    let nodes: Vec<&[u32]> = stresses.iter().map(|(label, _)| model.element(*label).map_or(&[][..], |e| e.nodes.as_slice())).collect();
     for (k, list) in nodes.iter().enumerate() {
         for (i, n) in list.iter().enumerate() {
             at.entry(*n).or_default().push((k, i));
@@ -1449,7 +1485,7 @@ pub(crate) fn shell_surfaces(model: &Model, r: &StaticResult) -> std::collection
             let around: Vec<&[u32]> = shells.iter().map(|(k, _)| nodes.get(*k).copied().unwrap_or_default()).collect();
             let mut out: Vec<(Surfaces, f64)> = Vec::new();
             for ((k, i), (sheet, turned)) in shells.iter().zip(sheets(n, &around)) {
-                let Some(s) = r.shells.get(*k).map(|s| &s.stress) else { continue };
+                let Some((_, s)) = stresses.get(*k) else { continue };
                 let (Some(top), Some(bottom)) = (s.top.get(*i), s.bottom.get(*i)) else { continue };
                 if out.len() <= sheet {
                     out.resize(sheet + 1, ([[0.0; 6]; 2], 0.0));
@@ -1464,6 +1500,106 @@ pub(crate) fn shell_surfaces(model: &Model, r: &StaticResult) -> std::collection
             (n, out.into_iter().filter_map(mean).collect())
         })
         .collect()
+}
+
+/// The stresses a static or explicit result has at its nodes: of shells both surfaces ([`shell_surfaces`]),
+/// since the stress on one says nothing of the other's; where they meet a solid or 2D continuum,
+/// the average the step stores too; elsewhere that average alone.
+pub(crate) struct NodeStresses {
+    surfaces: std::collections::BTreeMap<u32, Vec<Surfaces>>,
+    /// The nodes of the shells that a continuum shares.
+    shared: std::collections::BTreeSet<u32>,
+}
+
+impl NodeStresses {
+    pub(crate) fn new(model: &Model, r: &StaticResult) -> Self {
+        Self::of(model, &r.shells.iter().map(|s| (s.label, &s.stress)).collect::<Vec<_>>())
+    }
+
+    /// Of the shells `stresses`, by label.
+    fn of(model: &Model, stresses: &[(u32, &ShellStress)]) -> Self {
+        let surfaces = shell_surfaces(model, stresses);
+        let mut shared = std::collections::BTreeSet::new();
+        if !surfaces.is_empty() {
+            let shells: std::collections::BTreeSet<u32> = stresses.iter().map(|(label, _)| *label).collect();
+            let others = model.elements().iter().filter(|(label, e)| e.kind.dimension() >= 2 && !shells.contains(label));
+            shared.extend(others.flat_map(|(_, e)| &e.nodes).copied().filter(|n| surfaces.contains_key(n)));
+        }
+        Self { surfaces, shared }
+    }
+
+    /// The stresses at node `label`, whose stored average is `nodal`, each with its shell surface.
+    pub(crate) fn at(&self, label: u32, nodal: &[f64; 6]) -> Vec<(Option<&'static str>, [f64; 6])> {
+        let Some(sheets) = self.surfaces.get(&label) else { return vec![(None, *nodal)] };
+        let mut out: Vec<(Option<&'static str>, [f64; 6])> =
+            sheets.iter().flat_map(|[top, bottom]| [(Some("top"), *top), (Some("bottom"), *bottom)]).collect();
+        if self.shared.contains(&label) {
+            out.push((None, *nodal));
+        }
+        out
+    }
+
+    /// How many [`NodeStresses::at`] gives there.
+    pub(crate) fn count(&self, label: u32) -> usize {
+        self.surfaces.get(&label).map_or(1, |sheets| 2 * sheets.len() + usize::from(self.shared.contains(&label)))
+    }
+
+    /// The stress at node `label` with the largest `measure`, and its shell surface (the top one
+    /// when they are equal to round-off, as in pure bending).
+    ///
+    /// The surfaces are enough: a shell's stress is linear through its thickness, and the von Mises
+    /// stress, the largest principal stress and the smallest one negated are convex functions of
+    /// the stress (S. Boyd & L. Vandenberghe, *Convex Optimization*, Cambridge, 2004, §3.1.5 and
+    /// §3.2.3), so along a line none is larger inside than at both ends.
+    pub(crate) fn worst(&self, label: u32, nodal: &[f64; 6], measure: &dyn Fn(&[f64; 6]) -> f64) -> (Option<&'static str>, [f64; 6]) {
+        /// Relative to the value.
+        const ROUND_OFF: f64 = 1e-9; // unit-factors: relative to the largest stress
+        let mut read = self.at(label, nodal).into_iter();
+        let first = read.next().unwrap_or((None, *nodal));
+        let mut best = (first, measure(&first.1));
+        for (surface, t) in read {
+            let v = measure(&t);
+            if v > best.1 + ROUND_OFF * best.1.abs() || (best.1.is_nan() && !v.is_nan()) {
+                best = ((surface, t), v);
+            }
+        }
+        best.0
+    }
+}
+
+/// The largest von Mises stress of a static result's nodes, on whichever shell surface it is: its
+/// node, the value and the surface.
+pub(crate) fn static_peak(model: &Model, r: &StaticResult) -> Option<(u32, f64, Option<&'static str>)> {
+    let read = NodeStresses::new(model, r);
+    let mut peak: Option<(u32, f64, Option<&'static str>)> = None;
+    for (label, nodal) in r.nodes.iter().zip(&r.stress) {
+        let (surface, t) = read.worst(*label, nodal, &fieldcraft_fem::von_mises);
+        let v = fieldcraft_fem::von_mises(&t);
+        if v.is_finite() && peak.is_none_or(|(_, best, _)| v > best) {
+            peak = Some((*label, v, surface));
+        }
+    }
+    peak
+}
+
+/// What `field` reads of a result's shells, which carry another stress on each surface; `None` for
+/// a result without shells and for a field that is not a stress.
+pub fn shell_reading(r: &StepResult, field: Field) -> Option<&'static str> {
+    let shells = match r.kind() {
+        Kind::Static(s) => !s.shells.is_empty(),
+        Kind::Explicit(e) => e.frames.last().is_some_and(|f| !f.shells.is_empty()),
+        _ => false,
+    };
+    if !shells {
+        return None;
+    }
+    match field {
+        Field::VonMises | Field::SafetyFactor | Field::MaxPrincipal | Field::MinPrincipal => Some("worse surface"),
+        Field::MidPrincipal | Field::StressXx | Field::StressYy | Field::StressZz | Field::StressXy | Field::StressXz | Field::StressYz => {
+            Some("top surface")
+        }
+        _ => None,
+    }
 }
 
 /// The sheets that the shells around node `n` (each its nodes) form there: per shell the number of
@@ -1657,6 +1793,9 @@ impl Session {
                     };
                     let ends = extrema.map(|(lo, hi)| json!({"min": endpoint(lo), "max": endpoint(hi)}));
                     out["contour"] = json!({"field": f, "label": if f == Field::SafetyFactor { f.title(r, display) } else { f.label().into() }, "unit": f.unit(r, display), "range": ends});
+                    if let Some(surface) = shell_reading(r, f) {
+                        out["contour"]["shells"] = json!(surface);
+                    }
                     if let Kind::FluidFv(fv) = r.kind()
                         && let Some((multiple, bound)) = saved_vorticity(&self.model, fv)
                         && f == Field::Vorticity

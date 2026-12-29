@@ -165,7 +165,8 @@ fn path(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(EngineError::invalid("path", "name a CSV file, not a directory path ending in a separator"));
     }
     let index = path_index(s, &step, &result)?;
-    let values = s.field_values(&result, field, pick)?;
+    let values =
+        if field.is_fatigue() { s.field_values(&result, field, pick)? } else { crate::results::averaged_values(&s.model, &result, field, pick)? };
     // An infinite fatigue life interpolates to no number: say where the plot is infinite (a mark
     // sampled the same way, at least one half) so that it is not read as "outside the part".
     let infinite: Option<Vec<Option<bool>>> = if field == Field::FatigueLogLife {
