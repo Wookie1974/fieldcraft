@@ -139,6 +139,8 @@ fn refine_round() {
             ("hex8 auto default".into(), vec![("mesh.cells", json!({"default": "auto"}))]),
             ("hex20 auto default".into(), vec![("mesh.cells", json!({"default": "auto", "order": 2}))]),
             ("tet10 size 2".into(), vec![("mesh.tet.generate", json!({"order": "quadratic", "size": 2}))]),
+            ("hex revolve".into(), vec![("mesh.hex.generate", json!({"method": "revolve"}))]),
+            ("hex sweep".into(), vec![("mesh.hex.generate", json!({"method": "sweep"}))]),
             ("tet10 size 5".into(), vec![("mesh.tet.generate", json!({"order": "quadratic", "size": 5}))]),
             ("tet10 size 4".into(), vec![("mesh.tet.generate", json!({"order": "quadratic", "size": 4}))]),
             ("tet10 size 3".into(), vec![("mesh.tet.generate", json!({"order": "quadratic", "size": 3}))]),
@@ -186,7 +188,7 @@ fn refine_round() {
                             note = format!("{} el, SJ {}, {}", r["elements"], r["bodies"][0]["quality"]["min_scaled_jacobian"], short(&r["bodies"][0]["method"], 40));
                         }
                         if id.starts_with("mesh.cells") {
-                            note = short(&json!(r["cells"].as_array().into_iter().flatten().map(|c| c["method"].clone()).collect::<Vec<_>>()), 80);
+                            note = short(&json!(r["cells"].as_array().into_iter().flatten().map(|c| json!([c["method"], c["why"]])).collect::<Vec<_>>()), 900);
                         }
                     }
                     Err(e) => {
