@@ -393,7 +393,7 @@ fn swept_together(
     display: &fieldcraft_model::DisplaySystem,
 ) -> Result<std::result::Result<CellsMesh, String>> {
     let h = size.ok_or_else(|| EngineError::Params("no element size".into()))?;
-    let field = sizing.field("", h)?;
+    let field = super::hex::with_curvature(sizing, &inputs.iter().collect::<Vec<_>>(), h).field("", h)?;
     let mut surfaces = Vec::with_capacity(inputs.len());
     for b in inputs {
         let options = super::mesh::surface_options(p, &b.mesh)?;

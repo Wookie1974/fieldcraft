@@ -86,6 +86,45 @@ fn analytic(s: FaceSurface) -> Surface {
     }
 }
 
+/// `sizing` with a local size on every curved face of `inputs` whose radius asks for elements
+/// finer than `size`: the tet mesher's geometric size map, θ ρ per element
+/// ([`fieldcraft_mesh::tet::DEFAULT_CURVATURE_ANGLE`], at least
+/// [`fieldcraft_mesh::tet::DEFAULT_MIN_SIZE`] of the size; P. J. Frey, P.-L. George, *Mesh
+/// Generation*, 2nd ed., Wiley–ISTE 2008), graded away at the sizing's rate. A small fillet, a
+/// notch or a hole gets elements round it as a tet mesh does, so the peak stress there is
+/// resolved by default (#2152). ρ is a cylinder's or a sphere's radius and a torus's minor one (a
+/// fillet's); cones and free-form faces ask nothing.
+pub(super) fn with_curvature(sizing: &Sizing, inputs: &[&Input], size: f64) -> Sizing {
+    let mut out = sizing.clone();
+    let floor = fieldcraft_mesh::tet::DEFAULT_MIN_SIZE * size;
+    for b in inputs {
+        for (f, surface) in b.surfaces.iter().enumerate() {
+            let radius = match surface {
+                Some(Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. }) => *radius,
+                Some(Surface::Torus { minor, .. }) => *minor,
+                _ => continue,
+            };
+            let h = (fieldcraft_mesh::tet::DEFAULT_CURVATURE_ANGLE * radius).max(floor);
+            if !(h < size && h.is_finite()) {
+                continue;
+            }
+            let point = |i: u32| b.mesh.positions.get(i as usize).copied();
+            let tris: Vec<[[f64; 3]; 3]> = b
+                .mesh
+                .triangles
+                .iter()
+                .zip(&b.mesh.tri_face)
+                .filter(|(_, g)| **g as usize == f)
+                .filter_map(|(t, _)| Some([point(t[0])?, point(t[1])?, point(t[2])?]))
+                .collect();
+            if !tris.is_empty() {
+                out.locals.push(fieldcraft_mesh::size::LocalSize { region: fieldcraft_mesh::size::Region::Triangles(tris), size: h, growth: None });
+            }
+        }
+    }
+    out
+}
+
 pub(super) fn number(p: &Value, key: &str) -> Result<Option<f64>> {
     match p.get(key) {
         None => Ok(None),
@@ -507,7 +546,7 @@ pub(super) fn shared_seeds(chordal: f64, bodies: &[Input], size: Option<f64>, si
     let mut names = Vec::new();
     for (i, b) in bodies.iter().enumerate() {
         let h = sizing.body_size(&b.name, size.unwrap_or(DEFAULT_RELATIVE_SIZE * b.diagonal));
-        let field = sizing.field(&b.name, h)?;
+        let field = with_curvature(sizing, &[b], h).field(&b.name, h)?;
         let chord = if b.surfaces.is_empty() { 0.0 } else { chordal };
         for (k, (points, faces)) in b.mesh.edges.iter().zip(&b.mesh.edge_faces).enumerate() {
             if !faces.iter().any(|&f| touching.contains(&(i, f))) {
@@ -711,7 +750,8 @@ fn hex_detect(s: &mut Session, p: &Value) -> Result<Value> {
         let surface_options = super::mesh::surface_options(p, &b.mesh)?;
         let surface = hex_surface(&surface_options, b).map_err(|e| EngineError::context(format!("body `{}`", b.name), e))?;
         let options = HexOptions { seeds: b.seeds.clone(), hints: b.hints.clone(), ..HexOptions::default() };
-        let field = sizing.field(&b.name, sizing.body_size(&b.name, size.unwrap_or(DEFAULT_RELATIVE_SIZE * b.diagonal)))?;
+        let h = sizing.body_size(&b.name, size.unwrap_or(DEFAULT_RELATIVE_SIZE * b.diagonal));
+        let field = with_curvature(&sizing, &[b], h).field(&b.name, h)?;
         let plans = hex_plan(&surface, &b.surfaces, &field, &options).map_err(|e| EngineError::of_body(&b.name, e))?;
         let names = |tags: &[u32]| tags.iter().map(|t| face_name(b, *t)).collect::<Vec<_>>();
         let mut methods = serde_json::Map::new();
@@ -922,7 +962,7 @@ fn body_setup(
         hints: b.hints.clone(),
         ..defaults
     };
-    Ok((surface, options, sizing.field(&b.name, h)?))
+    Ok((surface, options, with_curvature(sizing, &[b], h).field(&b.name, h)?))
 }
 
 /// Mesh one body with `method` (hex20 when `quadratic`) at `size` (default: from its extent) and
@@ -1525,6 +1565,31 @@ pub(in crate::cmd) mod tests {
             let error = (exact - body["volume"].as_f64().unwrap()) / exact;
             assert!((0.0..=chords).contains(&error), "{method}: {} against {exact}", body["volume"]);
         }
+    }
+
+    /// A small hole gets elements round it as a tet mesh would (#2152): a Ø6 hole through a
+    /// 60 × 40 × 5 plate meshed at size 10 has at least 16 nodes round its rim (22.5° each), where
+    /// the chordal tolerance alone gave it a handful, and its stress concentration a few
+    /// elements.
+    #[test]
+    fn a_small_hole_gets_a_curvature_angles_elements_round_it() {
+        let script = json!([
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 60, "width": 40, "height": 5, "body_name": "Plate"}},
+            {"command": "solid.cylinder", "params": {"base": [30, 20, -1], "radius": 3, "height": 7, "operation": "cut", "targets": ["Plate"]}}
+        ]);
+        let bytes = fieldcraft_geometry::script_design(&script.to_string()).unwrap();
+        let (_dir, path) = crate::tests::design_file(&bytes);
+        let mut s = Session::default();
+        s.execute("geometry.open", &json!({"path": path})).unwrap();
+        s.execute("mesh.hex.generate", &json!({"body": "Plate", "size": 10, "method": "extrude"})).unwrap();
+        let rim = s
+            .model
+            .nodes()
+            .values()
+            .map(|n| crate::units::to_geometry_point(n.xyz))
+            .filter(|p| (p[2] - 5.0).abs() < 1e-6 && (((p[0] - 30.0).powi(2) + (p[1] - 20.0).powi(2)).sqrt() - 3.0).abs() < 1e-3)
+            .count();
+        assert!(rim >= 16, "{rim} nodes round the hole");
     }
 
     /// A 600 × 400 × 1 plate with a Ø10 hole at the origin (x −200…400), cut into the 23 blocks of an O-grid in a
