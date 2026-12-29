@@ -4994,6 +4994,9 @@ fn takes_picks_as_region(command: &str, text: &str, set: &str) -> bool {
 }
 
 #[cfg(test)]
+mod ux_study2;
+
+#[cfg(test)]
 mod tests {
     use fieldcraft_render::Vec3;
 
