@@ -39,6 +39,11 @@ fn unit(k: usize, x: f64) -> Vec<Value> {
     c
 }
 
+/// The chordal tolerance mesh.cells used (its default when none was given is not in the reply).
+fn params_tolerance(_m: &Value) -> f64 {
+    std::env::var("FC_SCALE_TOL").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0)
+}
+
 #[test]
 #[ignore = "fork-only scale study"]
 fn scale_study() {
@@ -84,7 +89,11 @@ fn scale_study() {
     }
     let cells = std::env::var_os("FC_CELLS").is_some();
     let meshed = if cells {
-        step(&mut s, "mesh.cells (tet, tied)", "mesh.cells", json!({"size": size, "default": "tet"}))
+        let mut params = json!({"size": size, "default": "tet"});
+        if let Some(tol) = std::env::var("FC_SCALE_TOL").ok().and_then(|v| v.parse::<f64>().ok()) {
+            params["tolerance"] = json!(tol);
+        }
+        step(&mut s, "mesh.cells (tet, tied)", "mesh.cells", params)
     } else {
         step(&mut s, "mesh.tet.generate", "mesh.tet.generate", json!({"size": size}))
     };
@@ -92,6 +101,42 @@ fn scale_study() {
         let joined: Vec<&str> = m["interfaces"].as_array().into_iter().flatten().filter_map(|i| i["joined"].as_str()).collect();
         let tied = joined.iter().filter(|j| j.contains("tie")).count();
         eprintln!("CHECK cells {} interfaces {} (tied {tied}, merged {}), elements {}, warnings {}", m["cells"].as_array().map_or(0, Vec::len), joined.len(), joined.iter().filter(|j| **j == "merged").count(), m["elements"], m["warnings"]);
+        // Every "apart" interface's element faces: are they in a tie's surfaces all the same?
+        let mut tied_faces: std::collections::BTreeSet<fieldcraft_model::ElementFace> = std::collections::BTreeSet::new();
+        for (name, _) in s.model.ties() {
+            for side in ["_main", "_secondary"] {
+                if let Some(r) = s.model.resolve_set_partial(&format!("{name}{side}")) {
+                    tied_faces.extend(r.faces);
+                }
+            }
+        }
+        let apart: Vec<&Value> = m["interfaces"].as_array().into_iter().flatten().filter(|i| i["joined"] == "apart").collect();
+        eprintln!("CHECK apart interfaces {}: {}", apart.len(), apart.iter().take(4).map(|i| format!("{} {}", i["cells"], i["contact"])).collect::<Vec<_>>().join("; "));
+        if !apart.is_empty() {
+            let design = s.design.clone().unwrap();
+            let shapes: Vec<&fieldcraft_geometry::Shape> = design.bodies.iter().collect();
+            let chordal = params_tolerance(&m);
+            let meetings = super::cells::interfaces::contact_meetings(&s.model, &shapes, chordal, |_, _| false).unwrap();
+            let (mut faces, mut covered) = (0usize, 0usize);
+            for mt in &meetings {
+                let key = json!([mt.a.face, mt.b.face]);
+                if !apart.iter().any(|i| i["contact"] == key && i["cells"] == json!([mt.a.body, mt.b.body])) {
+                    continue;
+                }
+                let zr = |fs: &[fieldcraft_model::ElementFace]| -> (f64, f64, usize) {
+                    let mut lo = f64::INFINITY; let mut hi = f64::NEG_INFINITY;
+                    for f in fs { for n in s.model.face_nodes(*f).unwrap_or_default() { let z = crate::units::to_geometry_point(s.model.node(n).unwrap().xyz)[2]; lo = lo.min(z); hi = hi.max(z); } }
+                    (lo, hi, fs.len())
+                };
+                let m2 = super::cells::interfaces::matching(&s.model, &mt.a, &mt.b, 1e-9);
+                eprintln!("APART {} {} z {:?} | {} {} z {:?} match {:?}", mt.a.body, mt.a.face, zr(&mt.a.faces), mt.b.body, mt.b.face, zr(&mt.b.faces), std::mem::discriminant(&m2));
+                for f in mt.a.faces.iter().chain(&mt.b.faces) {
+                    faces += 1;
+                    covered += usize::from(tied_faces.contains(f));
+                }
+            }
+            eprintln!("CHECK apart element faces {faces}, of them in a tie surface {covered}");
+        }
     }
     if let Some(m) = meshed.filter(|_| !cells) {
         let n = m["bodies"].as_array().map(Vec::len).unwrap_or(0);
@@ -147,4 +192,27 @@ fn scale_study() {
     let pic = format!("{dir}/stack{units}.png");
     step(&mut s, "view.image.save", "view.image.save", json!({"path": pic, "size": [1600, 1000]}));
     eprintln!("DONE {:.1} s", t.elapsed().as_secs_f64());
+}
+
+#[test]
+#[ignore = "fork-only probe"]
+fn tessellation_tags_probe() {
+    let commands: Vec<Value> = unit(0, 0.0);
+    let bytes = fieldcraft_geometry::script_design(&json!({"commands": commands}).to_string()).unwrap();
+    let d = fieldcraft_geometry::open_design(&bytes).unwrap();
+    let base = d.body("Base0").unwrap();
+    for tol in [2.2, 11.0] {
+        let mesh = base.tessellate(tol).unwrap();
+        let mut z: std::collections::BTreeMap<u32, (f64, f64, usize)> = std::collections::BTreeMap::new();
+        for (tri, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
+            let e = z.entry(f).or_insert((f64::INFINITY, f64::NEG_INFINITY, 0));
+            for &v in tri {
+                let p = mesh.positions[v as usize];
+                e.0 = e.0.min(p[2]);
+                e.1 = e.1.max(p[2]);
+            }
+            e.2 += 1;
+        }
+        eprintln!("TOL {tol}: faces {} tags {:?}", base.faces().len(), z.iter().map(|(k, v)| format!("{k}:{}:z{:.0}-{:.0}:n{}", base.faces().get(*k as usize).map_or("?", |f| f.name.as_str()), v.0, v.1, v.2)).collect::<Vec<_>>());
+    }
 }
