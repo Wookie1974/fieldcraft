@@ -642,7 +642,7 @@ impl Picker<'_> {
     /// The drawn faces' triangles (for a depth map): with a section view, their kept pieces and
     /// its caps.
     fn drawn(&self) -> impl Iterator<Item = [Vec3; 3]> + '_ {
-        let e = self.display.tris.iter().filter(|_| self.elements).map(|t| t.p);
+        let e = self.display.tris.iter().filter(|t| self.elements && !t.wire).map(|t| t.p);
         let drawn = e.chain(self.display.surface_tris.iter().filter(|_| self.geometry).map(|t| t.p)).flat_map(|p| self.clip_tri(p));
         drawn.chain(self.caps.iter().filter(|_| self.elements).map(CapTri::positions))
     }
@@ -888,7 +888,8 @@ impl Picker<'_> {
             e.1 |= seen(centre);
         };
         let tri_centre = |p: &[Vec3; 3]| (p[0] + p[1] + p[2]) * (1.0 / 3.0);
-        let elements = self.display.tris.iter().enumerate().filter(|_| self.elements);
+        // A wireframe body's faces are not drawn, so a box does not take them.
+        let elements = self.display.tris.iter().enumerate().filter(|(_, t)| self.elements && !t.wire);
         match filter {
             Filter::Nodes => {
                 for n in self.display.nodes.iter().filter(|n| self.kept(n.p)) {
@@ -1273,7 +1274,7 @@ pub fn target(id: &str, params: &Value) -> Option<Target> {
         "geometry.face.split" => Some(Target::Face),
         "geometry.face.absorb" if params.get("from_check") != Some(&Value::Bool(true)) => Some(Target::Face),
         "mesh.hex.extrude" => Some(Target::ExtrudeFaces),
-        "mesh.node.relax" | "mesh.seed.face" => Some(Target::Faces),
+        "mesh.node.relax" | "mesh.seed.face" | "model.fluid_region.boundary" => Some(Target::Faces),
         "mesh.size.set" => match SizeRegion::of(params) {
             SizeRegion::Faces => Some(Target::Faces),
             SizeRegion::Bodies => Some(Target::Bodies),
@@ -1346,7 +1347,8 @@ impl SizeRegion {
 pub fn form_filter(id: &str, params: &Value, slot: Option<Slot>) -> Option<Filter> {
     match (target(id, params), id) {
         (Some(Target::Edges), _) => return Some(Filter::Edges),
-        (Some(Target::ExtrudeFaces | Target::Face), _) | (Some(Target::Faces), "mesh.seed.face" | "mesh.size.set" | "geometry.faces.merge") => {
+        (Some(Target::ExtrudeFaces | Target::Face), _)
+        | (Some(Target::Faces), "mesh.seed.face" | "mesh.size.set" | "geometry.faces.merge" | "model.fluid_region.boundary") => {
             return Some(Filter::Faces);
         }
         (Some(Target::Bodies | Target::Body), _) => return Some(Filter::Bodies),
@@ -1586,17 +1588,26 @@ pub fn with_edges(params: &Value, selection: &Selection) -> Option<Value> {
     Some(Value::Object(out))
 }
 
+/// The selected geometry faces as `(body, face)` name pairs.
+pub fn geometry_face_refs(selection: &Selection) -> impl Iterator<Item = (&str, &str)> {
+    selection.items().iter().filter_map(|i| match i {
+        Item::Geometry(g) => match &g.entity {
+            Entity::Face(face) => Some((g.body.as_str(), face.as_str())),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+/// The selected geometry faces as `[{"body": ..., "face": ...}]`.
+pub fn geometry_faces(selection: &Selection) -> Vec<Value> {
+    geometry_face_refs(selection).map(|(body, face)| json!({"body": body, "face": face})).collect()
+}
+
 /// `params` with the selection's geometry faces as `faces`, and no sphere, nodes or elements
 /// (what Relax Nodes relaxes); `None` when no face is selected.
 pub fn with_faces(params: &Value, selection: &Selection) -> Option<Value> {
-    let faces: Vec<Value> = selection
-        .items()
-        .iter()
-        .filter_map(|i| match i {
-            Item::Geometry(g) if matches!(g.entity, Entity::Face(_)) => Some(json!(g)),
-            _ => None,
-        })
-        .collect();
+    let faces = geometry_faces(selection);
     if faces.is_empty() {
         return None;
     }
@@ -2385,5 +2396,17 @@ pub(crate) mod tests {
         }
         assert_eq!(items_from_params(&json!({})).unwrap(), vec![]);
         assert_eq!(items_from_params(&json!(null)).unwrap(), vec![]);
+    }
+
+    #[test]
+    fn fluid_region_boundary_takes_picked_faces() {
+        assert_eq!(target("model.fluid_region.boundary", &json!({})), Some(Target::Faces));
+        assert_eq!(form_filter("model.fluid_region.boundary", &json!({}), None), Some(Filter::Faces));
+        let mut s = Selection::default();
+        s.apply([Item::Geometry(GeometryRef::face("Wake", "F1:left").unwrap())], Mode::Replace);
+        let filled = with_faces(&json!({"region": "Wake", "condition": {"type": "inflow", "velocity": [1, 0, 0]}}), &s).unwrap();
+        assert_eq!(filled["region"], "Wake");
+        assert_eq!(filled["condition"]["type"], "inflow");
+        assert_eq!(filled["faces"], json!([{"body": "Wake", "face": "F1:left"}]));
     }
 }

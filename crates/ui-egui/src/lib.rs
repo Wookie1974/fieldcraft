@@ -50,6 +50,7 @@ pub mod i18n;
 pub mod icons;
 pub mod inbox;
 pub mod links;
+mod material_form;
 pub mod menu;
 mod mesh_on;
 mod mesher_form;
@@ -1117,6 +1118,7 @@ impl ModelApp {
     fn run_command(&mut self, id: &str, params: Value, invocation: Invocation) -> Result<Value, Failure> {
         self.ensure_idle().map_err(|message| Failure { message, refused: None })?;
         let (revision, view, result) = (self.session.revision(), self.session.view.clone(), self.result_on_show());
+        let wireframe = self.session.wireframe.clone();
         let spec = fieldcraft_engine::find_command(id);
         let label = spec.map_or(id, |c| c.label);
         let r = self.session.execute(id, &params).map_err(|e| match e {
@@ -1141,8 +1143,9 @@ impl ModelApp {
         {
             *name = to.to_string();
         }
-        // A view change (hide, show) draws the model again, as an edit does.
-        if changed || self.session.view != view {
+        // A view change (hide, show, a body drawn as wireframe) draws the model again, as an edit
+        // does.
+        if changed || self.session.view != view || self.session.wireframe != wireframe {
             self.model_changed();
         }
         if changed && id != "edit.journal.step" && self.dialog.as_ref().is_some_and(|d| d.edit_index.is_some()) {
@@ -1152,6 +1155,8 @@ impl ModelApp {
         // The reaction sums and the forces show in the results panel, not the context panel.
         let in_panel = matches!(id, "results.reactions" | "results.fluid.forces");
         let display = (id.starts_with("results.") && !in_panel) || id == "solve.run";
+        // A command of the Evaluate tab is asked for its values, which only its reply shows.
+        let evaluates = catalogue::stage_tab(id) == Some(Tab::Evaluate);
         // The reaction sums show in the results panel, however they were asked for.
         if id == "results.reactions"
             && let Ok(v) = &r
@@ -1204,7 +1209,9 @@ impl ModelApp {
             Ok(v) => {
                 // A rich reply of a query shows whole in the context panel (the reaction sums have
                 // their own place in the results panel); its line leads with the result.
-                let quiet = v.is_null() || (changed && !spec.is_some_and(|c| c.shows_change_report()) && !message::keeps_report(id, v)) || display;
+                let quiet = v.is_null()
+                    || (changed && !spec.is_some_and(|c| c.shows_change_report()) && !message::keeps_report(id, v))
+                    || (display && !evaluates);
                 let panel = !quiet && reply::sentence(id, v).is_none() && reply::is_rich(v) && !(in_panel && self.plot().is_some());
                 let line = self.in_words(&reply::line(id, label, &params, v, self.session.units(), panel));
                 if panel {
@@ -1296,6 +1303,19 @@ impl ModelApp {
     /// Programmatic calls use [`ModelApp::run`] or [`ModelApp::start_programmatic`].
     pub fn start(&mut self, id: &str) -> Result<(), String> {
         self.begin(id, true)
+    }
+
+    /// A click on the button of `id`: [`ModelApp::start`], a new material from the library's side
+    /// of its form ([`material_form::opens`]), still shown as `id`'s.
+    pub(crate) fn start_button(&mut self, id: &str) -> Result<(), String> {
+        let opened = material_form::opens(id);
+        self.start(opened)?;
+        if opened != id
+            && let Some(d) = self.dialog.as_mut().filter(|d| d.command == opened)
+        {
+            d.entry = catalogue::find(id).map(|c| c.id);
+        }
+        Ok(())
     }
 
     /// `ui.start` from the control channel: as a click, but never a native file picker (entries
@@ -1581,13 +1601,26 @@ impl ModelApp {
         }
         let Some(parent) = self.dialog.take() else { return };
         let before = self.session.names(collection);
-        let provider = collection.requirement().provider();
+        let provider = material_form::opens(collection.requirement().provider());
         let _ = self.start(provider);
         match self.dialog.as_mut() {
             Some(d) if d.command == provider && d.back.is_none() => {
                 d.back = Some(Box::new(Back { dialog: parent, fill: Some(Fill { collection, path, before }) }));
             }
             _ => self.dialog = Some(parent),
+        }
+    }
+
+    /// Open `command`'s form in place of the open one (a material form's other side): it goes back
+    /// to the form that one was opened from.
+    pub(crate) fn swap_form(&mut self, command: &str) {
+        let was = self.dialog.take();
+        let entry = was.as_ref().and_then(|d| d.entry.or_else(|| catalogue::find(d.command).map(|c| c.id)));
+        let back = was.and_then(|d| d.back);
+        self.open_form(command, json!({}));
+        match self.dialog.as_mut() {
+            Some(d) => (d.back, d.entry) = (back, entry),
+            None => self.dialog = back.map(|b| b.dialog),
         }
     }
 
@@ -1660,9 +1693,11 @@ impl ModelApp {
     /// opened from, if any).
     pub(crate) fn form_done(&mut self) {
         if let Some(d) = &self.dialog
-            && let Some(kind) = browser::Def::ALL.into_iter().find(|k| k.command("create") == d.command)
+            && let Some(kind) =
+                browser::Def::ALL.into_iter().find(|k| k.command("create") == d.command || material_form::opens(&k.command("create")) == d.command)
             && let Ok(params) = serde_json::from_str::<Value>(&d.text)
-            && let Some(name) = params.get("name").and_then(Value::as_str)
+            // A library material left unnamed takes its entry's id.
+            && let Some(name) = ["name", "entry"].into_iter().find_map(|key| params.get(key).and_then(Value::as_str).filter(|n| !n.is_empty()))
             && kind.exists(&self.session.model, name)
         {
             self.selected = Some((kind, name.to_string()));
@@ -2102,7 +2137,7 @@ impl ModelApp {
             // Faces merged for meshing, each one face in the warm colour where geometry faces are
             // drawn; then what Check Geometry found, in the error colour: its faces, short edges
             // and a dot at each finding over everything.
-            let faces = style != scene::Style::Wireframe && !(show.mesh && !self.display.1.tris.is_empty());
+            let faces = style != scene::Style::Wireframe && !(show.mesh && self.display.1.draws_mesh());
             let bodies: Vec<&str> = self.pick.names.iter().map(|n| n.name.as_str()).collect();
             if show.geometry && self.plot.1.is_none() && faces {
                 fieldcraft_engine::view::draw_merged_faces(&mut s, &self.display.1, &self.session, &bodies, theme::rgb(t.warm));
@@ -2923,11 +2958,16 @@ impl ModelApp {
         let plot = self.plot();
         let (show_mesh, show_geometry) = (self.ui.show_mesh, self.ui.show_geometry);
         let display = plot.as_ref().map_or(&self.display.1, |p| &p.display);
-        let mesh_faces = show_mesh && !display.tris.is_empty();
-        // A section view's caps, where the drawn mesh is cut (#1591).
+        let mesh_faces = show_mesh && display.draws_mesh();
+        // A section view's caps, where the drawn mesh is cut (#1591); a wireframe body's are not
+        // drawn outside a results plot, as its faces.
         let caps = match (&self.session.section, show_mesh) {
             (Some(plane), true) => {
-                fieldcraft_render::section::mesh_caps(&self.session.model, &|l| display.node_position(l), &self.session.hidden_elements(), plane)
+                let mut skipped = self.session.hidden_elements();
+                if plot.is_none() {
+                    skipped.extend(self.session.wire_elements());
+                }
+                fieldcraft_render::section::mesh_caps(&self.session.model, &|l| display.node_position(l), &skipped, plane)
             }
             _ => Vec::new(),
         };
@@ -4733,10 +4773,10 @@ impl Prebuilt {
     }
 }
 
-/// The model's elements as drawn, without the hidden bodies'.
+/// The model's elements as drawn, without the hidden bodies', the wireframe bodies' as edges.
 #[allow(clippy::disallowed_methods, reason = "on a job's worker (`Prebuilt`), or in the window after a change made there")]
 fn draw(session: &Session) -> DisplayMesh {
-    DisplayMesh::from_model_hiding(&session.model, &session.hidden_elements())
+    DisplayMesh::from_model_view(&session.model, &session.hidden_elements(), &session.wire_elements())
 }
 
 /// Seconds a screenshot waits for a presented frame.
@@ -5168,6 +5208,23 @@ mod tests {
             }
         }
         assert!(ran >= 20, "only {ran} commands ran");
+    }
+
+    /// The Evaluate tab's results commands answer with values: their reply opens in the context panel, as Probe's
+    /// does, while a command that changes the results display leaves it alone.
+    #[test]
+    fn a_results_query_shows_its_values_in_the_panel() {
+        let mut app = ModelApp::new(crate::results::tests::solved_cantilever());
+        app.start("results.linearize").unwrap();
+        let line = json!({"step": "Load", "from": [52.5, 2.5, 0], "to": [52.5, 2.5, 20]});
+        app.dialog.as_mut().unwrap().text = line.to_string();
+        app.run_dialog().unwrap();
+        let reply = app.reply.clone().expect("the linearised stresses are shown");
+        assert_eq!(reply.command, "results.linearize");
+        assert!(reply.value["membrane"].is_array(), "{}", reply.value);
+        app.reply = None;
+        app.run("results.contour", json!({"step": "Load", "field": "von_mises"})).unwrap();
+        assert!(app.reply.is_none(), "the viewport shows it");
     }
 
     /// Check Model and the Step Table open their readable view in the context panel, which
@@ -6218,13 +6275,14 @@ mod tests {
 
         // Cancelled: back to the section form as it was.
         app.create_from_form(Collection::Material, "material".into());
-        assert_eq!(app.dialog.as_ref().map(|d| d.command), Some("model.material.create"));
+        assert_eq!(app.dialog.as_ref().map(|d| d.command), Some("model.material.library.add"));
         app.close_dialog();
         assert_eq!(app.dialog.as_ref().map(|d| d.command), Some("model.section.create"));
         assert_eq!(params(&app), opened);
 
         // Made: back with it picked.
         app.create_from_form(Collection::Material, "material".into());
+        app.swap_form("model.material.create");
         app.dialog.as_mut().unwrap().text = steel.to_string();
         app.run_dialog().unwrap();
         let d = app.dialog.as_ref().unwrap();
@@ -7292,7 +7350,7 @@ mod tests {
         .collect::<Vec<_>>();
         assert_eq!(animated.contour.as_ref().unwrap().values, expected);
         let image = app.capture(capture::CaptureSize { width: 1200.0, height: 800.0, scale: 1.0 }).unwrap();
-        assert_eq!(image.size, [1200, 800]);
+        assert_eq!(image.resolution(), [1200, 800]);
         // Probing reads the frame drawn.
         app.run("results.animate", json!({"on": false})).unwrap();
         app.run("results.frame", json!({"frame": 4})).unwrap();
@@ -7315,7 +7373,7 @@ mod tests {
                 && (i32::from(c.g()) - i32::from(d.g())).abs() < 40
                 && (i32::from(c.b()) - i32::from(d.b())).abs() < 30
         };
-        let found = (0..600).any(|x| (150..400).any(|y| near(image.pixels[y * 1200 + x], red)));
+        let found = (0..600).any(|x| (150..400).any(|y| near(image.pixels()[y * 1200 + x], red)));
         assert!(found, "a red legend swatch");
     }
 

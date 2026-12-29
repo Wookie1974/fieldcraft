@@ -340,7 +340,7 @@ pub struct Limits {
     /// The memory in bytes a fluid solve may take once its caps (`max_cells`,
     /// `max_cell_updates`, `max_frame_bytes`) are raised above their defaults, which also bounds
     /// how far they may be raised: half the machine's physical memory ([`machine`]), 0 where it
-    /// is unknown.
+    /// is unknown. It also bounds how far the direct solver's `max_factor_entries` may be raised.
     pub memory: u64,
 }
 
@@ -440,6 +440,9 @@ pub struct Session {
     pub section: Option<fieldcraft_render::section::Plane>,
     /// How pictures draw the model (`view.style`): shaded with element edges by default.
     pub style: view::Style,
+    /// The bodies whose mesh is drawn as wireframe, its element edges only (`view.wireframe`),
+    /// while the others are shaded. View state like the style: not saved, no edit.
+    pub wireframe: std::collections::BTreeSet<String>,
     /// The default work caps of commands; a file replacing the session keeps them.
     pub limits: Limits,
     /// The folders commands may read and write files in (an automation client's roots,
@@ -622,6 +625,10 @@ impl Session {
         }
         if self.revision != revision {
             self.refresh_results();
+            // Undo, redo and a roll restore a model too: what they took away is forgotten by the
+            // view as well, so a body made again later under a name is not drawn as wireframe or
+            // hidden without being asked.
+            cmd::view::forget_missing(self);
         }
         drop(scope);
         let changed = self.revision != revision

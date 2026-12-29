@@ -1505,7 +1505,7 @@ pub const FLUID_REGION: &[Field] = &[
         "boundaries",
         "Boundaries",
         &[
-            face_rows("faces", "Faces").help("The faces this condition applies to.").req(),
+            face_rows("faces", "Faces").help("The faces this condition applies to.").req().non_empty(),
             variants("condition", "Condition", REGION_CONDITION).help("What the flow does at those faces.").req().def(r#"{"type": "wall"}"#),
         ],
     )
@@ -1515,8 +1515,8 @@ pub const FLUID_REGION: &[Field] = &[
         "periodic",
         "Periodic pairs",
         &[
-            face_rows("a", "Side A").help("The faces of one side of the pair.").req(),
-            face_rows("b", "Side B").help("The faces of the other side, matched to side A by a translation.").req(),
+            face_rows("a", "Side A").help("The faces of one side of the pair.").req().non_empty(),
+            face_rows("b", "Side B").help("The faces of the other side, matched to side A by a translation.").req().non_empty(),
         ],
     )
     .help("Two face groups whose cells are matched across a translation."),
@@ -1533,7 +1533,7 @@ pub const FLUID_REGION: &[Field] = &[
 /// A boundary row of a fluid region: its faces and their condition.
 pub const FLUID_REGION_BOUNDARY: &[Field] = &[
     reference("region", "Region", C::FluidRegion).help("The fluid region to change.").req(),
-    face_rows("faces", "Faces").help("Pick faces in the view, then Use selection.").req(),
+    face_rows("faces", "Faces").help("Click the faces for this boundary in the view.").req().non_empty(),
     variants("condition", "Condition", REGION_CONDITION).help("What the flow does at those faces.").req(),
 ];
 
@@ -2820,7 +2820,7 @@ pub const HEX_EXTRUDE: &[Field] = &[
     flag("normal", "Normal").help("Each node along the section's normal toward the target.").one_of("Path"),
     xyz("direction", "Direction", D::None).help("The direction every node moves along.").hint("the section's normal").one_of("Path"),
     int("layers", "Layers", 1, 10_000).help("The number of element layers; a section meshed here takes the global size.").hint("from the size").one_of("Layering"),
-    positive("size", "Size", D::Length).help("Layer thickness, and the element size of a section meshed here.").hint("1/25 of the body").one_of("Layering"),
+    positive("size", "Size", D::Length).help("Layer thickness, and the element size of a section meshed here.").hint("1/25 of the body").one_of("Layering").automatic(),
     range("bias", "Bias", D::None, 1.0 / fieldcraft_mesh::hex::MAX_BIAS, fieldcraft_mesh::hex::MAX_BIAS).help("The last layer's thickness over the first's: below 1 grades toward the target, above 1 toward the source.").def("1"),
     reference("body", "Body", C::Body).help("The body the elements fill; its mesh is replaced.").hint("the source face's body"),
     TOLERANCE,
@@ -2959,7 +2959,8 @@ pub const LINE_GENERATE: &[Field] = &[
     above_zero("size", "Size", D::Length)
         .help("Target element length along the curves.")
         .hint("the global size, else 1/25 of the curves' diagonal")
-        .one_of(LINE_SIZING),
+        .one_of(LINE_SIZING)
+        .automatic(),
     int("divisions", "Divisions", 1, super::line_mesh::MAX_LINE_DIVISIONS as i64)
         .help("Elements per curve, or per piece of a curve between joints, in place of a size.")
         .hint("from the size")
@@ -2981,6 +2982,9 @@ pub const SHELL: &[Field] = &[
     choice("backend", "Field backend", &[("cpu", "CPU"), ("gpu", "GPU")])
         .help("Field-aligned only: where the fields are smoothed. CPU: the same mesh on every machine. GPU: the one FIELDCRAFT_GPU picks (refused when there is none), in single precision, so the mesh can differ by device; small levels stay on the CPU, so a small mesh may use no GPU. The mesh is checked on the CPU either way.")
         .def("\"cpu\""),
+    flag("cleanup", "Clean up irregular nodes")
+        .help("Quadrilaterals only: rearrange small groups of them round nodes without exactly four, where the worst corner does not get worse.")
+        .def("false"),
     BODY,
     TOLERANCE.hint("size/20, at most 1e-3 of the diagonal; at most size/4"),
     range("corner_angle", "Corner angle", D::Degree, 1.0, 180.0)
@@ -3201,7 +3205,11 @@ const SEED_EDGES: &[Field] = &[
 const DIVIDE_BY: &str = "Divide by";
 
 pub const SEED_EDGE: &[Field] = &[
-    rows("edges", "Edges", SEED_EDGES).help("The design edges to seed: click them in the view.").req().hint("click the edges in the view"),
+    rows("edges", "Edges", SEED_EDGES)
+        .help("The design edges to seed: click them in the view.")
+        .req()
+        .non_empty()
+        .hint("click the edges in the view"),
     int("count", "Count", 1, 100_000).help("Number of elements along each edge.").one_of(DIVIDE_BY),
     positive("size", "Size", D::Length).help("Element length along the edge, instead of a count.").one_of(DIVIDE_BY),
     group(
@@ -3222,7 +3230,7 @@ pub const SEED_EDGE: &[Field] = &[
 ];
 
 pub const SEED_FACE: &[Field] = &[
-    face_rows("faces", "Faces").help("Faces whose edges to seed: click them in the view.").req().hint("click the faces in the view"),
+    face_rows("faces", "Faces").help("Faces whose edges to seed: click them in the view.").req().non_empty().hint("click the faces in the view"),
     int("count", "Count", 1, 100_000).help("Number of elements along each edge of the faces.").one_of(DIVIDE_BY),
     positive("size", "Size", D::Length).help("Element length along each edge, instead of a count.").one_of(DIVIDE_BY),
     group(
@@ -3697,6 +3705,10 @@ pub const EXPORT_ANIMATION: &[Field] = &[
         .help("The clip to make: the pictures go beside it (clip_00000.png, …), with the ffmpeg command line that encodes them as it.")
         .req(),
 ];
+pub const VIEW_WIREFRAME: &[Field] = &[
+    references("bodies", "Bodies", C::Body).help("The bodies whose mesh is drawn as its element edges only.").req(),
+    flag("on", "Wireframe").help("Draw them as wireframe; off draws them shaded again.").def("true"),
+];
 pub const VIEW_ITEMS: &[Field] = &[rows(
     "items",
     "Items",
@@ -4094,8 +4106,11 @@ pub const EXPORT_VOL: &[Field] = &[
 const STEP: Field = reference("step", "Step", C::Step).help("The step to solve; the only one when empty.").hint("the only one");
 const SOLVED: Field = reference("step", "Step", C::SolvedStep).help("The solved step; the step shown when empty.").hint("the step shown");
 const MAX_DOFS: Field = int("max_dofs", "Max DOFs", 1, 6_000_000).help("Cap on the degrees of freedom solved.").hint("6000000");
-const MAX_FACTOR: Field = int("max_factor_entries", "Max factor entries", 1, super::solve::FACTOR_ENTRY_CEILING as i64)
-    .help("Cap on factor entries (8 bytes each): 400M by default; raise deliberately up to 2B (16 GB of values alone). Indices, workspace and other solver storage need additional memory.")
+const MAX_FACTOR: Field = int("max_factor_entries", "Max factor entries", 1, i64::MAX)
+    .help("Cap on factor entries (8 bytes each): 400M by default; raise deliberately up to 2B (16 GB of values alone), or more where half this machine's memory holds more. Indices, workspace and other solver storage need additional memory.")
+    .hint("400000000");
+const MAX_FACTOR_DRIVEN: Field = int("max_factor_entries", "Max factor entries", 1, super::solve::FACTOR_ENTRY_CEILING as i64)
+    .help("Cap on factor entries (8 bytes each): 400M by default; raise deliberately up to 2B (16 GB of values alone), shared with the port matrices and right-hand sides. Indices, workspace and other solver storage need additional memory.")
     .hint("400000000");
 const THREADS: Field = int("threads", "Threads", 1, 256).help("Threads to use; the session's setting when empty.").hint("the session's");
 
@@ -4109,6 +4124,9 @@ pub const SOLVE_STATIC_GRID: &[Field] = &[
     references("bodies", "Bodies", C::Body)
         .help("The bodies to solve, held to each other by their bonds; the only body, or every body with a section, when both are empty.")
         .hint("every body with a section"),
+    flag("find_bonds", "Find bonds")
+        .help("Where the model has no bond between any of the bodies solved, they are bonded where their faces touch, and the summary lists the bonds found. Off: the bodies are solved as the model has them.")
+        .def("true"),
     above_zero("cell_size", "Cell size", D::Length)
         .help("The size of the grid's cubic cells; a twentieth of the body's bounding-box diagonal when empty. Smaller cells resolve more and cost more.")
         .hint("automatic")
@@ -4218,7 +4236,7 @@ pub const SOLVE_DRIVEN: &[Field] = &[
     STEP,
     group("far_field", "Far field", FAR_FIELD).help("For a step driven by sources: the far field from a box round them, in the given directions."),
     MAX_DOFS,
-    MAX_FACTOR,
+    MAX_FACTOR_DRIVEN,
     THREADS,
 ];
 pub const SOLVE_BUCKLE: &[Field] =
@@ -4283,6 +4301,11 @@ pub const SOLVE_FLUID: &[Field] = &[
         .hint("required with a restart file"),
     flag("resume", "Resume CPU restart")
         .help("Restore the explicit restart file using the same model, geometry and CPU settings. Thread count and checkpoint cadence may change. GPU and browser restart are not supported yet."),
+    above("max_seconds", "Stop after (seconds)", D::None, 0.0, f64::MAX)
+        .help("Wall-clock seconds this run may take: it then stops with the result so far, saved in the restart file when there is one.")
+        .hint("no limit"),
+    text("stop_at", "Stop at").help("A time to stop at, with its zone: 2027-01-31T18:30:00Z, or +02:00 in place of Z.").hint("no limit"),
+    path("stop_file", "Stop file", false).help("The run stops when a file is at this path (looked for once a second).").hint("none"),
     flag("estimate", "Estimate only").help("Return the run's memory estimate without solving."),
 ];
 /// A fluid wall a probe reads: a box face, an obstacle face's name, or body/face.
@@ -4496,6 +4519,7 @@ pub const STREAMLINES: &[Field] = &[
         &[xyz("from", "From", D::Length).help("The seed line's first end."), xyz("to", "To", D::Length).help("The seed line's last end.")],
     )
     .help("Start `count` streamlines evenly along a line instead of the inlet face."),
+    flag("return_points", "List points").help("Reply with every line's points and the speed at them.").def("false"),
     FLUID_FRAME,
 ];
 pub const EXPORT_CSV: &[Field] = &[
@@ -4598,6 +4622,15 @@ pub const RESULTS_FATIGUE: &[Field] = &[
     SOLVED,
     reference("set", "Set", C::Set).help("Summarise over this set's nodes only (to leave out a support's singular stress, say).").hint("every node"),
 ];
+pub const RESULTS_DIFFERENCE: &[Field] = &[
+    SOLVED,
+    reference("minus", "Minus", C::SolvedStep).req().help("The step to subtract: another load case, or the same step at another frame."),
+    choice("field", "Nodal field", NODAL_FIELDS).help("The nodal field to subtract, computed in each result first.").def("\"von_mises\""),
+    int("frame", "Frame", 0, 1_000_000_000).help("A stored field frame of the step.").hint("the final state"),
+    int("minus_frame", "Minus frame", 0, 1_000_000_000).help("A stored field frame of the step to subtract.").hint("the final state"),
+    labels("nodes", "Nodes", LabelOf::Node).help("Node labels to list, each with its own difference.").hint("none"),
+    reference("set", "Set", C::Set).help("A set whose nodes to list, instead of node labels."),
+];
 pub const RESULTS_LINEARIZE: &[Field] = &[
     SOLVED,
     xyz("from", "From", D::Length)
@@ -4630,7 +4663,9 @@ pub const EXTERNAL_VIEW: &[Field] = &[
     flag("show", "Show external results").help("Display the selected result grid. Turn off to return to the model."),
 ];
 pub const EXPORT_VTU: &[Field] = &[
-    path("path", "File", true).help("A .vtu file for one state, or a .pvd collection for every frame or mode.").req(),
+    path("path", "File", true)
+        .help("A .vtu file for one state (.vti for a fluid step on a lattice), or a .pvd collection for every frame or mode.")
+        .req(),
     SOLVED,
     int("mode", "Mode", 1, 1_000_000).help("Frequency steps: the mode to write; every mode in a .pvd when empty.").hint("all (.pvd) or 1"),
     choice("frames", "Frames", &[("all", "Every frame"), ("last", "The last frame")])
@@ -4831,6 +4866,7 @@ mod tests {
         "FIELDCRAFT_CRASH_TEST",
         "no relaxation field",
         "no saved view",
+        "cannot be subtracted",
         "no render",
     ];
 

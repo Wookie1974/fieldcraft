@@ -317,6 +317,24 @@ pub(crate) fn pieces(shape: &fieldcraft_geometry::Shape, tri_piece: &[u32]) -> f
     fieldcraft_mesh::tet::geometry::Pieces { tri_piece: tri_piece.to_vec(), analytic }
 }
 
+/// The B-rep face (piece) of each triangle of `soup`, the canonical form of `input`'s surface
+/// ([`fieldcraft_mesh::tet::canonical::CanonicalSoup`] reorders the triangles): each canonical
+/// triangle takes the piece of the input triangle on the same three points. Empty when the input
+/// has no pieces.
+fn canonical_pieces(input: &super::hex::Input, soup: &CanonicalSoup) -> Vec<u32> {
+    if input.pieces.is_empty() {
+        return Vec::new();
+    }
+    let key = |points: &[[f64; 3]], t: &[u32; 3]| {
+        let mut k = t.map(|v| points.get(v as usize).copied().unwrap_or([f64::NAN; 3]).map(f64::to_bits));
+        k.sort_unstable();
+        k
+    };
+    let by_points: std::collections::HashMap<[[u64; 3]; 3], u32> =
+        input.mesh.triangles.iter().zip(&input.pieces).map(|(t, &p)| (key(&input.mesh.positions, t), p)).collect();
+    soup.triangles.iter().map(|t| by_points.get(&key(&soup.positions, t)).copied().unwrap_or(u32::MAX)).collect()
+}
+
 /// A [`TetQuality`] as JSON: the `quality` object under each body of a `mesh.tet.generate`
 /// reply — the mesh's element count and quality metrics.
 pub(super) fn quality_json(q: &TetQuality) -> Value {
@@ -387,7 +405,8 @@ pub(super) fn mesh_body(
         let tets = tetrahedralize(&surface, cdt)?;
         let mut mesh = if quality {
             let frozen_faces = options.frozen_faces.iter().filter_map(|&f| soup.canonical_tag(f)).collect();
-            let options = QualityOptions { seeds: input.seeds.clone(), frozen_faces, ..options.clone() };
+            let pieces = shape.map(|shape| pieces(shape, &canonical_pieces(&input, &soup))).unwrap_or_default();
+            let options = QualityOptions { seeds: input.seeds.clone(), frozen_faces, pieces, ..options.clone() };
             let freeform = shape
                 .and_then(|s| s.exact_faces().ok())
                 .map(|exact| std::sync::Arc::new(SoupFaces { exact, original: soup.faces.clone() }) as std::sync::Arc<dyn ExactFaceSurfaces>);
@@ -857,7 +876,7 @@ fn plan_internal_nodes(a: [f64; 3], b: [f64; 3], count: usize) -> Result<Vec<[f6
 
 /// Adds the `internal` nodes and returns the member's node chain from `start` to `end`.
 fn write_member_nodes(model: &mut fieldcraft_model::Model, start: u32, end: u32, internal: &[[f64; 3]]) -> Result<Vec<u32>> {
-    let mut next_node = model.nodes().keys().next_back().copied().unwrap_or(0);
+    let mut next_node = model.last_node_label();
     let mut nodes = Vec::with_capacity(internal.len() + 2);
     nodes.push(start);
     for &xyz in internal {
@@ -877,7 +896,7 @@ fn write_straight_member(
     kind: ElementKind,
 ) -> Result<(Vec<u32>, Vec<u32>)> {
     let nodes = write_member_nodes(model, start, end, internal)?;
-    let mut next_element = model.elements().keys().next_back().copied().unwrap_or(0);
+    let mut next_element = model.last_element_label();
     let mut elements = Vec::with_capacity(internal.len() + 1);
     for ends in nodes.windows(2) {
         next_element = next_element.checked_add(1).ok_or_else(|| EngineError::Params("element labels exhausted".into()))?;
@@ -951,8 +970,8 @@ fn member_array(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
 
-    let mut next_node = s.model.nodes().keys().next_back().copied().unwrap_or(0);
-    let mut next_element = s.model.elements().keys().next_back().copied().unwrap_or(0);
+    let mut next_node = s.model.last_node_label();
+    let mut next_element = s.model.last_element_label();
     let mut created_nodes = Vec::with_capacity(add_nodes);
     let mut created_elements = Vec::with_capacity(add_elements);
     let mut node_map = std::collections::BTreeMap::new();
@@ -1016,8 +1035,7 @@ fn member_extrude(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let kind = member_kind(p)?;
     let internal = plan_internal_nodes(a, b, count)?;
-    let end =
-        s.model.nodes().keys().next_back().copied().unwrap_or(0).checked_add(1).ok_or_else(|| EngineError::Params("node labels exhausted".into()))?;
+    let end = s.model.last_node_label().checked_add(1).ok_or_else(|| EngineError::Params("node labels exhausted".into()))?;
     s.model.set_node(end, b)?;
     let (nodes, elements) = write_straight_member(&mut s.model, start, end, &internal, kind)?;
     Ok(json!({"end": end, "nodes": nodes, "elements": elements}))

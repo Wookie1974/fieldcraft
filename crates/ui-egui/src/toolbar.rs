@@ -223,6 +223,7 @@ pub fn toolbar(app: &mut ModelApp, ui: &mut egui::Ui) {
             add: None,
             menu_open_from: &|_| false,
             search_width: kit::CommandSearch::closed_width(ui.ctx(), Some(&search_key)),
+            fold_search: false,
             buttons: Vec::new(),
             floating: host.floating(),
             underline: None,
@@ -403,7 +404,7 @@ pub fn toolbar(app: &mut ModelApp, ui: &mut egui::Ui) {
     if let Some(id) = start {
         app.ui.menu = None;
         // Errors already show in the status bar.
-        let _ = app.start(id);
+        let _ = app.start_button(id);
     }
 }
 

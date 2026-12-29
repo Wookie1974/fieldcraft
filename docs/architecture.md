@@ -32,7 +32,7 @@ crates in strictly lower layers.
 | L2 | `fieldcraft-fv` | Finite-volume flow solver, the wall zone of the zonal hybrid with the lattice: isothermal weakly compressible Navier–Stokes with p = c_s²ρ, cell-centred and collocated on hex8 and wedge6 meshes through a face list, least-squares gradients (a vertex stencil at walled corners), kinetic-energy-conserving convection, a second-order fractional step (Adams–Bashforth 2 predictor, trapezoidal convective corrector, Crank–Nicolson pressure–density coupling) whose pressure Helmholtz equation is solved by line-preconditioned Chebyshev iteration with a count fixed at set-up; walls in rigid motion, pressure outflow, periodic pairs, inflow and a two-layer receiver port. `solver` gives the Cholesky pivot tolerance and, in tests, the reference factorization. `solve.fluid` reaches it through a fluid region and a `fluid_fv` step (engine `fv`); its results, histories and the Strouhal estimate are the engine's results display. | started |
 | L2 | `fieldcraft-explicit` | Explicit dynamics: central-difference time integration with lumped mass, one-point hex8, 2D quad4 (`plane_stress`, `plane_strain`, `axisymmetric`), and 3D `quad4` Belytschko–Lin–Tsay shells with hourglass control, 2D `tri3` and 3D `tri3` MITC3 shells, nodal-pressure tet4, trusses, 2-node structural beams (Timoshenko & Euler–Bernoulli, 6 DOFs/node with finite-rotation `SO(3)` corotational triads), bulk viscosity, rigid walls, applied moments, rotational discrete elements, large deformation with objective rates, plasticity, damage and erosion, energy account, histories and field frames. | started |
 | L2 | `fieldcraft-lbm` | Lattice Boltzmann flow solver on the CPU: D3Q19 two-relaxation-time or recursive regularized scheme, bounce-back and slip walls, Zou–He inlets and outlets, convective outlets, obstacles voxelised from the face-tagged surface with exact predicates, momentum-exchange forces per face; a D3Q7 temperature lattice carried by the flow (held temperatures, heat fluxes, adiabatic faces, Boussinesq buoyancy, the heat into every face) and conjugate heat transfer: conduction through the obstacles that conduct, coupled to it at their faces. Uses `mesh` for the predicates and the boundary surface. | started |
-| L3 | `fieldcraft-fcm-step` | The grid step without a session: bodies given as their tagged surfaces, held to each other by the model's bonds, and the model's one static step, solved by `fieldcraft-fcm` and sampled on the surfaces. What `solve.static.grid` and SolidCraft's stress check both run. | started |
+| L3 | `fieldcraft-fcm-step` | The grid step without a session: bodies given as their tagged surfaces, held to each other by the model's bonds or, with none between them, bonded where their faces are found to touch, and the model's one static step, solved by `fieldcraft-fcm` and sampled on the surfaces. What `solve.static.grid` and SolidCraft's stress check both run. | started |
 | L3 | `fieldcraft-fsi` | Fluid–structure coupling between the L2 solvers (later). | planned |
 | L4 | `fieldcraft-doc` | The document: geometry, mesh, model, results, history. | planned |
 | L5 | `fieldcraft-io` | `.fc` model files (docs/formats/fieldcraft.md): text model definition, binary mesh, geometry references with content hashes, the journal; atomic saves; autosave storage for crash recovery; read and write roots that confine an automation client's file access (`roots`). Bytes in, bytes out; the file system only in `fs`, `recovery` and `roots` (in the browser, files kept in memory: `memory`). Result files later. | started |
@@ -68,7 +68,7 @@ A native open runs on the same background job as opening a SolidCraft design.
 
 `solidcraft-*` come from https://github.com/tangency-labs/solidcraft (formerly
 bherbruck/solidcraft, which redirects there), pinned in the workspace `Cargo.toml` by
-`tag = "v0.67.1"` (SolidCraft's release, which contains the relicence 615a4adc1f) on every SolidCraft git line: the `solidcraft-*` and `solidcore-*` crates
+`tag = "v0.72.0"` (SolidCraft's release, which contains the relicence 615a4adc1f) on every SolidCraft git line: the `solidcraft-*` and `solidcore-*` crates
 and the patches. They must all name the same commit, so they resolve to one; `Cargo.lock` records
 it. A bare commit needs an explicit owner exception, recorded beside the
 pin. The pin lines and the comments there name the tag, so a repin changes them together
@@ -79,7 +79,7 @@ gives solidcore's records (`Vec3`, `Plane`, `Region2`, …), so `fieldcraft-geom
 on `solidcore-record` and `solidcore-tess`, from SolidCraft's repository at the same commit: bump
 them together, or the build carries two copies of them whose types do not match. The desktop UI draws with SolidCraft's UI
 kit (`solidcraft-ui-kit`, and the `solidcraft-theme` tokens it draws from) at the same commit, so
-FieldCraft is on SolidCraft's egui line (0.37) and moves with it. SolidCraft's `[patch.crates-io]`
+FieldCraft is on SolidCraft's egui line (0.38) and moves with it. SolidCraft's `[patch.crates-io]`
 does not reach dependents; the workspace repeats the patches its desktop app needs (egui and `egui-wgpu`, stock
 apart from SolidCraft's fixes, among them the drawable acquired before paint callbacks are
 prepared; `winit`) from the same commit. From v0.52 SolidCraft's `egui-wgpu` no longer clamps
@@ -97,7 +97,7 @@ reads up to 27, SolidCraft 0.17 and 0.18 save 28; the pin after 0.40.1 reads up 
 SolidCraft 0.41.0 saves, and 0.42.0 saves 57; SolidCraft 0.50.0 saves 69, and the post-0.50.0 pin
 reads up to 70 and dropped `.solvecraft` from `solidcraft_io::DESIGN_EXTS`; the v0.54.0 pin read up
 to 77, which SolidCraft 0.54.0 saves, so it opened the designs of 0.51 and 0.52 that #1198 found
-refused; the v0.57.0 pin read up to 81, which SolidCraft 0.57.0 saves, the v0.65.0 pin read up to 92, which SolidCraft 0.65.0 saves, and the v0.67.1 pin reads up to 95, which SolidCraft 0.67.1 saves).
+refused; the v0.57.0 pin read up to 81, which SolidCraft 0.57.0 saves, the v0.65.0 pin read up to 92, which SolidCraft 0.65.0 saves, the v0.67.1 pin read up to 95, which SolidCraft 0.67.1 saves, and the v0.72.0 pin reads up to 101, which SolidCraft 0.72.0 saves).
 
 A newer pin can also name the same geometry otherwise: SolidCraft 0.16 names the pieces of a
 split face from their history (`F9:face:4` became `F9:section`), so a model saved before names
@@ -382,7 +382,9 @@ and in docs/solvers/literature.md, Part T). It takes the welded, watertight, fac
 boundary surface the meshers take, a material, supports and loads by face tag, a cell size and a
 degree, and gives displacement and stress at any point of the part, the reactions of the
 supported faces and the strain energy. `solve.static.grid` solves a static step of bodies of
-the open design with it, held to each other by bonds, in SI, and keeps the result as the step's,
+the open design with it, held to each other by the model's bonds or, where it has none between
+them, bonded where their faces are found to touch (`fieldcraft_fcm::touching`, on the
+triangulations solved), in SI, and keeps the result as the step's,
 sampled on the bodies' surfaces (docs/manual/structural/grid-static.md); the library keeps no unit, only a consistent
 set.
 

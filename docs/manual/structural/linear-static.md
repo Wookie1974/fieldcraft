@@ -37,7 +37,7 @@ of threads.
 |---|---|---|---|
 | `step` | step name | the only static or coupled step | the step to solve; with several such steps and none named: "name the step: the model has … steps …" |
 | `max_dofs` | 1 to 6 000 000 | 6 000 000 | cap on the model's unknowns; may only be lowered |
-| `max_factor_entries` | 1 to 2 000 000 000 | 400 000 000 | cap on the factor's entries (8 bytes each); may be raised for one solve ([Linear solvers](linear-solvers.md#memory-limits)) |
+| `max_factor_entries` | 1 to 2 000 000 000, or more with memory | 400 000 000 | cap on the factor's entries (8 bytes each); may be raised for one solve ([Linear solvers](linear-solvers.md#memory-limits)) |
 | `threads` | 1 to 256 | the session's (`FIELDCRAFT_THREADS` or the cores) | changes the time, never the result |
 
 ### The step
@@ -184,6 +184,26 @@ static deformation animation keeps the safety factor of the solved load unchange
 von Mises yield check for ductile materials, not a failure, fatigue, buckling, or ultimate-load
 prediction. The factor reflects nodal stress averaging and is sensitive to mesh and stress
 recovery; it is not a design certification.
+
+## Difference of two results
+
+`results.difference` subtracts a nodal field of one solved step from the same field of another on
+the same mesh, node by node: two load cases, or two stored frames of one step. It replies the
+smallest and the largest difference with their nodes and the field's value in each result, and the
+same for each node of `nodes` or `set`. A difference that is no finite number, as of the infinite
+safety factors of a node without stress, is `null` in the list and left out of the extremes; `min`
+and `max` are `null` when no node has one.
+
+```json
+{"command": "results.difference", "params": {"step": "Hot", "minus": "Cold", "field": "von_mises", "set": "fillet"}}
+```
+
+The field is computed in each result and then subtracted. A displacement component or a stress
+component is linear, so between two linear steps with the same stiffness, supports and prescribed
+values its difference is the response to the difference of the loads with those prescribed values
+set to zero. A magnitude is not linear, nor is a von Mises stress: the difference of two
+`displacement` magnitudes is not the magnitude of the difference. Mode shapes, whose size is
+arbitrary, are refused.
 
 ## Algorithm
 
@@ -360,7 +380,7 @@ probe at the foot's end lies within 0.13 % of the fine tet10 solution.
 
 | File | Contents |
 |---|---|
-| `crates/engine/src/cmd/solve.rs` | `STATIC` spec, `run_static`, `limits`, `FACTOR_ENTRY_CEILING`, `solve.probe` |
+| `crates/engine/src/cmd/solve.rs` | `STATIC` spec, `run_static`, `limits`, `FACTOR_ENTRY_CEILING`, `factor_ceiling`, `solve.probe` |
 | `crates/solver/src/analysis.rs` | `solve_static`, `static_on`, `assemble`, `pattern`, `reduction`, `factor_error`, `StaticResult` |
 | `crates/solver/src/system.rs` | `Mesh::new`, `loads`, `prescribed`, `temperature_loads`, `add_thermal_loads`, `inelastic_warnings`, `BALANCE_TOLERANCE` |
 | `crates/solver/src/constraints.rs` | `Reduction`, `coupling_rows`, `symmetry_rows` |

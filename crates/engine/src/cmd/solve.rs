@@ -34,7 +34,7 @@ pub const RUN: CommandSpec = CommandSpec {
 pub const STATIC: CommandSpec = CommandSpec {
     id: "solve.static",
     label: "Solve Static Step",
-    params: r#"{"step": "Load", "max_dofs": 6000000, "max_factor_entries": 400000000, "threads": 8} — solves a linear static or coupled temperature–displacement step (the only one when `step` is left out) and keeps the result in the session; `max_dofs` may only be lowered; `max_factor_entries` defaults to 400000000 and may be deliberately raised up to 2000000000 (8 bytes per factor value; indices and workspace are additional); `threads` (1 to 256, by default the session's: `FIELDCRAFT_THREADS` or the cores) changes only the time, never the result"#,
+    params: r#"{"step": "Load", "max_dofs": 6000000, "max_factor_entries": 400000000, "threads": 8} — solves a linear static or coupled temperature–displacement step (the only one when `step` is left out) and keeps the result in the session; `max_dofs` may only be lowered; `max_factor_entries` defaults to 400000000 and may be deliberately raised up to 2000000000, or up to one entry per 16 bytes of the machine's physical memory where that is more (8 bytes per factor value, so the values take at most half the memory; indices and workspace are additional); `threads` (1 to 256, by default the session's: `FIELDCRAFT_THREADS` or the cores) changes only the time, never the result"#,
     form: Some(super::forms::SOLVE_STATIC),
     kind: CommandKind::Model,
     requires: &[Requirement::Analysable, Requirement::ElementMaterial, Requirement::ElementSection, Requirement::Step],
@@ -104,7 +104,7 @@ pub const CAVITY: CommandSpec = CommandSpec {
 pub const DRIVEN: CommandSpec = CommandSpec {
     id: "solve.driven",
     label: "Solve Driven Step",
-    params: r#"{"step": "Sweep", "far_field": {"min": [x, y, z], "max": [x, y, z], "panels": [4, 4, 4], "points": 4, "angles": [[theta, phi], …] (degrees)}, "max_dofs": 6000000, "max_factor_entries": 400000000, "threads": 8} — a driven electromagnetic step driven by its sources (dipole and plane_wave loads) radiates through its absorbing boundaries and matched layer: with `far_field`, the reply gives per frequency `far_field` with the `power` out through the Huygens box (min to max, round the sources and scatterers and clear of the layer) and per direction `e_theta`, `e_phi` (r e^{jkr} E, [re, im], V), `directivity` and, for one plane wave, the bistatic `cross_section`; otherwise the S-matrix of a driven electromagnetic step's waveguide ports over its frequency sweep, on Nédélec edge elements of its tetrahedra: each port driven in turn in its mode (TE₁₀ of a rectangle, TEM of a ring between two conductors) with the others matched, perfect_conductor faces held and conductor faces by their surface impedance; the reply gives each port's mode (`width`, `height`, `cutoff`, `next_cutoff`) and per frequency `s` (S[q][p] as [re, im], the wave leaving port q when port p is driven, normalised to unit power, reference planes at the ports), each port's propagation constant `beta` ([re, im], 1/m) and `absorbed` (the share of each driven port's power the model absorbs, over the propagating ports; null when the driven port's mode is below cutoff); ports are rectangles, or rings between two conductors, in a coordinate plane with one medium behind them, for now, a square port and a frequency at a cutoff are refused, and the reply warns below cutoff and above the next mode's (for a ring an estimate from above, so no warning just under it does not prove one mode); the result stays in the session and is saved with the results, read by results.sparameters, results.port_modes and results.far_field; `max_factor_entries` and `threads` as for solve.static"#,
+    params: r#"{"step": "Sweep", "far_field": {"min": [x, y, z], "max": [x, y, z], "panels": [4, 4, 4], "points": 4, "angles": [[theta, phi], …] (degrees)}, "max_dofs": 6000000, "max_factor_entries": 400000000, "threads": 8} — a driven electromagnetic step driven by its sources (dipole and plane_wave loads) radiates through its absorbing boundaries and matched layer: with `far_field`, the reply gives per frequency `far_field` with the `power` out through the Huygens box (min to max, round the sources and scatterers and clear of the layer) and per direction `e_theta`, `e_phi` (r e^{jkr} E, [re, im], V), `directivity` and, for one plane wave, the bistatic `cross_section`; otherwise the S-matrix of a driven electromagnetic step's waveguide ports over its frequency sweep, on Nédélec edge elements of its tetrahedra: each port driven in turn in its mode (TE₁₀ of a rectangle, TEM of a ring between two conductors) with the others matched, perfect_conductor faces held and conductor faces by their surface impedance; the reply gives each port's mode (`width`, `height`, `cutoff`, `next_cutoff`) and per frequency `s` (S[q][p] as [re, im], the wave leaving port q when port p is driven, normalised to unit power, reference planes at the ports), each port's propagation constant `beta` ([re, im], 1/m) and `absorbed` (the share of each driven port's power the model absorbs, over the propagating ports; null when the driven port's mode is below cutoff); ports are rectangles, or rings between two conductors, in a coordinate plane with one medium behind them, for now, a square port and a frequency at a cutoff are refused, and the reply warns below cutoff and above the next mode's (for a ring an estimate from above, so no warning just under it does not prove one mode); the result stays in the session and is saved with the results, read by results.sparameters, results.port_modes and results.far_field; `max_factor_entries` defaults to 400000000 and may be deliberately raised up to 2000000000 (not further with memory: its port matrices and right-hand sides share the cap); `threads` as for solve.static"#,
     form: Some(super::forms::SOLVE_DRIVEN),
     kind: CommandKind::Model,
     requires: &[Requirement::Analysable, Requirement::ElementMaterial, Requirement::ElementSection, Requirement::Step],
@@ -196,7 +196,7 @@ fn outlet_reflection(_: &mut Session, p: &Value) -> Result<Value> {
 pub const FLUID: CommandSpec = CommandSpec {
     id: "solve.fluid",
     label: "Solve Fluid Step",
-    params: r#"{"step": "Flow", "backend": "cpu", "max_cells": 16000000, "max_steps": 10000000, "max_cell_updates": 1e12, "max_frame_bytes": 2e9, "threads": 8, "estimate": false} — runs a fluid step with the lattice Boltzmann solver (the only fluid step when `step` is left out): obstacles are triangulated from the open design or taken from imported surfaces; returns `execution` (`completed` or `diverged`), the time step, relaxation time, Mach number (`mach`: an estimate from the characteristic velocity), `max_mach` and `max_lattice_speed` (the true largest local Mach number and lattice speed over every fluid cell at the sampled steps, open layers included; a run above Mach 0.1 warns; `mach_basis` is `lattice` for these), mass, `validity` (density ratios and local Mach extrema including open layers, measured on the field reads the run makes anyway (frames, steady-monitor samples, the final field), at most one per `field_every_steps`, with the caps; force peak/jump ratios; the proposed 0.02 density-departure and 0.2 Mach envelope is a study diagnostic, never validation; excursions between samples are unknown), the largest speed of all frames (`max_speed`, at `max_speed_time`) and of the last frame (`final_max_speed`), over interior fluid cells (the open-boundary layers are excluded, convective outlets too, because a wake reaching a uniform pressure outlet distorts the last layer), the final force on every wall and, with heat, the thermal relaxation time, the fluid's temperature range and the heat into every wall, and per conducting solid (`solids`) its temperature range and mean, its power, the heat its faces give the fluid, its `peak` temperature (at `peak_time`: the steady value when the run reached steady state, else the highest over the frames), its `limit`, the `margin` (limit less peak; negative over it) and `ok`, and over them `components_ok` (null when no solid has a limit); `ports` reports each open box face's separate inflow and outflow: volume flow, reference-density mass flow, flow-weighted temperature and static gauge pressure, and advective sensible heat relative to its stated temperature reference (not a complete energy balance); the same ports follow the displayed frame in results.* replies and Results > Inlets and outlets; with fans, porous zones and actuator disks, each one's volume flow and its pressure rise (a fan's operating point: `pressure_rise` from its curve, and `measured_pressure_rise`; an actuator disk's `pressure_rise` is its imposed thrust over its effective area) or `pressure_drop`; the measured values are the static-pressure difference between the fluid cell layers just outside the zone, so they include the wall friction over its thickness plus one cell (final and mean over the last quarter of the run); an actuator disk with no fluid cell on one side to read (an obstacle or the box's end) has a null `measured_pressure_rise`: not measured; with a free surface, `free_surface`: the liquid's `initial_mass`, its `mass` at the end, what the inlets `injected` and the `mass_error` of that balance (round-off when all is well), the `fill` share of the fluid cells that is liquid and the counts of liquid, interface and gas cells; with a steady rule, `stop`: why and when the run stopped, its monitors' history (in the display units, `units`) and, with averaging, `averages`: per quantity its mean, its root mean square about the mean (`rms`, a difference: a temperature's in `rms_unit`, without the scale's offset) and its extremes over the samples averaged from `from` on; `backend` is `cpu` (the default: double precision, the same result on every machine) or `gpu` (the step on the GPU `FIELDCRAFT_GPU` picks, single precision, within the backend's stated tolerance of the CPU; an error when the build has none); left out, it is FIELDCRAFT_SOLVE_BACKEND's when that is set, else the step's saved preference (solve.settings), which on a machine with no suitable GPU falls back as it says, with a `notice` (the reply's `backend_choice` says what chose it), else the CPU; `max_steps` may only be lowered; `max_cells` (16000000 by default), `max_cell_updates` (1e12) and `max_frame_bytes` (2e9) may be raised up to what the machine's memory bound holds (half its physical memory), and a run with a raised `max_cells` or `max_frame_bytes` must fit in that bound; the reply's `memory` gives the run's estimate (`flow_bytes`, `frame_bytes` at about 16 bytes per cell per frame, 20 with heat, `total_bytes`) against `bound_bytes`, the `frames_that_fit` and each cap's `ceilings`, and on the GPU the population buffer against the device's limit per buffer; `"estimate": true` returns only that, without solving; a run over a cap is refused before it starts, saying what to change; `checkpoint` is an explicit native CPU restart path; `checkpoint_every` is required with a checkpoint path (including on resume) and saves every N steps and at a sound final stop; choose its interval for the run size and storage cost; `resume: true` restores it with matching model, triangulated geometry and solver settings; thread count and checkpoint cadence may change; checkpoints are kept after success/cancellation, use atomic replacement and report last_checkpoint/resumed_from; GPU/browser/other solvers and automatic discovery are not supported yet; `threads` as for solve.static; the reply's `provenance` says what made the result: `version`, `commit` (null when the build recorded none), `modified` (whether the sources had changes since it), `target`, `profile` and `rustc` of the build (as app.version), `backend` (`cpu` or `gpu`), `gpu` (null on the CPU; its `adapter`, and its `api`, `driver` and `driver_info`, null where the backend did not report them), `threads` (null on the GPU) and `checkpoint_identity` (with a checkpoint: the hex hash of the step's inputs, geometry and settings, the same for every run that may resume it)"#,
+    params: r#"{"step": "Flow", "backend": "cpu", "max_cells": 16000000, "max_steps": 10000000, "max_cell_updates": 1e12, "max_frame_bytes": 2e9, "threads": 8, "estimate": false} — runs a fluid step with the lattice Boltzmann solver (the only fluid step when `step` is left out): obstacles are triangulated from the open design or taken from imported surfaces; returns `execution` (`completed`, `diverged` or `stopped`), the time step, relaxation time, Mach number (`mach`: an estimate from the characteristic velocity), `max_mach` and `max_lattice_speed` (the true largest local Mach number and lattice speed over every fluid cell at the sampled steps, open layers included; a run above Mach 0.1 warns; `mach_basis` is `lattice` for these), mass, `validity` (density ratios and local Mach extrema including open layers, measured on the field reads the run makes anyway (frames, steady-monitor samples, the final field), at most one per `field_every_steps`, with the caps; force peak/jump ratios; the proposed 0.02 density-departure and 0.2 Mach envelope is a study diagnostic, never validation; excursions between samples are unknown), the largest speed of all frames (`max_speed`, at `max_speed_time`) and of the last frame (`final_max_speed`), over interior fluid cells (the open-boundary layers are excluded, convective outlets too, because a wake reaching a uniform pressure outlet distorts the last layer), the final force on every wall and, with heat, the thermal relaxation time, the fluid's temperature range and the heat into every wall, and per conducting solid (`solids`) its temperature range and mean, its power, the heat its faces give the fluid, its `peak` temperature (at `peak_time`: the steady value when the run reached steady state, else the highest over the frames), its `limit`, the `margin` (limit less peak; negative over it) and `ok`, and over them `components_ok` (null when no solid has a limit); `ports` reports each open box face's separate inflow and outflow: volume flow, reference-density mass flow, flow-weighted temperature and static gauge pressure, and advective sensible heat relative to its stated temperature reference (not a complete energy balance); the same ports follow the displayed frame in results.* replies and Results > Inlets and outlets; with fans, porous zones and actuator disks, each one's volume flow and its pressure rise (a fan's operating point: `pressure_rise` from its curve, and `measured_pressure_rise`; an actuator disk's `pressure_rise` is its imposed thrust over its effective area) or `pressure_drop`; the measured values are the static-pressure difference between the fluid cell layers just outside the zone, so they include the wall friction over its thickness plus one cell (final and mean over the last quarter of the run); an actuator disk with no fluid cell on one side to read (an obstacle or the box's end) has a null `measured_pressure_rise`: not measured; with a free surface, `free_surface`: the liquid's `initial_mass`, its `mass` at the end, what the inlets `injected` and the `mass_error` of that balance (round-off when all is well), the `fill` share of the fluid cells that is liquid and the counts of liquid, interface and gas cells; with a steady rule, `stop`: why and when the run stopped, its monitors' history (in the display units, `units`) and, with averaging, `averages`: per quantity its mean, its root mean square about the mean (`rms`, a difference: a temperature's in `rms_unit`, without the scale's offset) and its extremes over the samples averaged from `from` on; `backend` is `cpu` (the default: double precision, the same result on every machine) or `gpu` (the step on the GPU `FIELDCRAFT_GPU` picks, single precision, within the backend's stated tolerance of the CPU; an error when the build has none); left out, it is FIELDCRAFT_SOLVE_BACKEND's when that is set, else the step's saved preference (solve.settings), which on a machine with no suitable GPU falls back as it says, with a `notice` (the reply's `backend_choice` says what chose it), else the CPU; `max_steps` may only be lowered; `max_cells` (16000000 by default), `max_cell_updates` (1e12) and `max_frame_bytes` (2e9) may be raised up to what the machine's memory bound holds (half its physical memory), and a run with a raised `max_cells` or `max_frame_bytes` must fit in that bound; the reply's `memory` gives the run's estimate (`flow_bytes`, `frame_bytes` at about 16 bytes per cell per frame, 20 with heat, `total_bytes`) against `bound_bytes`, the `frames_that_fit` and each cap's `ceilings`, and on the GPU the population buffer against the device's limit per buffer; `"estimate": true` returns only that, without solving; a run over a cap is refused before it starts, saying what to change; `checkpoint` is an explicit native CPU restart path; `checkpoint_every` is required with a checkpoint path (including on resume) and saves every N steps and at a sound final stop; choose its interval for the run size and storage cost; `resume: true` restores it with matching model, triangulated geometry and solver settings; thread count and checkpoint cadence may change; checkpoints are kept after success/cancellation, use atomic replacement and report last_checkpoint/resumed_from; GPU/browser/other solvers and automatic discovery are not supported yet; a resumed run's `already_complete` says that the checkpoint was of a finished run; `max_seconds` (wall-clock seconds from the start of this call), `stop_at` (an RFC 3339 time with its zone, such as 2027-01-31T18:30:00Z) and `stop_file` (a path: the run stops when a file is there, looked for once a second) end a run early between chunks of steps, after at least one: the state is saved at that step when there is a `checkpoint`, and the reply is a normal one of the partial result with `execution` `stopped` and `stop` giving `reason` `budget`, which of the three it was (`by`), `steps`, `planned_steps` and `resumable` (a checkpoint holds it); `threads` as for solve.static; the reply's `provenance` says what made the result: `version`, `commit` (null when the build recorded none), `modified` (whether the sources had changes since it), `target`, `profile` and `rustc` of the build (as app.version), `backend` (`cpu` or `gpu`), `gpu` (null on the CPU; its `adapter`, and its `api`, `driver` and `driver_info`, null where the backend did not report them), `threads` (null on the GPU) and `checkpoint_identity` (with a checkpoint: the hex hash of the step's inputs, geometry and settings, the same for every run that may resume it)"#,
     form: Some(super::forms::SOLVE_FLUID),
     kind: CommandKind::Model,
     requires: &[Requirement::FluidAnalysis, Requirement::Step],
@@ -213,7 +213,8 @@ pub const PROBE: CommandSpec = CommandSpec {
     run: probe,
 };
 
-/// Largest explicit factor cap accepted by solve commands; the default remains 400M entries.
+/// Largest explicit factor cap accepted by solve commands on any machine, and more where the
+/// session's memory bound holds it ([`factor_ceiling`]); the default remains 400M entries.
 pub(super) const FACTOR_ENTRY_CEILING: usize = 2_000_000_000;
 
 /// Most nodes one probe lists.
@@ -255,18 +256,41 @@ pub(super) fn threads(s: &Session, p: &Value) -> Result<usize> {
     }
 }
 
-pub(super) fn limits(p: &Value) -> Result<Limits> {
+pub(super) fn limits(s: &Session, p: &Value) -> Result<Limits> {
+    limits_with(p, factor_entries(p, factor_ceiling(s.limits.memory))?)
+}
+
+/// The caps with the factor's already read.
+fn limits_with(p: &Value, max_factor_entries: usize) -> Result<Limits> {
     Ok(Limits {
         max_dofs: cap(p, "max_dofs", Limits::MAX_DOFS)?,
-        max_factor_entries: if p.get("max_factor_entries").is_none() {
-            Limits::MAX_FACTOR_ENTRIES
-        } else {
-            cap(p, "max_factor_entries", FACTOR_ENTRY_CEILING)?
-        },
+        max_factor_entries,
         max_lanczos_vectors: cap(p, "max_iterations", Limits::MAX_LANCZOS_VECTORS)?,
         max_newton_iterations: cap(p, "max_newton_iterations", Limits::MAX_NEWTON_ITERATIONS)?,
         max_result_values: cap(p, "max_result_values", Limits::MAX_RESULT_VALUES)?,
     })
+}
+
+/// The largest `max_factor_entries` a session with the memory bound `memory`
+/// ([`crate::Limits::memory`], in bytes) accepts: the 8-byte values it holds, and at least
+/// [`FACTOR_ENTRY_CEILING`]. What other programs hold is not counted: an allocation that fails
+/// is the solver's error.
+fn factor_ceiling(memory: u64) -> usize {
+    usize::try_from(memory / std::mem::size_of::<f64>() as u64).unwrap_or(usize::MAX).max(FACTOR_ENTRY_CEILING)
+}
+
+/// The `max_factor_entries` parameter: 1 to `ceiling`, by default [`Limits::MAX_FACTOR_ENTRIES`].
+fn factor_entries(p: &Value, ceiling: usize) -> Result<usize> {
+    match p.get("max_factor_entries") {
+        None => Ok(Limits::MAX_FACTOR_ENTRIES),
+        Some(v) if whole(v).is_some_and(|n| n > ceiling as u64) => Err(EngineError::invalid(
+            "max_factor_entries",
+            format!(
+                "must be at most {ceiling} here: {FACTOR_ENTRY_CEILING}, or more for a step whose factor values (8 bytes each) then take at most half the machine's memory"
+            ),
+        )),
+        Some(_) => cap(p, "max_factor_entries", ceiling),
+    }
 }
 
 /// The node with the value that `better` prefers, as `{"node", "value"}`.
@@ -369,7 +393,7 @@ fn smallest(values: impl Iterator<Item = (u32, f64)>) -> Value {
 }
 
 fn run_static(s: &mut Session, p: &Value) -> Result<Value> {
-    let limits = limits(p)?;
+    let limits = limits(s, p)?;
     let step = opt::<String>(p, "step")?;
     let model = &s.model;
     let r = with_threads(threads(s, p)?, || solve_static(model, step.as_deref(), &limits))?;
@@ -397,7 +421,7 @@ fn run_static(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn run_nonlinear(s: &mut Session, p: &Value) -> Result<Value> {
-    let limits = limits(p)?;
+    let limits = limits(s, p)?;
     let step = opt::<String>(p, "step")?;
     let chosen = s.model.select_step(step.as_deref(), |p| matches!(p, Procedure::NonlinearStatic(_)), "nonlinear static")?.name.clone();
     // The nearest ancestor with a current result starts the chain; the result is shared, not copied.
@@ -479,7 +503,7 @@ fn run_nonlinear(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn run_heat(s: &mut Session, p: &Value) -> Result<Value> {
-    let limits = limits(p)?;
+    let limits = limits(s, p)?;
     let step = opt::<String>(p, "step")?;
     let model = &s.model;
     let r = with_threads(threads(s, p)?, || solve_heat(model, step.as_deref(), &limits))?;
@@ -513,7 +537,7 @@ fn run_heat(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn run_frequency(s: &mut Session, p: &Value) -> Result<Value> {
-    let limits = limits(p)?;
+    let limits = limits(s, p)?;
     let step = opt::<String>(p, "step")?;
     let mass = opt::<MassKind>(p, "mass")?.unwrap_or_default();
     let shift = opt::<f64>(p, "shift")?;
@@ -548,7 +572,7 @@ fn run_frequency(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn run_harmonic(s: &mut Session, p: &Value) -> Result<Value> {
-    let limits = limits(p)?;
+    let limits = limits(s, p)?;
     let step = opt::<String>(p, "step")?;
     let mass = opt::<MassKind>(p, "mass")?.unwrap_or_default();
     let model = &s.model;
@@ -577,7 +601,7 @@ fn run_harmonic(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn run_cavity(s: &mut Session, p: &Value) -> Result<Value> {
-    let limits = limits(p)?;
+    let limits = limits(s, p)?;
     let step = opt::<String>(p, "step")?;
     let model = &s.model;
     let r = with_threads(threads(s, p)?, || solve_cavity(model, step.as_deref(), &limits))?;
@@ -607,7 +631,7 @@ fn run_cavity(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn run_magnetostatic(s: &mut Session, p: &Value) -> Result<Value> {
-    let limits = limits(p)?;
+    let limits = limits(s, p)?;
     let step = opt::<String>(p, "step")?;
     let model = &s.model;
     let r = with_threads(threads(s, p)?, || solve_magnetostatic(model, step.as_deref(), &limits))?;
@@ -630,7 +654,9 @@ fn run_magnetostatic(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn run_driven(s: &mut Session, p: &Value) -> Result<Value> {
-    let limits = limits(p)?;
+    // Its port matrices and right-hand sides are each held to the factor's cap as well, so the
+    // machine's memory does not raise it.
+    let limits = limits_with(p, factor_entries(p, FACTOR_ENTRY_CEILING)?)?;
     let step = opt::<String>(p, "step")?;
     // The directions come in degrees (their field's fixed unit) and go back as they came.
     let mut far = opt::<fieldcraft_solver::FarFieldRequest>(p, "far_field")?;
@@ -672,7 +698,7 @@ fn run_driven(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn run_buckle(s: &mut Session, p: &Value) -> Result<Value> {
-    let limits = limits(p)?;
+    let limits = limits(s, p)?;
     let step = opt::<String>(p, "step")?;
     let model = &s.model;
     let r = with_threads(threads(s, p)?, || solve_buckle(model, step.as_deref(), &limits))?;
@@ -1208,8 +1234,12 @@ fn run_fluid(s: &mut Session, p: &Value) -> Result<Value> {
         .filter(|st| st.procedure.fluid_region().is_some())
         .map(|st| st.name.clone());
     if let Some(step) = fv {
+        if let Some(key) = super::solve_stop::KEYS.into_iter().find(|k| p.get(k).is_some()) {
+            return Err(EngineError::Params(format!("not supported yet: `{key}` with a finite-volume step (`{step}`)")));
+        }
         return run_fluid_fv(s, p, &step);
     }
+    let mut rule = super::solve_stop::StopRule::read(s, p)?;
     let checkpoint_path = opt::<String>(p, "checkpoint")?;
     if checkpoint_path.as_ref().is_some_and(|p| p.trim().is_empty()) {
         return Err(EngineError::Params("checkpoint must name a nonempty native restart file".into()));
@@ -1283,10 +1313,14 @@ fn run_fluid(s: &mut Session, p: &Value) -> Result<Value> {
         None
     };
     let model = &s.model;
+    let asked = rule.is_some();
+    let mut ask = || rule.as_mut().and_then(super::solve_stop::StopRule::ask);
+    let mut halt = fieldcraft_lbm::solve::Halt::new(&mut ask);
     let (ran_on, solved) = with_threads(thread_count, || {
+        let halt = asked.then_some(&mut halt);
         let solved = match checkpoint.as_mut() {
-            Some(store) => fieldcraft_lbm::solve::solve_fluid_checkpointed(model, step.as_deref(), &obstacles, &limits, store),
-            None => fieldcraft_lbm::solve_fluid_on(model, step.as_deref(), &obstacles, &limits, backend),
+            Some(store) => fieldcraft_lbm::solve::solve_fluid_checkpointed_until(model, step.as_deref(), &obstacles, &limits, store, halt),
+            None => fieldcraft_lbm::solve::solve_fluid_until(model, step.as_deref(), &obstacles, &limits, backend, halt),
         };
         (parallel::current_threads(), solved)
     });
@@ -1312,7 +1346,22 @@ fn run_fluid(s: &mut Session, p: &Value) -> Result<Value> {
         },
         identity,
     );
+    if let Some(h) = halt.halted {
+        summary["execution"] = json!("stopped");
+        // A steady rule's own report is kept beside it.
+        if summary["stop"].is_null() {
+            summary["stop"] = json!({});
+        }
+        summary["stop"]["reason"] = json!("budget");
+        summary["stop"]["by"] = json!(h.by);
+        summary["stop"]["steps"] = json!(h.step);
+        summary["stop"]["planned_steps"] = json!(h.planned);
+        summary["stop"]["resumable"] = json!(checkpoint.is_some());
+    }
     if let Some(c) = checkpoint {
+        if resume {
+            summary["already_complete"] = json!(c.resumed_from == Some(r.stats.steps) && summary["execution"] == "completed");
+        }
         summary["checkpoint_every"] = json!(checkpoint_every);
         summary["last_checkpoint"] = json!({"path":c.path(),"step":c.last_step,"kept":true});
         summary["resumed_from"] = json!(c.resumed_from);
@@ -2708,33 +2757,96 @@ pub(crate) mod tests {
 
     #[test]
     fn factor_cap_can_be_raised_deliberately_to_a_finite_ceiling() {
-        assert_eq!(limits(&json!({})).unwrap(), Limits::default());
+        // A 16 GB machine: its bound holds 1e9 entries, under the ceiling every machine has.
+        let mut s = Session::default();
+        s.limits.memory = 8_000_000_000;
+        assert_eq!(limits(&s, &json!({})).unwrap(), Limits::default());
         for entries in [1, 400_000_000, 400_000_001, 467_000_000, 2_000_000_000] {
-            assert_eq!(limits(&json!({"max_factor_entries": entries})).unwrap().max_factor_entries, entries);
+            assert_eq!(limits(&s, &json!({"max_factor_entries": entries})).unwrap().max_factor_entries, entries);
         }
         for entries in
             [json!(null), json!(true), json!("467000000"), json!(-1), json!(0), json!(2.5), json!(2_000_000_001u64), json!(u64::MAX), json!(1e300)]
         {
-            assert!(limits(&json!({"max_factor_entries": entries})).is_err(), "{entries}");
+            assert!(limits(&s, &json!({"max_factor_entries": entries})).is_err(), "{entries}");
         }
         for params in [
             json!({"max_dofs": Limits::MAX_DOFS + 1}),
             json!({"max_iterations": Limits::MAX_LANCZOS_VECTORS + 1}),
             json!({"max_newton_iterations": Limits::MAX_NEWTON_ITERATIONS + 1}),
         ] {
-            assert!(limits(&params).is_err(), "{params}");
+            assert!(limits(&s, &params).is_err(), "{params}");
         }
-        for id in ["solve.static", "solve.nonlinear", "solve.heat", "solve.magnetostatic", "solve.frequency", "solve.buckle"] {
+        for id in [
+            "solve.static",
+            "solve.nonlinear",
+            "solve.heat",
+            "solve.magnetostatic",
+            "solve.frequency",
+            "solve.harmonic",
+            "solve.cavity",
+            "solve.buckle",
+            "solve.implicit_dynamic",
+            "solve.static.grid",
+        ] {
             let schema = crate::schema::json_schema(crate::find_command(id).unwrap().form.unwrap());
             let factor = &schema["properties"]["max_factor_entries"];
             assert_eq!(factor["minimum"], 1, "{id}: {factor}");
-            assert_eq!(factor["maximum"], 2_000_000_000u64, "{id}: {factor}");
+            // The schema is the same on every machine: the ceiling is checked by the command.
+            assert_eq!(factor["maximum"], i64::MAX, "{id}: {factor}");
         }
+    }
+
+    /// A 128 GB machine's bound (half) holds 8e9 factor values; without a bound, or with a small
+    /// one, the ceiling stays 2e9.
+    #[test]
+    fn factor_ceiling_follows_the_memory_bound() {
+        let mut s = Session::default();
+        for (memory, ceiling) in [
+            (0, 2_000_000_000u64),
+            (8_000_000_000, 2_000_000_000),
+            (16_000_000_000, 2_000_000_000),
+            (16_000_000_008, 2_000_000_001),
+            (64_000_000_000, 8_000_000_000),
+        ] {
+            if usize::try_from(ceiling).is_err() {
+                continue;
+            }
+            s.limits.memory = memory;
+            let most = limits(&s, &json!({"max_factor_entries": ceiling})).unwrap().max_factor_entries;
+            assert_eq!(most as u64, ceiling, "{memory}");
+            let e = limits(&s, &json!({"max_factor_entries": ceiling + 1})).unwrap_err().to_string();
+            assert!(e.contains(&format!("at most {ceiling} here")), "{memory}: {e}");
+        }
+        // Whole numbers written as floats follow the same ceiling.
+        if usize::try_from(8_000_000_000u64).is_ok() {
+            s.limits.memory = 64_000_000_000;
+            assert_eq!(limits(&s, &json!({"max_factor_entries": 8e9})).unwrap().max_factor_entries as u64, 8_000_000_000);
+        }
+        s.limits.memory = 8_000_000_000;
+        assert!(limits(&s, &json!({"max_factor_entries": 8e9})).is_err());
+        // Huge memory bounds saturate cleanly without overflowing.
+        assert_eq!(factor_ceiling(u64::MAX), usize::try_from(u64::MAX / std::mem::size_of::<f64>() as u64).unwrap_or(usize::MAX));
+    }
+
+    /// A driven step holds several stores to the factor's cap: memory does not raise it.
+    #[test]
+    fn a_driven_step_keeps_the_fixed_factor_ceiling() {
+        let mut s = Session::default();
+        s.limits.memory = 64_000_000_000;
+        let accepted = run_driven(&mut s, &json!({"max_factor_entries": 2_000_000_000u64})).unwrap_err().to_string();
+        assert!(!accepted.contains("max_factor_entries"), "2B must pass the factor cap check: {accepted}");
+        let e = run_driven(&mut s, &json!({"max_factor_entries": 2_000_000_001u64})).unwrap_err().to_string();
+        assert!(e.contains("at most 2000000000 here"), "{e}");
+        let schema = crate::schema::json_schema(crate::find_command("solve.driven").unwrap().form.unwrap());
+        let factor = &schema["properties"]["max_factor_entries"];
+        assert_eq!(factor["minimum"], 1, "{factor}");
+        assert_eq!(factor["maximum"], 2_000_000_000u64, "{factor}");
     }
 
     #[test]
     fn raised_factor_caps_solve_small_models_and_failures_keep_results() {
         let mut s = Session::default();
+        s.limits.memory = 0;
         cantilever(&mut s);
         s.run_script(&json!([
             {"command": "model.section.edit", "params": {"name": "bar", "set": "all", "material": "Mat", "kind": {"type": "solid"}, "formulation": {}}},
@@ -3052,6 +3164,59 @@ pub(crate) mod tests {
         assert!(e.contains("not supported yet") && e.contains("free surface"), "{e}");
     }
 
+    /// Each way to stop a run early ends it after its first chunk, between two saves, with a
+    /// normal reply; resumed, it gives the uninterrupted run's reply (#909).
+    #[test]
+    fn a_stopped_fluid_run_resumes_to_the_uninterrupted_one() {
+        let dir = std::env::temp_dir().join(format!("fieldcraft-fluid-stop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (path, file) = (dir.join("couette.restart"), dir.join("stop"));
+        std::fs::write(&file, "").unwrap();
+        let mut base = Session::default();
+        couette(&mut base);
+        let normal = base.clone().execute("solve.fluid", &json!({"backend": "cpu"})).unwrap();
+        for (key, value) in [("max_seconds", json!(1e-9)), ("stop_file", json!(file))] {
+            let _ = std::fs::remove_file(&path);
+            let mut s = base.clone();
+            let mut request = json!({"backend": "cpu", "checkpoint": path, "checkpoint_every": 1_000_000});
+            request[key] = value.clone();
+            let r = s.execute("solve.fluid", &request).unwrap();
+            let steps = r["steps"].as_u64().unwrap();
+            assert_eq!((&r["execution"], &r["stop"]["reason"], &r["stop"]["by"]), (&json!("stopped"), &json!("budget"), &json!(key)), "{r}");
+            assert!(steps > 0 && r["stop"]["planned_steps"] == normal["steps"] && json!(steps) != normal["steps"], "{r}");
+            assert_eq!((&r["stop"]["steps"], &r["last_checkpoint"]["step"], &r["stop"]["resumable"]), (&json!(steps), &json!(steps), &json!(true)));
+            assert!(r["warnings"].to_string().contains("stopped early"), "{r}");
+            assert!(s.model == base.model, "a stop changes no definition");
+            let resume = json!({"backend": "cpu", "checkpoint": path, "checkpoint_every": 1_000_000, "resume": true});
+            let mut resumed = base.clone().execute("solve.fluid", &resume).unwrap();
+            assert_eq!((&resumed["resumed_from"], &resumed["already_complete"]), (&json!(steps), &json!(false)));
+            for key in ["checkpoint_every", "last_checkpoint", "resumed_from", "checkpoint_solver_bytes", "already_complete"] {
+                resumed.as_object_mut().unwrap().remove(key);
+            }
+            resumed["provenance"]["checkpoint_identity"] = Value::Null;
+            assert_eq!(resumed, normal, "{key}");
+            // Without a checkpoint the partial result is the same, and nothing holds it. The live
+            // counts end at the step the run stopped at.
+            let progress = fieldcraft_model::progress::Progress::new();
+            let r = fieldcraft_model::progress::scoped(Some(progress.clone()), || {
+                base.clone().execute("solve.fluid", &json!({"backend": "cpu", key: value})).unwrap()
+            });
+            assert_eq!(json!(progress.live().steps), json!(steps));
+            assert_eq!((&r["steps"], &r["stop"]["resumable"]), (&json!(steps), &json!(false)), "{r}");
+        }
+        // Rules that are not met change nothing.
+        let later = json!({"backend": "cpu", "max_seconds": 1e9, "stop_at": "9999-12-31T23:59:59Z", "stop_file": dir.join("none")});
+        assert_eq!(base.clone().execute("solve.fluid", &later).unwrap(), normal);
+        let mut confined = base;
+        confined.file_access = fieldcraft_io::roots::Roots::new(Some(&dir), Some(&dir)).unwrap();
+        let outside = dir.parent().unwrap().join("stop");
+        assert!(confined.execute("solve.fluid", &json!({"stop_file": outside})).unwrap_err().to_string().contains("outside"));
+        for f in [&path, &file] {
+            let _ = std::fs::remove_file(f);
+        }
+        let _ = std::fs::remove_dir(&dir);
+    }
+
     #[test]
     fn cpu_checkpoints_report_the_actual_path_and_refuse_changed_inputs_and_roots() {
         let dir = std::env::temp_dir().join(format!("fieldcraft-cpu-checkpoint-command-{}", std::process::id()));
@@ -3100,7 +3265,8 @@ pub(crate) mod tests {
         assert_eq!(resumed["provenance"], saved["provenance"]);
         assert_eq!(comparable["provenance"]["checkpoint_identity"].take(), identity);
         assert_eq!((&normal["provenance"]["backend"], &normal["provenance"]["threads"]), (&json!("cpu"), &json!(3)));
-        for key in ["checkpoint_every", "last_checkpoint", "resumed_from", "checkpoint_solver_bytes"] {
+        assert_eq!(resumed["already_complete"], true);
+        for key in ["checkpoint_every", "last_checkpoint", "resumed_from", "checkpoint_solver_bytes", "already_complete"] {
             comparable.as_object_mut().unwrap().remove(key);
         }
         assert_eq!(comparable, normal, "all ordinary result quantities preserved");
@@ -3998,6 +4164,14 @@ pub(crate) mod tests {
         couette(&mut s);
         s.execute("solve.fluid", &json!({"step": "Shear"})).unwrap();
         let hostile = [
+            json!({"max_seconds":0}),
+            json!({"max_seconds":-1}),
+            json!({"max_seconds":"long"}),
+            json!({"stop_at":"soon"}),
+            json!({"stop_at":"2001-01-01T00:00:00Z"}),
+            json!({"stop_at":7}),
+            json!({"stop_file":" "}),
+            json!({"stop_file":3}),
             json!({"checkpoint_every":0}),
             json!({"checkpoint_every":1e300}),
             json!({"resume":true}),

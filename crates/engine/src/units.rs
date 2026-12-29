@@ -540,6 +540,7 @@ pub const REPLIES: &[(&str, &[(&str, Dim)])] = &[
         ],
     ),
     ("deck.openfoam", &[("/location", Dim::Length)]),
+    ("results.streamlines", &[("/traced/lines/*/points", Dim::Length), ("/traced/lines/*/speed", Dim::Velocity)]),
     ("results.view.save", &[("/bound", Dim::Of(Quantity::StrainRate))]),
     (
         "results.fluid.forces",
@@ -1044,6 +1045,7 @@ const STATIC_GRID: &[(&str, Dim)] = &[
     ("/parts/*/tolerance", Dim::Length),
     ("/parts/*/volume", Dim::Of(Quantity::Volume)),
     ("/parts/*/surface_volume", Dim::Of(Quantity::Volume)),
+    ("/bonds/*/tolerance", Dim::Length),
     ("/bonds/*/area", Dim::Area),
     ("/points/*/at", Dim::Length),
     ("/points/*/displacement", Dim::Length),
