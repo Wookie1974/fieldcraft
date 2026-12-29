@@ -30,3 +30,55 @@ without root fillets (`shell.py`).
   program modelled the haunch. Its eaves moment is about 5 % low and its sagging moment 16 % high.
 - Shells sink 252 mm at the apex, beams of the same plates 275 mm. Centre-line beams ignore the size
   of the knee. With a rigid knee they give 238 mm, so the shells lie between, as they should.
+
+## Build it in the app
+
+The frame without its haunches, in about ten minutes. Lengths are in mm, forces in N. After step 2
+the view is still empty: nodes show once members join them.
+
+1. Tools tab, **Units**: Unit system **mm-t-s-N-MPa**
+2. Mesh workspace, Mesh tab, **Add Node**, 5 times:
+   - Label **1**; Position (0, 0, 0)
+   - Label **2**; Position (0, 6000, 0)
+   - Label **3**; Position (15000, 7312.33, 0)
+   - Label **4**; Position (30000, 6000, 0)
+   - Label **5**; Position (30000, 0, 0)
+3. Mesh tab, **Straight Member**, 4 times:
+   - Start node **1**; End node **2**; Divisions **10**; Element kind **Beam**
+   - Start node **5**; End node **4**; Divisions **10**; Element kind **Beam**
+   - Start node **2**; End node **3**; Divisions **20**; Element kind **Beam**
+   - Start node **4**; End node **3**; Divisions **20**; Element kind **Beam**
+4. Geometry tab, **Set**, 6 times:
+   - Name **columns**; Elements, Ids: 1-20
+   - Name **rafters**; Elements, Ids: 21-60
+   - Name **bases**; Nodes, Ids: 1, 5
+   - Name **left**; Nodes, Ids: 1
+   - Name **right**; Nodes, Ids: 5
+   - Name **all**; Elements, Ids: 1-60
+5. Model workspace, Materials tab, **Material**: Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**; Density **7.85e-09**
+6. Materials tab, **Section**, 2 times:
+   - Name **IPE500**; Region **columns**; Material **Steel**; Kind: Type **Beam**; Profile: Type **General**; Area **11600**; I_y **482000000**; I_z **24100000**; J **1000000**; Shear area y **5987**; Shear area z **5987**; Orientation (0, 0, 1)
+   - Name **IPE450**; Region **rafters**; Material **Steel**; Kind: Type **Beam**; Profile: Type **General**; Area **9880**; I_y **337400000**; I_z **16870000**; J **1000000**; Shear area y **5085**; Shear area z **5085**; Orientation (0, 0, 1)
+7. Loads & BCs tab, **Support**: Name **pins**; Type **Displacement**; Set **bases**; Values (0, 0, 0, 0, 0, empty)
+8. Loads & BCs tab, **Load**, 2 times:
+   - Name **roof**; Type **Body force**; Region **rafters**; Force per volume (0, -0.00096705, 0)
+   - Name **weight**; Type **Gravity**; Acceleration (0, -13243.5, 0); Region **all**
+9. Steps tab, **Step**: Name **ULS**; Procedure: Type **Static, linear**; Boundary conditions pins; Loads roof, weight
+10. Steps tab, **Solve**: Step **ULS**
+11. Results workspace, Evaluate tab, **Reactions**: Step **ULS**; Sets left, right
+12. Evaluate tab, **Probe**: Step **ULS**; Nodes, Ids: 1, 3, 5
+
+**What to read.** The reactions of `left` are 113.5 kN sideways and 166.6 kN up, those of `right` the
+same with the thrust reversed. The book has 116 and 168 kN for the frame with haunches; the
+differences above say why. The probe gives 347 mm sag at the apex (node 3).
+
+**Why these numbers.**
+- *Roof load as a force per volume.* 9.59 kN/m along the slope is 9.555 N per mm of rafter; divided
+  by its area, 9880 mm², it is 0.000967 N/mm³. FieldCraft has no load per length yet (#2042).
+- *Gravity* is 1.35 × 9810 mm/s².
+- *Orientation (0, 0, 1)* points local axis 1 out of the frame's plane, so the frame bends about the
+  strong axis, I_y.
+- *Values (0, 0, 0, 0, 0, empty)* hold the base but let it turn about Z: a pin.
+
+**If you get stuck.** Without the sets `left` and `right` the two thrusts cancel in the sum and the
+table shows 0. The contour says 0 MPa: beams have no stress at their nodes.

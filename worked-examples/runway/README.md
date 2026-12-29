@@ -24,3 +24,40 @@ fillets (`solid.py`). Each wheel presses on 17 × 17 mm.
   the wheel (formula 131.8), 134 MPa at the edge (124.1) and −124 MPa at the root (−108.6). So the
   wheel spacing is not the reason: the formula is about 12 % low at the root, where shells and solids
   agree with each other within 2 %.
+
+## Build it in the app
+
+The beam model only. Lengths in mm, forces in N.
+
+1. Tools tab, **Units**: Unit system **mm-t-s-N-MPa**
+2. Mesh workspace, Mesh tab, **Add Node**, 3 times:
+   - Label **1**; Position (0, 0, 0)
+   - Label **2**; Position (3000, 0, 0)
+   - Label **3**; Position (6000, 0, 0)
+3. Mesh tab, **Straight Member**, 2 times:
+   - Start node **1**; End node **2**; Divisions **10**; Element kind **Beam**
+   - Start node **2**; End node **3**; Divisions **10**; Element kind **Beam**
+4. Geometry tab, **Set**, 4 times:
+   - Name **beam**; Elements, Ids: 1-20
+   - Name **left**; Nodes, Ids: 1
+   - Name **right**; Nodes, Ids: 3
+   - Name **hoist**; Nodes, Ids: 2
+5. Model workspace, Materials tab, **Material**: Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**; Density **7.85e-09**
+6. Materials tab, **Section**: Name **UB406**; Region **beam**; Material **Steel**; Kind: Type **Beam**; Profile: Type **I section**; Height **406.4**; Width **177.9**; Web **7.9**; Flange **12.8**; Orientation (0, 1, 0)
+7. Loads & BCs tab, **Support**, 2 times:
+   - Name **pin**; Type **Displacement**; Set **left**; Values (0, 0, 0, 0, empty, empty)
+   - Name **roller**; Type **Displacement**; Set **right**; Values (empty, 0, 0, empty, empty, empty)
+8. Loads & BCs tab, **Load**: Name **hoist**; Type **Force**; Set **hoist**; Force (0, 0, -37500)
+9. Steps tab, **Step**: Name **Lift**; Procedure: Type **Static, linear**; Boundary conditions pin, roller; Loads hoist
+10. Steps tab, **Solve**: Step **Lift**
+11. Evaluate tab, **Probe**: Step **Lift**; Nodes, Ids: 2
+
+**What to read.** Node 2 sinks by 4.00 mm. Bending alone, F L³ / (48 E I), gives 3.78 mm for this
+section without root fillets; the rest is shear.
+
+**Why these numbers.**
+- *Orientation (0, 1, 0)* points local axis 1 sideways, so the web stands up along Z. With
+  (0, 0, 1) the beam lies on its side and sinks 17 times as far: look at the profile in the view
+  after step 6.
+- The pin also holds the rotation about X. Without it the beam can roll, and the solve says that
+  the model can move.

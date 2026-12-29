@@ -20,3 +20,36 @@ middle of the short edge it still grows by 1 % from 1/2 in to 1/4 in elements.
 
 **What it shows.** Nothing holds this plate, and it still carries nearly 9 ksi. An uneven
 temperature is enough.
+
+## Build it in the app
+
+A quarter of the plate in plane stress. Lengths in inches, stresses in psi, temperatures in °F. In
+step 3 click the face or the edge in the view instead of typing.
+
+1. Tools tab, **Units**: Unit system **in-lbf-s-psi**
+2. Mesh tab, Volume menu, **Mesh Block**: Body **Plate**; Element **quad8**; Corners (0, 0, 0), (18, 0, 0), (18, 12, 0), (0, 12, 0); Divisions (36, 24); Curved and named edges: corners 4 to 1 named left; corners 1 to 2 named bottom
+3. Geometry tab, **Set**, 3 times:
+   - Name **plate**; click the face
+   - Name **left**; click the edge at x = 0
+   - Name **bottom**; click the edge at y = 0
+4. Model workspace, Materials tab, **Material**: Name **Aluminium**; Elasticity: Type **Isotropic**; Young's modulus **10400000**; Poisson's ratio **0.3333**; Thermal: Expansion **1.27e-05**; Reference temperature **80**
+5. Materials tab, **Section**: Name **plate**; Region **plate**; Material **Aluminium**; Kind: Type **Plane stress**; Thickness **0.25**
+6. Loads & BCs tab, **Support**, 2 times:
+   - Name **sx**; Type **Symmetry**; Set **left**; Plane normal **X**
+   - Name **sy**; Type **Symmetry**; Set **bottom**; Plane normal **Y**
+7. Loads & BCs tab, **Load**: Name **heat**; Type **Temperature field**; Set **plate**; T(x, y, z) **80 + 150*(1 - y/12)**; Length unit **in**; Temperature unit **°F**
+8. Steps tab, **Step**: Name **Hot**; Procedure: Type **Static, linear**; Boundary conditions sx, sy; Loads heat
+9. Steps tab, **Solve**: Step **Hot**
+10. Evaluate tab, **Probe**: Step **Hot**; Points (0, 0, 0), (18, 0, 0), (7.2, 1.5, 0)
+
+**What to read.** The first point, the plate's centre, has −8,671 psi along X. The second, the middle
+of the short edge, has 11,865 psi along Y. The third is a gauge point: −5,104 psi where the test
+measured −5,000.
+
+**Why these numbers.** The two symmetry planes stand for the other three quarters. The expression is
+230 °F on the middle line and 80 °F at the edge, 12 in away; 80 °F is also where the plate is free
+of stress.
+
+**If you get stuck.** In v0.11.0 and develop the load form keeps *Create* grey for a temperature
+field (#2106, fixed by pull request #2107). Until that is in, press Ctrl+K and paste the
+`model.load.create` line of `steps.json`: the command, a space and its `params`.

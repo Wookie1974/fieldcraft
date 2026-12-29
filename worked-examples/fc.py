@@ -2,10 +2,12 @@ import json,subprocess,os,tempfile
 CLI=os.environ.get('FC','fieldcraft-cli')
 def run(cmds,save=None,timeout=3000,threads=4):
     f=save or tempfile.mktemp(suffix='.json')
+    keep=os.environ.get('SAVE') # also save the model with its results, to open it in the app
+    cmds=list(cmds)+([('file.save',{'path':os.path.abspath(keep)})] if keep else [])
     json.dump([{"command":c,"params":p} for c,p in cmds],open(f,'w'))
     x=subprocess.run([CLI,'run',f,'--results'],capture_output=True,text=True,timeout=timeout,env={**os.environ,'FIELDCRAFT_THREADS':str(threads)})
     if x.returncode: raise SystemExit(x.stderr[-3000:]+x.stdout[-500:])
-    return json.loads(x.stdout)
+    r=json.loads(x.stdout); return r[:-1] if keep else r
 class Mesh:
     """nodes merged by position; writes an Abaqus-format mesh deck of our own"""
     def __init__(s,tol=1e-3): s.tol=tol; s.key={}; s.xyz=[]; s.el={}; s.n=0; s.sets={}

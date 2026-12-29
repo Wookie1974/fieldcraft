@@ -6,6 +6,20 @@ the scripts that build the model. Run them inside the folder with `FC` set to th
 tool, for example `FC=target/ci/fieldcraft-cli python3 beam.py`. The meshes are our own; the
 sources are cited, not copied.
 
+## How to use them
+
+- **Build one by hand.** The portal frame, the runway beam, the bolted bracket and the heated plate
+  have a section *Build it in the app*: ten to twelve numbered steps with the buttons and fields as
+  the app names them, what to read at the end, and why each number is what it is. Start with the
+  runway beam, the shortest.
+- **Open a finished one.** The others are too large to type. Run the script with `SAVE` set and open
+  the file with *File, Open*:
+  `SAVE=panel.fieldcraft FC=target/ci/fieldcraft-cli python3 limit.py 24`. A script that solves
+  several models keeps the last one. The *Results* branch of the browser lists the solved steps;
+  click one to see it, choose the contour in the results panel, and click the model to read a node.
+- `steps.json` in a folder is the same model as a script: `fieldcraft-cli run steps.json --results`.
+  `steps.py` turns it into the numbered steps.
+
 | Example | Source | Models | Result |
 |---|---|---|---|
 | [Portal frame](portal/README.md) | Steel Buildings in Europe, Single-Storey Part 4, Appendix D | beams, shells | thrust 122 to 124 kN; the book has 116 kN |

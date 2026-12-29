@@ -1,0 +1,200 @@
+[
+ {
+  "command": "model.units",
+  "params": {
+   "system": "in-lbf-s-psi"
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Plate",
+   "kind": "quad8",
+   "corners": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     18,
+     0,
+     0
+    ],
+    [
+     18,
+     12,
+     0
+    ],
+    [
+     0,
+     12,
+     0
+    ]
+   ],
+   "divisions": [
+    36,
+    24
+   ],
+   "edges": [
+    {
+     "corners": [
+      4,
+      1
+     ],
+     "name": "left"
+    },
+    {
+     "corners": [
+      1,
+      2
+     ],
+     "name": "bottom"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "plate",
+   "geometry": [
+    {
+     "body": "Plate",
+     "face": "area"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "left",
+   "geometry": [
+    {
+     "body": "Plate",
+     "edge": "left"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "bottom",
+   "geometry": [
+    {
+     "body": "Plate",
+     "edge": "bottom"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.material.create",
+  "params": {
+   "name": "Aluminium",
+   "elastic": {
+    "type": "isotropic",
+    "young": 10400000.0,
+    "poisson": 0.3333
+   },
+   "thermal": {
+    "expansion": 1.27e-05,
+    "reference_temperature": 80
+   }
+  }
+ },
+ {
+  "command": "model.section.create",
+  "params": {
+   "name": "plate",
+   "set": "plate",
+   "material": "Aluminium",
+   "kind": {
+    "type": "plane_stress",
+    "thickness": 0.25
+   }
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "sx",
+   "type": "symmetry",
+   "target": {
+    "set": "left"
+   },
+   "plane": "x"
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "sy",
+   "type": "symmetry",
+   "target": {
+    "set": "bottom"
+   },
+   "plane": "y"
+  }
+ },
+ {
+  "command": "model.load.create",
+  "params": {
+   "name": "heat",
+   "type": "temperature_field",
+   "target": {
+    "set": "plate"
+   },
+   "expression": "80 + 150*(1 - y/12)",
+   "length_unit": "in",
+   "temperature_unit": "°F"
+  }
+ },
+ {
+  "command": "model.step.create",
+  "params": {
+   "name": "Hot",
+   "procedure": {
+    "type": "static"
+   },
+   "boundary_conditions": [
+    "sx",
+    "sy"
+   ],
+   "loads": [
+    "heat"
+   ]
+  }
+ },
+ {
+  "command": "solve.static",
+  "params": {
+   "step": "Hot"
+  }
+ },
+ {
+  "command": "solve.probe",
+  "params": {
+   "step": "Hot",
+   "at": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     18,
+     0,
+     0
+    ],
+    [
+     7.2,
+     1.5,
+     0
+    ]
+   ]
+  }
+ }
+]

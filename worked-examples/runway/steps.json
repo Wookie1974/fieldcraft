@@ -1,0 +1,231 @@
+[
+ {
+  "command": "model.units",
+  "params": {
+   "system": "mm-t-s-N-MPa"
+  }
+ },
+ {
+  "command": "mesh.node.add",
+  "params": {
+   "label": 1,
+   "xyz": [
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "command": "mesh.node.add",
+  "params": {
+   "label": 2,
+   "xyz": [
+    3000,
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "command": "mesh.node.add",
+  "params": {
+   "label": 3,
+   "xyz": [
+    6000,
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "command": "mesh.member.create",
+  "params": {
+   "start": 1,
+   "end": 2,
+   "divisions": 10,
+   "kind": "beam2"
+  }
+ },
+ {
+  "command": "mesh.member.create",
+  "params": {
+   "start": 2,
+   "end": 3,
+   "divisions": 10,
+   "kind": "beam2"
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "beam",
+   "elements": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "left",
+   "nodes": [
+    1
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "right",
+   "nodes": [
+    3
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "hoist",
+   "nodes": [
+    2
+   ]
+  }
+ },
+ {
+  "command": "model.material.create",
+  "params": {
+   "name": "Steel",
+   "elastic": {
+    "type": "isotropic",
+    "young": 210000,
+    "poisson": 0.3
+   },
+   "density": 7.85e-09
+  }
+ },
+ {
+  "command": "model.section.create",
+  "params": {
+   "name": "UB406",
+   "set": "beam",
+   "material": "Steel",
+   "kind": {
+    "type": "beam",
+    "profile": {
+     "type": "i",
+     "height": 406.4,
+     "width": 177.9,
+     "web": 7.9,
+     "flange": 12.8
+    },
+    "orientation": [
+     0,
+     1,
+     0
+    ]
+   }
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "pin",
+   "type": "displacement",
+   "target": {
+    "set": "left"
+   },
+   "values": [
+    0,
+    0,
+    0,
+    0,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "roller",
+   "type": "displacement",
+   "target": {
+    "set": "right"
+   },
+   "values": [
+    null,
+    0,
+    0,
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "command": "model.load.create",
+  "params": {
+   "name": "hoist",
+   "type": "force",
+   "target": {
+    "set": "hoist"
+   },
+   "vector": [
+    0,
+    0,
+    -37500
+   ]
+  }
+ },
+ {
+  "command": "model.step.create",
+  "params": {
+   "name": "Lift",
+   "procedure": {
+    "type": "static"
+   },
+   "boundary_conditions": [
+    "pin",
+    "roller"
+   ],
+   "loads": [
+    "hoist"
+   ]
+  }
+ },
+ {
+  "command": "solve.static",
+  "params": {
+   "step": "Lift"
+  }
+ },
+ {
+  "command": "solve.probe",
+  "params": {
+   "step": "Lift",
+   "nodes": [
+    2
+   ]
+  }
+ }
+]
