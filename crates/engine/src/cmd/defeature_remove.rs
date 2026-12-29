@@ -32,7 +32,7 @@ pub const DETAILS: CommandSpec = CommandSpec {
 pub const REMOVE: CommandSpec = CommandSpec {
     id: "geometry.defeature.remove",
     label: "Remove Details",
-    params: r#"{"body": "Base", "size"?: 4, "details"?: true, "recognised"?: true, "below"?: {...as geometry.defeature.recognise}, "groups"?: [["F1:face:3", "F1:face:4"]]} — takes small details off the body's B-rep (fork prototype #1903): the faces are deleted and the gap healed from their neighbours (SolidCraft's Delete Face, as one feature after the design's own), group by group: `groups` as given, or with `details` every detail geometry.defeature.details finds at `size`, and with `recognised` every proposed feature of geometry.defeature.recognise (a fillet chain whole). A group SolidCraft refuses is kept, with why. Replies `removed` ([{faces, category, volume}], `volume` the mm³ that group's removal added (+) or took (−)), `refused` ([{faces, category, reason}]), `volume` {before, after, change_percent} and `faces` {before, after}"#,
+    params: r#"{"body": "Base", "size"?: 4, "details"?: true, "recognised"?: true, "below"?: {...as geometry.defeature.recognise}, "groups"?: [["F1:face:3", "F1:face:4"]]} — takes small details off the body's B-rep (fork prototype #1903): the faces are deleted and the gap healed from their neighbours (SolidCraft's Delete Face, one feature per group after the design's own), group by group: `groups` as given, or with `details` every detail geometry.defeature.details finds at `size`, and with `recognised` every proposed feature of geometry.defeature.recognise (a fillet chain whole). A group SolidCraft refuses is kept, with why (and `alone`: whether it comes off without the groups before it). Replies `removed` ([{faces, category, volume}], `volume` the mm³ that group's removal added (+) or took (−)), `refused` ([{faces, category, reason}]), `volume` {before, after, change_percent} and `faces` {before, after}"#,
     form: None,
     kind: CommandKind::Model,
     requires: &[Requirement::Design],
@@ -64,8 +64,7 @@ fn find(shape: &Shape, size: f64) -> Result<Vec<Detail>> {
             *w = w.min(f.value);
         }
     }
-    let recognised: BTreeSet<String> =
-        shape.recognise()?.into_iter().filter(|r| r.category != "hole").map(|r| r.face).collect();
+    let recognised: BTreeSet<String> = shape.recognise()?.into_iter().filter(|r| r.category != "hole").map(|r| r.face).collect();
     flagged.retain(|&f, _| !recognised.contains(&shape.face_label(f)));
     let mesh = shape.tessellate((shape.size()? * fieldcraft_geometry::EDGE_TOLERANCE).max(1e-4))?;
     let mut neighbours: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
@@ -98,11 +97,7 @@ fn find(shape: &Shape, size: f64) -> Result<Vec<Detail>> {
         // And the faces they enclose (an engraving's floor): every neighbour in the group.
         let inside: Vec<u32> = if group.len() >= 2 {
             let set: BTreeSet<u32> = group.iter().copied().collect();
-            neighbours
-                .iter()
-                .filter(|(f, n)| !set.contains(f) && !n.is_empty() && n.iter().all(|g| set.contains(g)))
-                .map(|(&f, _)| f)
-                .collect()
+            neighbours.iter().filter(|(f, n)| !set.contains(f) && !n.is_empty() && n.iter().all(|g| set.contains(g))).map(|(&f, _)| f).collect()
         } else {
             Vec::new()
         };
@@ -180,22 +175,35 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(EngineError::Params("nothing to remove: give `groups`, `details: true` (with `size`) or `recognised: true`".into()));
     }
     let design = s.design.clone().ok_or_else(|| EngineError::Params("open a design first".into()))?;
-    let measure = |d: &fieldcraft_geometry::design::Design| -> (f64, usize) {
+    let measure = |d: &fieldcraft_geometry::Design| -> (f64, usize) {
         d.source_body(&body).map_or((f64::NAN, 0), |b| (b.measure().map_or(f64::NAN, |m| m.volume), b.faces().len()))
     };
     let (v0, n0) = measure(&design);
-    let (mut kept, mut last, mut v) = (Vec::<String>::new(), None, v0);
+    let (mut kept, mut last, mut v) = (Vec::<Vec<String>>::new(), None, v0);
     let (mut removed, mut refused) = (Vec::new(), Vec::new());
     for (category, faces) in groups {
-        let mut trial = kept.clone();
-        trial.extend(faces.iter().filter(|f| !kept.contains(f)).cloned());
-        match design.with_faces_deleted(&body, &trial)? {
-            Ok(next) => {
+        // Its own Delete Face after those kept, or else one selection with all of them (SolidCraft
+        // heals some details only together with others, and others only apart).
+        let apart: Vec<Vec<String>> = kept.iter().cloned().chain([faces.clone()]).collect();
+        let together: Vec<Vec<String>> = vec![apart.iter().flatten().cloned().collect()];
+        let mut tried = design.with_face_groups_deleted(&body, &apart)?.map(|d| (d, apart));
+        if tried.is_err()
+            && !kept.is_empty()
+            && let Ok(d) = design.with_face_groups_deleted(&body, &together)?
+        {
+            tried = Ok((d, together));
+        }
+        match tried {
+            Ok((next, groups)) => {
                 let (v1, _) = measure(&next);
                 removed.push(json!({"faces": faces, "category": category, "volume": v1 - v}));
-                (kept, last, v) = (trial, Some(next), v1);
+                (kept, last, v) = (groups, Some(next), v1);
             }
-            Err(why) => refused.push(json!({"faces": faces, "category": category, "reason": why})),
+            Err(why) => {
+                // Whether SolidCraft takes it off on its own, without the groups kept before it.
+                let alone = !kept.is_empty() && matches!(design.with_face_groups_deleted(&body, std::slice::from_ref(&faces)), Ok(Ok(_)));
+                refused.push(json!({"faces": faces, "category": category, "reason": why, "alone": alone}));
+            }
         }
     }
     let (v1, n1) = last.as_ref().map_or((v0, n0), measure);
@@ -215,14 +223,16 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
 mod tests {
     use serde_json::json;
 
-    /// An engraved letter and a 0.2 mm step are found as an engraving and a step, and removing
-    /// them leaves the plain block, its volume grown by exactly what they took.
+    /// An engraved letter and a 0.05 mm step are found as an engraving and a step. Removing them
+    /// fills the engraving exactly (2 × 12 × 0.5 mm³); SolidCraft refuses the step riser on its
+    /// own (solidcraft#44293), which the reply says, and the part keeps it.
     #[test]
     fn an_engraving_and_a_step_are_found_and_removed() {
         let (_d, native) = super::super::datum::tests::scripted(json!([
-            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 60, "width": 40, "height": 10, "body_name": "Plate"}},
-            {"command": "solid.box", "params": {"corner": [10, 10, 9.5], "length": 2, "width": 12, "height": 1, "operation": "cut", "targets": ["Plate"]}},
-            {"command": "solid.box", "params": {"corner": [30, 0, 0], "length": 30, "width": 40, "height": 10.2, "operation": "join", "targets": ["Plate"]}}
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 60, "width": 40, "height": 20, "body_name": "Plate"}},
+            {"command": "solid.box", "params": {"corner": [30, 0, 0], "length": 30, "width": 40, "height": 20.05, "body_name": "Pad"}},
+            {"command": "solid.combine", "params": {"target": "Plate", "tools": ["Pad"], "operation": "join"}},
+            {"command": "solid.box", "params": {"corner": [10, 10, 19.5], "length": 2, "width": 12, "height": 1, "operation": "cut", "targets": ["Plate"]}}
         ]));
         let dir = crate::tests::TempDir::new();
         let path = dir.path().join("part.step");
@@ -235,12 +245,14 @@ mod tests {
         let cats: Vec<&str> = d["details"].as_array().unwrap().iter().map(|x| x["category"].as_str().unwrap()).collect();
         assert!(cats.contains(&"engraving") && cats.contains(&"step"), "{d}");
         let r = s.execute("geometry.defeature.remove", &json!({"body": body, "size": 4, "details": true})).unwrap();
-        assert!(r["refused"].as_array().unwrap().is_empty(), "{r}");
-        let after = r["volume"]["after"].as_f64().unwrap();
-        let exact = 60.0 * 40.0 * 10.2;
-        assert!((after - exact).abs() < 1e-6 * exact, "{r}");
-        assert_eq!(r["faces"]["after"], 6, "{r}");
+        let removed = r["removed"].as_array().unwrap();
+        let engraving = removed.iter().find(|x| x["category"] == "engraving").unwrap_or_else(|| panic!("{r}"));
+        assert!((engraving["volume"].as_f64().unwrap() - 12.0).abs() < 1e-6, "{r}");
+        for x in r["refused"].as_array().unwrap() {
+            assert_eq!(x["category"], "step", "{r}");
+            assert!(x["reason"].as_str().unwrap().contains("cannot close"), "{r}");
+        }
         let left = s.execute("geometry.defeature.details", &json!({"body": body, "size": 4})).unwrap();
-        assert!(left["details"].as_array().unwrap().is_empty(), "{left}");
+        assert!(left["details"].as_array().unwrap().iter().all(|x| x["category"] == "step"), "{left}");
     }
 }

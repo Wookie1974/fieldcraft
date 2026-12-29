@@ -138,7 +138,7 @@ fn number_repeats(names: &mut [String], centres: &[[f64; 3]]) {
 
 impl Shape {
     /// The name of face `f`: its persistent name, or its index for a shape without names.
-    pub(crate) fn face_label(&self, f: u32) -> String {
+    pub fn face_label(&self, f: u32) -> String {
         match self.faces.get(f as usize) {
             Some(face) if !face.name.is_empty() => face.name.clone(),
             _ => f.to_string(),

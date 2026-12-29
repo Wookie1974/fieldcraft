@@ -18,6 +18,10 @@
 //! - a **hole**: a cylinder face that closes round its axis (it has a seam) with the material
 //!   outside it; its size is its diameter.
 //!
+//! Fillets that meet each other tangentially (a round and the corner blend where it runs into
+//! another round) form one **chain**: they come off together or not at all, since taking a round
+//! off and leaving the blend that continues it leaves nothing for the blend to blend.
+//!
 //! The recognition reads the geometry and changes nothing.
 
 use serde::Serialize;
@@ -40,6 +44,9 @@ pub struct Recognised {
     pub face: String,
     /// A fillet's radius, a chamfer's mean width, a hole's diameter (mm).
     pub size: f64,
+    /// The chain it belongs to: the index in the list of its first member (its own index for a
+    /// chamfer, a hole and a fillet that meets no other fillet tangentially).
+    pub chain: usize,
 }
 
 impl Shape {
@@ -51,7 +58,9 @@ impl Shape {
         let areas = self.face_areas()?;
         let mesh = self.tessellate((self.size()? * crate::EDGE_TOLERANCE).max(1e-4))?;
         let tol = (self.size()? * SAME_SURFACE).max(fieldcraft_model::units::min_geometry_length());
-        let mut out = Vec::new();
+        let mut out: Vec<Recognised> = Vec::new();
+        // The B-rep face of each recognised feature.
+        let mut faces: Vec<u32> = Vec::new();
         for (f, surface) in surfaces.iter().enumerate() {
             let Ok(face) = u32::try_from(f) else { continue };
             let Some(surface) = *surface else { continue };
@@ -85,7 +94,37 @@ impl Shape {
                 _ => None,
             };
             if let Some((category, size)) = found.filter(|(_, s)| s.is_finite() && *s > 0.0) {
-                out.push(Recognised { category, face: name, size });
+                out.push(Recognised { category, face: name, size, chain: out.len() });
+                faces.push(face);
+            }
+        }
+        // Chains: fillets joined by a tangent edge, each led by its first member.
+        let index = |f: u32| faces.iter().position(|&g| g == f);
+        let mut lead: Vec<usize> = (0..out.len()).collect();
+        let root = |lead: &[usize], mut i: usize| {
+            while let Some(&j) = lead.get(i).filter(|&&j| j != i) {
+                i = j;
+            }
+            i
+        };
+        for (e, t) in &turns {
+            let &[f, g] = e.faces.as_slice() else { continue };
+            if !t.as_ref().is_ok_and(|t| t.turn <= SMOOTH_TURN) {
+                continue;
+            }
+            let (Some(a), Some(b)) = (index(f), index(g)) else { continue };
+            if a == b || out.get(a).zip(out.get(b)).is_none_or(|(x, y)| x.category != "fillet" || y.category != "fillet") {
+                continue;
+            }
+            let (ra, rb) = (root(&lead, a), root(&lead, b));
+            if let Some(l) = lead.get_mut(ra.max(rb)) {
+                *l = ra.min(rb);
+            }
+        }
+        for i in 0..out.len() {
+            let r = root(&lead, i);
+            if let Some(x) = out.get_mut(i) {
+                x.chain = r;
             }
         }
         Ok(out)

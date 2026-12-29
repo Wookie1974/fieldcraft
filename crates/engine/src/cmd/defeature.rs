@@ -54,7 +54,7 @@ pub const DEFEATURE_PROPOSE: CommandSpec = CommandSpec {
 pub const DEFEATURE_RECOGNISE: CommandSpec = CommandSpec {
     id: "geometry.defeature.recognise",
     label: "Recognise Features",
-    params: r#"{"body": "Base", "below"?: {"hole_diameter"?: 6, "fillet_radius"?: 2, "chamfer"?: 1} (lengths)} — finds the fillets, chamfers and holes of a body on its B-rep alone, for a part without a feature tree such as an imported STEP or IGES file (read-only): a fillet is an open cylinder, torus or sphere face that meets two or more neighbours tangentially (within 1°), sized by its radius; a chamfer a plane face that meets two or more neighbours at more than 1° and less than 89°, sized by its mean width (2 × area / perimeter); a hole a cylinder face that closes round its axis with the material outside it, sized by its diameter. One face is one feature. A recognised feature is `proposed` when it is smaller than its `below` threshold. Replies `recognised` ([{category, face, size, proposed, take_out}]): a fillet's or chamfer's `take_out` is the geometry.face.absorb that merges it into its best neighbour for meshing ({"command", "params"}, named `Fillet-1`, `Chamfer-1`, …); a hole has none, since filling it needs the B-rep changed (`reason`), and `proposal`, the proposed faces"#,
+    params: r#"{"body": "Base", "below"?: {"hole_diameter"?: 6, "fillet_radius"?: 2, "chamfer"?: 1} (lengths)} — finds the fillets, chamfers and holes of a body on its B-rep alone, for a part without a feature tree such as an imported STEP or IGES file (read-only): a fillet is an open cylinder, torus or sphere face that meets two or more neighbours tangentially (within 1°), sized by its radius; a chamfer a plane face that meets two or more neighbours at more than 1° and less than 89°, sized by its mean width (2 × area / perimeter); a hole a cylinder face that closes round its axis with the material outside it, sized by its diameter. One face is one feature; fillets that meet tangentially (a round and the corner blend where it runs into another) are one `chain`, named after its first face. A recognised feature is `proposed` when it is smaller than its `below` threshold, a fillet only when every round of its chain is (the chain comes off whole; a small one held by a larger one says so in `held`). Replies `recognised` ([{category, face, size, chain, proposed, held?, take_out}]): a fillet's or chamfer's `take_out` is the geometry.face.absorb that merges it into its best neighbour for meshing ({"command", "params"}, named `Fillet-1`, `Chamfer-1`, …); a hole has none, since filling it needs the B-rep changed (`reason`), and `proposal`, the proposed faces"#,
     form: Some(super::forms::DEFEATURE_RECOGNISE),
     kind: CommandKind::Model,
     requires: &[Requirement::Design],
@@ -189,14 +189,25 @@ fn recognise(s: &mut Session, p: &Value) -> Result<Value> {
         .body(&body)
         .ok_or_else(|| EngineError::Params(format!("the open design has no body `{}`", body.chars().take(200).collect::<String>())))?;
     let found = shape.recognise()?;
+    // A chain of fillets is proposed whole or not at all: only when every round in it is below
+    // the threshold.
+    let small = |r: &fieldcraft_geometry::recognise::Recognised| below.of(r.category).is_some_and(|t| r.size < t);
+    let chain_small: BTreeMap<usize, bool> = found.iter().fold(BTreeMap::new(), |mut m, r| {
+        *m.entry(r.chain).or_insert(true) &= small(r);
+        m
+    });
     let (mut recognised, mut proposal) = (Vec::new(), Vec::new());
     let mut taken: BTreeMap<&'static str, usize> = BTreeMap::new();
-    for r in found {
-        let proposed = below.of(r.category).is_some_and(|t| r.size < t);
+    for r in &found {
+        let proposed = small(r) && chain_small.get(&r.chain).copied().unwrap_or(false);
         if proposed {
             proposal.push(r.face.clone());
         }
-        let mut entry = json!({"category": r.category, "face": r.face, "size": r.size, "proposed": proposed});
+        let chain = found.get(r.chain).map_or(r.face.clone(), |c| c.face.clone());
+        let mut entry = json!({"category": r.category, "face": r.face, "size": r.size, "chain": chain, "proposed": proposed});
+        if small(r) && !proposed {
+            entry["held"] = json!("it continues a larger round of its chain, which stays: the chain comes off whole or not at all");
+        }
         if let Some(o) = entry.as_object_mut() {
             if r.category == "hole" {
                 o.insert("take_out".into(), Value::Null);
@@ -423,6 +434,37 @@ mod tests {
         assert_eq!(faces(&s), before - 1);
         assert!(s.execute("geometry.defeature.recognise", &json!({"body": "Bracket", "below": {"boss_height": 2}})).is_err());
         assert!(s.execute("geometry.defeature.recognise", &json!({"body": "Nope"})).is_err());
+    }
+
+    /// A hole cut as two half cylinders is no pair of fillets: each half meets the other on its
+    /// own surface, so neither blends two other faces (and a split hole is not yet a hole).
+    #[test]
+    fn a_hole_in_two_halves_is_not_taken_for_fillets() {
+        let (mut s, dir) = super::super::datum::tests::plate_of(&fieldcraft_geometry::sample::Plate { hole_halves: true, ..Default::default() });
+        let body = s.design.as_ref().unwrap().bodies[0].name.clone();
+        let r = s.execute("geometry.defeature.recognise", &json!({"body": body})).unwrap();
+        assert!(r["recognised"].as_array().unwrap().iter().all(|x| x["category"] != "fillet"), "{r}");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// A block's 6 mm upright round runs into the 2 mm rounds of its bottom edges through corner
+    /// blends: all of them are one chain, held while the 6 mm round stays and proposed together
+    /// once the threshold takes it too.
+    #[test]
+    fn a_round_chain_is_proposed_whole_or_not_at_all() {
+        let (_d, mut s) = super::super::datum::tests::scripted(json!([
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 40, "width": 30, "height": 20, "body_name": "Block"}},
+            {"command": "solid.fillet", "params": {"edges": [[40, 0, 10]], "radius": 6}},
+            {"command": "solid.fillet", "params": {"edges": [[20, 0, 0], [40, 15, 0]], "radius": 2}}
+        ]));
+        let r = s.execute("geometry.defeature.recognise", &json!({"body": "Block", "below": {"fillet_radius": 2.5}})).unwrap();
+        let fillets: Vec<&serde_json::Value> = r["recognised"].as_array().unwrap().iter().filter(|x| x["category"] == "fillet").collect();
+        assert!(fillets.len() >= 4, "the upright round, two edge rounds and a corner blend: {r}");
+        assert!(fillets.iter().all(|x| x["chain"] == fillets[0]["chain"]), "one chain: {r}");
+        assert!(fillets.iter().all(|x| x["proposed"] == false), "held by the 6 mm round: {r}");
+        assert!(fillets.iter().filter(|x| x["size"].as_f64().unwrap() < 2.5).all(|x| x["held"].is_string()), "{r}");
+        let all = s.execute("geometry.defeature.recognise", &json!({"body": "Block", "below": {"fillet_radius": 8}})).unwrap();
+        assert!(all["recognised"].as_array().unwrap().iter().filter(|x| x["category"] == "fillet").all(|x| x["proposed"] == true), "{all}");
     }
 
     /// A block's 2 mm chamfer along one edge is recognised on its geometry, sized by its mean
@@ -822,63 +864,67 @@ mod tests {
             }
             eprintln!("edges collapsed {collapsed}, same-surface merges {merged}; check after: {kinds:?}");
             eprintln!("simplified: {} | auto: {}", tet(&mut s), hex(&mut s));
-            // The B-rep route: the proposed features (holes too) and the check's faces deleted
-            // and healed (SolidCraft's Delete Face).
+            // The B-rep route, one command: the details at the size and the proposed features
+            // (a round chain whole) taken off with Delete Face, detail by detail.
+            let pics = std::env::var("FC_PICS").ok();
+            let picture = |s: &mut Session, tag: &str| {
+                if let Some(dir) = &pics {
+                    let path = format!("{dir}/{name}-{tag}.png");
+                    let _ = s.execute("view.image.save", &json!({"path": path, "size": [1200, 800], "camera": {"yaw": -60, "pitch": 30}}));
+                }
+            };
             let mut d = open();
-            let design = d.design.clone().unwrap();
-            let mut faces: Vec<String> = r["recognised"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|x| x["proposed"] == true)
-                .filter_map(|x| x["face"].as_str().map(String::from))
-                .collect();
-            for f in check["findings"].as_array().into_iter().flatten() {
-                if matches!(f["kind"].as_str(), Some("small_face" | "sliver_face")) {
-                    for name in f["faces"].as_array().into_iter().flatten().filter_map(|x| x.as_str()) {
-                        if !faces.iter().any(|g| g == name) {
-                            faces.push(name.to_string());
-                        }
-                    }
-                }
+            let _ = d.execute("geometry.check", &json!({"size": size, "mark": true}));
+            picture(&mut d, "1-imported-check");
+            let found = d.execute("geometry.defeature.details", &json!({"body": body, "size": size})).unwrap();
+            eprintln!("details: {}", found["summary"]);
+            if !no_mesh && pics.is_some() {
+                let _ = d.execute("mesh.tet.generate", &json!({"body": body, "size": size, "order": "quadratic"}));
+                picture(&mut d, "2-imported-mesh");
             }
-            let v0 = design.source_body(&body).and_then(|b| b.measure().ok()).map(|m| m.volume).unwrap_or(f64::NAN);
+            let mut d = open();
             let t = std::time::Instant::now();
-            if let Ok(Err(why)) = design.with_faces_deleted(&body, &faces) {
-                // One refused face must not block the rest: keep each face whose deletion still
-                // builds together with those kept before it.
-                eprintln!("all {} together REFUSED: {}", faces.len(), why.chars().take(200).collect::<String>());
-                let mut kept: Vec<String> = Vec::new();
-                let mut refused = Vec::new();
-                for f in &faces {
-                    let mut trial = kept.clone();
-                    trial.push(f.clone());
-                    match design.with_faces_deleted(&body, &trial) {
-                        Ok(Ok(_)) => kept = trial,
-                        Ok(Err(why)) => refused.push(format!("{f}: {}", why.chars().take(140).collect::<String>())),
-                        Err(e) => refused.push(format!("{f}: ERROR {e}")),
-                    }
-                }
-                eprintln!("one by one: {} of {} kept; refused: {refused:?}", kept.len(), faces.len());
-                faces = kept;
+            let r = d
+                .execute(
+                    "geometry.defeature.remove",
+                    &json!({"body": body, "size": size, "details": true, "recognised": true, "below": {"fillet_radius": 2.5, "chamfer": 2, "hole_diameter": 6}}),
+                )
+                .unwrap();
+            let groups = |k: &str| r[k].as_array().map_or(0, Vec::len);
+            eprintln!(
+                "remove ({:.1} s): {} groups removed, {} refused; volume {:.1} -> {:.1} mm³ ({:+.3} %); faces {} -> {}",
+                t.elapsed().as_secs_f64(),
+                groups("removed"),
+                groups("refused"),
+                r["volume"]["before"].as_f64().unwrap_or(f64::NAN),
+                r["volume"]["after"].as_f64().unwrap_or(f64::NAN),
+                r["volume"]["change_percent"].as_f64().unwrap_or(f64::NAN),
+                r["faces"]["before"],
+                r["faces"]["after"]
+            );
+            for x in r["removed"].as_array().into_iter().flatten() {
+                eprintln!(
+                    "  removed {} ({} faces): {:+.2} mm³",
+                    x["category"],
+                    x["faces"].as_array().map_or(0, Vec::len),
+                    x["volume"].as_f64().unwrap_or(f64::NAN)
+                );
             }
-            match design.with_faces_deleted(&body, &faces) {
-                Ok(Ok(new)) => {
-                    let v1 = new.source_body(&body).and_then(|b| b.measure().ok()).map(|m| m.volume).unwrap_or(f64::NAN);
-                    let nf = new.source_body(&body).map(|b| b.faces().len()).unwrap_or(0);
-                    d.design = Some(std::sync::Arc::new(new));
-                    let left = d.execute("geometry.check", &json!({"size": size, "mark": false})).map(|c| c["summary"].clone()).unwrap_or_default();
-                    eprintln!(
-                        "deleted {} faces ({:.2} s): {nf} faces left, volume {v0:.1} -> {v1:.1} mm³ ({:+.3} %); check after: {left}",
-                        faces.len(),
-                        t.elapsed().as_secs_f64(),
-                        100.0 * (v1 - v0) / v0
-                    );
-                    eprintln!("B-rep simplified: {} | auto: {}", tet(&mut d), hex(&mut d));
-                }
-                Ok(Err(why)) => eprintln!("delete REFUSED ({} faces): {why}", faces.len()),
-                Err(e) => eprintln!("delete ERROR: {e}"),
+            for x in r["refused"].as_array().into_iter().flatten() {
+                eprintln!(
+                    "  refused {} {} (alone: {}): {}",
+                    x["category"],
+                    x["faces"],
+                    x["alone"],
+                    x["reason"].as_str().unwrap_or("").chars().take(220).collect::<String>()
+                );
             }
+            let left = d.execute("geometry.check", &json!({"size": size, "mark": true})).map(|c| c["summary"].clone()).unwrap_or_default();
+            eprintln!("check after: {left}");
+            picture(&mut d, "3-removed-check");
+            let meshed = tet(&mut d);
+            picture(&mut d, "4-removed-mesh");
+            eprintln!("B-rep simplified: {meshed} | auto: {}", hex(&mut d));
         }
     }
 }

@@ -414,30 +414,44 @@ impl Design {
     /// levelled. Each face is picked at the centre of one of its triangles. `Err(why)` when the
     /// rebuild fails or loses a body.
     pub fn with_faces_deleted(&self, body: &str, faces: &[String]) -> Result<std::result::Result<Design, String>> {
+        self.with_face_groups_deleted(body, &[faces.to_vec()])
+    }
+
+    /// As [`Design::with_faces_deleted`], one Delete Face feature per group in order (SolidCraft
+    /// takes separate details off one by one where one selection of them all is refused). Every
+    /// pick is taken on this design's own faces.
+    pub fn with_face_groups_deleted(&self, body: &str, groups: &[Vec<String>]) -> Result<std::result::Result<Design, String>> {
         let history = self.history.as_deref().ok_or_else(|| crate::Error::Invalid("the design has no feature timeline".into()))?;
         let shape = self.source_body(body).ok_or_else(|| crate::Error::Invalid(format!("no body `{body}`")))?;
         let mesh = shape.tessellate(PICK_CHORD * shape.size()?)?;
         let names = shape.faces();
-        let mut picks = Vec::new();
-        for f in faces {
-            let Some(index) = names.iter().position(|n| &n.name == f) else { continue };
-            let Some(t) = mesh.triangles.iter().zip(&mesh.tri_face).find(|(_, g)| **g as usize == index).map(|(t, _)| t) else { continue };
-            let p = |i: u32| mesh.positions.get(i as usize).copied().unwrap_or([0.0; 3]);
-            let c = [0, 1, 2].map(|k| (p(t[0])[k] + p(t[1])[k] + p(t[2])[k]) / 3.0);
-            picks.push(solidcraft_doc::FacePick::from(solidcore_record::Vec3::new(c[0], c[1], c[2])));
-        }
-        if picks.is_empty() {
-            return Ok(Err("none of the faces is on the body".into()));
-        }
         let mut doc = history.doc.clone();
-        let kind = solidcraft_doc::FeatureKind::DeleteFace {
-            faces: picks,
-            body: Some(solidcraft_doc::BodyName::from(body.to_string())),
-            heal: true,
-            grow: true,
-        };
-        if let Err(e) = doc.add_feature(kind, Some("Simplify")) {
-            return Ok(Err(e.to_string()));
+        let mut any = false;
+        for faces in groups {
+            let mut picks = Vec::new();
+            for f in faces {
+                let Some(index) = names.iter().position(|n| &n.name == f) else { continue };
+                let Some(t) = mesh.triangles.iter().zip(&mesh.tri_face).find(|(_, g)| **g as usize == index).map(|(t, _)| t) else { continue };
+                let p = |i: u32| mesh.positions.get(i as usize).copied().unwrap_or([0.0; 3]);
+                let c = [0, 1, 2].map(|k| (p(t[0])[k] + p(t[1])[k] + p(t[2])[k]) / 3.0);
+                picks.push(solidcraft_doc::FacePick::from(solidcore_record::Vec3::new(c[0], c[1], c[2])));
+            }
+            if picks.is_empty() {
+                continue;
+            }
+            any = true;
+            let kind = solidcraft_doc::FeatureKind::DeleteFace {
+                faces: picks,
+                body: Some(solidcraft_doc::BodyName::from(body.to_string())),
+                heal: true,
+                grow: true,
+            };
+            if let Err(e) = doc.add_feature(kind, Some("Simplify")) {
+                return Ok(Err(e.to_string()));
+            }
+        }
+        if !any {
+            return Ok(Err("none of the faces is on the body".into()));
         }
         let naming = if doc.features.iter().any(|f| matches!(f.kind, solidcraft_doc::FeatureKind::Import { .. })) {
             BodyNames::Exchange
