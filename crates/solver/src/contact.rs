@@ -1310,6 +1310,12 @@ impl Interface {
             }
             blocks.push((nodes, data));
         }
+        if std::env::var("FC_FRIC_DEBUG").is_ok() {
+            let maxp = state.pressure.iter().fold(0.0f64, |m, p| m.max(*p));
+            let closed = state.pressure.iter().filter(|p| **p > 0.0).count();
+            let umax = u.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+            eprintln!("NORMAL closed {closed} maxp {maxp:.3e} umax {umax:.3e}");
+        }
         if let Some(law) = self.friction {
             self.friction(mesh, u, reference, committed, (&pairs, &corner_index, &active), law, tangent, &mut state, internal, blocks)?;
         }
@@ -1405,11 +1411,11 @@ impl Interface {
                 (trial, false, std::array::from_fn(|k| std::array::from_fn(|l| if k == l { eps / area } else { 0.0 })))
             } else {
                 let dir = trial.map(|c| c / size);
-                let c = eps * limit / (size * area);
+                let c = if std::env::var("FC_STICK_TANGENT").is_ok() { eps / area } else { eps * limit / (size * area) };
                 (
                     dir.map(|d| limit * d),
                     true,
-                    std::array::from_fn(|k| std::array::from_fn(|l| c * (if k == l { 1.0 } else { 0.0 } - dir[k] * dir[l]))),
+                    std::array::from_fn(|k| std::array::from_fn(|l| c * (if k == l { 1.0 } else { 0.0 } - if std::env::var("FC_STICK_TANGENT").is_ok() { 0.0 } else { dir[k] * dir[l] }))),
                 )
             };
             if let (Some(t), Some(g), Some(s), Some(mm)) =
@@ -1417,6 +1423,15 @@ impl Interface {
             {
                 (*t, *g, *s, *mm) = (traction, slip, slipping, Some(m));
             }
+        }
+        if std::env::var("FC_FRIC_DEBUG").is_ok() {
+            let closed: Vec<usize> = (0..n).filter(|&i| state.pressure.get(i).is_some_and(|p| *p > 0.0)).collect();
+            let slipping = closed.iter().filter(|&&i| state.slipping.get(i).copied().unwrap_or(false)).count();
+            let maxp = closed.iter().filter_map(|&i| state.pressure.get(i)).fold(0.0f64, |m, p| m.max(*p));
+            let maxs = closed.iter().filter_map(|&i| state.slip.get(i)).fold(0.0f64, |m, s| m.max(norm(*s)));
+            let maxt = closed.iter().filter_map(|&i| state.traction.get(i)).fold(0.0f64, |m, s| m.max(norm(*s)));
+            let eps = closed.first().and_then(|&i| state.normalization.at(i)).map(|(a, e, _)| (a, e));
+            eprintln!("FRIC closed {} slipping {} maxp {maxp:.3e} maxslip {maxs:.3e} maxtraction {maxt:.3e} area,eps {eps:?} fixed {}", closed.len(), slipping, self.fixed.is_some());
         }
         // Forces −t · ∂w/∂x.
         for (_, dofs, corners, slips) in &terms {

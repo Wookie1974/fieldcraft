@@ -6264,3 +6264,97 @@ pub(crate) mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod probe_2018 {
+    use super::*;
+    #[test]
+    #[ignore = "probe"]
+    fn probe_2018_variants() {
+        for (nu, nlgeom, pressure, mu, guide) in [
+            (0.3, true, true, 0.3, true),
+        ] {
+            let mut s = Session::default();
+            let script = json!([
+                {"command": "mesh.block", "params": {"body": "Lower", "kind": "hex8", "corners": [[-1, -1, 0], [2, -1, 0], [2, 2, 0], [-1, 2, 0], [-1, -1, 1], [2, -1, 1], [2, 2, 1], [-1, 2, 1]], "divisions": [6, 6, 2], "faces": {"1": "bottom", "2": "top"}}},
+                {"command": "mesh.block", "params": {"body": "Upper", "kind": "hex8", "corners": [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 2], [1, 0, 2], [1, 1, 2], [0, 1, 2]], "divisions": [3, 3, 2], "faces": {"1": "bottom", "2": "top"}, "merge": 0}},
+                {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "Lower"}, {"body": "Upper"}]}},
+                {"command": "model.set.create", "params": {"name": "lower_top", "geometry": [{"body": "Lower", "face": "top"}]}},
+                {"command": "model.set.create", "params": {"name": "upper_bottom", "geometry": [{"body": "Upper", "face": "bottom"}]}},
+                {"command": "model.set.create", "params": {"name": "base", "geometry": [{"body": "Lower", "face": "bottom"}]}},
+                {"command": "model.set.create", "params": {"name": "top", "geometry": [{"body": "Upper", "face": "top"}]}},
+                {"command": "model.material.create", "params": {"name": "Mat", "elastic": {"type": "isotropic", "young": 1000.0, "poisson": nu}}},
+                {"command": "model.section.create", "params": {"name": "all", "set": "all", "material": "Mat", "kind": {"type": "solid"}}},
+                {"command": "model.boundary_condition.create", "params": {"name": "base", "type": "fixed", "target": {"set": "base"}}},
+            ]);
+            s.run_script(&script).unwrap();
+            let mut c = json!({"name": "interface", "main": "lower_top", "secondary": "upper_bottom"});
+            if mu > 0.0 { c["friction"] = json!({"static": mu, "kinetic": mu}); }
+            s.execute("interaction.contact.pair", &c).unwrap();
+            let mut bcs = vec!["base"];
+            let mut loads: Vec<&str> = vec![];
+            if pressure {
+                s.execute("model.load.create", &json!({"name": "press", "type": "pressure", "set": "top", "magnitude": 10.0})).unwrap();
+                loads.push("press");
+                if guide {
+                    s.execute("model.boundary_condition.create", &json!({"name": "guide", "type": "displacement", "target": {"set": "top"}, "values": [0, 0, null, null, null, null]})).unwrap();
+                    bcs.push("guide");
+                }
+            } else {
+                s.execute("model.boundary_condition.create", &json!({"name": "push", "type": "displacement", "target": {"set": "top"}, "values": [0, 0, -0.02, null, null, null]})).unwrap();
+                bcs.push("push");
+            }
+            s.execute("model.step.create", &json!({"name": "S", "procedure": {"type": "nonlinear_static", "nonlinear_geometry": nlgeom}, "boundary_conditions": bcs, "loads": loads})).unwrap();
+            let r = s.execute("solve.nonlinear", &json!({}));
+            let out = match r {
+                Ok(v) => format!("OK normal {} stick {} slip {} incs {}", v["contacts"][0]["normal_force"], v["contacts"][0]["sticking_nodes"], v["contacts"][0]["slipping_nodes"], v["increments"].as_array().map_or(0, |a| a.len())),
+                Err(e) => format!("ERR {}", e.to_string().chars().take(220).collect::<String>()),
+            };
+            eprintln!("VARIANT nu={nu} nlgeom={nlgeom} pressure={pressure} mu={mu}: {out}");
+        }
+    }
+
+    #[test]
+    #[ignore = "probe"]
+    fn probe_2018_tet4() {
+        let only = std::env::var("FC_VARIANT").unwrap_or_default();
+        let mus: Vec<f64> = std::env::var("FC_MUS").map(|s| s.split(',').map(|x| x.parse().unwrap()).collect()).unwrap_or_default();
+        let mut cases = vec![(false, 0.3, 0.3), (true, 0.3, 0.3), (true, 0.0, 0.3), (true, 0.3, 0.0)];
+        if !mus.is_empty() { cases = mus.iter().map(|m| (false, *m, 0.3)).collect(); }
+        for (k, (nlgeom, mu, nu)) in cases.into_iter().enumerate() {
+            if !only.is_empty() && only != k.to_string() {
+                continue;
+            }
+            let (_d, mut s) = super::super::datum::tests::scripted(json!([
+                {"command": "solid.box", "params": {"length": 80, "width": 40, "height": 8, "body_name": "Plate"}},
+                {"command": "solid.box", "params": {"length": 20, "width": 20, "height": 20, "corner": [30, 10, 8], "operation": "new_body", "body_name": "Block"}}
+            ]));
+            s.execute("mesh.tet.generate", &json!({"body": "Plate", "size": 4})).unwrap();
+            s.execute("mesh.tet.generate", &json!({"body": "Block", "size": 4})).unwrap();
+            let mut find = json!({"create": true});
+            if mu > 0.0 { find["friction"] = json!({"static": mu, "kinetic": mu}); }
+            s.execute("interaction.contact.find", &find).unwrap();
+            let on = |z: f64| -> Vec<Value> {
+                let m = &s.model;
+                m.elements().iter().flat_map(|(&e, el)| (1..=el.kind.faces().len() as u8).map(move |f| (e, f))).filter(|&(e, f)| {
+                    m.face_nodes(fieldcraft_model::ElementFace { element: e, face: f }).unwrap().iter().all(|n| (crate::units::to_geometry_point(m.node(*n).unwrap().xyz)[2] - z).abs() < 1e-6)
+                }).map(|(e, f)| json!({"element": e, "face": f})).collect()
+            };
+            let (bottom, top) = (on(0.0), on(28.0));
+            s.execute("model.set.create", &json!({"name": "all", "elements": s.model.elements().keys().collect::<Vec<_>>()})).unwrap();
+            s.execute("model.set.create", &json!({"name": "bottom", "faces": bottom})).unwrap();
+            s.execute("model.set.create", &json!({"name": "top", "faces": top})).unwrap();
+            s.execute("model.material.create", &json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": nu}})).unwrap();
+            s.execute("model.section.create", &json!({"name": "Solid", "set": "all", "material": "Steel", "kind": {"type": "solid"}})).unwrap();
+            s.execute("model.boundary_condition.create", &json!({"name": "Fix", "type": "fixed", "target": {"set": "bottom"}})).unwrap();
+            s.execute("model.boundary_condition.create", &json!({"name": "Guide", "type": "displacement", "target": {"set": "top"}, "values": [0, 0, null, null, null, null]})).unwrap();
+            s.execute("model.load.create", &json!({"name": "Press", "type": "pressure", "set": "top", "magnitude": 5})).unwrap();
+            s.execute("model.step.create", &json!({"name": "Load", "procedure": {"type": "nonlinear_static", "nonlinear_geometry": nlgeom}, "boundary_conditions": ["Fix", "Guide"], "loads": ["Press"]})).unwrap();
+            let out = match s.execute("solve.nonlinear", &json!({})) {
+                Ok(v) => format!("OK {}", v["contacts"][0].to_string().chars().take(400).collect::<String>()),
+                Err(e) => format!("ERR {}", e.to_string().chars().take(200).collect::<String>()),
+            };
+            eprintln!("TET4 nlgeom={nlgeom} mu={mu} nu={nu}: {out}");
+        }
+    }
+}
