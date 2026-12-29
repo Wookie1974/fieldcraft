@@ -52,7 +52,11 @@
 //! to `max_increment`), one that needs more than eight shrinks it by a quarter. An increment is
 //! cut back to a quarter of its size when it fails: an element inverts, the residual is not
 //! finite, the residual grows in two successive iterations, the tangent is singular, or it does
-//! not converge in `max_iterations`. The
+//! not converge in `max_iterations`. An iteration that changes which contact nodes are closed
+//! while the work of its correction falls does not count as growth: the active set of a contact
+//! settles through states whose residual jumps by the force of the nodes that change (the
+//! primal-dual active set method as a semismooth Newton method: M. Hintermüller, K. Ito,
+//! K. Kunisch, SIAM J. Optim. 13:865–888, 2002, which converges without a falling residual). The
 //! step fails cleanly, naming the load factor and the last reason, when an increment falls below
 //! `min_increment`, when it has taken `max_increments` increments, or when the Newton iterations
 //! of the whole step reach [`crate::Limits::max_newton_iterations`].
@@ -1332,6 +1336,7 @@ impl Run<'_> {
         // before the last (chattering).
         let mut sets = (None, active_sets(&eval));
         let mut flips = 0usize;
+        let mut last_energy = f64::INFINITY;
         let max_iterations = usize::try_from(self.settings.max_iterations).unwrap_or(usize::MAX);
         for _ in 0..max_iterations {
             fieldcraft_model::progress::check().map_err(Error::from)?;
@@ -1357,8 +1362,10 @@ impl Run<'_> {
             let (s, next) = self.line_search(&current, &dq, lambda, g0)?;
             current = self.problem.advance_state(&current, &dq, s, lambda);
             eval = next;
+            let mut contact_changed = false;
             if !self.problem.contacts.is_empty() {
                 let set = active_sets(&eval);
+                contact_changed = set != sets.1;
                 if sets.0 == Some(set) && set != sets.1 {
                     flips += 1;
                     if flips >= contact::CHATTER_LIMIT {
@@ -1392,6 +1399,14 @@ impl Run<'_> {
             if (it.force <= tol.force && it.displacement <= tol.displacement && energy_met) || it.force <= ROUND_OFF * tol.force {
                 return Ok(Converged { state: current, evaluation: eval, energy: first_energy });
             }
+            // A node that opens or closes puts its whole force into the residual, however close the
+            // solution is: while the active set still changes, a residual that grows is divergence
+            // only when the work of the corrections grows too. A smaller increment would not help:
+            // under proportional loading from a touching start every one meets the same active sets.
+            if contact_changed && energy < last_energy {
+                history.clear();
+            }
+            last_energy = energy;
             history.push(it.force);
             if let [.., a, b, c] = history[..]
                 && c > b
