@@ -122,6 +122,18 @@ fn scale_study() {
     step(&mut s, "bc", "model.boundary_condition.create", json!({"name": "Fix", "type": "fixed", "target": {"set": "bottom"}}));
     step(&mut s, "load", "model.load.create", json!({"name": "Press", "type": "pressure", "set": "top", "magnitude": 1}));
     step(&mut s, "step", "model.step.create", json!({"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Fix"], "loads": ["Press"]}));
+    {
+        let t = std::time::Instant::now();
+        let names: Vec<String> = s.model.sets().keys().cloned().collect();
+        let mut members = 0usize;
+        for n in &names {
+            members += s.model.resolve_set_partial(n).map_or(0, |r| r.faces.len() + r.nodes.len());
+        }
+        eprintln!("PROFILE resolving all {} sets: {:.2} s ({members} members)", names.len(), t.elapsed().as_secs_f64());
+        let t = std::time::Instant::now();
+        let g = fieldcraft_render::glyphs::Glyphs::from_model(&s.model);
+        eprintln!("PROFILE glyphs from model: {:.2} s ({})", t.elapsed().as_secs_f64(), g.model_unit());
+    }
     step(&mut s, "model.check", "model.check", json!({}));
     let solved = step(&mut s, "solve.static", "solve.static", json!({}));
     if let Some(r) = solved {
