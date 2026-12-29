@@ -60,10 +60,10 @@
 //!   twisted beam, t τ = 0.042), and a larger γ locks coarse doubly curved meshes (issue #1077).
 //! - **Mass.** Consistent: ρ t on the translations, ρ (t³/12 + t e²) on the rotations and
 //!   ρ t e coupling translations and bending rotations when the reference surface is offset. The
-//!   drilling rotation gets the bending ones' rotary inertia about the mid-surface, ρ t³/12: the
-//!   mass lies on the normal through the node, so the offset gives it no arm about it (shell theory gives the
-//!   drilling rotation no inertia; it is tiny next to the in-plane inertia of the translations and keeps the mass matrix
-//!   positive definite, as the frequency solver's Lanczos iteration needs). Lumped: the diagonal
+//!   drilling rotation, which has no inertia in shell theory, gets one that keeps the mass matrix
+//!   positive definite, as the frequency solver's Lanczos iteration needs, and its own
+//!   vibrations above the frequencies the element can show ([`Shell::mass`]; at most ρ t³/12,
+//!   and none from the offset, whose arm lies along the normal). Lumped: the diagonal
 //!   scaled to the element's mass (Hinton, Rock & Zienkiewicz 1976), the rotary inertia
 //!   isotropic about the node so the lumped matrix stays diagonal in global axes. With an offset
 //!   each node's mass sits on the mid-surface, at the arm a = e e₃ from the node, and moves with
@@ -576,11 +576,29 @@ impl Shell {
         Ok(rotate_matrix(&self.local_mass(density)?, &self.axes))
     }
 
+    /// The inertia per area given to the drilling rotation, which has none in shell theory. With
+    /// the stiffness γ t of its penalty it vibrates by itself at ω² = γ t / I, or a third of that
+    /// ω when neighbouring nodes turn against each other on a lumped mass (γ t ∫ Nₐ N_b then acts
+    /// as a ninth). These modes mean nothing, and must not lie among those of the shell. The
+    /// highest frequency linear elements of width h can show is ω² = 12 c² / h², c² = E / (ρ (1 −
+    /// ν²)) (T. J. R. Hughes, *The Finite Element Method*, Dover 2000, §9.3, consistent mass), so
+    /// I ≤ γ t h² / (9 · 12 c²) keeps them above it. The rotary inertia ρ t³ / 12 bounds it on
+    /// elements much wider than thick.
+    fn drilling_inertia(&self, density: f64) -> f64 {
+        let t = self.section.thickness;
+        let corners = self.local.iter().take(self.nodes);
+        let longest = corners.clone().zip(corners.cycle().skip(1)).fold(0.0f64, |l, (a, b)| l.max(libm::hypot(b[0] - a[0], b[1] - a[1])));
+        let width = self.area / longest.max(f64::MIN_POSITIVE);
+        let bar = self.section.young / (1.0 - self.section.poisson * self.section.poisson);
+        let shown = density * DRILLING * self.section.shear_modulus() * t * width * width / (9.0 * 12.0 * bar);
+        shown.min(density * t * t * t / 12.0)
+    }
+
     /// The consistent mass matrix in the element's axes.
     fn local_mass(&self, density: f64) -> Result<Matrix> {
         let (t, e) = (self.section.thickness, self.section.eccentricity);
         let (m0, m1, m2) = (density * t, density * t * e, density * (t * t * t / 12.0 + t * e * e));
-        let drilling = density * (t * t * t / 12.0);
+        let drilling = self.drilling_inertia(density);
         let mut mm = Matrix::zeros(self.size());
         for p in self.rule().points() {
             let m = self.map(p.xi[0], p.xi[1])?;
@@ -616,18 +634,14 @@ impl Shell {
         for (i, v) in self.lumped_mass(density)?.into_iter().enumerate() {
             m.add(i, i, v);
         }
-        let e = self.section.eccentricity;
-        if e == 0.0 {
-            return Ok(m);
-        }
+        let (t, e) = (self.section.thickness, self.section.eccentricity);
         for i in (0..self.size()).step_by(NODE_DOFS) {
-            let (first, second) = (m.get(i, i) * e, m.get(i, i) * e * e);
-            // The arm lies along the normal: no inertia ρ t e² about it.
-            m.add(i + 5, i + 5, -second);
+            let mass = m.get(i, i);
+            m.add(i + 5, i + 5, mass * self.drilling_inertia(density) / (density * t) - m.get(i + 5, i + 5));
             // u θ_y and −v θ_x, both ways, as in the consistent mass.
             for (translation, rotation, sign) in [(i, i + 4, 1.0), (i + 1, i + 3, -1.0)] {
-                m.add(translation, rotation, sign * first);
-                m.add(rotation, translation, sign * first);
+                m.add(translation, rotation, sign * mass * e);
+                m.add(rotation, translation, sign * mass * e);
             }
         }
         Ok(rotate_matrix(&m, &self.axes))
@@ -1411,9 +1425,23 @@ mod tests {
                 // Positive definite, as the eigenvalue iteration needs.
                 assert!(crate::dense::Cholesky::new(&shell.lumped_mass_matrix(3.0).unwrap()).is_ok());
             }
+            // Without one it joins no node to another and no translation to a rotation, and turns
+            // about the normal with less than about the axes in the plane.
             let flat = Shell::new(kind, &quad[..n], ShellSection::new(0.4, 0.0, &elastic).unwrap()).unwrap();
             let (m, d) = (flat.lumped_mass_matrix(3.0).unwrap(), flat.lumped_mass(3.0).unwrap());
-            assert!((0..m.n).all(|i| (0..m.n).all(|j| m.get(i, j) == if i == j { d[i] } else { 0.0 })), "diagonal without an offset");
+            let e3 = flat.axes()[2];
+            for i in 0..m.n {
+                for j in 0..m.n {
+                    let (a, b) = (i % 6, j % 6);
+                    let less = d[i] - d[i - a] * flat.drilling_inertia(3.0) / (3.0 * 0.4);
+                    let want = match (i / 6 == j / 6, a < 3, b < 3) {
+                        (true, true, true) if a == b => d[i],
+                        (true, false, false) => (if a == b { d[i] } else { 0.0 }) - less * e3[a - 3] * e3[b - 3],
+                        _ => 0.0,
+                    };
+                    assert!((m.get(i, j) - want).abs() < 1e-14 * d[0], "{kind:?} ({i}, {j}): {} vs {want}", m.get(i, j));
+                }
+            }
         }
     }
 

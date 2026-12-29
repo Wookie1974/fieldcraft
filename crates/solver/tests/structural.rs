@@ -353,6 +353,51 @@ fn an_offset_leaves_the_frequencies_alone() {
     }
 }
 
+/// A square cantilever plate, thin and a tenth as thick as long: every mode moves the plate, none
+/// only turns nodes about its normal (#2185), with either mass. The thin one's bending modes are
+/// those of A. W. Leissa, *The free vibration of rectangular plates*, J. Sound Vib. 31(3):257–293,
+/// 1973 (C-F-F-F, ν = 0.3): ω a² √(ρ t / D) = 3.4917, 8.5246, 21.429, 27.331, 31.111.
+#[test]
+fn no_mode_of_a_shell_only_turns_its_nodes() {
+    let (young, density) = (210e3, 7.85e-9);
+    for (t, count) in [(0.01, 12), (0.1, 30)] {
+        for mass in [MassKind::Consistent, MassKind::Lumped] {
+            for kind in [ElementKind::Quad4, ElementKind::Tri3] {
+                let mut b = Build::new(
+                    Elastic::Isotropic { young, poisson: 0.3 },
+                    density,
+                    Procedure::Frequency { modes: count, min_hz: None, max_hz: None },
+                );
+                let elements = b.surface([20, 20], kind, 1, |u, v| [u, v, 0.0]);
+                b.section("plate", elements, SectionKind::Shell { thickness: t, offset: 0.0, points: 5 });
+                b.hold("clamp", [Some(0.0); 6], |x| x[0].abs() < 1e-9);
+                let r = solve_frequency(&b.model, None, &FrequencyOptions { mass, shift: None }, &Limits::default()).unwrap();
+                let rigidity = young * t * t * t / (12.0 * (1.0 - 0.09));
+                let scale = 2.0 * std::f64::consts::PI * (density * t / rigidity).sqrt();
+                let values: Vec<f64> = r.modes.iter().map(|m| m.frequency * scale).collect();
+                eprintln!("t {t} {mass:?} {kind:?}: {values:.3?}");
+                // Rotations are per unit of the largest translation, here in side lengths: a
+                // mode of nodes turning about the normal has them without end.
+                for m in &r.modes {
+                    let most = |c: std::ops::Range<usize>| {
+                        m.shape
+                            .iter()
+                            .zip(&m.rotation)
+                            .map(|(u, w)| [u[0], u[1], u[2], w[0], w[1], w[2]][c.clone()].iter().fold(0.0f64, |a, x| a.max(x.abs())))
+                            .fold(0.0, f64::max)
+                    };
+                    assert!(most(5..6) < 100.0 * most(0..3), "t {t} {mass:?} {kind:?}: {} Hz only turns nodes", m.frequency);
+                }
+                if t < 0.05 {
+                    for (got, want) in values.iter().zip([3.4917, 8.5246, 21.429, 27.331, 31.111]) {
+                        assert!(rel(*got, want) < 0.02, "{mass:?} {kind:?}: {got} vs {want}");
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Beams
 // ---------------------------------------------------------------------------------------------
