@@ -952,7 +952,8 @@ mod shell_round {
             })();
             eprintln!("shell: {}", shell.unwrap_or_else(|e| format!("FAILED {e}")));
             // Solid reference: tet10 at the thickness, then half of it.
-            for h in [size, 0.5 * size] {
+            let halves: &[f64] = if matches!(name, "sheet-bracket" | "thickness-step") { &[1.0, 0.5] } else { &[1.0] };
+            for h in halves.iter().map(|f| f * size) {
                 let mut d = open();
                 let solid = (|| -> Result<String, String> {
                     let m = d.execute("mesh.tet.generate", &json!({"body": body, "size": h, "order": "quadratic"})).map_err(|e| e.to_string().chars().take(200).collect::<String>())?;
