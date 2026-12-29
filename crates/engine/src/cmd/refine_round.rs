@@ -85,8 +85,12 @@ fn kt(s: &mut Session, nominal: f64, z_lo: f64, z_hi: f64) -> Result<(f64, usize
         let list = p.as_object().and_then(|o| o.values().find(|v| v.as_array().is_some_and(|a| a.first().is_some_and(|x| x.get("principal").is_some())))).cloned();
         all.extend(list.and_then(|l| l.as_array().cloned()).unwrap_or_default());
     }
+    let mut peak_node = 0u64;
     for n in &all {
         if let Some(v) = n["principal"][0].as_f64() {
+            if v > peak {
+                peak_node = n["node"].as_u64().unwrap_or(0);
+            }
             if v > peak && std::env::var_os("FC_PEAKS").is_some() {
                 eprintln!("    peak so far {v:.2} at node {} {:?} vm {}", n["node"], n["node"].as_u64().and_then(|l| s.model.node(l as u32)).map(|x| x.xyz.map(|c| (c * 1e4).round() / 10.0)), n["von_mises"]);
             }
@@ -95,6 +99,10 @@ fn kt(s: &mut Session, nominal: f64, z_lo: f64, z_hi: f64) -> Result<(f64, usize
     }
     if !peak.is_finite() {
         return Err(format!("no principal stresses in the probe: {}", short(&p, 300)));
+    }
+    if std::env::var_os("FC_ELEMENTS").is_some() {
+        let pe = s.execute("solve.probe", &json!({"step": "Load", "nodes": [peak_node], "elements": true}));
+        eprintln!("    peak node {peak_node} elements: {}", pe.map(|v| short(&v, 3000)).unwrap_or_else(|e| e.to_string()));
     }
     let _ = r;
     Ok((peak / (1000.0 * nominal), s.model.elements().len()))
@@ -140,6 +148,14 @@ fn refine_round() {
             ("hex20 auto default".into(), vec![("mesh.cells", json!({"default": "auto", "order": 2}))]),
             ("tet10 size 2".into(), vec![("mesh.tet.generate", json!({"order": "quadratic", "size": 2}))]),
             ("hex revolve".into(), vec![("mesh.hex.generate", json!({"method": "revolve"}))]),
+            ("hex8 extrude default".into(), vec![("mesh.hex.generate", json!({"method": "extrude", "order": 1}))]),
+            ("hex8 extrude local 2.0".into(), vec![("mesh.size.set", json!({"name": "Fillet", "size": 2.0, "faces": faces.clone()})), ("mesh.hex.generate", json!({"method": "extrude", "order": 1}))]),
+            ("hex8 extrude local 1.0".into(), vec![("mesh.size.set", json!({"name": "Fillet", "size": 1.0, "faces": faces.clone()})), ("mesh.hex.generate", json!({"method": "extrude", "order": 1}))]),
+            ("hex8 extrude local 0.7".into(), vec![("mesh.size.set", json!({"name": "Fillet", "size": 0.7, "faces": faces.clone()})), ("mesh.hex.generate", json!({"method": "extrude", "order": 1}))]),
+            ("hex20 extrude default".into(), vec![("mesh.hex.generate", json!({"method": "extrude", "order": 2}))]),
+            ("hex20 extrude local 2.0".into(), vec![("mesh.size.set", json!({"name": "Fillet", "size": 2.0, "faces": faces.clone()})), ("mesh.hex.generate", json!({"method": "extrude", "order": 2}))]),
+            ("hex20 extrude local 1.0".into(), vec![("mesh.size.set", json!({"name": "Fillet", "size": 1.0, "faces": faces.clone()})), ("mesh.hex.generate", json!({"method": "extrude", "order": 2}))]),
+            ("hex20 extrude local 0.7".into(), vec![("mesh.size.set", json!({"name": "Fillet", "size": 0.7, "faces": faces.clone()})), ("mesh.hex.generate", json!({"method": "extrude", "order": 2}))]),
             ("hex sweep".into(), vec![("mesh.hex.generate", json!({"method": "sweep"}))]),
             ("tet10 size 5".into(), vec![("mesh.tet.generate", json!({"order": "quadratic", "size": 5}))]),
             ("tet10 size 4".into(), vec![("mesh.tet.generate", json!({"order": "quadratic", "size": 4}))]),
