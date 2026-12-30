@@ -311,6 +311,7 @@ pub enum Collection {
     DatumAxis,
     /// A datum point.
     DatumPoint,
+    DesignRequirement,
     Partition,
     /// A face merge (`geometry.faces.merge`).
     FaceMerge,
@@ -365,6 +366,7 @@ impl Collection {
             Collection::DatumPlane => "datum plane",
             Collection::DatumAxis => "datum axis",
             Collection::DatumPoint => "datum point",
+            Collection::DesignRequirement => "requirement",
             Collection::Partition => "partition",
             Collection::FaceMerge => "face merge",
             Collection::Stitch => "stitch",
@@ -428,6 +430,7 @@ impl Session {
             Collection::DatumPlane => Box::new(m.datums().iter().filter(|(_, d)| d.plane().is_some()).map(|(n, _)| n.as_str())),
             Collection::DatumAxis => Box::new(m.datums().iter().filter(|(_, d)| d.axis().is_some()).map(|(n, _)| n.as_str())),
             Collection::DatumPoint => Box::new(m.datums().iter().filter(|(_, d)| d.point().is_some()).map(|(n, _)| n.as_str())),
+            Collection::DesignRequirement => Box::new(m.design_requirements().keys().map(String::as_str)),
             Collection::Partition => Box::new(m.partitions().iter().map(|p| p.name.as_str())),
             Collection::FaceMerge => Box::new(m.face_merges().iter().map(|f| f.name.as_str())),
             Collection::Stitch => Box::new(m.stitches().iter().map(|f| f.name.as_str())),
@@ -515,8 +518,21 @@ pub enum Dim {
     /// A geometry check finding's `value` or `limit`: an area for a `small_face`, a volume for an
     /// `interference`, else a length.
     Finding,
+    /// A design requirement's limit: the unit of the `quantity` beside it.
+    Limit,
     /// Any other quantity.
     Of(Quantity),
+}
+
+/// The unit of a design requirement's limit, from its `quantity` object.
+fn limit_quantity(q: &serde_json::Map<String, Value>) -> Option<Quantity> {
+    let text = |key: &str| q.get(key).and_then(Value::as_str);
+    match text("type")? {
+        "field" => crate::results::Field::parse(text("field")?)?.quantity(),
+        "reaction" => Some(if text("part").is_some_and(|p| p.starts_with('m')) { Quantity::Moment } else { Quantity::Force }),
+        "frequency" => Some(Quantity::Frequency),
+        _ => None,
+    }
 }
 
 impl Dim {
@@ -535,7 +551,8 @@ impl Dim {
             | Dim::FanCurve
             | Dim::PsdCurve
             | Dim::Participation
-            | Dim::Finding => {
+            | Dim::Finding
+            | Dim::Limit => {
                 return None;
             }
             Dim::Length => Q::Length,
@@ -606,6 +623,11 @@ impl Dim {
                 Some("interference") => Q::Volume,
                 _ => Q::Length,
             }),
+            // The usual case, a stress, for a form with nothing in it yet.
+            Dim::Limit => match parent {
+                None => Some(Q::Pressure),
+                Some(p) => p.get("quantity").and_then(Value::as_object).and_then(limit_quantity),
+            },
             d => d.quantity(),
         }
     }
@@ -625,6 +647,7 @@ impl Dim {
             Dim::PsdCurve => "frequency and acceleration PSD",
             Dim::Participation => "participation factor",
             Dim::Finding => "length",
+            Dim::Limit => "limit",
             d => d.quantity().map(Quantity::name)?,
         })
     }
