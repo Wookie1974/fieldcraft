@@ -489,7 +489,8 @@ impl Form<'_> {
                     Some(picked) => picked,
                     None if stacked(ui, f, style.label_width) => {
                         let k = solidcraft_theme::Tokens::get();
-                        let label = ui.label(RichText::new(f.label).size(k.font_small).color(k.text_dim));
+                        let title = if f.required { format!("{} *", f.label) } else { f.label.to_string() };
+                        let label = ui.label(RichText::new(title).size(k.font_small).color(k.text_dim));
                         if !help.is_empty() {
                             label.backing_on_hover_text(&help);
                         }
@@ -711,8 +712,8 @@ impl Form<'_> {
     }
 
     /// A vector: one number per component, each after its caption (X, Y, Z or the field's own).
-    /// The components of a vector; with `cells`, all on one line at that width and without
-    /// captions (a table row under its column headers).
+    /// The components of a vector, each with its own unit; with `cells`, all on one line at that
+    /// width and without captions or units (a table row under its column headers, which have them).
     #[allow(clippy::too_many_arguments)]
     fn vector(
         &mut self,
@@ -732,7 +733,6 @@ impl Form<'_> {
         };
         let mut next = current.clone();
         let mut changed = false;
-        let unit = f.unit_label(self.cx.units);
         // Up to three components share a line when each still shows a value such as -12000
         // whole; otherwise each takes a line of its own.
         let gap = 3.0;
@@ -759,6 +759,7 @@ impl Form<'_> {
                         }
                         let slot = current.get(i).cloned().unwrap_or(Value::Null);
                         let shown = (!slot.is_null()).then_some(&slot);
+                        let unit = f.dim().filter(|_| cells.is_none()).and_then(|d| d.unit_at(self.cx.units, None, i));
                         if let Some(v) = self.number(ui, id.with(i), shown, "", false, width, unit.as_deref()) {
                             if let Some(n) = next.get_mut(i) {
                                 *n = v;
@@ -1468,8 +1469,8 @@ impl Form<'_> {
         };
         let mut next = current.clone();
         let (mut changed, mut remove) = (false, None);
-        // One line per row: the columns' names head the table once, the cells share the width
-        // left by the remove button and the unit.
+        // One line per row: the columns' names and units head the table once, the cells share the
+        // width left by the remove button.
         let gap = 3.0;
         let remove_w = ui.spacing().interact_size.y + gap;
         let room = fill(ui) - remove_w;
@@ -1480,10 +1481,12 @@ impl Form<'_> {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = gap;
                     ui.add_space(remove_w - gap);
-                    for c in columns {
+                    for (i, c) in columns.iter().enumerate() {
+                        let unit = f.dim().and_then(|d| d.unit_at(self.cx.units, None, i));
+                        let title = unit.map_or_else(|| caption(c), |u| format!("{} ({u})", caption(c)));
                         ui.allocate_ui_with_layout(egui::vec2(cell, 0.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                             ui.set_width(cell);
-                            ui.add(egui::Label::new(RichText::new(caption(c)).small().color(self.style.dim)).truncate());
+                            ui.add(egui::Label::new(RichText::new(title).small().color(self.style.dim)).truncate());
                         });
                     }
                 });
@@ -1975,10 +1978,14 @@ fn options_fit(ui: &mut Ui, label: &str, labels: &[&str], index: usize, path: &s
 
 /// Whether field `f` takes the form's whole width under its label, its value column (the width
 /// left of `label_width`) too narrow for it: a drop-down per item (an item's name and its choice),
-/// or a drop-down whose longest choice would be cut there.
+/// a drop-down whose longest choice would be cut there, or a list of points whose numbers would.
 fn stacked(ui: &Ui, f: &Field, label_width: f32) -> bool {
     match f.kind {
         Kind::RefChoices(..) => true,
+        Kind::Points { columns, .. } => {
+            let cells = columns.len().max(1) as f32;
+            (ui.available_width() - label_width - ui.spacing().interact_size.y) / cells < VECTOR_MIN
+        }
         Kind::Choice(options) if f.key != "field" => {
             let font = egui::TextStyle::Button.resolve(ui.style());
             // The drop-down's text sits between its padding and its chevron, a square of its height.
@@ -2165,8 +2172,20 @@ pub(crate) mod tests {
             Kind::Choice(options) => options.first().map_or(Value::Null, |(v, _)| json!(v)),
             Kind::Vector { labels, .. } => json!(vec![1.0; labels.len()]),
             Kind::Tuple { labels, .. } => json!(vec![1; labels.len()]),
-            Kind::PerAxis { .. } => json!(1.0),
-            Kind::NumberOrAuto { .. } => json!("auto"),
+            Kind::PerAxis { labels, .. } => match cover.pick(path, 2) {
+                0 => json!(1.0),
+                _ => {
+                    cover.shapes.insert("PerAxis:axes");
+                    json!(vec![1.0; labels.len()])
+                }
+            },
+            Kind::NumberOrAuto { .. } => match cover.pick(path, 2) {
+                0 => json!("auto"),
+                _ => {
+                    cover.shapes.insert("NumberOrAuto:number");
+                    json!(1.0)
+                }
+            },
             Kind::RefList(c) => json!([name_of(c)]),
             Kind::RefChoices(c, options) => options.first().map_or(Value::Null, |(v, _)| json!({name_of(c): v})),
             Kind::RefText(c) => json!({name_of(c): "y"}),
@@ -2370,6 +2389,173 @@ pub(crate) mod tests {
         }
         assert!(invalid.is_empty(), "examples the form refuses:\n{}", invalid.join("\n"));
         assert!(missing.is_empty(), "{missing:#?}");
+    }
+
+    /// `v` with each of its numbers that is not a whole one replaced by `with`.
+    fn each_number(v: &mut Value, with: &mut dyn FnMut(&mut Value)) {
+        match v {
+            Value::Number(n) if n.is_f64() => with(v),
+            Value::Array(a) => a.iter_mut().for_each(|x| each_number(x, with)),
+            Value::Object(o) => o.values_mut().for_each(|x| each_number(x, with)),
+            _ => {}
+        }
+    }
+
+    /// The unit the engine reads each number of `params` in, by the number's text (every number is
+    /// given once); `None` for one without a unit.
+    fn units_read(form: &[Field], params: &Value, units: &DisplaySystem) -> BTreeMap<String, Option<String>> {
+        use fieldcraft_engine::units::{convert_params, with_units};
+        let mut out = BTreeMap::new();
+        each_number(&mut params.clone(), &mut |n| {
+            out.insert(n.to_string(), None);
+        });
+        fn given(v: &Value, out: &mut BTreeMap<String, Option<String>>) {
+            match v {
+                Value::Object(o) => match (o.get("value"), o.get("unit").and_then(Value::as_str)) {
+                    (Some(n), Some(unit)) if o.len() == 2 => {
+                        out.insert(n.to_string(), Some(unit.to_string()));
+                    }
+                    _ => o.values().for_each(|x| given(x, out)),
+                },
+                Value::Array(a) => a.iter().for_each(|x| given(x, out)),
+                _ => {}
+            }
+        }
+        // Those that follow the display system: the engine writes their unit beside them.
+        let mut written = with_units(form, params, units);
+        given(&written, &mut out);
+        // Those in fixed degrees: given in radians, the engine turns them into degrees, while a
+        // number without a unit is left as it is given.
+        let mut asked = Vec::new();
+        each_number(&mut written, &mut |n| {
+            if out.get(&n.to_string()).is_some_and(Option::is_none) {
+                asked.push(n.to_string());
+                *n = json!(format!("{n} rad"));
+            }
+        });
+        let read = convert_params(form, &written, units, units).unwrap_or_else(|e| panic!("{written}: {e}"));
+        let left = read.to_string();
+        for n in asked {
+            if !left.contains(&format!("\"{n} rad\"")) {
+                out.insert(n, Some("deg".into()));
+            }
+        }
+        out
+    }
+
+    /// `params` as many times as its widest exactly-one-of row has alternatives, each time with
+    /// one of them: the form shows only the one given.
+    fn one_of_each(form: &'static [Field], params: &Map<String, Value>) -> Vec<Map<String, Value>> {
+        let groups = one_of_groups(form);
+        let widest = groups.iter().map(Vec::len).max().unwrap_or(1);
+        (0..widest)
+            .map(|i| {
+                let mut one = params.clone();
+                for members in &groups {
+                    let kept = members.get(i).or(members.first()).map(|f| f.key);
+                    one.retain(|k, _| Some(k.as_str()) == kept || !members.iter().any(|f| f.key == k));
+                }
+                one
+            })
+            .collect()
+    }
+
+    /// Every number of every command's form stands beside the unit the engine reads it in, and a
+    /// number without a unit beside none: each component of a vector, each column of a list of
+    /// points, a spring along a direction and about it, in two display systems. A new form cannot
+    /// show one unit and mean another.
+    #[test]
+    fn every_number_shows_the_unit_the_engine_reads_it_in() {
+        use fieldcraft_model::units::{Preset, Unit};
+        let ctx = egui::Context::default();
+        let names = |c: Collection| vec![name_of(c)];
+        let touched = BTreeSet::new();
+        let (mut wrong, mut checked) = (BTreeSet::new(), 0);
+        for (preset, direction) in [(Preset::MmTonneS, 1), (Preset::MKgS, 5)] {
+            let units = DisplaySystem::new(preset);
+            for c in fieldcraft_engine::commands() {
+                let Some(form) = c.form else { continue };
+                for params in examples(form).iter().flat_map(|p| one_of_each(form, p)) {
+                    let mut params = Value::Object(params);
+                    let mut next = 1000.5;
+                    each_number(&mut params, &mut |n| {
+                        next += 1.0;
+                        *n = json!(next);
+                    });
+                    turn(&mut params, direction);
+                    let read = units_read(form, &params, &units);
+                    let Value::Object(mut params) = params else { continue };
+                    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                        let cx = Context {
+                            units: &units,
+                            names: &names,
+                            salt: Id::unique(c.id),
+                            touched: &touched,
+                            attempted: false,
+                            refused: None,
+                            problems: &[],
+                            picked: Picked::default(),
+                            selection: None,
+                            browse_path: None,
+                            allow_create: true,
+                            hidden: &[],
+                            chosen: &[],
+                        };
+                        ui.vertical(|ui| {
+                            ui.set_max_width(crate::context::inner_width());
+                            show(ui, &Tokens::get(false), &cx, form, &mut params);
+                        });
+                    });
+                    out.textures_delta.clear();
+                    let texts: Vec<(&str, egui::Rect)> = out
+                        .shapes
+                        .iter()
+                        .filter_map(|s| if let egui::Shape::Text(t) = &s.shape { Some((t.galley.text(), t.visual_bounding_rect())) } else { None })
+                        .collect();
+                    for (number, unit) in &read {
+                        checked += 1;
+                        match shown_unit(&texts, number) {
+                            None => _ = wrong.insert(format!("{}: {number} is not drawn, from {}", c.id, json!(params))),
+                            // What stands beside a number without a unit may be the next caption.
+                            Some(shown) if unit.is_none() && shown.is_none_or(|t| Unit::parse(t).is_err()) => {}
+                            Some(shown) if shown == unit.as_deref() => {}
+                            Some(shown) => _ = wrong.insert(format!("{}: {number} shows {shown:?}, read in {unit:?}, from {}", c.id, json!(params))),
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked > 1000, "{checked} numbers");
+        assert!(wrong.is_empty(), "{} of {checked}:\n{}", wrong.len(), wrong.into_iter().collect::<Vec<_>>().join("\n"));
+    }
+
+    /// Every degree of freedom a value names, set to `direction`: 1 to 3 along an axis, 4 to 6
+    /// about it.
+    fn turn(v: &mut Value, direction: u64) {
+        match v {
+            Value::Object(o) => o
+                .iter_mut()
+                .for_each(|(k, x)| if matches!(k.as_str(), "direction" | "dof") && x.is_u64() { *x = json!(direction) } else { turn(x, direction) }),
+            Value::Array(a) => a.iter_mut().for_each(|x| turn(x, direction)),
+            _ => {}
+        }
+    }
+
+    /// What stands where `number`'s unit goes in a drawn form (`texts` in drawing order): the text
+    /// after it on its line, or the unit in its column's heading in a list of points. `None` when
+    /// the number is not drawn.
+    fn shown_unit<'a>(texts: &[(&'a str, egui::Rect)], number: &str) -> Option<Option<&'a str>> {
+        let is_number = |t: &str| t.parse::<f64>().is_ok();
+        let i = texts.iter().position(|(t, _)| *t == number)?;
+        let (_, at) = texts.get(i)?;
+        // A row of a list of points: its remove button, then its numbers, under as many headings.
+        let row = texts[..i].iter().rposition(|(t, _)| !is_number(t)).filter(|r| texts[*r].0 == "×");
+        if let Some(row) = row {
+            let columns = texts[row + 1..].iter().take_while(|(t, _)| is_number(t)).count();
+            let heading = i.checked_sub(columns + 1).and_then(|k| texts.get(k)).map(|(t, _)| *t);
+            return Some(heading.and_then(|t| t.rsplit_once(" (")).and_then(|(_, u)| u.strip_suffix(')')));
+        }
+        Some(texts.get(i + 1).filter(|(_, r)| (r.center().y - at.center().y).abs() < 4.0 && r.left() > at.left()).map(|(t, _)| *t))
     }
 
     /// A camera's distance must be above zero: the form refuses 0, as `view.save` and
@@ -3104,6 +3290,42 @@ pub(crate) mod tests {
         assert!(!steel.contains("outside the plausible"), "{steel}");
         let si = DisplaySystem::new(fieldcraft_model::units::Preset::MKgS);
         assert!(!drawn("model.material.create", &si, json!({"name": "Steel", "density": 7850.0})).contains("outside the plausible"));
+    }
+
+    /// Every number of a vector says its own unit: a support's rotations are in rad, not in mm.
+    #[test]
+    fn rotations_of_a_support_are_in_radians() {
+        let values = json!([0, 0, 0, 0.1, 0, 0]);
+        let form =
+            drawn("model.boundary_condition.create", &mm(), json!({"name": "b", "type": "displacement", "target": {"set": "A"}, "values": values}));
+        let count = |unit: &str| form.lines().filter(|l| *l == unit).count();
+        assert_eq!((count("mm"), count("rad")), (3, 3), "{form}");
+    }
+
+    /// The corners of a block can be read: the list of points has the form's width, its units stand
+    /// in the column heads, and a cell holds a coordinate such as -1234.5 whole.
+    #[test]
+    fn a_list_of_points_shows_its_numbers() {
+        let block = json!({"body": "B", "kind": "quad8", "corners": [[-1234.5, 0, 0], [18, 0, 0], [18, 12, 0], [0, 12, 0]], "divisions": [2, 2]});
+        let form = drawn("mesh.block", &mm(), block.clone());
+        assert!(["X (mm)", "Y (mm)", "Z (mm)", "-1234.5"].iter().all(|t| form.contains(t)), "{form}");
+        // Whole: the coordinate's text is drawn without eliding, in the form's own panel width.
+        let shapes = drawn_in_panel(&egui::Context::default(), "mesh.block", block.clone());
+        let cells: Vec<&egui::epaint::TextShape> = shapes
+            .iter()
+            .filter_map(|s| if let egui::Shape::Text(t) = s { t.galley.text().contains("-1234.5").then_some(t) } else { None })
+            .collect();
+        assert!(!cells.is_empty() && cells.iter().all(|t| !t.galley.elided), "the coordinate is cut short");
+        let corners = fieldcraft_engine::find_command("mesh.block").and_then(|c| c.form).unwrap().iter().find(|f| f.key == "corners").unwrap();
+        let ctx = egui::Context::default();
+        let width = crate::context::inner_width();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.allocate_ui(egui::vec2(width, 600.0), |ui| {
+                ui.set_max_width(width);
+                assert!(stacked(ui, corners, width * LABEL_SHARE));
+            });
+        });
+        out.textures_delta.clear();
     }
 
     /// Label lists, point lists, multi-choices and number-or-auto are typed fields (#169): a
