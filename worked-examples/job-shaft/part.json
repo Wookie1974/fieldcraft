@@ -1,0 +1,10 @@
+{"commands": [
+ {"command": "solid.cylinder", "params": {"base": [-100, 0, 0], "axis": "X", "radius": 24, "height": 510, "body_name": "Shaft"}},
+ {"command": "solid.cylinder", "params": {"base": [120, 0, 0], "axis": "X", "radius": 29, "height": 160, "operation": "join", "targets": ["Shaft"]}},
+ {"command": "solid.fillet", "params": {"edges": [[120, 24, 0], [280, 24, 0]], "radius": 2.4}},
+ {"command": "sketch.create", "params": {"plane": {"origin": [0, 0, 20], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}, "name": "Key"}},
+ {"command": "sketch.slot.center_to_center", "params": {"p0": [-84, 0], "p1": [-26, 0], "width": 12}},
+ {"command": "sketch.finish", "params": {}},
+ {"command": "solid.extrude", "params": {"sketch": "Key", "distance": 10, "operation": "cut", "targets": ["Shaft"]}},
+ {"command": "solid.fillet", "params": {"edges": [[-55, 6, 20]], "radius": 1, "tangent_chain": true}}
+]}

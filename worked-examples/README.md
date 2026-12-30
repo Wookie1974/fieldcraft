@@ -17,11 +17,16 @@ them first, and go through them at the end of each example. The bolted bracket a
 details, find overlaps, gaps and loose parts, choose bricks, tetrahedra or shells, the element order, fillets and holes,
 and the mesh quality. With the parts and numbers from our meshing rounds.
 
-## A whole job
+## Two whole jobs
 
 [Welded lifting bracket](job-bracket/README.md): one job as a client would get it. Three load cases, strength, deflection
 and fatigue to the Eurocodes, a hand calculation beside every number, and what FieldCraft could not do. The strength is
 fine; one weld fails in fatigue, at a place no stress picture shows.
+
+[Stepped shaft with a keyway](job-shaft/README.md): bending that turns, steady torque, deflection and critical speed. Strong enough,
+not stiff enough. On the way it turned out that the usual textbook chart for the fillet is too low.
+
+[How close is FieldCraft to professional use?](gaps.md) What could be signed, and the ranked list of what is missing.
 
 ## How to use them
 

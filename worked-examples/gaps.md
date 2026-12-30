@@ -1,0 +1,30 @@
+# How close is FieldCraft to professional use?
+
+Two whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md) and a
+[stepped shaft](job-shaft/README.md). December 2026, FieldCraft develop 816c2382.
+
+**What can be signed today:** deflections, support forces, natural frequencies, stresses away from corners, and peak stresses in
+real fillets on a fine mesh. In both jobs they agree with the hand calculation or published tables within about 2 %.
+
+**What cannot be signed from the program alone:** a weld, and a fatigue life. Both jobs were decided by a number worked out beside it.
+
+The gaps, the most important first:
+
+| | Gap | Which job | Covered by |
+|---|---|---|---|
+| 1 | Fatigue at the root of a fillet weld. It decided the bracket, and nothing in the program hints at it | bracket | first step on the fork branch `claude/weld-root`, proposed on #1785 |
+| 2 | Fatigue life read in a sharp corner, where it falls with every finer mesh | bracket | #2227, PR 2234 |
+| 3 | Fatigue from loads that do not go up and down together, such as turning bending with a steady torque. The program picks the wrong place | shaft | #1723, PR 1893 |
+| 4 | Weld strength: stress in the throat | bracket | #2145, PR 2146 |
+| 5 | Fatigue at the weld toe | bracket | #1785, PR 1817 |
+| 6 | Load combinations with their factors | bracket | #1779, PR 1793 |
+| 7 | Limits and use for every load case in one table: stress, deflection, slope, safety | both | #1783, PR 1807 |
+| 8 | Bolts with preload | bracket | #882, PR 1736, #1784, PR 1864 |
+| 9 | Press fits | shaft | #1780, PR 1799 |
+| 10 | A report made from the model | both | #1732, PR 1898 |
+| 11 | The force on a cut through the part | bracket | PR 2215 |
+| 12 | Fatigue data as standards and textbooks give them: stress range, partial factor, surface, size, notch | both | partly #1901, PR 2096; the rest has no issue |
+| 13 | Critical speed with the gyroscopic effect | shaft | #1790, PR 1805 |
+| 14 | Buckling and section class rules of the standard | bracket | no issue |
+
+Only 12 and 14 have nobody working on them. Most of the distance is review and merging, not new work.

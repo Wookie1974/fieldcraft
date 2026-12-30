@@ -108,7 +108,7 @@ What we did by hand, or would not have signed from the program alone, the most i
 
 | | Gap | Covered by |
 |---|---|---|
-| 1 | Fatigue at the weld root. It decides this job, and no picture or number of FieldCraft hints at it | not covered; #1785 and #2145 leave it out |
+| 1 | Fatigue at the weld root. It decides this job, and no picture or number of FieldCraft hints at it | first step on the fork branch `claude/weld-root`, proposed on #1785 |
 | 2 | *Fatigue life* reports the life in a sharp corner as if it were real. It halves with every finer mesh, without a warning | #2227, PR 2234 |
 | 3 | Weld strength: throat stresses and use | #2145, PR 2146 |
 | 4 | Fatigue at the weld toe from a fatigue category | #1785, PR 1817 |
