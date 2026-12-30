@@ -17,7 +17,7 @@ them first, and go through them at the end of each example. The bolted bracket a
 details, find overlaps, gaps and loose parts, choose bricks, tetrahedra or shells, the element order, fillets and holes,
 and the mesh quality. With the parts and numbers from our meshing rounds.
 
-## Six whole jobs
+## Seven whole jobs
 
 [Welded lifting bracket](job-bracket/README.md): one job as a client would get it. Three load cases, strength, deflection
 and fatigue to the Eurocodes, a hand calculation beside every number, and what FieldCraft could not do. The strength is
@@ -36,6 +36,9 @@ Strength, sway, frequency and buckling. Strong enough, but it sways too much; an
 [Sheet-metal channel in shells, from a STEP file](job-channel/README.md): from a thin-walled solid to a midsurface, quad
 shells and a solved result, checked by hand and against a fine solid mesh. Two readouts on develop are silently wrong on
 the way; our open PRs fix both.
+
+[Equipment bracket on a truck](job-truck/README.md): random vibration from a public standard, fatigue life and one shock. The stress is low, yet 5 mm is not enough: the life at
+the bolt holes hangs on a damping nobody knows. Two ways to a result 5 to 10,000 times too low without a warning.
 
 [Hanger on two preloaded bolts](job-bolt/README.md): contact, friction and yielding, step by step against a measured single bolt, a measured hanger and the exact slip load. It holds. On develop it does not solve with friction;
 with our open PRs it does. With five results that look finished but are not.

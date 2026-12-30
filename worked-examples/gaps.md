@@ -1,6 +1,6 @@
 # How close is FieldCraft to professional use?
 
-Six whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
+Seven whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
 [stepped shaft](job-shaft/README.md), a [steel platform](job-platform/README.md) in beams and shells, a [post on a base plate](job-post/README.md) taken from a STEP assembly of
 three parts through cleanup, connection and a brick mesh, a [sheet-metal channel](job-channel/README.md) taken from a STEP solid
 to a quad shell mesh, and a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields. December 2026, FieldCraft develop 816c2382.
@@ -60,6 +60,17 @@ Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not
 | 3 | Tighten a bolt to a force. Today: cool the shank with a made-up expansion and correct until the force fits | #882, PR 1736 (from another contributor, not tried) |
 | 4 | A step says nothing when a tightening load was left out, when a joint has slipped, or when parts pass through each other | #2274 |
 | 5 | The largest stress shown lies above what the material can carry (1,207 MPa at a yield stress of 900) | PR 2225 |
+
+**From the bracket on a truck (vibration)**, the most important first. The [job](job-truck/README.md) can be done on develop, and what the program computes is right. These parts had to be done beside it:
+
+| | Gap | Covered by |
+|---|---|---|
+| 1 | Life under random vibration | #1880, PR 2036 (from another contributor) |
+| 2 | A vibration table typed without its unit is read in mm/s². The stress is then 10,000 times too small, and nothing is said | no issue; the program's input rms shows it. PR 2111 names the units in the form |
+| 3 | The table does not reach the first natural frequency (4 MPa instead of 17). Nothing is said | no issue; PR 2100 warns in a related case |
+| 4 | A load that changes over time in a linear dynamic step, such as a half sine shock | asked for in #1309, the first version came without it; shock spectra are PR 1744 (from another contributor) |
+| 5 | How many g a point feels | PR 1748 (from another contributor) |
+| 6 | The movement of a reference point, here the box, in *Random Vibration* | no issue |
 
 From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in hex?"): 12 of 20 all hex with our open PRs, 10 on develop, 13 with our wedge15 prototype on top.
 
