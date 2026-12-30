@@ -3870,8 +3870,10 @@ const GROUP_FACE: Field = text("face", "Face");
 const GROUP_FACES: Field = list("faces", "Faces", &GROUP_FACE, 10_000);
 pub const REMOVE_BODY: &[Field] = &[references("bodies", "Bodies", C::Body).help("The bodies to take out of the model, or to bring back.").req()];
 pub const FIT_BODIES: &[Field] = &[
-    reference("body", "Body", C::Body).help("The part that changes: its faces move, or the overlap is cut out of it.").req(),
-    reference("to", "To", C::Body).help("The part it should touch; it stays as it is.").req(),
+    flag("all", "Every pair the check shows")
+        .help("Fit every overlapping pair, and every pair within the largest gap: the smaller body to the larger."),
+    reference("body", "Body", C::Body).help("The part that changes: its faces move, or the overlap is cut out of it."),
+    reference("to", "To", C::Body).help("The part it should touch; it stays as it is."),
     above_zero("max_gap", "Largest gap", D::Length).help("The widest gap closed.").hint("what Check Geometry calls near faces"),
     flag("preview", "Preview only").help("Say what would change, without changing it."),
     text("name", "Name").help("The fit's name in the model.").hint("Fit1, Fit2, …"),

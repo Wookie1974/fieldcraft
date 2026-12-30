@@ -549,14 +549,29 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
     if shapes.is_empty() {
         return Err(EngineError::Params("the design has no bodies to check".into()));
     }
+    let mut tiny: Vec<(String, f64)> = Vec::new();
     let size = match p.get("size") {
         Some(v) => v.as_f64().filter(|x| *x > 0.0 && x.is_finite()).ok_or_else(|| EngineError::param("size", ProblemKind::NotPositive))?,
         None => {
-            let mut smallest = f64::INFINITY;
+            // From the smallest body, leaving out a body smaller than a twentieth of the next
+            // smallest (less than one element of it across): a leftover speck would otherwise shrink
+            // the size until nothing on the other bodies counts as small (fork prototype).
+            let mut sizes: Vec<(f64, &str)> = Vec::with_capacity(shapes.len());
             for b in &shapes {
-                smallest = smallest.min(b.size()?);
+                sizes.push((b.size()?, b.name.as_str()));
             }
-            rounded_length(s, smallest / 20.0)
+            sizes.sort_by(|a, b| a.0.total_cmp(&b.0));
+            // Or one smaller than the chordal tolerance the meshers take for the largest body (a
+            // thousandth of its diagonal): it cannot be meshed at the assembly's tolerance.
+            let largest = sizes.last().map_or(0.0, |x| x.0);
+            let mut first = 0;
+            while sizes.get(first + 1).is_some_and(|next| {
+                sizes.get(first).is_some_and(|this| this.0 < next.0 / 20.0 || this.0 < fieldcraft_mesh::DEFAULT_RELATIVE_TOLERANCE * largest)
+            }) {
+                tiny.push((sizes[first].1.to_string(), sizes[first].0));
+                first += 1;
+            }
+            rounded_length(s, sizes.get(first).map_or(f64::NAN, |x| x.0) / 20.0)
         }
     };
     let fraction = |key: &str, default: f64| super::mesh::number_in(p, key, default, 0.0..=10.0);
@@ -609,6 +624,12 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
     let counts: serde_json::Map<String, Value> =
         Kind::ALL.iter().map(|k| (k.name().to_string(), json!(findings.iter().filter(|f| f.kind == *k).count()))).collect();
     let mut warnings = overlaps.warnings;
+    for (name, across) in &tiny {
+        warnings.push(format!(
+            "body `{name}` is {} across, less than a twentieth of the next smallest body or than the meshers' tolerance for the largest: a leftover? The default size leaves it out (geometry.body.remove takes it out of the model)",
+            crate::units::shown_length(s, *across)
+        ));
+    }
     if let Some((checked, candidates)) = overlaps.stopped {
         warnings.push(format!(
             "checked {checked} of {candidates} pairs of bodies close enough to overlap (the cap); check fewer bodies, or set `interference` to false"
@@ -1080,6 +1101,24 @@ END-ISO-10303-21;
     }
 
     /// Two bodies 0.5 mm apart: their facing faces are near faces; once they touch they are not.
+    /// A leftover speck does not set the default size: it is named, and the size comes from the
+    /// next smallest body (fork prototype).
+    #[test]
+    fn a_speck_does_not_shrink_the_default_check_size() {
+        let commands = json!({"commands": [
+            {"command": "solid.box", "params": {"length": 100, "width": 60, "height": 10, "body_name": "Plate"}},
+            {"command": "solid.box", "params": {"corner": [200, 0, 0], "length": 0.4, "width": 0.4, "height": 0.4, "body_name": "Speck"}},
+        ]});
+        let bytes = fieldcraft_geometry::script_design(&commands.to_string()).unwrap();
+        let (_dir, path) = crate::tests::design_file(&bytes);
+        let mut s = Session::default();
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        s.execute("geometry.open", &json!({"path": path})).unwrap();
+        let r = s.execute("geometry.check", &json!({})).unwrap();
+        assert!(r["size"].as_f64().unwrap() > 5.0, "{r}");
+        assert!(r["warnings"].to_string().contains("`Speck`"), "{r}");
+    }
+
     #[test]
     fn check_finds_a_gap_between_bodies() {
         let (_dir, mut s) = design(json!([

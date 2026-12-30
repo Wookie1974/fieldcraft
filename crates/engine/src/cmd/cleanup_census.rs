@@ -549,3 +549,136 @@ fn job_messy_bracket() {
     }
     println!("JOB total {:.1} s", t0.elapsed().as_secs_f64());
 }
+
+/// Round 41: a rack of 85 bodies (a base plate, 8 columns on foot plates, 4 bolts with washers on
+/// each foot, 4 top beams) with an overlap, a gap, a duplicate washer and a speck, through STEP
+/// to a result; each step timed.
+#[test]
+#[ignore = "fork-only large assembly"]
+fn job_rack() {
+    let mut script = vec![bx([0.0, 0.0, 0.0], [640.0, 320.0, 15.0], "Base", None)];
+    let mut n = 0;
+    let mut columns = Vec::new();
+    for (ci, (x, y)) in [(60.0, 60.0), (220.0, 60.0), (380.0, 60.0), (540.0, 60.0), (60.0, 220.0), (220.0, 220.0), (380.0, 220.0), (540.0, 220.0)]
+        .into_iter()
+        .enumerate()
+    {
+        // The second foot sinks 0.1 mm into the base.
+        let foot_z = if ci == 1 { 14.9 } else { 15.0 };
+        script.push(bx([x, y, foot_z], [80.0, 80.0, 10.0], &format!("Foot{ci}"), None));
+        script.push(bx([x + 30.0, y + 30.0, foot_z + 10.0], [20.0, 20.0, 300.0], &format!("Column{ci}"), None));
+        columns.push((x + 30.0, y + 30.0, foot_z + 310.0));
+        for (bx_, by_) in [(10.0, 10.0), (70.0, 10.0), (10.0, 70.0), (70.0, 70.0)] {
+            n += 1;
+            let (cx, cy) = (x + bx_, y + by_);
+            script.push(cyl([cx, cy, foot_z + 10.0], 7.0, 2.0, "Z", &format!("Washer{n}"), None));
+            script.push(cyl([cx, cy, foot_z + 12.0], 5.0, 6.0, "Z", &format!("Bolt{n}"), None));
+        }
+    }
+    // The same washer twice, and a speck.
+    script.push(cyl([70.0, 70.0, 25.0], 7.0, 2.0, "Z", "Washer1 copy", None));
+    script.push(bx([600.0, 300.0, 100.0], [0.4, 0.4, 0.4], "Speck", None));
+    // Beams on the columns along x; the last one 0.2 mm above its columns.
+    for (k, (a, b)) in [(0usize, 1usize), (1, 2), (2, 3), (4, 5)].into_iter().enumerate() {
+        let (xa, ya, za) = columns[a];
+        let (xb, _, _) = columns[b];
+        let z = if k == 3 { za + 0.2 } else { za };
+        script.push(bx([xa, ya, z], [xb - xa + 20.0, 20.0, 20.0], &format!("Beam{k}"), None));
+    }
+    let t0 = std::time::Instant::now();
+    let Ok((_d, mut native)) = std::panic::catch_unwind(|| super::datum::tests::scripted(Value::Array(script))) else {
+        println!("RACK could not build");
+        return;
+    };
+    println!("RACK built natively in {:.1} s", t0.elapsed().as_secs_f64());
+    let dir = crate::tests::TempDir::new();
+    let path = dir.path().join("rack.step");
+    let t = std::time::Instant::now();
+    native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap_or_default()})).unwrap();
+    println!("RACK STEP written in {:.1} s", t.elapsed().as_secs_f64());
+    if let Ok(dest) = std::env::var("FC_UX_DIR") {
+        let _ = std::fs::copy(&path, format!("{dest}/rack.step"));
+    }
+    let mut s = Session::default();
+    let mut k = 0;
+    let mut step = |s: &mut Session, what: &str, c: &str, p: Value| -> Value {
+        k += 1;
+        let t = std::time::Instant::now();
+        let r = s.execute(c, &p);
+        let secs = t.elapsed().as_secs_f64();
+        let said = match &r {
+            Ok(v) => short(v, 500),
+            Err(e) => format!("REFUSED {}", short(&json!(e.to_string()), 400)),
+        };
+        println!("RACK {k:>2} {what} ({secs:.1} s): {c} -> {said}");
+        r.unwrap_or(Value::Null)
+    };
+    step(&mut s, "units", "model.units", json!({"system": "mm-t-s-N-MPa"}));
+    let o = step(&mut s, "import", "geometry.open", json!({"path": path.to_str().unwrap_or_default()}));
+    println!("RACK    bodies {}", o["bodies"].as_array().map_or(0, Vec::len));
+    let c = step(&mut s, "check", "geometry.check", json!({}));
+    println!(
+        "RACK    check counts {} size {} findings {}",
+        c["counts"],
+        c["size"],
+        short(
+            &json!(c["findings"].as_array().map(|f| {
+                f.iter()
+                    .take(8)
+                    .map(|x| {
+                        format!(
+                            "{} {} {} {}",
+                            x["kind"].as_str().unwrap_or(""),
+                            x["body"].as_str().unwrap_or(""),
+                            x["other_body"].as_str().unwrap_or(""),
+                            short(&x["value"], 10)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })),
+            900
+        )
+    );
+    step(&mut s, "remove the copy and the speck", "geometry.body.remove", json!({"bodies": ["Washer1 copy", "Speck"]}));
+    let f = step(&mut s, "fit every pair", "geometry.bodies.fit", json!({"all": true}));
+    println!("RACK    fitted {} refused {}", short(&f["fitted"], 900), short(&f["refused"], 600));
+    let c = step(&mut s, "check again", "geometry.check", json!({}));
+    println!("RACK    check counts {}", c["counts"]);
+    let m = step(&mut s, "Auto Hex", "mesh.hex.auto", json!({"size": 8, "order": 2}));
+    println!("RACK    auto {}", short(&m["bodies"], 600));
+    step(
+        &mut s,
+        "material",
+        "model.material.create",
+        json!({"name": "S355", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}, "density": 7.85e-9}),
+    );
+    let bodies: Vec<Value> = s.design.as_ref().map(|d| d.bodies.iter().map(|b| json!({"body": b.name})).collect()).unwrap_or_default();
+    step(&mut s, "all parts", "model.set.create", json!({"name": "parts", "geometry": bodies}));
+    step(&mut s, "section", "model.section.create", json!({"name": "Solid", "set": "parts", "material": "S355", "kind": {"type": "solid"}}));
+    let kk = crate::units::geometry().to_si(fieldcraft_model::units::Quantity::Length, 1.0).unwrap_or(f64::NAN);
+    let under: Vec<u32> = s.model.nodes().iter().filter(|(_, nd)| nd.xyz[2].abs() < 1e-9).map(|(l, _)| *l).collect();
+    let top = s.model.nodes().values().map(|nd| nd.xyz[2] / kk).fold(f64::MIN, f64::max);
+    let up: Vec<u32> = s.model.nodes().iter().filter(|(_, nd)| (nd.xyz[2] / kk - top).abs() < 1e-6).map(|(l, _)| *l).collect();
+    step(&mut s, "underside", "model.set.create", json!({"name": "under", "nodes": under}));
+    step(&mut s, "beam tops", "model.set.create", json!({"name": "top", "nodes": up}));
+    step(&mut s, "support", "model.boundary_condition.create", json!({"name": "Held", "type": "fixed", "target": {"set": "under"}}));
+    step(&mut s, "load", "model.load.create", json!({"name": "Load", "type": "force", "target": {"set": "top"}, "vector": [0, 0, -20000]}));
+    step(&mut s, "gravity", "model.load.create", json!({"name": "Weight", "type": "gravity", "acceleration": [0.0, 0.0, -9810.0], "set": "parts"}));
+    step(
+        &mut s,
+        "step",
+        "model.step.create",
+        json!({"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Held"], "loads": ["Load", "Weight"]}),
+    );
+    let c = step(&mut s, "check the model", "model.check", json!({}));
+    println!("RACK    model check {}", short(&c["diagnostics"], 1500));
+    let r = step(&mut s, "solve", "solve.static", json!({}));
+    println!("RACK    reactions {} applied {}", r["reaction_total"], r["applied_total"]);
+    step(&mut s, "contour", "results.contour", json!({"step": "Load", "field": "von_mises"}));
+    let pic = dir.path().join("rack.png");
+    step(&mut s, "picture", "view.image.save", json!({"path": pic.to_str().unwrap_or_default()}));
+    if let Ok(dest) = std::env::var("FC_UX_DIR") {
+        let _ = std::fs::copy(&pic, format!("{dest}/rack.png"));
+    }
+    println!("RACK total {:.1} s", t0.elapsed().as_secs_f64());
+}
