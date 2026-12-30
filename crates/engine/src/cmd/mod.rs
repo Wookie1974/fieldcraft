@@ -20,6 +20,8 @@ pub(crate) mod file;
 pub(crate) mod forms;
 mod geometry;
 mod hex;
+#[cfg(test)]
+mod cleanup_census;
 mod image;
 mod implicit_dynamic;
 mod initial;
