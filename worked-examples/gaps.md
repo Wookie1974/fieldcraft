@@ -61,6 +61,12 @@ What slowed a user down or could mislead, the most important first:
 | 9 | A duplicate or stray part cannot be taken out of the design, only left out of the mesh: Check Geometry keeps listing it and the result picture still draws it ([messy bracket job](job-cleanup/README.md)) | no issue |
 | 10 | Small fillets are recognised but not proposed for removal until a size limit is typed in | #1903 (fork prototype) |
 | 11 | Tet Mesh joins a 0.1 mm gap or a 0.2 mm overlap without a word at one element size and not at the next | #2289, PR 2290 |
+| 12 | **Large assemblies** (an 87-body rack: columns, feet, 32 bolts and washers, beams; round 41). Check Geometry takes its default size from the smallest body, so a 0.4 mm leftover cube sets it to 0.035 mm and nothing on the other bodies counts as small | fork prototype (round 41): the speck is named and left out of the default size |
+| 13 | Each overlap or gap needs its own Fit; the rack had six | fork prototype: Fit Bodies `all` fits every pair the check shows in one step (2.3 s for the rack) |
+| 14 | Overlapping beams (one into the next over a column) are found as overlaps, but nothing says whether they are meant to be one welded part; Fit cuts one of them | no issue: a "join into one body" choice would fit better than a cut |
+| 15 | Auto Hex and the solve take 20 s and 14 s on the rack (282,000 unknowns), three to seven times longer while a build runs beside them on the same machine | server load, not FieldCraft |
+| 16 | A tie between a fitted beam and a column leaves 11 nodes free, said only in the solve's warnings; the reactions still balance | no issue yet: the warning belongs in the model check, before the solve |
+| 17 | Sets for supports and loads on 87 bodies are picked by hand: every foot's underside, every beam top | no issue: "all faces at this height" or "faces like this one" would save the clicks |
 
 Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not offered yet.
 
