@@ -877,6 +877,12 @@ impl Session {
         self.opened = next_revision();
     }
 
+    /// Whether the open design is surface bodies only (a midsurface model, surfaces drawn as
+    /// such): its mesh is a surface mesh, not a volume mesh.
+    pub fn design_is_surfaces(&self) -> bool {
+        self.design.as_ref().is_some_and(|d| !d.bodies.is_empty() && d.bodies.iter().all(|b| !cmd::hex::has_volume(b)))
+    }
+
     /// Identifies the current state (see [`Session::is_dirty`]).
     pub fn revision(&self) -> u64 {
         self.revision
