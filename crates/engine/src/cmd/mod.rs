@@ -1,5 +1,6 @@
 //! The command registry. Each area has its own module; [`ALL`] lists every command.
 
+mod auto_hex;
 mod block;
 pub(crate) mod bond_find;
 mod cells;
@@ -149,6 +150,7 @@ pub static ALL: &[CommandSpec] = &[
     cuts::SUGGEST,
     cuts::ACCEPT,
     wall::WALL,
+    auto_hex::AUTO,
     datum::DATUM_SUPPRESS,
     datum::PARTITION_SUPPRESS,
     datum::PARTITION_DELETE,

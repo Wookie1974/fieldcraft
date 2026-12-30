@@ -5,6 +5,8 @@
 
 use serde_json::{Value, json};
 
+use crate::Session;
+
 fn cyl(base: [f64; 3], r: f64, h: f64, axis: &str, op: &str, name: Option<&str>) -> Value {
     let mut p = json!({"base": base, "radius": r, "height": h, "axis": axis});
     match name {
@@ -39,7 +41,7 @@ fn profile(points: &[[f64; 2]], depth: f64) -> Vec<Value> {
 }
 
 /// The parts: (name, what it stands for, SolidCraft script, element size in mm).
-pub(super) fn parts() -> Vec<(&'static str, &'static str, Vec<Value>, f64)> {
+fn parts() -> Vec<(&'static str, &'static str, Vec<Value>, f64)> {
     let mut out = Vec::new();
     // 1 L bracket, a fillet in the inside corner, a hole in each leg.
     let mut v = profile(&[[0.0, 0.0], [60.0, 0.0], [60.0, 8.0], [8.0, 8.0], [8.0, 50.0], [0.0, 50.0]], 40.0);
@@ -190,4 +192,91 @@ pub(super) fn parts() -> Vec<(&'static str, &'static str, Vec<Value>, f64)> {
     v.push(json!({"command": "solid.extrude", "params": {"distance": 4, "operation": "join", "targets": ["Part"]}}));
     out.push(("gusset-angle", "ribbed bracket", v, 2.0));
     out
+}
+
+#[test]
+#[ignore = "fork-only hex census"]
+fn hex_census() {
+    let only = std::env::var("FC_CENSUS").unwrap_or_default();
+    for (name, kind, script, size) in parts() {
+        if !only.is_empty() && only != name {
+            continue;
+        }
+        let built = std::panic::catch_unwind(|| crate::cmd::datum::tests::scripted(Value::Array(script.clone())));
+        let Ok((_d, mut native)) = built else {
+            println!("CENSUS {}", json!({"part": name, "error": "SolidCraft could not build the part"}));
+            continue;
+        };
+        let dir = crate::tests::TempDir::new();
+        let path = dir.path().join("part.step");
+        if let Err(e) = native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap_or_default()})) {
+            println!("CENSUS {}", json!({"part": name, "error": format!("export: {e}")}));
+            continue;
+        }
+        let mut s = Session::default();
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).ok();
+        if let Err(e) = s.execute("geometry.open", &json!({"path": path.to_str().unwrap_or_default()})) {
+            println!("CENSUS {}", json!({"part": name, "error": format!("import: {e}")}));
+            continue;
+        }
+        let t = std::time::Instant::now();
+        let r = s.execute("mesh.cells", &json!({"default": "auto", "size": size, "order": 2}));
+        let secs = t.elapsed().as_secs_f64();
+        let mut out = json!({"part": name, "kind": kind, "size": size, "seconds": (secs * 10.0).round() / 10.0});
+        match r {
+            Err(e) => out["error"] = json!(e.to_string().chars().take(400).collect::<String>()),
+            Ok(v) => {
+                let cells: Vec<Value> = v["cells"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|c| json!({"method": c["method"], "kind": c["kind"], "elements": c["elements"], "why": c.get("why").and_then(Value::as_str).map(|w| w.chars().take(4000).collect::<String>())}))
+                    .collect();
+                out["cells"] = json!(cells);
+                let info = s.execute("model.info", &json!({})).unwrap_or_default();
+                out["elements"] = info["elements"].clone();
+                if let Ok(q) = s.execute("mesh.quality", &json!({})) {
+                    let sj = &q["metrics"]["scaled_jacobian"];
+                    out["sj_min"] = sj["min"].clone();
+                    out["sj_mean"] = sj["mean"].clone();
+                    out["poor"] = q["poor"]["count"].clone();
+                }
+            }
+        }
+        println!("CENSUS {out}");
+    }
+}
+
+/// The census by Auto Hex (round 32): per part the route it took and its plain sentence.
+#[test]
+#[ignore = "fork-only hex census"]
+fn hex_auto_census() {
+    let only = std::env::var("FC_CENSUS").unwrap_or_default();
+    for (name, kind, script, size) in parts() {
+        if !only.is_empty() && only != name {
+            continue;
+        }
+        let Ok((_d, mut native)) = std::panic::catch_unwind(|| crate::cmd::datum::tests::scripted(Value::Array(script.clone()))) else {
+            println!("AUTO {}", json!({"part": name, "error": "SolidCraft could not build the part"}));
+            continue;
+        };
+        let dir = crate::tests::TempDir::new();
+        let path = dir.path().join("part.step");
+        if native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap_or_default()})).is_err() {
+            continue;
+        }
+        let mut s = Session::default();
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).ok();
+        if s.execute("geometry.open", &json!({"path": path.to_str().unwrap_or_default()})).is_err() {
+            continue;
+        }
+        let t = std::time::Instant::now();
+        let r = s.execute("mesh.hex.auto", &json!({"size": size, "order": 2}));
+        let secs = (t.elapsed().as_secs_f64() * 10.0).round() / 10.0;
+        let out = match r {
+            Ok(v) => json!({"part": name, "kind": kind, "size": size, "seconds": secs, "body": v["bodies"][0]}),
+            Err(e) => json!({"part": name, "kind": kind, "size": size, "seconds": secs, "error": e.to_string()}),
+        };
+        println!("AUTO {out}");
+    }
 }

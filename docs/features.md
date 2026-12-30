@@ -6,7 +6,7 @@ Every entry is a toolbar button. **Ready** entries run their command; **coming s
 shown greyed with the roadmap milestone that brings them (ROADMAP.md). Scripts, the command line,
 the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 
-137 ready, 46 coming soon.
+139 ready, 46 coming soon.
 
 ## Geometry
 
@@ -43,6 +43,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Panel | Capability | Status | Command |
 |---|---|---|---|
 | Volume | Hex Mesh — Structured hex mesh of a body: automatic, or extruded, swept, revolved, mapped or decomposed (the Method drop-down) | ready | `mesh.hex.generate`, (`mesh.hex.mapped`), (`mesh.hex.detect`), (`mesh.hex.extrude`), (`mesh.hex.sweep`) |
+| Volume | Auto Hex — Bricks by the first route that fits each body (structured, suggested cuts, through a thin wall), else tetrahedra, saying which and why | ready | `mesh.hex.auto` |
 | Volume | Wall Hex Mesh — Bricks through a thin wall (pipes, elbows, tees, nozzles, thin housings): the outer skin's quadrilaterals swept onto the inner skin | ready | `mesh.hex.wall` |
 | Volume | Tet Mesh — Generate Tet4 or Tet10 meshes with automatic or independent boundaries, or require shared Tet4 faces on selected planar CAD interfaces | ready | `mesh.tet.generate` |
 | Volume | Partitioned Mesh — One mesh of a partitioned part, a method per cell (hex, tet, or all hex as conforming blocks); cells joined across partitions, tet cells to hex cells through conforming pyramids | ready | `mesh.cells`, (`mesh.hex.blocks`) |

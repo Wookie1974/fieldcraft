@@ -3761,6 +3761,15 @@ pub const CUTS_SUGGEST: &[Field] = &[
 pub const CUTS_ACCEPT: &[Field] = &[references("datums", "Datum planes", C::DatumPlane)
     .help("The planes to cut by, in turn; every datum plane named Cut-<n> when empty.")
     .hint("every Cut-<n> datum plane")];
+pub const HEX_AUTO: &[Field] = &[
+    references("bodies", "Bodies", C::Body).help("The bodies to mesh; every body of the design when empty.").hint("every body"),
+    num("size", "Size", D::Length).help("Element size; the global size when empty.").hint("the global size"),
+    int("order", "Order", 1, 2).help("1: linear hex8. 2: quadratic hex20.").def("2").hint("1: hex8, 2: hex20"),
+    int("layers", "Layers through a thin wall", 1, 64).help("Elements through the thickness of a thin wall.").def("2"),
+    choice("join", "Touching bodies", &[("tie", "Tie them"), ("none", "Leave them loose")])
+        .help("Tie bodies that touch where they touch, or leave them loose and list them.")
+        .def("\"tie\""),
+];
 pub const HEX_WALL: &[Field] = &[
     reference("body", "Body", C::Body).help("The thin-walled body; the design's only body when empty.").hint("the design's only body"),
     num("size", "Size", D::Length).help("Element size along the wall; the global size when empty.").hint("the global size"),

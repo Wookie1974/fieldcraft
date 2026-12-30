@@ -189,6 +189,8 @@ pub fn frame(id: &str) -> Frame {
         "mesh.renumber",
         "mesh.tag",
         "mesh.tag.clear",
+        // Runs the meshers itself, each through its own boundary.
+        "mesh.hex.auto",
     ];
     if INPUT.contains(&id) {
         Frame::Input
