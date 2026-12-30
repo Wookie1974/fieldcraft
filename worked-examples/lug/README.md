@@ -69,8 +69,8 @@ a hole of 1 mm. Lengths in mm, stresses in MPa. Ten blocks; the last four are th
    - Name **Plate**; Elasticity: Type **Isotropic**; Young's modulus **57890**; Poisson's ratio **0.31**
    - Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
 7. Materials tab, **Section**, 2 times:
-   - Name **plate**; Region **plate**; Material **Plate**; Kind: Type **Plane stress**; Thickness **1**
-   - Name **pin**; Region **pin**; Material **Steel**; Kind: Type **Plane stress**; Thickness **1**
+   - Name **plate**; Region **plate**; Material **Plate**; Kind: Type **Plane stress**; Thickness **1**; Formulation: Incompatible modes **on**
+   - Name **pin**; Region **pin**; Material **Steel**; Kind: Type **Plane stress**; Thickness **1**; Formulation: Incompatible modes **on**
 8. Interactions tab, Contact group, **Pair**: Name **fit**; Main surface **rim**; Secondary surface **hole**
 9. Loads & BCs tab, **Support**, 3 times:
    - Name **half**; Type **Displacement**; Set **line**; Values (empty, 0, empty, empty, empty, empty)
@@ -81,9 +81,14 @@ a hole of 1 mm. Lengths in mm, stresses in MPa. Ten blocks; the last four are th
 12. Results workspace, Evaluate tab, **Reactions**: Step **Pull**; Sets end
 13. Evaluate tab, **Probe**: Step **Pull**; Set **hole**
 
-**What to read.** The reaction of the set *end* along X is -91.65 N, so the whole plate is pulled with
-183.3 N, and the bearing stress is 183.3 / (1 x 1) = 183.3 MPa. In the probe of the hole the largest
-principal stress is 226.4 MPa. Their ratio is 1.235; NASA has 1.22.
+**What to read.** The reaction of the set *end* along X is -91.62 N, so the whole plate is pulled with
+183.2 N, and the bearing stress is 183.2 / (1 x 1) = 183.2 MPa. In the probe of the hole the largest
+principal stress is 224.5 MPa. Their ratio is 1.225; NASA has 1.22.
+
+**Why incompatible modes.** Four-node elements are too stiff when they bend, unless this option is on.
+Here the elements are small and the plate is mostly pulled, so it changes little: without it the ratio is
+1.235. In a beam of the same elements it can be a third or more of the deflection. Turn it on for every
+section with quad4 or hex8 elements; it costs almost nothing. (`lug.py` and the table above ran without it.)
 
 **Why these numbers.** The pin's blocks have merge distance 0, or they would grow together with the
 plate where they touch. Step 4 then joins the four parts of the pin to each other. The corners

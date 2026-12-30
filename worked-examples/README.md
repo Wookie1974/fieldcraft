@@ -37,4 +37,10 @@ What a learner can take from them:
   agreement within 1 or 2 % is a real check.
 - **A hand calculation has assumptions too.** In the first five, three are the source's:
   shear left out of a deflection, a rigid plate, a haunch weaker than drawn.
+- **Choose elements that can bend.** The simplest elements (hex8, quad4, tet4, tri3) are too stiff in
+  bending, and FieldCraft's meshers offer hex8 first. A steel cantilever of 20 x 2 x 2 hex8 shows 70 %
+  of its real deflection, with tet4 35 %. The stresses are too low as well, so the part looks safer than it is.
+  Use hex20, quad8 or tet10, or turn on *Incompatible modes* in the section for hex8 and quad4: then
+  the same cantilever shows 99 %. The solids in these examples are all hex20 for this reason; the pin in
+  a hole uses quad4 with incompatible modes.
 - **Tests scatter.** Opposite sides of the same machined vessel differ by up to 70 %.

@@ -715,6 +715,9 @@
    "kind": {
     "type": "plane_stress",
     "thickness": 1
+   },
+   "formulation": {
+    "incompatible_modes": true
    }
   }
  },
@@ -727,6 +730,9 @@
    "kind": {
     "type": "plane_stress",
     "thickness": 1
+   },
+   "formulation": {
+    "incompatible_modes": true
    }
   }
  },
