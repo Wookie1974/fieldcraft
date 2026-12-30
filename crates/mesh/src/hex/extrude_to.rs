@@ -167,7 +167,30 @@ fn paths(spec: &ExtrudeSpec, ex: &Extrusion) -> Result<Paths> {
             let d = unit(d).ok_or_else(|| Error::Invalid("the direction has no length".into()))?;
             vec![d; n_src]
         }
-        ExtrudePath::Normal => ex.normals(spec)?,
+        ExtrudePath::Normal => {
+            let mut dirs = ex.normals(spec)?;
+            // A node on side faces goes along them: its normal less its parts along the sides'
+            // normals there, so its path stays on the sides instead of leaving the target's trim
+            // (an averaged normal at a section's edge leans out of the side face).
+            if !spec.sides.is_empty() {
+                for (p, d) in spec.nodes.iter().zip(dirs.iter_mut()) {
+                    let on: Vec<P> = spec
+                        .sides
+                        .iter()
+                        .filter(|&&f| ex.g.project(f, *p).is_some_and(|q| dist(*p, q) <= 10.0 * ex.tol))
+                        .filter_map(|&f| ex.g.normal(f, *p))
+                        .collect();
+                    let mut t = *d;
+                    for m in &on {
+                        t = sub(t, scale(*m, dot(t, *m)));
+                    }
+                    if let Some(u) = unit(t) {
+                        *d = u;
+                    }
+                }
+            }
+            dirs
+        }
     };
     let mut straight = Vec::with_capacity(n_src);
     for (i, (&s, &d)) in spec.nodes.iter().zip(&dirs).enumerate() {
@@ -236,7 +259,12 @@ pub fn extrude_to_surface(spec: &ExtrudeSpec, geometry: &dyn Geometry) -> Result
     }
 
     // Interior correction weights, in the plane across the mean direction.
-    let correct = !side_faces.is_empty();
+    // The correction interpolates in the plane across the paths' mean direction, which maps the
+    // section one to one only while every path runs forward along it; a closed section (the
+    // inside of a tube, its paths fanning all round) keeps its straight paths.
+    let mean_dir = unit(dirs.iter().fold([0.0; 3], |a, d| add(a, *d)));
+    let forward = mean_dir.is_some_and(|m| dirs.iter().all(|d| dot(*d, m) > 0.0));
+    let correct = !side_faces.is_empty() && forward;
     let ring: Vec<u32> = side_faces.keys().copied().collect();
     let interior: Vec<u32> = (0..n_src as u32).filter(|v| !side_faces.contains_key(v)).collect();
     let work = (interior.len() as u64).saturating_mul(ring.len() as u64).saturating_mul(n as u64);
@@ -597,12 +625,27 @@ impl Extrusion<'_> {
         for (i, s) in sum.iter().enumerate() {
             out.push(unit(*s).ok_or_else(|| Error::Invalid(format!("the section has no normal at node {i} (it folds there)")))?);
         }
-        // Toward the target: the side of the section its nearest point is on.
-        let centre = scale(spec.nodes.iter().fold([0.0; 3], |a, p| add(a, *p)), 1.0 / spec.nodes.len() as f64);
-        let mean = out.iter().fold([0.0; 3], |a, n| add(a, *n));
-        let f = self.nearest_target(centre).ok_or_else(|| Error::Failed("no target face to extrude toward".into()))?;
-        let q = self.g.project(f, centre).ok_or_else(|| Error::Failed("no target face to extrude toward".into()))?;
-        if dot(sub(q, centre), mean) < 0.0 {
+        // Toward the target: the side of the section most of its nodes' nearest target points
+        // are on (a vote of the nodes, each by the side its own nearest target point is on). The
+        // section's centroid and mean normal cannot tell for a closed section, such as the inside
+        // of a tube, whose normals sum to nothing and whose centroid lies off the wall.
+        let mut vote = 0.0;
+        for (p, n) in spec.nodes.iter().zip(&out) {
+            if let Some(q) = self.nearest_target(*p).and_then(|f| self.g.project(f, *p)) {
+                let d = dot(sub(q, *p), *n);
+                vote += if d > 0.0 {
+                    1.0
+                } else if d < 0.0 {
+                    -1.0
+                } else {
+                    0.0
+                };
+            }
+        }
+        if vote == 0.0 && !out.is_empty() {
+            return Err(Error::Failed("no target face to extrude toward: the section's nodes see the target on neither side".into()));
+        }
+        if vote < 0.0 {
             for n in &mut out {
                 *n = scale(*n, -1.0);
             }
