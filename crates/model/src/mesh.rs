@@ -59,13 +59,16 @@ pub enum ElementKind {
     Hex20,
     /// Three-node (quadratic) beam, straight or curved.
     Beam3,
-    /// Thirteen-node quadratic pyramid. Last, so the variants before it keep their indices in
-    /// encodings that store them (`results.bin`).
+    /// Thirteen-node quadratic pyramid.
     Pyramid13,
+    /// Fifteen-node quadratic wedge: the six corners, then the midpoints of the wedge6 edges in
+    /// their order. Last, so the variants before it keep their indices in encodings that store
+    /// them (`results.bin`).
+    Wedge15,
 }
 
 impl ElementKind {
-    pub const ALL: [ElementKind; 15] = [
+    pub const ALL: [ElementKind; 16] = [
         ElementKind::Rod2,
         ElementKind::Rod3,
         ElementKind::Beam2,
@@ -81,6 +84,7 @@ impl ElementKind {
         ElementKind::Hex8,
         ElementKind::Hex20,
         ElementKind::Pyramid13,
+        ElementKind::Wedge15,
     ];
 
     pub fn node_count(self) -> usize {
@@ -93,6 +97,7 @@ impl ElementKind {
             ElementKind::Quad8 | ElementKind::Hex8 => 8,
             ElementKind::Tet10 => 10,
             ElementKind::Pyramid13 => 13,
+            ElementKind::Wedge15 => 15,
             ElementKind::Hex20 => 20,
         }
     }
@@ -104,7 +109,7 @@ impl ElementKind {
             ElementKind::Tri3 | ElementKind::Tri6 => 3,
             ElementKind::Quad4 | ElementKind::Quad8 | ElementKind::Tet4 | ElementKind::Tet10 => 4,
             ElementKind::Pyramid5 | ElementKind::Pyramid13 => 5,
-            ElementKind::Wedge6 => 6,
+            ElementKind::Wedge6 | ElementKind::Wedge15 => 6,
             ElementKind::Hex8 | ElementKind::Hex20 => 8,
         }
     }
@@ -129,6 +134,7 @@ impl ElementKind {
             | ElementKind::Wedge6
             | ElementKind::Pyramid5
             | ElementKind::Pyramid13
+            | ElementKind::Wedge15
             | ElementKind::Hex8
             | ElementKind::Hex20 => 3,
         }
@@ -150,6 +156,7 @@ impl ElementKind {
             ElementKind::Wedge6 => "wedge6",
             ElementKind::Pyramid5 => "pyramid5",
             ElementKind::Pyramid13 => "pyramid13",
+            ElementKind::Wedge15 => "wedge15",
             ElementKind::Hex8 => "hex8",
             ElementKind::Hex20 => "hex20",
         }
@@ -184,6 +191,9 @@ impl ElementKind {
             ElementKind::Pyramid13 => {
                 &[&[0, 3, 2, 1, 8, 7, 6, 5], &[0, 1, 4, 5, 10, 9], &[1, 2, 4, 6, 11, 10], &[2, 3, 4, 7, 12, 11], &[3, 0, 4, 8, 9, 12]]
             }
+            ElementKind::Wedge15 => {
+                &[&[0, 2, 1, 8, 7, 6], &[3, 4, 5, 9, 10, 11], &[0, 1, 4, 3, 6, 13, 9, 12], &[1, 2, 5, 4, 7, 14, 10, 13], &[2, 0, 3, 5, 8, 12, 11, 14]]
+            }
             ElementKind::Hex8 => &[&[0, 3, 2, 1], &[4, 5, 6, 7], &[0, 1, 5, 4], &[1, 2, 6, 5], &[2, 3, 7, 6], &[3, 0, 4, 7]],
             ElementKind::Hex20 => &[
                 &[0, 3, 2, 1, 11, 10, 9, 8],
@@ -212,6 +222,9 @@ impl ElementKind {
             ElementKind::Wedge6 => &[&[0, 1], &[1, 2], &[2, 0], &[3, 4], &[4, 5], &[5, 3], &[0, 3], &[1, 4], &[2, 5]],
             ElementKind::Pyramid5 => &[&[0, 1], &[1, 2], &[2, 3], &[3, 0], &[0, 4], &[1, 4], &[2, 4], &[3, 4]],
             ElementKind::Pyramid13 => &[&[0, 1, 5], &[1, 2, 6], &[2, 3, 7], &[3, 0, 8], &[0, 4, 9], &[1, 4, 10], &[2, 4, 11], &[3, 4, 12]],
+            ElementKind::Wedge15 => {
+                &[&[0, 1, 6], &[1, 2, 7], &[2, 0, 8], &[3, 4, 9], &[4, 5, 10], &[5, 3, 11], &[0, 3, 12], &[1, 4, 13], &[2, 5, 14]]
+            }
             ElementKind::Hex8 => &[&[0, 1], &[1, 2], &[2, 3], &[3, 0], &[4, 5], &[5, 6], &[6, 7], &[7, 4], &[0, 4], &[1, 5], &[2, 6], &[3, 7]],
             ElementKind::Hex20 => &[
                 &[0, 1, 8],
@@ -679,7 +692,7 @@ mod tests {
             ElementKind::Tri3 | ElementKind::Tri6 => vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]],
             ElementKind::Quad4 | ElementKind::Quad8 => vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.]],
             ElementKind::Tet4 | ElementKind::Tet10 => vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
-            ElementKind::Wedge6 => vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [0., 1., 1.]],
+            ElementKind::Wedge6 | ElementKind::Wedge15 => vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [0., 1., 1.]],
             ElementKind::Pyramid13 => vec![
                 [0., 0., 0.],
                 [1., 0., 0.],

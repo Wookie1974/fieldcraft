@@ -192,7 +192,7 @@ fn sub_tets(kind: ElementKind) -> &'static [[usize; 4]] {
         ElementKind::Tet10 => &[[0, 4, 6, 7], [4, 1, 5, 8], [6, 5, 2, 9], [7, 8, 9, 3], [4, 9, 5, 8], [4, 9, 8, 7], [4, 9, 7, 6], [4, 9, 6, 5]],
         // Six tetrahedra around the diagonal from node 1 to node 7.
         ElementKind::Hex8 | ElementKind::Hex20 => &[[0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6], [0, 5, 1, 6]],
-        ElementKind::Wedge6 => &[[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]],
+        ElementKind::Wedge6 | ElementKind::Wedge15 => &[[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]],
         ElementKind::Pyramid5 | ElementKind::Pyramid13 => &[[0, 1, 2, 4], [0, 2, 3, 4]],
         _ => &[],
     }

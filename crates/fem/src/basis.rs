@@ -210,6 +210,7 @@ impl Basis {
             ElementKind::Tet4 => Basis::Tet4,
             ElementKind::Tet10 => Basis::Tet10,
             ElementKind::Wedge6 => Basis::Wedge6,
+            ElementKind::Wedge15 => Basis::Wedge15,
             ElementKind::Pyramid5 => Basis::Pyramid5,
             ElementKind::Pyramid13 => Basis::Pyramid13,
             ElementKind::Hex8 => Basis::Hex8,

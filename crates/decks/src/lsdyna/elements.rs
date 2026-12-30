@@ -43,7 +43,7 @@ impl Keyword {
             ElementKind::Tri3 | ElementKind::Tri6 | ElementKind::Quad4 | ElementKind::Quad8 => Keyword::Shell,
             ElementKind::Rod2 | ElementKind::Rod3 => Keyword::Beam,
             ElementKind::Beam2 | ElementKind::Beam3 => Keyword::BeamOrientation,
-            ElementKind::Pyramid13 => return None,
+            ElementKind::Pyramid13 | ElementKind::Wedge15 => return None,
         })
     }
 
@@ -73,7 +73,7 @@ pub(crate) fn order(kind: ElementKind) -> Option<&'static [usize]> {
         ElementKind::Wedge6 => &[1, 0, 3, 4, 2, 2, 5, 5],
         // The degenerate hexahedron: the base, then the apex four times.
         ElementKind::Pyramid5 => &[0, 1, 2, 3, 4, 4, 4, 4],
-        ElementKind::Pyramid13 => return None,
+        ElementKind::Pyramid13 | ElementKind::Wedge15 => return None,
         ElementKind::Hex8 => &[0, 1, 2, 3, 4, 5, 6, 7],
         ElementKind::Hex20 => &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
     })
@@ -158,6 +158,7 @@ pub(crate) fn elform(kind: ElementKind, section: &SectionKind, f: Formulation, s
                 ElementKind::Tet10 => plain(16),
                 ElementKind::Hex20 => plain(23),
                 ElementKind::Pyramid13 => Err(format!("section `{section_name}`: LS-DYNA has no 13-node pyramid element (pyramid13)")),
+                ElementKind::Wedge15 => Err(format!("section `{section_name}`: wedge15 elements are not written to LS-DYNA decks yet")),
                 _ => no("a solid section cannot hold"),
             }
         }
@@ -241,7 +242,7 @@ mod tests {
         for kind in ElementKind::ALL {
             let nodes: Vec<u32> = (1..=kind.node_count() as u32).collect();
             let Some(o) = order(kind) else {
-                assert_eq!(kind, ElementKind::Pyramid13);
+                assert!(matches!(kind, ElementKind::Pyramid13 | ElementKind::Wedge15), "{}", kind.name());
                 assert!(Keyword::of(kind).is_none());
                 assert!(connectivity(kind, &nodes).is_none());
                 continue;

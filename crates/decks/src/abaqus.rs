@@ -305,6 +305,7 @@ pub fn element_type(kind: ElementKind, section: &Section) -> std::result::Result
         (S::Solid {}, K::Wedge6, ..) => "C3D6",
         (S::Solid {}, K::Pyramid5, ..) => "C3D5",
         (S::Solid {}, K::Pyramid13, ..) => return Err("pyramid13 elements (Abaqus has no 13-node pyramid)".into()),
+        (S::Solid {}, K::Wedge15, ..) => return Err("wedge15 elements (not written to Abaqus decks yet)".into()),
         (S::Solid {}, K::Hex8, r, _) => ["C3D8", "C3D8R"][usize::from(r)],
         (S::Solid {}, K::Hex20, r, _) => ["C3D20", "C3D20R"][usize::from(r)],
         (S::Shell { .. }, K::Tri3, r, _) => ["S3", "S3R"][usize::from(r)],

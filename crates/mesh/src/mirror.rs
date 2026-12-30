@@ -26,6 +26,8 @@ pub fn reflected_order(kind: ElementKind) -> Option<&'static [usize]> {
         ElementKind::Tet10 => &[0, 2, 1, 3, 6, 5, 4, 7, 9, 8],
         // Each triangle's last two corners swap.
         ElementKind::Wedge6 => &[0, 2, 1, 3, 5, 4],
+        // The mid-edge nodes follow: 0-1 ↔ 0-2 (6 ↔ 8), 3-4 ↔ 3-5 (9 ↔ 11), 1-4 ↔ 2-5 (13 ↔ 14).
+        ElementKind::Wedge15 => &[0, 2, 1, 3, 5, 4, 8, 7, 6, 11, 10, 9, 12, 14, 13],
         // The base's corners in reverse cyclic order; the apex stays.
         ElementKind::Pyramid5 => &[0, 3, 2, 1, 4],
         ElementKind::Pyramid13 => &[0, 3, 2, 1, 4, 8, 7, 6, 5, 9, 12, 11, 10],
@@ -169,7 +171,7 @@ mod tests {
         let p = |i: usize| m.node(el.nodes[i]).unwrap().xyz;
         let (a, b, c) = match el.kind {
             ElementKind::Tet4 | ElementKind::Tet10 => (1, 2, 3),
-            ElementKind::Wedge6 => (1, 2, 3),
+            ElementKind::Wedge6 | ElementKind::Wedge15 => (1, 2, 3),
             _ => (1, 3, 4),
         };
         let o = p(0);
@@ -183,7 +185,7 @@ mod tests {
     fn one(kind: ElementKind) -> Model {
         let corners: &[[f64; 3]] = match kind {
             ElementKind::Tet4 | ElementKind::Tet10 => &[[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
-            ElementKind::Wedge6 => &[[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [0., 1., 1.]],
+            ElementKind::Wedge6 | ElementKind::Wedge15 => &[[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [0., 1., 1.]],
             _ => &[[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]],
         };
         let mut pts: Vec<[f64; 3]> = corners.to_vec();
@@ -205,7 +207,7 @@ mod tests {
 
     #[test]
     fn every_kind_mirrors_right_handed_with_faces_and_mid_side_nodes_in_place() {
-        for kind in [ElementKind::Tet4, ElementKind::Tet10, ElementKind::Wedge6, ElementKind::Hex8, ElementKind::Hex20] {
+        for kind in [ElementKind::Tet4, ElementKind::Tet10, ElementKind::Wedge6, ElementKind::Wedge15, ElementKind::Hex8, ElementKind::Hex20] {
             let mut m = one(kind);
             assert!(orientation(&m, 1) > 0.0, "{kind:?}");
             // Across x = 1: the element's face at x = 1 lies on the plane.
@@ -236,7 +238,7 @@ mod tests {
             let shared = match kind {
                 ElementKind::Tet4 => 3,
                 ElementKind::Tet10 => 6,
-                ElementKind::Hex20 => 8,
+                ElementKind::Hex20 | ElementKind::Wedge15 => 8,
                 _ => 4,
             };
             assert_eq!(r.on_plane, shared, "{kind:?}");

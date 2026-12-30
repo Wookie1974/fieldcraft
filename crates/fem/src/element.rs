@@ -75,7 +75,7 @@ pub struct ElementType {
 }
 
 /// The element table.
-pub static ELEMENT_TYPES: [ElementType; 7] = [
+pub static ELEMENT_TYPES: [ElementType; 8] = [
     ElementType {
         kind: ElementKind::Tet4,
         family: Family::Tetrahedron,
@@ -121,6 +121,17 @@ pub static ELEMENT_TYPES: [ElementType; 7] = [
         incompatible_modes: false,
     },
     ElementType {
+        kind: ElementKind::Wedge15,
+        family: Family::Wedge,
+        nodes: 15,
+        corners: 6,
+        shape: shape::wedge15,
+        full: Rule::WedgeConical(3),
+        reduced: None,
+        mass: Rule::WedgeConical(3),
+        incompatible_modes: false,
+    },
+    ElementType {
         kind: ElementKind::Pyramid13,
         family: Family::Pyramid,
         nodes: 13,
@@ -158,7 +169,10 @@ pub static ELEMENT_TYPES: [ElementType; 7] = [
 /// The table row of an element kind.
 pub fn element_type(kind: ElementKind) -> Result<&'static ElementType> {
     ELEMENT_TYPES.iter().find(|t| t.kind == kind).ok_or_else(|| {
-        Error::NotSupported(format!("{} elements (the solver has tet4, tet10, wedge6, pyramid5, pyramid13, hex8 and hex20 so far)", kind.name()))
+        Error::NotSupported(format!(
+            "{} elements (the solver has tet4, tet10, wedge6, wedge15, pyramid5, pyramid13, hex8 and hex20 so far)",
+            kind.name()
+        ))
     })
 }
 

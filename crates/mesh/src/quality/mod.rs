@@ -296,7 +296,7 @@ fn generic_quality(kind: ElementKind, xyz: &[[f64; 3]], p: &[[f64; 3]]) -> Resul
             return Err(Error::Invalid(format!("quality metrics are not defined for {}", kind.name())));
         }
         ElementKind::Tet4 | ElementKind::Tet10 => shape::tet(corners(p)?),
-        ElementKind::Wedge6 => {
+        ElementKind::Wedge6 | ElementKind::Wedge15 => {
             let c: [[f64; 3]; 6] = corners(p)?;
             let edges = [(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3), (0, 3), (1, 4), (2, 5)];
             vec![(Metric::ScaledJacobian, shape::wedge_scaled_jacobian(c)), (Metric::EdgeRatio, shape::edge_ratio(&c, &edges))]

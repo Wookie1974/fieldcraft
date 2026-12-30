@@ -124,6 +124,9 @@ impl Location {
 }
 
 fn validate(kind: ElementKind, xyz: &[[f64; 3]]) -> Result<Basis> {
+    if kind == ElementKind::Wedge15 {
+        return Err(Error::NotSupported("locating a point in a wedge15 element (probe its nodes instead)".into()));
+    }
     let basis = Basis::of(kind);
     if basis.dim() != 3 {
         return Err(Error::NotSupported("path interpolation requires solid elements (tet4/tet10/wedge6/pyramid5/hex8/hex20)".into()));

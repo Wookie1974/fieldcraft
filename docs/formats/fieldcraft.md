@@ -145,7 +145,7 @@ oriented beams × { u32 element, f64 x, f64 y, f64 z }    elements ascending
 ```
 
 Element kind codes: 1 rod2, 2 beam2, 3 tri3, 4 tri6, 5 quad4, 6 quad8, 7 tet4, 8 tet10, 9 wedge6,
-10 hex8, 11 hex20, 12 rod3, 13 pyramid5, 14 beam3, 15 pyramid13. Node order is the model's (Abaqus/VTK). A tag indexes the entity list, which
+10 hex8, 11 hex20, 12 rod3, 13 pyramid5, 14 beam3, 15 pyramid13, 16 wedge15. Node order is the model's (Abaqus/VTK). A tag indexes the entity list, which
 lists each geometry entity once. Coordinates keep every bit (signed zero included). An oriented
 beam is a beam2 or beam3 element with its own orientation vector (global frame, finite, nonzero) in
 place of its section's; the table names no other kind. Formats 3 to 7 wrote `MCMESH02`, the same
