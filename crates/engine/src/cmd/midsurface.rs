@@ -902,6 +902,23 @@ mod shell_round {
         Ok(r["max_displacement"]["value"].as_f64().unwrap_or(f64::NAN))
     }
 
+    /// The displacement (mm, y component) at the node nearest each of `points` (mm).
+    fn probes(s: &mut Session, points: &[[f64; 3]]) -> String {
+        let mut out = Vec::new();
+        for p in points {
+            let m = p.map(fieldcraft_model::units::geometry_length);
+            let near = s.model.nodes().iter().min_by(|a, b| {
+                let d = |x: [f64; 3]| (0..3).map(|k| (x[k] - m[k]).powi(2)).sum::<f64>();
+                d(a.1.xyz).total_cmp(&d(b.1.xyz))
+            });
+            let Some((n, xyz)) = near.map(|(&n, node)| (n, node.xyz)) else { continue };
+            let r = s.execute("solve.probe", &json!({"step": "Load", "nodes": [n]}));
+            let v = r.ok().and_then(|r| r["nodes"][0]["displacement"][1].as_f64()).unwrap_or(f64::NAN);
+            out.push(format!("{:?}→{:.5}", xyz.map(fieldcraft_model::units::to_geometry_length).map(|x| (x * 10.0).round() / 10.0), v));
+        }
+        out.join(", ")
+    }
+
     #[test]
     #[ignore = "fork-only shell round 2"]
     fn shells_against_solids() {
@@ -925,7 +942,14 @@ mod shell_round {
             let mut s = open();
             let body = s.design.as_ref().unwrap().bodies[0].name.clone();
             let shell = (|| -> Result<String, String> {
-                let mid = s.execute("geometry.midsurface", &json!({"name": "Mid", "body": body})).map_err(|e| format!("midsurface: {e}"))?;
+                let mid = match s.execute("geometry.midsurface", &json!({"name": "Mid", "body": body})) {
+                    Ok(m) => m,
+                    // As a user would next: the thin walls only.
+                    Err(e) => {
+                        eprintln!("  midsurface refused ({}); again with max_thickness 10", e.to_string().chars().take(120).collect::<String>());
+                        s.execute("geometry.midsurface", &json!({"name": "Mid", "body": body, "max_thickness": 10})).map_err(|e| format!("midsurface: {e}"))?
+                    }
+                };
                 let th: Vec<String> = mid["thicknesses"].as_array().into_iter().flatten().map(|x| x["thickness"].to_string()).collect();
                 let m = s.execute("mesh.shell", &json!({"size": size, "kind": "quad4"})).map_err(|e| format!("mesh.shell: {}", e.to_string().chars().take(300).collect::<String>()))?;
                 s.execute("model.material.create", &steel).map_err(|e| e.to_string())?;
@@ -937,6 +961,9 @@ mod shell_round {
                 let check = s.execute("model.check", &json!({})).map_err(|e| e.to_string())?;
                 let diags: Vec<String> = check["diagnostics"].as_array().into_iter().flatten().map(|d| d["message"].as_str().unwrap_or("").chars().take(140).collect()).collect();
                 let u = held_and_solved(&mut s, axis)?;
+                if name == "ribbed-cover" {
+                    eprintln!("  shell probes: {}", probes(&mut s, &[[51.5, 18.0, 120.0], [51.5, 1.5, 120.0], [100.0, 1.5, 120.0], [0.0, 1.5, 120.0], [51.5, 18.0, 60.0]]));
+                }
                 Ok(format!(
                     "{} sheets, thickness {}, {} el ({} quads, {} tris), free edges {}, SJ min {}, pieces {}; check {:?}; max |u| {u:.5} mm",
                     mid["sheets"].as_array().map_or(0, Vec::len),
@@ -952,7 +979,25 @@ mod shell_round {
             })();
             eprintln!("shell: {}", shell.unwrap_or_else(|e| format!("FAILED {e}")));
             // Solid reference: tet10 at the thickness, then half of it.
-            let halves: &[f64] = if matches!(name, "sheet-bracket" | "thickness-step") { &[1.0, 0.5] } else { &[1.0] };
+            // Hex20 reference where the part extrudes: two or more layers through the thickness.
+            {
+                let mut d = open();
+                let hexed = (|| -> Result<String, String> {
+                    let m = d
+                        .execute("mesh.hex.generate", &json!({"body": body, "size": 0.5 * size, "order": 2}))
+                        .map_err(|e| e.to_string().chars().take(200).collect::<String>())?;
+                    d.execute("model.material.create", &steel).map_err(|e| e.to_string())?;
+                    d.execute("model.set.create", &json!({"name": "all", "geometry": [{"body": body}]})).map_err(|e| e.to_string())?;
+                    d.execute("model.section.create", &json!({"name": "Solid", "set": "all", "material": "Steel", "kind": {"type": "solid"}})).map_err(|e| e.to_string())?;
+                    let u = held_and_solved(&mut d, axis)?;
+                    if name == "ribbed-cover" {
+                        eprintln!("  hex20 probes: {}", probes(&mut d, &[[51.5, 18.0, 120.0], [51.5, 1.5, 120.0], [100.0, 1.5, 120.0], [0.0, 1.5, 120.0], [51.5, 18.0, 60.0]]));
+                    }
+                    Ok(format!("{} ({}), max |u| {u:.5} mm", m["elements"], m["bodies"][0]["method"]))
+                })();
+                eprintln!("solid hex20 at {}: {}", 0.5 * size, hexed.unwrap_or_else(|e| format!("FAILED {e}")));
+            }
+            let halves: &[f64] = if matches!(name, "sheet-bracket") { &[1.0, 0.5] } else { &[1.0] };
             for h in halves.iter().map(|f| f * size) {
                 let mut d = open();
                 let solid = (|| -> Result<String, String> {
@@ -965,6 +1010,62 @@ mod shell_round {
                     Ok(format!("{} tet10, max |u| {u:.5} mm ({:.0} s)", m["elements"], t.elapsed().as_secs_f64()))
                 })();
                 eprintln!("solid tet10 at {h}: {}", solid.unwrap_or_else(|e| format!("FAILED {e}")));
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "fork-only shell round 2 debug"]
+    fn thin_parts_debug() {
+        for (name, script, _axis, size) in thin_parts() {
+            if name == "sheet-bracket" {
+                continue;
+            }
+            eprintln!("\n### {name}");
+            let (_d, mut native) = super::super::datum::tests::scripted(Value::Array(script));
+            let dir = crate::tests::TempDir::new();
+            let path = dir.path().join("part.step");
+            native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap()})).unwrap();
+            let mut s = Session::default();
+            s.execute("geometry.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+            let body = s.design.as_ref().unwrap().bodies[0].name.clone();
+            let p = s.execute("geometry.midsurface.propose", &json!({"body": body})).unwrap();
+            for w in p["walls"].as_array().into_iter().flatten() {
+                eprintln!("  wall {} & {} t {} clear {} notes {}", w["a"], w["b"], w["thickness"], w["clear"], w["notes"].to_string().chars().take(300).collect::<String>());
+            }
+            eprintln!("  uncovered {} summary {}", p["uncovered"], p["summary"]);
+            if let Ok(m) = s.execute("geometry.midsurface", &json!({"name": "Mid", "body": body})) {
+                eprintln!("  midsurface sheets {} joints {} warnings {}", m["sheets"], m["joints"].to_string().chars().take(400).collect::<String>(), m["warnings"]);
+                let design = s.design.clone().unwrap();
+                for b in design.bodies.iter().filter(|b| b.name.contains("Mid")) {
+                    let mesh = b.tessellate(0.01).unwrap();
+                    let names = b.faces();
+                    for (f, face) in names.iter().enumerate() {
+                        let pts: Vec<[f64; 3]> = mesh.triangles.iter().zip(&mesh.tri_face).filter(|(_, g)| **g as usize == f).flat_map(|(t, _)| t.iter().map(|&i| mesh.positions[i as usize])).collect();
+                        let lo = [0, 1, 2].map(|k| pts.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min));
+                        let hi = [0, 1, 2].map(|k| pts.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max));
+                        eprintln!("  sheet face {}: {lo:.2?} .. {hi:.2?}", face.name);
+                    }
+                    let open: Vec<String> = mesh.edges.iter().zip(&mesh.edge_faces).filter(|(_, f)| f.len() == 1).map(|(e, f)| format!("{}:{:.1?}-{:.1?}", f[0], e.first().unwrap(), e.last().unwrap())).collect();
+                    eprintln!("  open edges: {open:?}");
+                }
+                for (kind, tri) in [("tri3", false), ("quad4", true)] {
+                if let Ok(sh) = s.execute("mesh.shell", &json!({"size": size, "kind": kind, "allow_triangles": tri && false})) {
+                    eprintln!("  [{kind}]");
+                    // Nodes on the junction line x = 51.5, y = 1.5 (or the step's x = 100): how many share a place.
+                    let mut at: std::collections::BTreeMap<i64, usize> = std::collections::BTreeMap::new();
+                    for n in s.model.nodes().values() {
+                        let p = n.xyz.map(fieldcraft_model::units::to_geometry_length);
+                        let on = if name == "ribbed-cover" { (p[0] - 51.5).abs() < 1e-6 && (p[1] - 1.5).abs() < 1e-6 } else { (p[0] - 100.0).abs() < 1e-6 };
+                        if on {
+                            *at.entry((p[2] * 1000.0).round() as i64).or_default() += 1;
+                        }
+                    }
+                    eprintln!("  nodes on the junction line: {} places, copies per place {:?}", at.len(), at.values().copied().collect::<std::collections::BTreeSet<_>>());
+                    eprintln!("  stitched {} imprinted {}", sh["stitched"], sh["imprinted"]);
+                    eprintln!("  shell: junction_edges {} free_edges {} free_curves {} warnings {}", sh["junction_edges"], sh["free_edges"], sh["free_curves"].to_string().chars().take(300).collect::<String>(), sh["warnings"]);
+                }
+                }
             }
         }
     }

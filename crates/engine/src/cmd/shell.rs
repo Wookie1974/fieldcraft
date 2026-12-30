@@ -210,7 +210,7 @@ fn shell(s: &mut Session, p: &Value) -> Result<Value> {
     }
     // Two bodies' chords of a shared curved edge lie up to a tolerance from the curve each: stitch
     // them within twice the largest.
-    let (soup, stitched) = if inputs.len() > 1 { fieldcraft_geometry::stitch::stitch(&soup, 2.0 * largest)? } else { (soup, Default::default()) };
+    let (soup, stitched) = fieldcraft_geometry::stitch::stitch(&soup, 2.0 * largest)?;
     let input = ShellInput {
         positions: &soup.positions,
         triangles: &soup.triangles,
