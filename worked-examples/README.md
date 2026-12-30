@@ -11,7 +11,7 @@ sources are cited, not copied.
 [Eight short checks](trust/README.md), each with a small example, for every model you build: here and at work. Read
 them first, and go through them at the end of each example. The bolted bracket and the heated plate show how.
 
-[Where FieldCraft is wrong and does not say so](trust/silent.md): 49 known cases on one page, the most likely first, with the size of the error, what to do today and the pull request that fixes it.
+[Where FieldCraft is wrong and does not say so](trust/silent.md): 50 known cases on one page, the most likely first, with the size of the error, what to do today and the pull request that fixes it.
 
 ## From imported CAD to a good mesh
 
@@ -19,7 +19,7 @@ them first, and go through them at the end of each example. The bolted bracket a
 details, find overlaps, gaps and loose parts, choose bricks, tetrahedra or shells, the element order, fillets and holes,
 and the mesh quality. With the parts and numbers from our meshing rounds.
 
-## Eight whole jobs
+## Nine whole jobs
 
 [Welded lifting bracket](job-bracket/README.md): one job as a client would get it. Three load cases, strength, deflection
 and fatigue to the Eurocodes, a hand calculation beside every number, and what FieldCraft could not do. The strength is
@@ -38,6 +38,9 @@ Strength, sway, frequency and buckling. Strong enough, but it sways too much; an
 [Sheet-metal channel in shells, from a STEP file](job-channel/README.md): from a thin-walled solid to a midsurface, quad
 shells and a solved result, checked by hand and against a fine solid mesh. Two readouts on develop are silently wrong on
 the way; our open PRs fix both.
+
+[Open steel tank, full of water and empty in the wind](job-tank/README.md): thin shells and buckling. The stress is tiny, and the wall still buckles without a ring at the top. The foot pulls 15 times
+harder than the usual simple calculation says, exactly as shell theory has it.
 
 [Steel arm between a hot tank and a cold wall](job-hot-arm/README.md): heat, radiation and the stress of a part that cannot grow. Bare it holds; insulated it does not. Temperatures and forces
 by hand beside every result, and a field left empty that makes the force 59 % too high.

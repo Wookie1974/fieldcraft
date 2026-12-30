@@ -29,60 +29,61 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 8 | A part that stands on springs shows no reaction at all | 0 of 1,000 N, and a warning about something else | force = stiffness × movement | PR 1995 | ● |
 | 9 | A force typed in *per node* depends on the mesh | 21,000 N instead of 1,000 | *Total*, and look at the reactions | works as described; the form warns nobody | ● |
 | 10 | A slender part above its buckling load looks fine in a linear step | a strut at three times its buckling load: 55 MPa, 0.1 mm | always run a buckling step for thin parts | no issue; PR 2160 for the nonlinear step | ● |
-| 11 | A linear step for a part that visibly bends | 399 mm shown, 241 exact | nonlinear step | #2203 | ● |
-| 12 | Two parts have no contact, and one passes through the other | 3 mm deep, reaction 0 | scale 1, seen from the side | #2274 | ● |
-| 13 | The support form labels a rotation mm, and reads it in radians | 1 typed for one degree turns the part by 57 | degrees × 0.01745, and look at the moved shape | PR 2111 | ○ |
-| 14 | Colours of a contour differ from the legend | about one band | read numbers with *Probe*, not by colour | PR 1958 | ○ |
-| 15 | A merged or imported assembly has overlapping bodies, or parts that touch nothing | the overlap counts twice in mass and stiffness | *Check Geometry*, and the mass | PR 1656 | ◌ |
+| 11 | A buckling load from a coarse mesh is too high | 5.4 times the load instead of 3.1, with two elements in each half wave of a tank | four or more per half wave, then a finer mesh | no issue | ● |
+| 12 | A linear step for a part that visibly bends | 399 mm shown, 241 exact | nonlinear step | #2203 | ● |
+| 13 | Two parts have no contact, and one passes through the other | 3 mm deep, reaction 0 | scale 1, seen from the side | #2274 | ● |
+| 14 | The support form labels a rotation mm, and reads it in radians | 1 typed for one degree turns the part by 57 | degrees × 0.01745, and look at the moved shape | PR 2111 | ○ |
+| 15 | Colours of a contour differ from the legend | about one band | read numbers with *Probe*, not by colour | PR 1958 | ○ |
+| 16 | A merged or imported assembly has overlapping bodies, or parts that touch nothing | the overlap counts twice in mass and stiffness | *Check Geometry*, and the mass | PR 1656 | ◌ |
 
 ## Likely on certain jobs
 
 | | What you see | How wrong it was | What to do today | Fix | |
 |---|---|---|---|---|---|
 | | **Heat** | | | | |
-| 16 | The temperature at which a part was built is left empty. It is then 0 °C, not 20 | force 127 kN instead of 80 | type 20 °C in every material | #2217 | ● |
-| 17 | A library steel and a typed-in steel in one model | 28.8 MPa with no load at 20 °C | the same reference temperature everywhere | PR 2218 | ● |
-| 18 | Stress where two materials meet is an average of both | 0 shown, ±100 MPa real | read each material's own elements | #1942 | ● |
+| 17 | The temperature at which a part was built is left empty. It is then 0 °C, not 20 | force 127 kN instead of 80 | type 20 °C in every material | #2217 | ● |
+| 18 | A library steel and a typed-in steel in one model | 28.8 MPa with no load at 20 °C | the same reference temperature everywhere | PR 2218 | ● |
+| 19 | Stress where two materials meet is an average of both | 0 shown, ±100 MPa real | read each material's own elements | #1942 | ● |
 | | **Vibration** | | | | |
-| 19 | A frequency sweep with too few points steps over the peak | 1.7 mm with 20 points, 7.3 with 100 | find the frequencies first, and put points there | PR 2212 | ● |
-| 20 | A random vibration table typed without its unit, in a millimetre model | 0.002 MPa instead of 17 | write `G²/Hz` behind every value | PR 2100 | ● |
-| 21 | The table starts above the first natural frequency | 4 MPa instead of 17 | compare the two | PR 2100 | ● |
-| 22 | The modes found hardly move in the direction shaken | 0 MPa instead of 17 | 90 % of the mass in that direction | PR 2100 | ○ |
-| 23 | Thick shell plates list vibrations that do not exist | right up to the sixth, then all false | look at the moving mass of each mode | PR 2196 | ● |
-| 24 | Shells drawn off their middle surface, with lumped mass | frequencies up to 6 % too low | consistent mass, the default | PR 1935 | ● |
+| 20 | A frequency sweep with too few points steps over the peak | 1.7 mm with 20 points, 7.3 with 100 | find the frequencies first, and put points there | PR 2212 | ● |
+| 21 | A random vibration table typed without its unit, in a millimetre model | 0.002 MPa instead of 17 | write `G²/Hz` behind every value | PR 2100 | ● |
+| 22 | The table starts above the first natural frequency | 4 MPa instead of 17 | compare the two | PR 2100 | ● |
+| 23 | The modes found hardly move in the direction shaken | 0 MPa instead of 17 | 90 % of the mass in that direction | PR 2100 | ○ |
+| 24 | Thick shell plates list vibrations that do not exist | right up to the sixth, then all false | look at the moving mass of each mode | PR 2196 | ● |
+| 25 | Shells drawn off their middle surface, with lumped mass | frequencies up to 6 % too low | consistent mass, the default | PR 1935 | ● |
 | | **Bolts, contact, yielding** | | | | |
-| 25 | The second step does not list the tightening | plates open, bolt force halved | list it in every step | #2274 | ● |
-| 26 | The joint has slipped and the step ends normally | every node slips, the bolts carry the rest | compare slipping and closed nodes | #2274 | ○ |
-| 27 | A load path that ends below 1 | 4,000 of 10,000 N | load factor of the last step | as asked; no message | ● |
-| 28 | A stress above what the material can carry, at the nodes | 305 MPa in a steel that stops at 250 | read the plastic strain | PR 2225 | ● |
-| 29 | A part strained past the end of its material curve | 6 times past it, still a normal result | compare the plastic strain with the curve | PR 2225 | ● |
-| 30 | A shrink fit with linear elements of different size loses its overlap | force 63 %, or 0 | the same divisions on both, or order 2 | #1939, PR 1943 | ○ |
-| 31 | A tie that ends in the middle of the other part's element passes the force, not the moment | far too little stress behind the joint | let mesh lines end where the tie ends | #1843 | ◌ |
+| 26 | The second step does not list the tightening | plates open, bolt force halved | list it in every step | #2274 | ● |
+| 27 | The joint has slipped and the step ends normally | every node slips, the bolts carry the rest | compare slipping and closed nodes | #2274 | ○ |
+| 28 | A load path that ends below 1 | 4,000 of 10,000 N | load factor of the last step | as asked; no message | ● |
+| 29 | A stress above what the material can carry, at the nodes | 305 MPa in a steel that stops at 250 | read the plastic strain | PR 2225 | ● |
+| 30 | A part strained past the end of its material curve | 6 times past it, still a normal result | compare the plastic strain with the curve | PR 2225 | ● |
+| 31 | A shrink fit with linear elements of different size loses its overlap | force 63 %, or 0 | the same divisions on both, or order 2 | #1939, PR 1943 | ○ |
+| 32 | A tie that ends in the middle of the other part's element passes the force, not the moment | far too little stress behind the joint | let mesh lines end where the tie ends | #1843 | ◌ |
 | | **Shells, beams, tanks** | | | | |
-| 32 | A ribbed plate made into shells: the ribs hang on a few nodes | 46 % too soft | count the junction edges in the reply; mesh in solids | #2193, PR 2200 | ○ |
-| 33 | A quad shell mesh covers bolt holes with flat elements | three of four holes gone at one size | look at every hole in the mesh | PR 1563 | ○ |
-| 34 | A beam that goes on from one shell node | 12 to 157 times too soft, worse with every finer mesh | a coupling over the whole edge | #1938, PR 1941 | ● |
-| 35 | Water pressure with the level part-way up an element | 0 instead of 50 N, 1,076 instead of 1,250 | a mesh line at the water level | PR 1934 | ● |
-| 36 | Rolled I sections without their root radius | area and bending 3 to 5 % low, torsion 19 to 29 % | table values as a general section | #2005, PR 2010 | ○ |
-| 37 | A stiffener drawn as a beam under a plate, without its offset | about a quarter of its stiffness | draw it in shells | #2259 | ○ |
-| 38 | S355 from the library | strength 510 MPa, the corrected standard says 490 | use 490 | PR 2004 | ● |
+| 33 | A ribbed plate made into shells: the ribs hang on a few nodes | 46 % too soft | count the junction edges in the reply; mesh in solids | #2193, PR 2200 | ○ |
+| 34 | A quad shell mesh covers bolt holes with flat elements | three of four holes gone at one size | look at every hole in the mesh | PR 1563 | ○ |
+| 35 | A beam that goes on from one shell node | 12 to 157 times too soft, worse with every finer mesh | a coupling over the whole edge | #1938, PR 1941 | ● |
+| 36 | Water pressure with the level part-way up an element | 0 instead of 50 N, 1,076 instead of 1,250 | a mesh line at the water level | PR 1934 | ● |
+| 37 | Rolled I sections without their root radius | area and bending 3 to 5 % low, torsion 19 to 29 % | table values as a general section | #2005, PR 2010 | ○ |
+| 38 | A stiffener drawn as a beam under a plate, without its offset | about a quarter of its stiffness | draw it in shells | #2259 | ○ |
+| 39 | S355 from the library | strength 510 MPa, the corrected standard says 490 | use 490 | PR 2004 | ● |
 | | **Fatigue** | | | | |
-| 39 | The life in a sharp corner | 5.2 million cycles, then 0.13 with a finer mesh | nominal or hot-spot stress | PR 2234 | ● |
-| 40 | Loads that do not go up and down together, such as a turning shaft with steady torque | the wrong place is named | by hand | #1723, PR 1893 | ○ |
+| 40 | The life in a sharp corner | 5.2 million cycles, then 0.13 with a finer mesh | nominal or hot-spot stress | PR 2234 | ● |
+| 41 | Loads that do not go up and down together, such as a turning shaft with steady torque | the wrong place is named | by hand | #1723, PR 1893 | ○ |
 
 ## Rare
 
 | | What you see | How wrong it was | What to do today | Fix | |
 |---|---|---|---|---|---|
-| 41 | A result exported in millimetres and read back | 1,000 times too large | give the unit when importing | PR 2132 | ● |
-| 42 | A bent beam in an explicit step | 1.0 MPa shown, 20 or more real | section forces | PR 2127 | ● |
-| 43 | Large assemblies: faces on the two sides of a thin plate tied together | 2,070 ties where 747 faces touch | check the number of ties | PR 2050 | ○ |
-| 44 | *Octree* on bodies that touch: the mesh is open between them | not joined at all | *Partitioned Mesh* | PR 1997 | ○ |
-| 45 | Curved tet10 elements on a coarse mesh | 0.3 % at 22.5° per element, 2 % at 45° | four or more elements per quarter circle | #1908 | ◌ |
-| 46 | Twisted flat shell elements | up to 74 % too stiff on a published test strip | finer mesh, or solids | #1077 | ◌ |
-| 47 | The largest plastic strain names an element as a node | right value, wrong place | read it as an element | PR 1948 | ○ |
-| 48 | Files for LS-DYNA: a metal goes on hardening past its table | that solver then shows more stress | add a flat last point | PR 1945 | ○ |
-| 49 | Files for Nastran: the pressure on a pyramid does not name its face | two faces look alike | avoid pyramids at loaded faces | PR 1953 | ○ |
+| 42 | A result exported in millimetres and read back | 1,000 times too large | give the unit when importing | PR 2132 | ● |
+| 43 | A bent beam in an explicit step | 1.0 MPa shown, 20 or more real | section forces | PR 2127 | ● |
+| 44 | Large assemblies: faces on the two sides of a thin plate tied together | 2,070 ties where 747 faces touch | check the number of ties | PR 2050 | ○ |
+| 45 | *Octree* on bodies that touch: the mesh is open between them | not joined at all | *Partitioned Mesh* | PR 1997 | ○ |
+| 46 | Curved tet10 elements on a coarse mesh | 0.3 % at 22.5° per element, 2 % at 45° | four or more elements per quarter circle | #1908 | ◌ |
+| 47 | Twisted flat shell elements | up to 74 % too stiff on a published test strip | finer mesh, or solids | #1077 | ◌ |
+| 48 | The largest plastic strain names an element as a node | right value, wrong place | read it as an element | PR 1948 | ○ |
+| 49 | Files for LS-DYNA: a metal goes on hardening past its table | that solver then shows more stress | add a flat last point | PR 1945 | ○ |
+| 50 | Files for Nastran: the pressure on a pyramid does not name its face | two faces look alike | avoid pyramids at loaded faces | PR 1953 | ○ |
 
 ## Taken off the list
 
@@ -96,5 +97,5 @@ Calculation times, refused models and forms that are hard to read are not here; 
 
 Set `FC` to the command line tool. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `checks.py` has the elements,
 yield, both faces of a shell, the sharp corner, the load per node, the large movement, the reference temperature and the material curve. The `traps.py` of the [bolt](../job-bolt/README.md) and [truck](../job-truck/README.md)
-jobs and `job.py traps` of the [hot arm](../job-hot-arm/README.md) have the rest of the ● rows; the strength of S355 was read in the program's own data file.
+jobs, and `job.py traps` of the [hot arm](../job-hot-arm/README.md) and the [tank](../job-tank/README.md) have the rest of the ● rows; the strength of S355 was read in the program's own data file.
 When a pull request is merged, run its row again and take it off.
