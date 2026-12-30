@@ -2,7 +2,7 @@
 
 Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**. Checked on develop 816c2382, the newest version on 30 December 2026. AI-assisted.
 
-**50 cases on today's version.** We merged our 62 open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **15 are gone there, 16 give a warning, and 19 stay.** The 19 wait for an answer from the maintainers, for one of our drafts, or for another contributor's pull request.
+**51 cases on today's version.** We merged our 63 open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **15 are gone there, 17 give a warning, and 19 stay.** The 19 wait for an answer from the maintainers, for one of our drafts, or for another contributor's pull request.
 
 The most likely ones for a structural engineer come first. In most of them the solver is right and the message is missing. [Before you trust a result](README.md) has the habits that catch nearly all of them.
 
@@ -36,7 +36,7 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 13 | Two parts have no contact, and one passes through the other | 3 mm deep, reaction 0 | scale 1, seen from the side | #2274 | still there | ● |
 | 14 | The support form labels a rotation mm, and reads it in radians | 1 typed for one degree turns the part by 57 | degrees × 0.01745, and look at the moved shape | PR 2111 | **gone**¹ | ○ |
 | 15 | Colours of a contour differ from the legend | about one band | read numbers with *Probe*, not by colour | PR 1958 | **gone**¹ | ○ |
-| 16 | A merged or imported assembly has overlapping bodies, or parts that touch nothing | the overlap counts twice in mass and stiffness | *Check Geometry*, and the mass | PR 1656 | **warned**¹ | ◌ |
+| 16 | A merged or imported assembly has overlapping bodies, the same body twice, or parts that touch nothing | the overlap, or the whole second body, counts twice in mass and stiffness | *Check Geometry*, and the mass | PR 1656 | **warned**¹ | ◌ |
 
 ## Likely on certain jobs
 
@@ -80,12 +80,13 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 42 | A result exported in millimetres and read back | 1,000 times too large | give the unit when importing | PR 2132 | **gone** | ● |
 | 43 | A bent beam in an explicit step | 1.0 MPa shown, 20 or more real | section forces | PR 2127 | **gone** | ● |
 | 44 | Large assemblies: faces on the two sides of a thin plate tied together | 2,070 ties where 747 faces touch | check the number of ties | PR 2050 | **gone**¹ | ○ |
-| 45 | *Octree* on bodies that touch: the mesh is open between them | not joined at all | *Partitioned Mesh* | PR 1997 | still there (draft PR 1997) | ○ |
-| 46 | Curved tet10 elements on a coarse mesh | 0.3 % at 22.5° per element, up to 2 % at 45° | four or more elements per quarter circle | #1908 | still there | ● |
-| 47 | A strongly twisted strip of flat shells | bends 3 % too far on a published test strip, even with the finest mesh | finer mesh, or solids | #1077 | still there | ● |
-| 48 | The largest plastic strain names an element as a node | right value, wrong place | read it as an element | PR 1948 | **gone** | ● |
-| 49 | Files for LS-DYNA: a metal goes on hardening past its table | that solver then shows more stress | add a flat last point | PR 1945 | **gone** | ● |
-| 50 | Files for Nastran: the pressure on a pyramid does not name its face | two faces look alike | avoid pyramids at loaded faces | PR 1953 | **gone** | ● |
+| 45 | *Tet Mesh* joins parts that are a hair apart, or overlap a little, as if they touched | a gap of 0.1 mm or an overlap of 0.2 mm closed at size 4, not at size 3 | *Check Geometry* first | PR 2290 | **warned**¹ | ○ |
+| 46 | *Octree* on bodies that touch: the mesh is open between them | not joined at all | *Partitioned Mesh* | PR 1997 | still there (draft PR 1997) | ○ |
+| 47 | Curved tet10 elements on a coarse mesh | 0.3 % at 22.5° per element, up to 2 % at 45° | four or more elements per quarter circle | #1908 | still there | ● |
+| 48 | A strongly twisted strip of flat shells | bends 3 % too far on a published test strip, even with the finest mesh | finer mesh, or solids | #1077 | still there | ● |
+| 49 | The largest plastic strain names an element as a node | right value, wrong place | read it as an element | PR 1948 | **gone** | ● |
+| 50 | Files for LS-DYNA: a metal goes on hardening past its table | that solver then shows more stress | add a flat last point | PR 1945 | **gone** | ● |
+| 51 | Files for Nastran: the pressure on a pyramid does not name its face | two faces look alike | avoid pyramids at loaded faces | PR 1953 | **gone** | ● |
 
 ¹ shown by the pull request's own tests in the merged version, not by a model of this page.
 
