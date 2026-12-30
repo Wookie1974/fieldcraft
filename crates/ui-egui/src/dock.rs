@@ -136,7 +136,12 @@ fn stages_lane(app: &mut ModelApp, ui: &mut egui::Ui, lane: Rect, pill: bool) ->
         }
         x = at.right() + k.space_6;
     }
-    let next = shown(&all).find(|s| s.status == Status::Next).map_or_else(|| "All stages done".to_string(), |s| format!("Next: {}", name(s)));
+    // The next stage may be one the dock hides (Sets, made on the way to a section): the first
+    // shown one still to do is next then, not "All stages done".
+    let hidden_next = all.iter().any(|s| s.status == Status::Next && HIDDEN.contains(&s.stage));
+    let next = shown(&all)
+        .find(|s| s.status == Status::Next || (hidden_next && matches!(s.status, Status::Todo | Status::Blocked)))
+        .map_or_else(|| "All stages done".to_string(), |s| format!("Next: {}", name(s)));
     lp.text(pos2(x - k.space_6 + k.space_10, y), Align2::LEFT_CENTER, next, kit::type_face::semibold(k.font_body), t.accent_ink);
     if let Some(command) = start
         && let Err(e) = app.start(command)
