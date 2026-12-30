@@ -1,6 +1,6 @@
 # How close is FieldCraft to professional use?
 
-Seven whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
+Eight whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
 [stepped shaft](job-shaft/README.md), a [steel platform](job-platform/README.md) in beams and shells, a [post on a base plate](job-post/README.md) taken from a STEP assembly of
 three parts through cleanup, connection and a brick mesh, a [sheet-metal channel](job-channel/README.md) taken from a STEP solid
 to a quad shell mesh, and a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields. December 2026, FieldCraft develop 816c2382.
@@ -66,11 +66,20 @@ Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not
 | | Gap | Covered by |
 |---|---|---|
 | 1 | Life under random vibration | #1880, PR 2036 (from another contributor) |
-| 2 | A vibration table typed without its unit is read in mm/s². The stress is then 10,000 times too small, and nothing is said | no issue; the program's input rms shows it. PR 2111 names the units in the form |
-| 3 | The table does not reach the first natural frequency (4 MPa instead of 17). Nothing is said | no issue; PR 2100 warns in a related case |
+| 2 | A vibration table typed without its unit is read in mm/s². The stress is then 10,000 times too small, and nothing is said | PR 2100 warns, and shows the input in g; PR 2111 names the units in the form |
+| 3 | The table does not reach the first natural frequency (4 MPa instead of 17). Nothing is said | PR 2100 warns |
 | 4 | A load that changes over time in a linear dynamic step, such as a half sine shock | asked for in #1309, the first version came without it; shock spectra are PR 1744 (from another contributor) |
 | 5 | How many g a point feels | PR 1748 (from another contributor) |
 | 6 | The movement of a reference point, here the box, in *Random Vibration* | no issue |
+
+**From the arm between hot and cold (heat and stress)**: the [job](job-hot-arm/README.md) works on develop, all in one step.
+
+| | Gap | Covered by |
+|---|---|---|
+| 1 | The temperature at which a part was built, left empty, is 0 °C, not 20. The force came out 59 % too high, and nothing is said | #2217, a question to the maintainers |
+| 2 | Steel properties that change with temperature | #1787, PR 1816 |
+| 3 | A hot wall that grows together with its bolts has to be typed in line by line | no issue |
+| 4 | *Save Image* draws all load and support arrows over the picture | no issue |
 
 From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in hex?"): 12 of 20 all hex with our open PRs, 10 on develop, 13 with our wedge15 prototype on top, 18 with *Auto Hex* over all our prototypes (fork `claude/hex-auto`).
 
