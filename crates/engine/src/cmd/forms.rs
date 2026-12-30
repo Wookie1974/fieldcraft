@@ -3754,6 +3754,10 @@ pub const FACES_MERGE: &[Field] = &[
         .req()
         .hint("Shift-click faces"),
 ];
+pub const FACES_MERGE_SAME_SURFACE: &[Field] = &[
+    text("name", "Name").help("The prefix of each merge's name: Name-1, Name-2, ….").hint("Same"),
+    reference("body", "Body", C::Body).help("The body whose faces on one surface are merged.").req(),
+];
 pub const FACE_ABSORB: &[Field] = &[
     text("name", "Name").help("The absorption's name (with From check: the prefix of each one's, Name-1, Name-2, …).").hint("Absorb"),
     group("face", "Face", FACE_ROW).help("The tiny or sliver face to absorb; leave empty with From check."),
@@ -3761,6 +3765,16 @@ pub const FACE_ABSORB: &[Field] = &[
         .help("The neighbour face that absorbs it, by persistent name.")
         .hint("the neighbour sharing the longest edges"),
     flag("from_check", "From check").help("Absorb every small and sliver face the last Check Geometry found, each into its best neighbour."),
+];
+/// An edge by body and persistent name.
+const EDGE_ROW: &[Field] = &[
+    reference("body", "Body", C::Body).help("A body of the open design.").req(),
+    topology("edge", "Edge", Side3::Edge, "body").help("A persistent edge name of the body (geometry.bodies lists them).").req(),
+];
+pub const EDGE_COLLAPSE: &[Field] = &[
+    text("name", "Name").help("The collapse's name (with From check: the prefix of each one's, Name-1, Name-2, …).").hint("Collapse"),
+    group("edge", "Edge", EDGE_ROW).help("The short edge to collapse; leave empty with From check."),
+    flag("from_check", "From check").help("Collapse every short edge the last Check Geometry found whose faces meet smoothly."),
 ];
 pub const STITCH: &[Field] = &[
     NAME,
@@ -3804,6 +3818,19 @@ pub const MIDSURFACE_DELETE: &[Field] = existing!("Midsurface", C::Midsurface);
 pub const MIDSURFACE_PROPOSE: &[Field] = &[
     reference("body", "Body", C::Body).help("The solid whose walls to list.").req(),
     above_zero("max_thickness", "Largest thickness", D::Length).help("The thickest wall looked for.").hint("what takes in every clear wall"),
+];
+pub const DEFEATURE_RECOGNISE: &[Field] = &[
+    reference("body", "Body", C::Body).help("The body whose fillets, chamfers and holes to find on its geometry alone.").req(),
+    group(
+        "below",
+        "Propose below",
+        &[
+            positive("hole_diameter", "Hole diameter", D::Length).help("Propose holes narrower than this."),
+            positive("fillet_radius", "Fillet radius", D::Length).help("Propose fillets with a smaller radius."),
+            positive("chamfer", "Chamfer", D::Length).help("Propose chamfers narrower than this."),
+        ],
+    )
+    .help("Size thresholds: a feature below its threshold is proposed."),
 ];
 pub const DEFEATURE_PROPOSE: &[Field] = &[
     reference("body", "Body", C::Body).help("The body whose holes, fillets, chamfers and bosses to list.").req(),
