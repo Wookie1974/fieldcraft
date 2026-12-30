@@ -66,6 +66,14 @@ as shares of P in thousandths. Lengths in mm (1 in = 25.4 mm).
 200000 N/mm. Node 6 moves by 0.005305 mm, so its bolt carries 1061 N, 1.061 P as in the paper. The
 probe table's columns are narrow; *Export CSV* in the results panel gives the numbers in full.
 
+**Check it with [the eight rules](../trust/README.md).**
+- *Rule 4, reactions:* **Reactions** shows 0 N, although 1000 N pull on the hook. Nothing is wrong with your model: the
+  bracket stands on springs, and their forces are missing from the reactions today (#1995 adds them). Add them up yourself:
+  200000 N/mm times the movements of the six nodes gives −600.0 N along X and +800.0 N along Y, the load with its sign turned.
+- *Rule 7* does not apply: there are no shells. *Rules 1 to 3* do not either: a beam element bends exactly, however few there are.
+- *Rule 8:* the largest movement is 0.02 mm, so a linear step is enough. The bolts' stress is not
+  in this model. Work it out from their forces.
+
 **Why these numbers.**
 - The six arms stand for the rigid plate, so their material is 100 times stiffer than any real one.
   FieldCraft warns that the modulus is not plausible. Here that is intended.

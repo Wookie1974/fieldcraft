@@ -6,6 +6,11 @@ the scripts that build the model. Run them inside the folder with `FC` set to th
 tool, for example `FC=target/ci/fieldcraft-cli python3 beam.py`. The meshes are our own; the
 sources are cited, not copied.
 
+## Before you trust a result
+
+[Eight short checks](trust/README.md), each with a small example, for every model you build: here and at work. Read
+them first, and go through them at the end of each example. The bolted bracket and the heated plate show how.
+
 ## How to use them
 
 - **Build one by hand.** Seven examples have a section *Build it in the app*: nine to thirteen numbered

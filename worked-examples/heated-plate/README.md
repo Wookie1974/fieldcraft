@@ -46,6 +46,14 @@ step 3 click the face or the edge in the view instead of typing.
 of the short edge, has 11,865 psi along Y. The third is a gauge point: −5,104 psi where the test
 measured −5,000.
 
+**Check it with [the eight rules](../trust/README.md).**
+- *Rule 3, a finer mesh:* repeat step 2 with Divisions (72, 48). The centre stays at −8,672 psi, so it was good enough. The
+  short edge goes from 11,865 to 12,003 psi and is still climbing by half as much each time. It ends near 12,140, 2 % above this mesh.
+- *Rule 4, reactions:* zero, and that is right. Nothing pushes on the plate, it only wants to grow.
+- *Rule 6, reference temperature:* clear the field in step 4 and solve again. No stress changes, but the plate now moves
+  0.0350 in instead of 0.0240, because it is measured from 32 °F (0 °C) instead of 80 °F.
+- *Rule 1:* quad8 is quadratic. With quad4 the centre reads −8,875 and the edge 11,215 psi.
+
 **Why these numbers.** The two symmetry planes stand for the other three quarters. The expression is
 230 °F on the middle line and 80 °F at the edge, 12 in away; 80 °F is also where the plate is free
 of stress.
