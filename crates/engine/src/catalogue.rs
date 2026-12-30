@@ -354,7 +354,7 @@ pub static CATALOGUE: &[Capability] = &[
         Geometry,
         "Clean up",
         "Mesh adjacent faces as one (virtual topology): a fillet in pieces, a face split by an imprint; the B-rep is unchanged",
-        &["geometry.faces.merge.delete"],
+        &["geometry.faces.merge.same_surface", "geometry.faces.merge.delete"],
     ),
     ready(
         "geometry.face.absorb",
@@ -363,6 +363,13 @@ pub static CATALOGUE: &[Capability] = &[
         "Clean up",
         "Absorb tiny and sliver faces into a neighbour for meshing, one picked or every one Check Geometry found",
     ).short("Absorb"),
+    ready(
+        "geometry.edge.collapse",
+        "Collapse Edges",
+        Geometry,
+        "Clean up",
+        "Take short edges between smoothly meeting faces out of the mesh: the two faces mesh as one, one picked or every one Check Geometry found",
+    ).short("Collapse"),
     covering(
         "geometry.face.split",
         "Split Face",
@@ -373,7 +380,7 @@ pub static CATALOGUE: &[Capability] = &[
     ),
     // Propose lists the candidates with each one on or off (the live list Defeature is made from).
     Capability {
-        more: &["geometry.defeature.propose"],
+        more: &["geometry.defeature.propose", "geometry.defeature.recognise"],
         ..covering(
             "geometry.defeature",
             "Defeature",
@@ -391,6 +398,23 @@ pub static CATALOGUE: &[Capability] = &[
         "Close an imported surface's gaps under a tolerance: open points welded, T-junctions split",
         &["geometry.stitch.delete"],
     ),
+    ready(
+        "geometry.bodies.fit",
+        "Fit Bodies",
+        Geometry,
+        "Clean up",
+        "Make two parts that should touch touch: a small gap closed by moving the facing face, an overlap cut out, with the volume change said and a preview (fork prototype)",
+    )
+    .short("Fit"),
+    ready_more(
+        "geometry.body.remove",
+        "Remove Body",
+        Geometry,
+        "Clean up",
+        "Take a duplicate or stray part out of the model: out of every mesh, check and picture, with what used it named; Restore Body brings it back (fork prototype)",
+        &["geometry.body.restore"],
+    )
+    .short("Remove"),
     // Propose lists the walls first, the clear ones and those to decide.
     Capability {
         more: &["geometry.midsurface.propose"],
@@ -625,7 +649,7 @@ pub static CATALOGUE: &[Capability] = &[
         "Edit",
         "Remove the meshes of chosen bodies (their elements and the nodes only they use), to mesh them again or leave them out; sets that named them are reported",
     ),
-    ready_more("mesh.element.add", "Element", Mesh, "Edit", "Add an element on existing nodes", &["mesh.element.remove"]).short("Add Element"),
+    ready_more("mesh.element.add", "Element", Mesh, "Edit", "Add an element on existing nodes", &["mesh.element.remove", "model.body.leave_out"]).short("Add Element"),
     ready("mesh.mirror", "Mirror Mesh", Mesh, "Edit", "Mirror a body's mesh across a plane, joined on the plane (mesh half a symmetric part)").short("Mirror"),
     ready_more(
         "mesh.node.merge",

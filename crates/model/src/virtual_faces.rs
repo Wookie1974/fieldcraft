@@ -408,4 +408,105 @@ impl Model {
         let i = self.midsurfaces.iter().position(|m| m.name == name).ok_or_else(|| Error::NotFound(format!("midsurface `{name}`")))?;
         Ok(self.midsurfaces.remove(i))
     }
+
+    /// The body fits (fork prototype, `geometry.bodies.fit`), in the order they apply.
+    pub fn fits(&self) -> &[BodyFit] {
+        &self.fits
+    }
+
+    /// Add a body fit at the end (they apply in order), or replace the one of that name in its place.
+    pub fn set_fit(&mut self, fit: BodyFit) -> Result<()> {
+        let name = fit.name.clone();
+        check_name("fit", &name)?;
+        let invalid = |m: String| context("fit", &name, Error::Invalid(m));
+        let named = |s: &str| !s.trim().is_empty() && s.len() <= MAX_GEOMETRY_NAME_LEN;
+        if !named(&fit.body) || !named(&fit.to) || fit.body == fit.to {
+            return Err(invalid(format!("two different body names of 1 to {MAX_GEOMETRY_NAME_LEN} bytes")));
+        }
+        if fit.offsets.len() > MAX_FIT_FACES || (fit.offsets.is_empty() && !fit.cut) {
+            return Err(invalid(format!("1 to {MAX_FIT_FACES} faces to move, or an overlap to cut")));
+        }
+        for o in &fit.offsets {
+            if !named(&o.face) || !(o.distance.is_finite() && o.distance > 0.0 && o.distance <= crate::MAX_COORD) {
+                return Err(invalid("each face is named and moves a positive length".into()));
+            }
+        }
+        match self.fits.iter().position(|f| f.name == name) {
+            Some(i) => {
+                if let Some(f) = self.fits.get_mut(i) {
+                    *f = fit;
+                }
+            }
+            None if self.fits.len() >= MAX_FITS => return Err(Error::Limit(format!("a model holds at most {MAX_FITS} fits"))),
+            None => self.fits.push(fit),
+        }
+        Ok(())
+    }
+
+    pub fn remove_fit(&mut self, name: &str) -> Result<BodyFit> {
+        let i = self.fits.iter().position(|f| f.name == name).ok_or_else(|| Error::NotFound(format!("fit `{name}`")))?;
+        Ok(self.fits.remove(i))
+    }
+}
+
+impl Model {
+    /// The bodies of the design taken out of the model (fork prototype, `geometry.body.remove`):
+    /// left out of every mesh, check and picture, as if they were not in the file.
+    pub fn removed_bodies(&self) -> &[String] {
+        &self.removed_bodies
+    }
+
+    /// Take `body` out of the model (nothing when it is out already).
+    pub fn remove_body(&mut self, body: &str) -> Result<()> {
+        if body.trim().is_empty() || body.len() > MAX_GEOMETRY_NAME_LEN {
+            return Err(Error::Invalid(format!("a body name is 1 to {MAX_GEOMETRY_NAME_LEN} bytes")));
+        }
+        if !self.removed_bodies.iter().any(|b| b == body) {
+            if self.removed_bodies.len() >= MAX_FITS {
+                return Err(Error::Limit(format!("a model takes out at most {MAX_FITS} bodies")));
+            }
+            self.removed_bodies.push(body.to_string());
+        }
+        Ok(())
+    }
+
+    /// Bring a body taken out back.
+    pub fn restore_body(&mut self, body: &str) -> Result<()> {
+        let i = self.removed_bodies.iter().position(|b| b == body).ok_or_else(|| Error::NotFound(format!("body `{body}` is not taken out")))?;
+        self.removed_bodies.remove(i);
+        Ok(())
+    }
+}
+
+/// Most body fits a model holds.
+pub const MAX_FITS: usize = 1000;
+/// Most faces one fit moves.
+pub const MAX_FIT_FACES: usize = 1000;
+
+/// A face of a body fit moved along its outward normal.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FaceOffset {
+    /// The face, by persistent name.
+    pub face: String,
+    /// How far it moves (a length).
+    pub distance: f64,
+}
+
+/// Two parts made to touch on the B-rep (fork prototype, `geometry.bodies.fit`): `body`'s faces
+/// moved onto `to` across a gap, and the overlap with `to` cut out of `body`; kept in the model and
+/// applied again whenever the design is opened.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BodyFit {
+    pub name: String,
+    /// The body that changes.
+    pub body: String,
+    /// The body it touches, unchanged.
+    pub to: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub offsets: Vec<FaceOffset>,
+    /// Whether the overlap with `to` is cut out of `body`.
+    #[serde(default)]
+    pub cut: bool,
 }

@@ -3,11 +3,14 @@
 mod block;
 pub(crate) mod bond_find;
 mod cells;
+#[cfg(test)]
+mod cleanup_census;
 mod contact;
 mod cyclic;
 pub(crate) mod datum;
 pub(crate) mod deck;
 mod defeature;
+mod defeature_remove;
 pub(crate) mod define;
 pub mod diagnostics;
 mod difference;
@@ -16,6 +19,7 @@ mod em_results;
 mod extrude;
 mod fatigue;
 pub(crate) mod file;
+mod fit;
 pub(crate) mod forms;
 mod geometry;
 mod hex;
@@ -136,16 +140,24 @@ pub static ALL: &[CommandSpec] = &[
     datum::PARTITION_SUPPRESS,
     datum::PARTITION_DELETE,
     virtual_faces::FACES_MERGE,
+    virtual_faces::FACES_MERGE_SAME_SURFACE,
     virtual_faces::FACES_MERGE_DELETE,
     virtual_faces::FACE_ABSORB,
+    virtual_faces::EDGE_COLLAPSE,
     virtual_faces::FACE_SPLIT,
     virtual_faces::FACE_SPLIT_DELETE,
     defeature::DEFEATURE,
     defeature::DEFEATURE_DELETE,
     defeature::DEFEATURE_PROPOSE,
+    defeature::DEFEATURE_RECOGNISE,
+    defeature_remove::DETAILS,
+    defeature_remove::REMOVE,
     midsurface::MIDSURFACE,
     midsurface::MIDSURFACE_DELETE,
     midsurface::MIDSURFACE_PROPOSE,
+    fit::FIT,
+    fit::REMOVE,
+    fit::RESTORE,
     stitch::STITCH,
     stitch::STITCH_DELETE,
     mesh::NODE_ADD,
@@ -158,6 +170,7 @@ pub static ALL: &[CommandSpec] = &[
     mesh::MEMBER_EXTRUDE,
     mesh::ELEMENT_REMOVE,
     replace::CLEAR,
+    replace::LEAVE_OUT,
     mesh::QUALITY,
     mesh::QUALITY_MARK,
     mesh::VERIFY,

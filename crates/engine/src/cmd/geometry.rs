@@ -592,7 +592,8 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
                 };
                 let small =
                     matches!(f.kind, Kind::SmallFace | Kind::SliverFace).then(|| f.faces.first().map(|n| (f.body.clone(), n.clone()))).flatten();
-                crate::view::GeometryMark { faces, path: f.path.clone(), polylines: f.polylines.clone(), at: f.at, small }
+                let short = (f.kind == Kind::ShortEdge).then(|| f.edge.clone().map(|e| (f.body.clone(), e))).flatten();
+                crate::view::GeometryMark { faces, path: f.path.clone(), polylines: f.polylines.clone(), at: f.at, small, short }
             })
             .collect();
         Arc::new(crate::view::GeometryMarks { design: Arc::downgrade(design), marks })
