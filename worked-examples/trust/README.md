@@ -19,6 +19,8 @@ line tool: `FC=target/ci/fieldcraft-cli python3 checks.py`, or `python3 checks.p
 8. Is the stress past yield, or can you see the part bend without magnifying it? Then a linear step is
    not enough.
 
+**Every case we know where the program is wrong and says nothing** is on [one page](silent.md), the most likely first, with what to do today.
+
 **And for a nonlinear step, six more** ([below](#nonlinear-steps-six-more-questions)): is all the load there, are the bolts still tight, does anything pass through, does the joint still hold, is the stress possible, and
 why did it stop?
 

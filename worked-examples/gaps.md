@@ -3,7 +3,7 @@
 Eight whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
 [stepped shaft](job-shaft/README.md), a [steel platform](job-platform/README.md) in beams and shells, a [post on a base plate](job-post/README.md) taken from a STEP assembly of
 three parts through cleanup, connection and a brick mesh, a [sheet-metal channel](job-channel/README.md) taken from a STEP solid
-to a quad shell mesh, and a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields. December 2026, FieldCraft develop 816c2382.
+to a quad shell mesh, a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields, a [bracket on a truck](job-truck/README.md) under vibration and shock, and an [arm between hot and cold](job-hot-arm/README.md). December 2026, FieldCraft develop 816c2382.
 
 **What can be signed today:** deflections, support forces, natural frequencies, stresses away from corners, and peak stresses in
 real fillets on a fine mesh. In the solid parts they agree with the hand calculation or published tables within about 2 %; in the
@@ -12,29 +12,36 @@ platform, a structure of thin plates, stresses within 8 %, sway and buckling wit
 **What cannot be signed from the program alone:** a weld, a fatigue life, a frame drawn with beams, and a joint that holds by friction (on develop it does not solve). The bracket, the shaft and the platform
 were each decided by a number worked out beside it.
 
-The gaps, the most important first:
+The gaps across all eight jobs, the most important first. Ranked by how likely a structural engineer is to meet it and by what it does: a wrong number nobody notices comes before a missing function. The full list of silent
+errors is on [its own page](trust/silent.md).
 
-| | Gap | Which job | Covered by |
-|---|---|---|---|
-| 1 | Fatigue at the root of a fillet weld. It decided the bracket, and nothing in the program hints at it | bracket | first step on the fork branch `claude/weld-root`, proposed on #1785 |
-| 2 | Fatigue life read in a sharp corner, where it falls with every finer mesh | bracket | #2227, PR 2234 |
-| 3 | Fatigue from loads that do not go up and down together, such as turning bending with a steady torque. The program picks the wrong place | shaft | #1723, PR 1893 |
-| 4 | Stress in beams. Beside shells the largest stress and the safety factor leave them out without a word: 38 MPa shown, 177 in the columns | platform | PR 1956 warns; the stresses themselves are still open |
-| 5 | Weld strength: stress in the throat | bracket, post | #2145, PR 2146 |
-| 6 | Fatigue at the weld toe | bracket, post | #1785, PR 1817 |
-| 7 | Load combinations with their factors | bracket | #1779, PR 1793 |
-| 8 | Buckling and second-order forces of frames with beams. *Buckling* refuses beams, so a frame has to be built from shells | platform | #694, the beam part has no pull request; #1308, PRs 1677 and 1683; #1307, PR 1682 |
-| 9 | Limits and use for every load case in one table: stress, deflection, slope, safety | all | #1783, PR 1807 |
-| 10 | Bolts with preload | bracket, post | #882, PR 1736, #1784, PR 1864 |
-| 11 | Press fits | shaft | #1780, PR 1799 |
-| 12 | A report made from the model | all | #1732, PR 1898 |
-| 13 | The force on a cut through the part | bracket | PR 2215 |
-| 14 | Fatigue data as standards and textbooks give them: stress range, partial factor, surface, size, notch | both | damage below the knee: #1901, PR 2096; the rest: a prototype on the fork branch `claude/fatigue-data`, not offered yet |
-| 15 | Beams with an offset. A stiffener under a plate loses three quarters of its stiffness | platform | #2259 (part of #1306), finished on the fork branch `claude/beam-offset`; the platform then agrees with its shell model within 2 % |
-| 16 | Critical speed with the gyroscopic effect | shaft | #1790, PR 1805 |
-| 17 | Buckling and section class rules of the standard | bracket, platform | no issue; an outline exists |
+| | Gap | What it does | Which job | Covered by |
+|---|---|---|---|---|
+| 1 | The default elements are far too stiff in bending | **wrong, silent** | all | PRs 2202, 2214 warn; #2210 asks for safer defaults |
+| 2 | Stress in beams. The largest stress and the safety factor leave them out: 38 MPa shown, 177 in the columns. Their moments are missing from the reactions too | **wrong, silent** | platform | PR 1956 warns and adds the moments; the stresses themselves are still open |
+| 3 | A shell's largest stress is that of its top face only | **wrong, silent** | platform, channel | #1937, PR 1940 |
+| 4 | A linear step goes past yield or bends far, and says nothing | **wrong, silent** | all | #2203, waits for the maintainers |
+| 5 | Contact with friction stops at load 0 in a tightened joint: 0 of 8 models solve on develop, 8 of 8 with our PRs | no result | bolt | PRs 2140, 2153, 2169, 2183 |
+| 6 | A nonlinear step says nothing when the tightening was left out, the joint slipped, or parts pass through each other | **wrong, silent** | bolt | #2274, waits for the maintainers |
+| 7 | Fatigue at the root of a fillet weld. It decided the bracket | not possible, no hint | bracket | first step on the fork branch `claude/weld-root`, proposed on #1785 |
+| 8 | Weld strength in the throat, and fatigue at the weld toe | by hand | bracket, post | #2145, PR 2146; #1785, PR 1817 |
+| 9 | Fatigue life read in a sharp corner | **wrong, silent** | bracket | PR 2234 |
+| 10 | A temperature left empty is 0 °C: a force 59 % too high | **wrong, silent** | hot arm | #2217, a question to the maintainers; PR 2218 for mixed materials |
+| 11 | Quad shell meshes cover bolt holes, and join ribs at only a few nodes | **wrong, silent** | channel | PRs 1563, 2200 |
+| 12 | Load combinations with their factors; limits and use for every load case in one table | by hand | all | #1779, PR 1793; #1783, PR 1807 |
+| 13 | Buckling and second-order forces of frames with beams. *Buckling* refuses beams, so a frame has to be built from shells | not possible | platform | #694, the beam part has no pull request; #1308, PRs 1677 and 1683; #1307, PR 1682 |
+| 14 | Random vibration: a table without its unit, or one that starts too high | **wrong, silent** | truck | PR 2100 |
+| 15 | Bolts tightened to a force, and their check | by hand | bracket, post, bolt | #882, PR 1736; #1784, PR 1864 |
+| 16 | Fatigue from loads that do not go up and down together. The program picks the wrong place | **wrong, silent** | shaft | #1723, PR 1893 |
+| 17 | Beams with an offset. A stiffener under a plate loses three quarters of its stiffness | wrong if drawn so | platform | #2259, finished on the fork branch `claude/beam-offset` |
+| 18 | A report made from the model | by hand | all | #1732, PR 1898 |
+| 19 | Fatigue data as standards give them: stress range, partial factor, surface, size, notch | by hand | bracket, shaft, truck | #1901, PR 2096; the rest: a prototype on the fork branch `claude/fatigue-data`, not offered yet |
+| 20 | Life under random vibration, the g a point feels, and shocks | by hand | truck | PRs 2036, 1748, 1744; #1309 |
+| 21 | Press fits; critical speed with the gyroscopic effect; the force on a cut through the part | by hand | shaft, bracket | #1780, PR 1799; #1790, PR 1805; PR 2215 |
+| 22 | Friction with large displacements in a tightened joint | no result | bolt | #2168: cause known, the cure is a choice for the maintainers |
+| 23 | Buckling and section class rules of the standard | by hand | bracket, platform | no issue; an outline exists |
 
-Nobody works on 17 (rules of the standard). Most of the distance is review and merging, not new work.
+Of the 23, only number 23 has nobody working on it. Ten are wrong numbers without a word, and each of them has an open pull request or a question waiting for the maintainers. Most of the distance is review and merging, not new work.
 
 **The meshing route** (from the post and channel jobs): import, check, absorb, mesh in bricks and join the parts all
 worked; from a sheet-metal solid to quad shells worked with one workaround. Every number agreed with the hand calculation.
