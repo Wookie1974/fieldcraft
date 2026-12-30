@@ -170,7 +170,9 @@ fn to_absorb(s: &Session, p: &Value) -> Result<Vec<(String, String)>> {
                 }
             }
             if faces.is_empty() {
-                return Err(EngineError::Params("`from_check`: the last geometry.check found no small or sliver face".into()));
+                return Err(EngineError::Params(
+                    "`from_check`: the last geometry.check found no small or sliver face, so there is nothing to absorb (a check at a larger element size flags more)".into(),
+                ));
             }
             Ok(faces)
         }
@@ -529,6 +531,9 @@ mod tests {
         assert!(!faces(&s).contains(&gone) && faces(&s).contains(&into));
         assert_eq!(faces(&s).len(), start.len() - before);
         assert_eq!(small_faces(&mut s), 0);
+        // After a check that ran and found nothing, absorbing from it says so; it does not ask for a check.
+        let again = s.execute("geometry.face.absorb", &json!({"from_check": true})).unwrap_err().to_string();
+        assert!(again.contains("found no small or sliver face") && !again.contains("first"), "{again}");
         s.execute("mesh.tet.generate", &json!({"size": 2})).unwrap();
         let c = s.model.classification();
         let used: BTreeSet<String> =

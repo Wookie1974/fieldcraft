@@ -568,7 +568,9 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
         Some(v) => v.as_bool().ok_or_else(|| EngineError::Params("`mark` must be true or false".into()))?,
     };
     let findings = check::check(&shapes, &options)?;
-    s.geometry_marks = s.design.as_ref().filter(|_| mark && !findings.is_empty()).map(|design| {
+    // A check that found nothing keeps an empty set of marks: nothing is drawn, and Absorb Faces from
+    // the check can say there was nothing to absorb rather than ask for a check that was run.
+    s.geometry_marks = s.design.as_ref().filter(|_| mark).map(|design| {
         let marks = findings
             .iter()
             .map(|f| {
