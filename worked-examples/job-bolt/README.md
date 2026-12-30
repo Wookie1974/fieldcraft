@@ -10,12 +10,15 @@ says so, the same with 52 of our open pull requests. AI-assisted. It shows a way
 | Check, design load 60 kN down and 30 kN sideways | Value | Limit | Use |
 |---|---|---|---|
 | Flange, bending open | 60 kN | 69 kN | **0.87** |
-| Bolt | 117 kN | 141 kN | 0.83 |
-| Slip between the flanges, while pulled | 30 kN | 48 kN | 0.63 |
+| Bolt: its share of the load and of the prying | 51 kN | 113 kN | 0.45 |
+| Slip between the flanges, while pulled | 30 kN | 38 kN | 0.78 |
 
 **The slip check rests on a friction of 0.3,** which needs blasted or specially coated faces. The client has to confirm them. With plain painted faces (0.2 or less) it would slip.
 
-**Not finished:** partial factors for slip, fatigue, the welds, and a bolt that is not in the middle of its hole.
+**Corrected on 30 December:** the bolt and slip limits stood here without the code's factor of 1.25, as 141 and 48 kN. The bolt row also compared the whole force in the bolt, 117 kN with the tightening in it, with a limit that is not meant for
+that. With the factor it would have read 1.04. The code counts the load and the prying only: 30 kN and at most 21 kN.
+
+**Not finished:** fatigue, the welds, and a bolt that is not in the middle of its hole.
 
 ![The hanger lifted by 3 mm](hanger.png)
 
@@ -37,7 +40,8 @@ This is specimen T-10-16-100 of a published test series, so the model can be com
 | Bolt force once the joint is open | equilibrium, exact: the bolt carries the whole load |
 | Slip load | Coulomb: friction × clamping force, exact |
 | Load curve of the hanger, its shape and its material | measured: Neutelers, Corman and Demonceau, [*Experimental and numerical investigation of T-stub plastic resistance*](https://orbi.uliege.be/handle/2268/330075), Nordic Steel 2024, Tables 1 to 3 and Figure 2 (test by Mărginean) |
-| Plastic limit by hand, 69 and 83 kN | EN 1993-1-8, mode 1, both methods, as quoted there (Equations 2 and 3); we did not have the standard itself open |
+| Plastic limit by hand, 69 and 83 kN | EN 1993-1-8, mode 1, both methods, as quoted there (Equations 2 and 3); **unchecked**, we did not have the standard itself open |
+| Limits of bolt and slip | 0.9 × 1,000 × 157 / 1.25 and 0.3 × 160 kN / 1.25: EN 1993-1-8, from memory, **unchecked** ([list](../code-values.md)) |
 
 The same paper shows a curve from another program. We did not use it.
 

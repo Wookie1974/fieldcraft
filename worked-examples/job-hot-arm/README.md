@@ -18,7 +18,7 @@ It shows a way of working; it does not replace a check by the engineer who signs
 
 **The client has to confirm:** 250 °C at the tank wall, 1 m from the tank's foot to the arm, still air in the room, and that both walls can take 8 tonnes in the bare version.
 
-**Not finished:** the welds, the bolts, heating up and cooling down many times, and steel properties at temperature. At 200 to 300 °C steel is 10 to 20 % less stiff (EN 1993-1-2), which lowers the force a little.
+**Not finished:** the welds, the bolts, heating up and cooling down many times, and steel properties at temperature. At 200 to 300 °C steel is 10 to 20 % less stiff (EN 1993-1-2, from memory, **unchecked**, see the [list](../code-values.md)), which lowers the force a little.
 
 ![Temperature in the bare arm](temperature.png)
 

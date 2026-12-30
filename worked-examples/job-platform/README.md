@@ -52,7 +52,10 @@ A deck of 3 × 2 m, 6 mm thick, on flat stiffeners 80 × 8 mm every 500 mm. Edge
 | When sway counts | critical factor below 10; from 3 up the sideways forces may be enlarged by 1 / (1 − 1/factor) | [SteelConstruction.info](https://www.steelconstruction.info/Allowing_for_the_effects_of_deformed_frame_geometry) |
 | Critical factor of a frame on hinged feet | exact, kh tan kh = 6 (I_beam / L) / (I_column / h) | Timoshenko and Gere, *Theory of Elastic Stability* |
 | Plate pressed in its own plane | σ = k π² E / (12 (1 − ν²)) (t/b)² | Bryan 1891 |
-| Section classes, reduced width, buckling curve c for cold-formed boxes, force with bending | EN 1993-1-1 and 1993-1-5 | **known to us, but no readable copy was open: check them before signing** |
+| Section classes, reduced width, buckling curve c for cold-formed boxes, force with bending | EN 1993-1-1 and 1993-1-5 | **unchecked, from memory: no readable copy was open** |
+| Yield 235 MPa, load factors 1.35 and 1.5 | EN 1993-1-1, EN 1990 | **unchecked, from memory** |
+
+The 0.93 of the columns turns into "not met" when one of these values is off by about 7 %. With the 100 mm columns we recommend it does not, even at 20 %. What each value decides: [list](../code-values.md).
 
 The columns' walls (17 times as wide as thick) and the stiffeners (10 times) are stocky. The deck is not: 83 times. It is pressed with 15 MPa at most, far below its buckling stress, so it
 still works with its whole width.

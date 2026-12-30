@@ -56,6 +56,8 @@ with our open PRs it does. With five results that look finished but are not.
 
 [How close is FieldCraft to professional use?](gaps.md) What could be signed, and the ranked list of what is missing.
 
+[Values from design codes that nobody has looked up yet](code-values.md): 24 values in one table, which conclusion hangs on each, and whether 10 or 20 % would change it. For one sitting with the standards on the desk.
+
 ## How to use them
 
 - **Build one by hand.** Seven examples have a section *Build it in the app*: nine to thirteen numbered

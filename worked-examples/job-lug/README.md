@@ -12,6 +12,7 @@
 | Strength: pin against plate, 191 kN | 362 kN | 0.53 | 0.53 |
 | Strength: plate beside the hole, 191 kN | 580 and 604 kN | 0.33 | 0.32 |
 | Steel left behind the pin | 40.5 and 38 mm | 42 mm | 44 mm |
+| In service: pin against plate, for a pin that is taken out, 128 kN | 145 kN | 0.88 | 0.88 |
 | In service: contact pressure, 128 kN | 862 MPa | **1,382 MPa, 1.6 times too much** | 757 MPa |
 | In service: yielding at the hole's edge | small | 2.9 % strain | 0.9 % strain |
 
@@ -30,9 +31,9 @@ factors are ours; the client's rules may ask for more.
 
 | Value | Source |
 |---|---|
-| Yield stress 345, strength 470 MPa for this thickness | EN 10025-2 |
-| Bearing, 1.5 t d f_y, and 0.6 t d f_y in service for a pin that is taken out | EN 1993-1-8, as printed in the open paper below |
-| Contact pressure, limit 2.5 f_y, and the steel needed round the hole | EN 1993-1-8, 3.13, from memory. The pressure formula is the exact one of Hertz, which we worked out again; look up the limit |
+| Yield stress 345, strength 470 MPa for this thickness | EN 10025-2, from memory, **unchecked** |
+| Bearing, 1.5 t d f_y, and 0.6 t d f_y in service for a pin that is taken out | EN 1993-1-8, as printed in the open paper below, **unchecked** |
+| Contact pressure, limit 2.5 f_y, and the steel needed round the hole | EN 1993-1-8, 3.13, from memory, **unchecked**. The pressure formula is the exact one of Hertz, which we worked out again; look up the limit ([list](../code-values.md)) |
 | A measured pin joint | Conde, Simões da Silva, Tankova, Simões and Abecasis, [*Design of pin connections between steel members*](https://oa.upm.es/85661/), J. Constr. Steel Res. 201 (2023) 107752 |
 
 ## Step 1: is the model right? A measured joint

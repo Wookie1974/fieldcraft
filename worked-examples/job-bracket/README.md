@@ -57,8 +57,9 @@ hook and its eye, corrosion, impact.
 | Weld toe of the cross plate, up to 50 mm long | category 80 | [TU Eindhoven](https://pure.tue.nl/ws/files/348032488/1-s2.0-S0142112323005042-main.pdf) |
 | Weld root of a loaded fillet weld, stress in the throat | category 36 | [Welding in the World](https://link.springer.com/content/pdf/10.1007/s40194-021-01237-6.pdf) |
 
-These sources quote the standard. We did not have the standard itself open: before signing, check each value
-in your own copy, and which edition the contract names (the 2005 editions are being replaced).
+**Unchecked: all of the above,** and from memory the strength of S355 (355 and 490 MPa) and the load factors 1.35 and 1.5. The sources quote the standard; we did not have the standard itself open.
+Before signing, check each value in your own copy, and which edition the contract names (the 2005 editions are being replaced). **The first to look up is the 490 MPa:** with 470 the flange welds are at
+1.01 in LC2 instead of 0.97, and that also concerns the lower flange, which keeps its fillet welds. What each value decides: [list](../code-values.md).
 
 ## The model
 

@@ -49,7 +49,8 @@ starts and stops, torsional vibration.
 | Shoulder fillet | factor 2.13 in bending, 1.54 in torsion | [Noda, Takase, Monda 1997](https://nao3886noda.sakura.ne.jp/thesis/pdf/773.pdf), Tables 4 and 5 |
 | Keyway in torsion | 2.25 straight part, 2.35 end, 3.39 upper edge of the end | measured by Fessler and others 1969, quoted in [Jordaan 2025](https://scielo.org.za/pdf/rd/v41/01.pdf) |
 
-The material standard and the textbook themselves were not open to us, only sources that quote them. Check these values in your own copies before signing.
+The material standard and the textbook themselves were not open to us, only sources that quote them. **Unchecked: the tensile strength and all three factors of the endurance limit.** 5 % less of any of them and the fatigue check of the shaft as drawn fails; with 53 and 64 mm it still
+holds with 20 % less. Check them in your own copies before signing ([list](../code-values.md)).
 The full stress factor is used for fatigue; steel feels a small radius a little less, so this is on the safe side.
 
 **A warning about the usual chart.** Most books and online calculators give the shoulder factor from Peterson's chart: 1.97

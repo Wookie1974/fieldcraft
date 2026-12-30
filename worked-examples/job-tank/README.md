@@ -5,7 +5,7 @@ It shows a way of working; it does not replace a check by the engineer who signs
 
 > **Not checked against the standard:** the wind round the tank follows EN 1993-4-1, Annex C, **written down from memory**. We found no open source that prints these factors. An
 > [open paper](https://eprints.whiterose.ac.uk/id/eprint/88202/) (Tsavdaridis and others, equation 3) prints another distribution for tanks, by Greiner. With it every conclusion stays the same, but the pull at the foot is a fifth higher, and this report now uses
-> that higher value. Look the factors up before anybody signs.
+> that higher value. Look the factors up before anybody signs: [list](../code-values.md).
 
 ## Result
 
@@ -36,12 +36,12 @@ A cylinder of S235, 10 m wide, 8 m high, 6 mm thick, open at the top, held at th
 | Value | Source |
 |---|---|
 | Wall full of water, with the bending at the foot | exact: Timoshenko and Woinowsky-Krieger, *Theory of Plates and Shells*, long cylinder with a clamped foot |
-| Buckling under even outside pressure, and the reduction to one half for normal workmanship | EN 1993-1-6 (2007), Annex D, as quoted in the open [thesis of Jääskeläinen, LUT University](https://lutpub.lut.fi/handle/10024/168660) |
-| Wind round a single tank | EN 1993-4-1, Annex C, from memory, see the note at the top. The factors give exactly 1.0 in front, as they should |
+| Buckling under even outside pressure, and the reduction to one half for normal workmanship | EN 1993-1-6 (2007), Annex D, as quoted in the open [thesis of Jääskeläinen, LUT University](https://lutpub.lut.fi/handle/10024/168660). **Unchecked** |
+| Wind round a single tank | EN 1993-4-1, Annex C, from memory, **unchecked**, see the note at the top. The factors give exactly 1.0 in front, as they should |
 | Extra suction inside an open tank, 0.6 | the same annex; this value we found confirmed in a search result |
 | Pull at the foot in the wind | exact for a thin shell: membrane theory |
 
-The needed load factor is 1.5 for the wind × 1.1 for the steel ÷ 0.5 for dents and tolerances = 3.3. The standard gives the 0.5 for even pressure; using it for wind is our choice.
+The needed load factor is 1.5 for the wind × 1.1 for the steel ÷ 0.5 for dents and tolerances = 3.3. The standard gives the 0.5 for even pressure; using it for wind is our choice. All three are **unchecked**. If the wind or the dents were 6 % kinder, the tank would pass without the ring; with the ring it passes even if they are 20 % worse.
 
 ## Step 1: full of water
 

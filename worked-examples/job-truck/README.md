@@ -37,6 +37,8 @@ An angle of 6061-T6, 160 mm wide, wall leg 120 mm, shelf 150 mm, inner radius 10
 | Damping | 3 % of critical, 1 and 5 % tried | our assumption |
 | Bolt holes | stress three times that beside them | the textbook value for a small hole in a pulled plate, on the safe side in bending |
 
+**Unchecked:** the yield stress of 276 MPa, from memory. The value a maker guarantees may be near 240; the shock is then at 0.62 instead of 0.54 ([list](../code-values.md)).
+
 ## Step 1: can the model be trusted?
 
 | | By hand or another way | FieldCraft |
