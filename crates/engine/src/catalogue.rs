@@ -349,6 +349,14 @@ pub static CATALOGUE: &[Capability] = &[
         &["geometry.partition.delete", "geometry.partition.suppress"],
     ),
     covering(
+        "mesh.cuts.suggest",
+        "Suggest Cuts",
+        Geometry,
+        "Reference",
+        "Planes that set each hole across the part's direction in a slab of its own, so every piece meshes in bricks; shown as datum planes to move or delete",
+        &["mesh.cuts.accept"],
+    ),
+    covering(
         "geometry.faces.merge",
         "Merge Faces",
         Geometry,

@@ -426,7 +426,7 @@ fn datum_create(s: &mut Session, p: &Value, kind: &str) -> Result<Value> {
     Ok(datum_json(name, s.model.datum(name).unwrap_or(&datum)))
 }
 
-fn datum_plane(s: &mut Session, p: &Value) -> Result<Value> {
+pub(super) fn datum_plane(s: &mut Session, p: &Value) -> Result<Value> {
     datum_create(s, p, "plane")
 }
 
@@ -583,7 +583,7 @@ fn thin_walls(s: &Session, design: &Design, name: &str, cells: &[String], point:
     Ok(out)
 }
 
-fn partition(s: &mut Session, p: &Value) -> Result<Value> {
+pub(super) fn partition(s: &mut Session, p: &Value) -> Result<Value> {
     let display = s.units().clone();
     let name = super::name(p)?.to_string();
     let datum: String = super::req(p, "datum")?;
