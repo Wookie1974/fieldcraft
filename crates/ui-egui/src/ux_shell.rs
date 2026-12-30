@@ -193,3 +193,21 @@ fn assembly_looks() {
         let _ = run(&mut app, "image", "view.image.save", json!({"path": format!("{dir}/a3-assembly-saved.png"), "size": [1600, 1000]}));
     }
 }
+
+/// Round 41: the messy bracket (`FC_STEP`) before and after Fit Bodies and Remove Body, in the
+/// window with Check Geometry's findings.
+#[test]
+#[ignore = "fork-only walkthrough"]
+fn cleanup_looks() {
+    let (Ok(dir), Ok(path)) = (std::env::var("FC_UX_DIR"), std::env::var("FC_STEP")) else { return };
+    let mut app = ModelApp::new(Session::default());
+    let _ = run(&mut app, "units", "model.units", json!({"system": "mm-t-s-N-MPa"}));
+    let _ = run(&mut app, "import", "geometry.open", json!({"path": path}));
+    let _ = run(&mut app, "check", "geometry.check", json!({}));
+    shot(&mut app, &dir, "c1-messy-checked");
+    let _ = run(&mut app, "fit bracket", "geometry.bodies.fit", json!({"body": "Bracket", "to": "Base"}));
+    let _ = run(&mut app, "fit rib", "geometry.bodies.fit", json!({"body": "Rib", "to": "Bracket"}));
+    let _ = run(&mut app, "remove", "geometry.body.remove", json!({"bodies": ["Bracket copy", "Bolt", "Speck"]}));
+    let _ = run(&mut app, "check", "geometry.check", json!({}));
+    shot(&mut app, &dir, "c2-fitted-checked");
+}
