@@ -1099,6 +1099,35 @@ fn body_sets_resolve_only_the_bodys_own_dimension_on_mixed_meshes() {
 /// An implicit dynamic step: it needs mass, warns when nothing loads or moves the model, refuses
 /// a prescribed motion (its boundary conditions hold at zero), keeps the sets it names from being
 /// deleted and follows them when they are renamed.
+/// A model warmed from 0 °C, what a reference temperature left out means, is told so; not one with a
+/// temperature of its own, without expansion, or in a step that heeds no temperatures.
+#[test]
+fn a_reference_temperature_of_zero_celsius_is_named() {
+    let said = |reference: f64, expansion: Option<f64>, procedure: Procedure| {
+        let mut m = defined();
+        let conductivity = Some(Directional::Isotropic(50.0));
+        let thermal =
+            Thermal { conductivity, expansion: expansion.map(Directional::Isotropic), reference_temperature: reference, ..Thermal::default() };
+        let steel = m.material("Steel").unwrap().clone();
+        m.replace_material("Steel", Material { thermal: Some(thermal), ..steel }).unwrap();
+        m.add_load("warm", Load::Temperature { target: Target::Set("all".into()), value: 373.15 }).unwrap();
+        let mut s = Step::new("Warm", procedure);
+        s.boundary_conditions.insert("clamp".into());
+        s.loads.insert("warm".into());
+        m.add_step(s, None).unwrap();
+        m.check().iter().map(ToString::to_string).filter(|t| t.contains("left out means")).collect::<Vec<_>>()
+    };
+    let left_out = Thermal::default().reference_temperature;
+    let one = said(left_out, Some(1.2e-5), Procedure::Static {});
+    assert!(one.len() == 1 && one[0].starts_with("warning: materials: `Steel` (0 °C) is taken as free of stress"), "{one:?}");
+    let frequency = Procedure::Frequency { modes: 2, min_hz: None, max_hz: None };
+    for (reference, expansion, procedure) in
+        [(293.15, Some(1.2e-5), Procedure::Static {}), (left_out, None, Procedure::Static {}), (left_out, Some(1.2e-5), frequency)]
+    {
+        assert_eq!(said(reference, expansion, procedure), Vec::<String>::new());
+    }
+}
+
 /// Two materials with different stress-free temperatures strain against each other at any one
 /// temperature: named, in the display unit, once temperatures strain the model; not when they
 /// agree, when only one of them expands, when the step heeds no temperatures, or when every node

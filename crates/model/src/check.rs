@@ -266,13 +266,19 @@ impl Model {
     /// Each material strains from its own stress-free temperature, so two that differ strain against
     /// each other at any one temperature, room temperature too: the first two such materials that one
     /// step warms, if any. Where every node starts at a given temperature, in the steps that take one,
-    /// that takes the materials' place.
+    /// that takes the materials' place. When none differ but all are at 0 °C, which is what a field left
+    /// empty means and seldom the temperature a part was built at, that is said.
     fn reference_temperatures(&self, resolved: &Resolved, shown: &crate::units::DisplaySystem) -> Option<String> {
         let started = self
             .nodes
             .keys()
             .all(|n| self.initial_fields.values().any(|f| matches!(f, crate::InitialField::Temperature { values, .. } if values.contains_key(n))));
-        self.steps.iter().find_map(|s| {
+        let named = |(m, t): (&str, f64)| {
+            let t = crate::units::Quantity::Temperature.format(t, shown).unwrap_or_else(|_| format!("{} K", crate::units::format_number(t)));
+            format!("`{m}` ({t})")
+        };
+        let mut at_zero = None;
+        let differ = self.steps.iter().find_map(|s| {
             // What the step strains with its temperatures: shells and beams never, trusses not in
             // explicit dynamics.
             let explicit = matches!(s.procedure, Procedure::ExplicitDynamic(_));
@@ -312,16 +318,25 @@ impl Model {
                 .filter_map(|m| self.materials.get(m).and_then(|x| x.thermal).filter(expands).map(|t| (m, t.reference_temperature)));
             let first = free.next()?;
             let differs = |a: f64, b: f64| (a - b).abs() > 1e-9 * a.abs().max(b.abs()); // unit-factors: round-off of a temperature
-            let other = free.find(|(_, t)| differs(*t, first.1))?;
-            let named = |(m, t): (&str, f64)| {
-                let t = crate::units::Quantity::Temperature.format(t, shown).unwrap_or_else(|_| format!("{} K", crate::units::format_number(t)));
-                format!("`{m}` ({t})")
+            let Some(other) = free.find(|(_, t)| differs(*t, first.1)) else {
+                if !differs(first.1, crate::units::CELSIUS_ZERO) {
+                    at_zero.get_or_insert(first.0);
+                }
+                return None;
             };
             Some(format!(
                 "{} and {} have different reference temperatures, so they strain against each other even when the whole part is at one temperature. Give them the same one, unless they were joined free of stress at different temperatures (left out it is 0 °C; the material library sets 20 °C)",
                 named(first),
                 named(other)
             ))
+        });
+        differ.or_else(|| {
+            at_zero.map(|m| {
+                format!(
+                    "{} is taken as free of stress at that temperature, which is also what a reference temperature left out means: a part built at 20 °C then strains by 20 K too much. Give the temperature at which it was built (the material library sets 20 °C)",
+                    named((m, crate::units::CELSIUS_ZERO))
+                )
+            })
         })
     }
 
