@@ -123,9 +123,9 @@ span, from **Midsurface**.
 |---|---|
 | Flanged pipe with bolt holes | bricks (extrusion), 1,778 elements, worst 0.54 |
 | Splined hub | bricks (extrusion), 2,758 elements, worst 0.49 |
-| Spoked pulley | tetrahedra after 252 s today; bricks in 0.5 s with #2092, and a quick refusal with #2226 |
-| Pipe tee | tetrahedra: holes or branches in more than one direction |
-| Lever with crossing holes | tetrahedra: the same |
+| Spoked pulley | tetrahedra after 252 s today; bricks in 0.5 s with #2092, and a quick refusal with #2226 | | **hex**, extruded · 0.68
+| Pipe tee | tetrahedra: holes or branches in more than one direction | | **hex**, through the wall · 0.39
+| Lever with crossing holes | tetrahedra: the same | | **hex**, 2 suggested cuts, one mesh · 0.51
 | Hollow shaft with a cross hole | tetrahedra: the same |
 
 Parts with features in more than one direction need splitting into blocks (**Partition**) first, by hand today;
@@ -215,29 +215,29 @@ PRs merged (1556 and 1557, 1563, 1984, 2092, 2109, 2150, 2219, 2226), and those 
 top (fork branch `claude/wedge15`, no PR until a maintainer answers on #2265). The script is `hex_census` on our fork
 branch `claude/hex-census`.
 
-| Part | Develop | With our open PRs | And the wedge15 prototype | Worst scaled Jacobian | What stops the bricks |
-|---|---|---|---|---|---|
-| L bracket with a hole in each leg | tets | tets | tets | 0.35 (tet10) | holes in two directions (#1265) |
-| L bracket with filleted corners | **hex** | **hex** | **hex** | 0.68 | |
-| Flange with hub and 6 bolt holes | **hex** | **hex** | **hex** | 0.44 | |
-| Flanged pipe end | **hex** | **hex** | **hex** | 0.46 | |
-| Stepped shaft | **hex** | **hex** | **hex** | 0.71 | |
-| Stepped shaft with a keyway | tets (91 s) | **hex** | **hex** | 0.78 | fixed by PR 2092 |
-| Stepped shaft with shoulder fillets | tets | tets | **hex** (87 % hex20, wedge15 and pyramid13 on the axis) | 0.14 (on the axis) | order 2 needs a 15-node wedge at the axis (#2265); our prototype adds it |
-| Shaft with a cross hole | tets | tets | tets | 0.36 (tet10) | a second direction (#1265) |
-| Bearing housing (bore across, bolt holes down) | tets | tets | tets | 0.35 (tet10) | a second direction (#1265) |
-| Housing with two ribs | **hex** | **hex** | **hex** | 1.00 | |
-| Ribbed plate with a boss | **hex** | **hex** | **hex** | 0.64 | |
-| Pipe tee | tets | tets | tets (**hex** by *Wall Hex Mesh*, below) | 0.35 (tet10); 0.39 (hex20 through the wall) | a branch (#1265) |
-| Clevis | **hex** | **hex** | **hex** | 0.64 | |
-| Plate with countersunk and blind holes | tets | tets | tets | 0.34 (tet10) | the countersink cones (#2265) |
-| Block with a filleted pocket | **hex** | **hex** | **hex** | 0.53 | |
-| Plate with a hole | **hex** | **hex** | **hex** | 0.64 | |
-| T bracket, holes in both directions | tets | tets | tets | 0.36 (tet10) | holes in two directions (#1265) |
-| Lever with crossing holes | tets | tets | tets | 0.36 (tet10) | holes in two directions (#1265) |
-| Spoked pulley | tets (1,256 s) | **hex** (0.8 s) | **hex** (0.8 s) | 0.68 | fixed by PR 2092 |
-| Angle with a gusset | **hex** | **hex** | **hex** | 0.67 | |
-| **All hex** | **10 of 20** | **12 of 20** | **13 of 20** | | |
+| Part | Develop | With our open PRs | And the wedge15 prototype | *Auto Hex*, all our prototypes (route · worst) | Worst scaled Jacobian | What stops the bricks |
+|---|---|---|---|---|---|---|
+| L bracket with a hole in each leg | tets | tets | tets | **hex**, 4 suggested cuts (pieces tied) · 0.57 | 0.35 (tet10) | holes in two directions (#1265) |
+| L bracket with filleted corners | **hex** | **hex** | **hex** | **hex**, extruded · 0.68 | 0.68 | |
+| Flange with hub and 6 bolt holes | **hex** | **hex** | **hex** | **hex**, extruded · 0.44 | 0.44 | |
+| Flanged pipe end | **hex** | **hex** | **hex** | **hex**, extruded · 0.46 | 0.46 | |
+| Stepped shaft | **hex** | **hex** | **hex** | **hex**, extruded · 0.71 | 0.71 | |
+| Stepped shaft with a keyway | tets (91 s) | **hex** | **hex** | **hex**, extruded · 0.78 | 0.78 | fixed by PR 2092 |
+| Stepped shaft with shoulder fillets | tets | tets | **hex** (87 % hex20, wedge15 and pyramid13 on the axis) | **hex**, revolved with wedge15 on the axis · 0.14 | 0.14 (on the axis) | order 2 needs a 15-node wedge at the axis (#2265); our prototype adds it |
+| Shaft with a cross hole | tets | tets | tets | tets: a hole through a round bar | 0.36 (tet10) | a second direction (#1265) |
+| Bearing housing (bore across, bolt holes down) | tets | tets | tets | **hex**, 2 suggested cuts, one mesh · 0.47 | 0.35 (tet10) | a second direction (#1265) |
+| Housing with two ribs | **hex** | **hex** | **hex** | **hex**, extruded · 1.00 | 1.00 | |
+| Ribbed plate with a boss | **hex** | **hex** | **hex** | **hex**, extruded · 0.64 | 0.64 | |
+| Pipe tee | tets | tets | tets (**hex** by *Wall Hex Mesh*, below) | **hex**, through the wall · 0.39 | 0.35 (tet10); 0.39 (hex20 through the wall) | a branch (#1265) |
+| Clevis | **hex** | **hex** | **hex** | **hex**, extruded · 0.64 | 0.64 | |
+| Plate with countersunk and blind holes | tets | tets | tets | tets: the countersink cones | 0.34 (tet10) | the countersink cones (#2265) |
+| Block with a filleted pocket | **hex** | **hex** | **hex** | **hex**, extruded · 0.53 | 0.53 | |
+| Plate with a hole | **hex** | **hex** | **hex** | **hex**, extruded · 0.64 | 0.64 | |
+| T bracket, holes in both directions | tets | tets | tets | **hex**, 6 suggested cuts (pieces tied) · 0.65 | 0.36 (tet10) | holes in two directions (#1265) |
+| Lever with crossing holes | tets | tets | tets | **hex**, 2 suggested cuts, one mesh · 0.51 | 0.36 (tet10) | holes in two directions (#1265) |
+| Spoked pulley | tets (1,256 s) | **hex** (0.8 s) | **hex** (0.8 s) | **hex**, extruded · 0.68 | 0.68 | fixed by PR 2092 |
+| Angle with a gusset | **hex** | **hex** | **hex** | **hex**, extruded · 0.67 | 0.67 | |
+| **All hex** | **10 of 20** | **12 of 20** | **13 of 20** | **18 of 20** | | |
 
 **What this means for you:**
 - **Most prismatic and turned parts are fine:** brackets with fillets, flanges, plain and keyed shafts, ribbed housings and
@@ -272,6 +272,26 @@ branch `claude/hex-census`.
   it and what to do. For example: "it revolves, but quadratic elements close on its axis into wedges, which have no
   15-node form yet; mesh it with linear elements (order 1): mostly bricks, with wedges and pyramids on the axis …".
   Before it, the message was a list of each method's reasons.
+
+### One button: Auto Hex
+
+**Rule.** You should not have to know which brick route fits. Our fork prototype *Auto Hex* (`mesh.hex.auto`, fork branch
+`claude/hex-auto`, stacked on our open meshing PRs and the three prototypes; no PR) tries, for each body in turn: the
+structured meshers (extrude, sweep, revolve with 15-node wedges on the axis, mapped), then suggested cuts that set cross
+holes apart, then a sweep through a thin wall, and else tetrahedra. It says in one sentence which route it took, or for
+tetrahedra why each route did not fit. On the 20 census parts it meshes 18 in bricks (13 structured, 4 by suggested
+cuts, 1 through the wall); the table above has the route for each part. Two examples of what it says:
+
+- Lever: "meshed in bricks: cut into 3 pieces by 2 suggested planes that set its cross holes apart, each piece swept,
+  the pieces sharing their nodes".
+- Shaft with a cross hole: "meshed in tetrahedra, as no brick route fits: no structured hex method fits this body: it has
+  holes, branches or curved faces running in more than one direction; cutting planes: the hole along x runs through a
+  round face along z: a slab of a round bar is curved across the hole and no plane makes it sweep (it needs a block
+  layout round the hole); through the wall: it is not a wall of even thickness".
+
+**Watch for:** on the L and T brackets the suggested cuts give bricks whose pieces are tied (glued by constraints), not
+one mesh; the cuts through the fillets' axes (JSwetz's PR 2074 makes those automatically) give one mesh. Bodies are
+meshed one by one, so two touching bodies are not joined by *Auto Hex* (use *Partitioned Mesh* for assemblies).
 
 ### Thin walls: pipes, elbows, tees and nozzles
 

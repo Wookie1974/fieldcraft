@@ -72,7 +72,7 @@ Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not
 | 5 | How many g a point feels | PR 1748 (from another contributor) |
 | 6 | The movement of a reference point, here the box, in *Random Vibration* | no issue |
 
-From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in hex?"): 12 of 20 all hex with our open PRs, 10 on develop, 13 with our wedge15 prototype on top.
+From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in hex?"): 12 of 20 all hex with our open PRs, 10 on develop, 13 with our wedge15 prototype on top, 18 with *Auto Hex* over all our prototypes (fork `claude/hex-auto`).
 
 | | Gap | Covered by |
 |---|---|---|
