@@ -463,6 +463,13 @@ pub static CATALOGUE: &[Capability] = &[
         &["mesh.hex.mapped", "mesh.hex.detect", "mesh.hex.extrude", "mesh.hex.sweep"],
     ).short("Hex"),
     ready(
+        "mesh.hex.auto",
+        "Auto Hex",
+        Mesh,
+        "Volume",
+        "Bricks by the first route that fits each body (structured, suggested cuts, through a thin wall), else tetrahedra, saying which and why",
+    ),
+    ready(
         "mesh.hex.wall",
         "Wall Hex Mesh",
         Mesh,
