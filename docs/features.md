@@ -6,7 +6,7 @@ Every entry is a toolbar button. **Ready** entries run their command; **coming s
 shown greyed with the roadmap milestone that brings them (ROADMAP.md). Scripts, the command line,
 the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 
-139 ready, 46 coming soon.
+140 ready, 46 coming soon.
 
 ## Geometry
 
@@ -29,6 +29,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Clean up | Defeature — Take small holes, fillets, chamfers and bosses out for meshing, from a proposal list with each one on or off | ready | `geometry.defeature`, `geometry.defeature.propose`, `geometry.defeature.recognise`, (`geometry.defeature.delete`) |
 | Clean up | Stitch — Close an imported surface's gaps under a tolerance: open points welded, T-junctions split | ready | `geometry.stitch`, (`geometry.stitch.delete`) |
 | Clean up | Fit Bodies — Make two parts that should touch touch: a small gap closed by moving the facing face, an overlap cut out, with the volume change said and a preview (fork prototype) | ready | `geometry.bodies.fit` |
+| Clean up | Remove Body — Take a duplicate or stray part out of the model: out of every mesh, check and picture, with what used it named; Restore Body brings it back (fork prototype) | ready | `geometry.body.remove`, `geometry.body.restore` |
 | Clean up | Midsurface — Turn a thin-walled solid into surfaces halfway through its walls for shell meshes, each with its thickness | ready | `geometry.midsurface`, `geometry.midsurface.propose`, (`geometry.midsurface.delete`) |
 | Parts | Instances — Part instances placed from SolidCraft occurrences | ready | `assembly.instance`, (`assembly.instance.rename`) |
 | Parts | Set from Instance — A named geometry set holding the bodies of one part instance, or of every instance of a component | ready | `assembly.instance.set` |

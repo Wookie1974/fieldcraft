@@ -47,6 +47,10 @@ pub struct Recognised {
     /// The chain it belongs to: the index in the list of its first member (its own index for a
     /// chamfer, a hole and a fillet that meets no other fillet tangentially).
     pub chain: usize,
+    /// A cylindrical fillet in an inside corner (the material outside its cylinder), where
+    /// stress gathers and taking it off leaves a sharp corner; `None` when not told (a torus or
+    /// sphere blend, a chamfer, a hole).
+    pub inside_corner: Option<bool>,
 }
 
 impl Shape {
@@ -94,7 +98,11 @@ impl Shape {
                 _ => None,
             };
             if let Some((category, size)) = found.filter(|(_, s)| s.is_finite() && *s > 0.0) {
-                out.push(Recognised { category, face: name, size, chain: out.len() });
+                let inside_corner = match surface {
+                    FaceSurface::Cylinder { origin, axis, .. } if category == "fillet" => Some(concave(&mesh, face, origin, axis)),
+                    _ => None,
+                };
+                out.push(Recognised { category, face: name, size, chain: out.len(), inside_corner });
                 faces.push(face);
             }
         }

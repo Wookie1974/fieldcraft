@@ -465,13 +465,14 @@ fn job_messy_bracket() {
     step(&mut s, "find small details on the bracket", "geometry.defeature.recognise", json!({"body": "Bracket"}));
     step(
         &mut s,
-        "remove the small fillets",
+        "remove the small fillets it proposes",
         "geometry.defeature.remove",
-        json!({"body": "Bracket", "size": 4, "details": false, "recognised": true, "below": {"fillet_radius": 1}}),
+        json!({"body": "Bracket", "size": 4, "details": false, "recognised": true}),
     );
+    step(&mut s, "remove the copy, the bolt and the speck", "geometry.body.remove", json!({"bodies": ["Bracket copy", "Bolt", "Speck"]}));
     let c = step(&mut s, "check again", "geometry.check", json!({}));
     println!("JOB    check counts {}", c["counts"]);
-    let m = step(&mut s, "mesh the parts that carry load", "mesh.cells", json!({"bodies": ["Base", "Bracket", "Rib"], "size": 4, "order": 2}));
+    let m = step(&mut s, "mesh the parts that carry load", "mesh.cells", json!({"size": 4, "order": 2}));
     println!("JOB    interfaces {} warnings {}", short(&m["interfaces"], 1200), m["warnings"]);
     step(
         &mut s,

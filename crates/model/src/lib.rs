@@ -313,6 +313,9 @@ pub struct Model {
     /// Body fits (fork prototype), in the order they apply.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     fits: Vec<BodyFit>,
+    /// Bodies of the design taken out of the model (fork prototype).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    removed_bodies: Vec<String>,
     /// Placed part instances from the design's occurrences.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     instances: Vec<PartInstance>,
@@ -407,6 +410,8 @@ struct ModelData {
     midsurfaces: Vec<Midsurface>,
     #[serde(default)]
     fits: Vec<BodyFit>,
+    #[serde(default)]
+    removed_bodies: Vec<String>,
     #[serde(default)]
     instances: Vec<PartInstance>,
     #[serde(default)]
@@ -553,6 +558,9 @@ impl TryFrom<ModelData> for Model {
         }
         for v in d.fits {
             m.set_fit(v)?;
+        }
+        for b in d.removed_bodies {
+            m.remove_body(&b)?;
         }
         if !d.instances.is_empty() {
             m.set_instances(d.instances)?;
@@ -716,6 +724,7 @@ impl Model {
             defeatures: self.defeatures.clone(),
             midsurfaces: self.midsurfaces.clone(),
             fits: self.fits.clone(),
+            removed_bodies: self.removed_bodies.clone(),
             instances: self.instances.clone(),
             fatigue: self.fatigue.clone(),
         }

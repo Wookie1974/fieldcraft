@@ -3815,6 +3815,7 @@ pub const MIDSURFACE: &[Field] = &[
     flag("review", "Walls to decide too").help("Without a list of walls: also build the ones Propose Midsurface says need a decision."),
 ];
 pub const MIDSURFACE_DELETE: &[Field] = existing!("Midsurface", C::Midsurface);
+pub const REMOVE_BODY: &[Field] = &[references("bodies", "Bodies", C::Body).help("The bodies to take out of the model, or to bring back.").req()];
 pub const FIT_BODIES: &[Field] = &[
     reference("body", "Body", C::Body).help("The part that changes: its faces move, or the overlap is cut out of it.").req(),
     reference("to", "To", C::Body).help("The part it should touch; it stays as it is.").req(),

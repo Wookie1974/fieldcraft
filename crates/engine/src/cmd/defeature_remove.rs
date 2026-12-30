@@ -150,6 +150,7 @@ fn details(s: &mut Session, p: &Value) -> Result<Value> {
 fn remove(s: &mut Session, p: &Value) -> Result<Value> {
     let body: String = super::req(p, "body")?;
     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
+    let mut recognised_warnings: Vec<String> = Vec::new();
     if let Some(given) = super::opt::<Vec<Vec<String>>>(p, "groups")? {
         groups.extend(given.into_iter().take(10_000).map(|g| ("given".to_string(), g)));
     }
@@ -159,6 +160,7 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
             params["below"] = below.clone();
         }
         let r = s.execute("geometry.defeature.recognise", &params)?;
+        recognised_warnings.extend(r["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string));
         let mut chains: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
         for x in r["recognised"].as_array().into_iter().flatten().filter(|x| x["proposed"] == true) {
             let (Some(face), Some(category)) = (x["face"].as_str(), x["category"].as_str()) else { continue };
@@ -174,7 +176,9 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
     if groups.is_empty() {
         return Err(EngineError::Params("nothing to remove: give `groups`, `details: true` (with `size`) or `recognised: true`".into()));
     }
-    let design = s.design.clone().ok_or_else(|| EngineError::Params("open a design first".into()))?;
+    // From the design before the model's body fits (they are applied again on top after), so the
+    // volumes said are the details' own.
+    let design = std::sync::Arc::new(s.design.as_deref().ok_or_else(|| EngineError::Params("open a design first".into()))?.unfitted());
     let measure = |d: &fieldcraft_geometry::Design| -> (f64, usize) {
         d.source_body(&body).map_or((f64::NAN, 0), |b| (b.measure().map_or(f64::NAN, |m| m.volume), b.faces().len()))
     };
@@ -218,6 +222,7 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
         "refused": refused,
         "volume": {"before": v0, "after": v1, "change_percent": 100.0 * (v1 - v0) / v0},
         "faces": {"before": n0, "after": n1},
+        "warnings": recognised_warnings,
     }))
 }
 

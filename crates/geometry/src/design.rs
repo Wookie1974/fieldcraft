@@ -57,7 +57,9 @@ pub struct Design {
 #[derive(Debug)]
 pub(crate) struct FitApplied {
     fits: Vec<fieldcraft_model::BodyFit>,
+    removed: Vec<String>,
     source: std::sync::Arc<Vec<Shape>>,
+    opened: std::sync::Arc<Vec<Shape>>,
     bodies: Vec<Shape>,
 }
 
@@ -434,10 +436,18 @@ impl Design {
     /// a body.
     pub fn with_overlap_cut(&self, body: &str, tool: &str) -> Result<std::result::Result<Design, String>> {
         let history = self.history.as_deref().ok_or_else(|| crate::Error::Invalid("the design has no feature timeline".into()))?;
+        let mut doc = history.doc.clone();
+        if let Err(why) = self.add_overlap_cut(&mut doc, body, tool)? {
+            return Ok(Err(why));
+        }
+        self.rebuilt_keeping(&doc, body)
+    }
+
+    /// The Combine (cut, tool kept) of [`Design::with_overlap_cut`], added to `doc`.
+    fn add_overlap_cut(&self, doc: &mut solidcraft_doc::Document, body: &str, tool: &str) -> Result<std::result::Result<(), String>> {
         if self.source_body(tool).is_none() {
             return Err(crate::Error::Invalid(format!("no body `{tool}`")));
         }
-        let mut doc = history.doc.clone();
         let kind = solidcraft_doc::FeatureKind::Combine {
             target: solidcraft_doc::BodyName::from(body.to_string()),
             tools: vec![solidcraft_doc::BodyName::from(tool.to_string())],
@@ -450,10 +460,7 @@ impl Design {
             offset_radius: None,
             placement: Vec::new(),
         };
-        if let Err(e) = doc.add_feature(kind, Some("Fit")) {
-            return Ok(Err(e.to_string()));
-        }
-        self.rebuilt_keeping(&doc, body)
+        Ok(doc.add_feature(kind, Some("Fit")).map(|_| ()).map_err(|e| e.to_string()))
     }
 
     /// Fork prototype (round 38, fitting bodies): `body`'s planar `faces` each moved along its
@@ -462,10 +469,19 @@ impl Design {
     /// closed. Each face is picked at the centre of one of its triangles.
     pub fn with_faces_offset(&self, body: &str, faces: &[(String, f64)]) -> Result<std::result::Result<Design, String>> {
         let history = self.history.as_deref().ok_or_else(|| crate::Error::Invalid("the design has no feature timeline".into()))?;
+        let mut doc = history.doc.clone();
+        if let Err(why) = self.add_faces_offset(&mut doc, body, faces)? {
+            return Ok(Err(why));
+        }
+        self.rebuilt_keeping(&doc, body)
+    }
+
+    /// The Offset Face features of [`Design::with_faces_offset`], added to `doc`, each face picked
+    /// on this design's `body`.
+    fn add_faces_offset(&self, doc: &mut solidcraft_doc::Document, body: &str, faces: &[(String, f64)]) -> Result<std::result::Result<(), String>> {
         let shape = self.source_body(body).ok_or_else(|| crate::Error::Invalid(format!("no body `{body}`")))?;
         let mesh = shape.tessellate(PICK_CHORD * shape.size()?)?;
         let names = shape.faces();
-        let mut doc = history.doc.clone();
         for (face, distance) in faces {
             let Some(index) = names.iter().position(|n| &n.name == face) else { return Ok(Err(format!("no face `{face}` on `{body}`"))) };
             let Some(t) = mesh.triangles.iter().zip(&mesh.tri_face).find(|(_, g)| **g as usize == index).map(|(t, _)| t) else {
@@ -482,13 +498,24 @@ impl Design {
                 return Ok(Err(e.to_string()));
             }
         }
-        self.rebuilt_keeping(&doc, body)
+        Ok(Ok(()))
+    }
+
+    /// Whether body fits or removals are applied ([`Design::fitted`]).
+    pub fn is_fitted(&self) -> bool {
+        self.fit.is_some()
     }
 
     /// The design without its body fits ([`Design::fitted`]): the source as it was before them.
     pub fn unfitted(&self) -> Design {
         match &self.fit {
-            Some(a) => Design { source: std::sync::Arc::clone(&a.source), bodies: a.bodies.clone(), fit: None, ..self.clone() },
+            Some(a) => Design {
+                source: std::sync::Arc::clone(&a.source),
+                opened: std::sync::Arc::clone(&a.opened),
+                bodies: a.bodies.clone(),
+                fit: None,
+                ..self.clone()
+            },
             None => self.clone(),
         }
     }
@@ -498,52 +525,63 @@ impl Design {
     /// features after the design's own, rebuilt once; the fitted bodies take the place of the
     /// source's. A fit that cannot be applied is listed in [`Design::errors`] (`fit <name>`), and
     /// the others still apply. The same fits again on the same design are not built twice.
-    pub fn fitted(&self, fits: &[fieldcraft_model::BodyFit]) -> Result<Design> {
+    /// Then the bodies `removed` (taken out of the model) are left out of the source.
+    pub fn fitted(&self, fits: &[fieldcraft_model::BodyFit], removed: &[String]) -> Result<Design> {
         let base = self.unfitted();
-        if fits.is_empty() {
+        if fits.is_empty() && removed.is_empty() {
             return Ok(base);
         }
-        if let Some(a) = self.fit.as_deref().filter(|a| a.fits == fits && std::sync::Arc::ptr_eq(&a.source, &base.source)) {
-            let _ = a;
+        if self.fit.as_deref().is_some_and(|a| a.fits == fits && a.removed == removed && std::sync::Arc::ptr_eq(&a.source, &base.source)) {
             return Ok(self.clone());
         }
         let mut out = base.clone();
-        out.fit =
-            Some(std::sync::Arc::new(FitApplied { fits: fits.to_vec(), source: std::sync::Arc::clone(&base.source), bodies: base.bodies.clone() }));
+        out.fit = Some(std::sync::Arc::new(FitApplied {
+            fits: fits.to_vec(),
+            removed: removed.to_vec(),
+            source: std::sync::Arc::clone(&base.source),
+            opened: std::sync::Arc::clone(&base.opened),
+            bodies: base.bodies.clone(),
+        }));
         let mut source: Vec<Shape> = base.source.as_ref().clone();
+        // One timeline for all the fits, in order, so fits of one body add up: each fit's faces
+        // are picked on the design as the fits before it left it.
+        let history = base.history.as_deref().ok_or_else(|| crate::Error::Invalid("the design has no feature timeline".into()))?;
+        let mut doc = history.doc.clone();
+        let mut current = Design { fit: None, ..base.clone() };
+        // `source_body` reads the bodies as opened: the fitted source stands for them.
         for f in fits {
             let offsets: Vec<(String, f64)> = f.offsets.iter().map(|o| (o.face.clone(), o.distance)).collect();
-            let step = |d: &Design| -> Result<std::result::Result<Design, String>> {
-                let mut d = d.clone();
-                if !offsets.is_empty() {
-                    match d.with_faces_offset(&f.body, &offsets)? {
-                        Ok(next) => d = next,
-                        Err(why) => return Ok(Err(why)),
-                    }
-                }
-                if f.cut {
-                    match d.with_overlap_cut(&f.body, &f.to)? {
-                        Ok(next) => d = next,
-                        Err(why) => return Ok(Err(why)),
-                    }
-                }
-                Ok(Ok(d))
+            let mut trial = doc.clone();
+            let mut added = if offsets.is_empty() { Ok(Ok(())) } else { current.add_faces_offset(&mut trial, &f.body, &offsets) };
+            if f.cut && matches!(added, Ok(Ok(()))) {
+                added = current.add_overlap_cut(&mut trial, &f.body, &f.to);
+            }
+            let built = match added {
+                Ok(Ok(())) => current.rebuilt_keeping(&trial, &f.body),
+                Ok(Err(why)) => Ok(Err(why)),
+                Err(e) => Err(e),
             };
-            // Each fit from the source as fitted so far, so fits of one body add up.
-            let current = Design { source: std::sync::Arc::new(source.clone()), fit: None, ..base.clone() };
-            match step(&current) {
+            match built {
                 Ok(Ok(d)) => {
-                    if let (Some(slot), Some(fitted)) = (source.iter_mut().find(|b| b.name == f.body), d.source_body(&f.body)) {
-                        *slot = fitted.clone();
+                    doc = trial;
+                    for b in source.iter_mut() {
+                        let fitted_here = fits.iter().any(|g| g.body == b.name);
+                        if let Some(shape) = d.source_body(&b.name).filter(|_| fitted_here) {
+                            *b = shape.clone();
+                        }
                     }
+                    let now = std::sync::Arc::new(source.clone());
+                    current = Design { source: std::sync::Arc::clone(&now), opened: now, fit: None, ..base.clone() };
                 }
                 Ok(Err(message)) => out.errors.push(FeatureError { feature: format!("fit {}", f.name), message, bodies: vec![f.body.clone()] }),
                 Err(e @ crate::Error::Model(_)) => return Err(e),
                 Err(e) => out.errors.push(FeatureError { feature: format!("fit {}", f.name), message: e.to_string(), bodies: vec![f.body.clone()] }),
             }
         }
+        source.retain(|b| !removed.contains(&b.name));
         out.bodies = source.clone();
         out.source = std::sync::Arc::new(source);
+        out.opened = std::sync::Arc::clone(&out.source);
         Ok(out)
     }
 

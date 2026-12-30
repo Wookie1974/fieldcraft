@@ -151,6 +151,8 @@ pub const ALIASES: &[(&str, &str, &str)] = &[
     ("model.section.compute", "compute", ACCENT),
     // Two parts made to touch: SolidCraft's Align.
     ("geometry.bodies.fit", "align", ACCENT),
+    // A part taken out of the model: SolidCraft's Suppress.
+    ("geometry.body.remove", "suppress", ACCENT),
     // Time stepping, until an implicit dynamic icon of FieldCraft's own is drawn in the icon library.
     ("model.step.implicit_dynamic", "timeline_play", ACCENT),
     ("solve.implicit_dynamic", "timeline_play", ACCENT),

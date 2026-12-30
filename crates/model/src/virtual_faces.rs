@@ -449,6 +449,35 @@ impl Model {
     }
 }
 
+impl Model {
+    /// The bodies of the design taken out of the model (fork prototype, `geometry.body.remove`):
+    /// left out of every mesh, check and picture, as if they were not in the file.
+    pub fn removed_bodies(&self) -> &[String] {
+        &self.removed_bodies
+    }
+
+    /// Take `body` out of the model (nothing when it is out already).
+    pub fn remove_body(&mut self, body: &str) -> Result<()> {
+        if body.trim().is_empty() || body.len() > MAX_GEOMETRY_NAME_LEN {
+            return Err(Error::Invalid(format!("a body name is 1 to {MAX_GEOMETRY_NAME_LEN} bytes")));
+        }
+        if !self.removed_bodies.iter().any(|b| b == body) {
+            if self.removed_bodies.len() >= MAX_FITS {
+                return Err(Error::Limit(format!("a model takes out at most {MAX_FITS} bodies")));
+            }
+            self.removed_bodies.push(body.to_string());
+        }
+        Ok(())
+    }
+
+    /// Bring a body taken out back.
+    pub fn restore_body(&mut self, body: &str) -> Result<()> {
+        let i = self.removed_bodies.iter().position(|b| b == body).ok_or_else(|| Error::NotFound(format!("body `{body}` is not taken out")))?;
+        self.removed_bodies.remove(i);
+        Ok(())
+    }
+}
+
 /// Most body fits a model holds.
 pub const MAX_FITS: usize = 1000;
 /// Most faces one fit moves.

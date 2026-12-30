@@ -156,6 +156,8 @@ pub static ALL: &[CommandSpec] = &[
     midsurface::MIDSURFACE_DELETE,
     midsurface::MIDSURFACE_PROPOSE,
     fit::FIT,
+    fit::REMOVE,
+    fit::RESTORE,
     stitch::STITCH,
     stitch::STITCH_DELETE,
     mesh::NODE_ADD,

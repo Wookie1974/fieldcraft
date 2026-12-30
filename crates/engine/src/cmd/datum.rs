@@ -499,7 +499,7 @@ pub(crate) fn partitioned(design: &Design, model: &Model) -> Result<Design> {
             ..f.clone()
         })
         .collect();
-    let design = design.fitted(&fits)?;
+    let design = design.fitted(&fits, model.removed_bodies())?;
     merges.extend(model.face_merges().iter().map(|m| Merge {
         name: m.name.clone(),
         body: m.body.clone(),

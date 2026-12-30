@@ -152,7 +152,7 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// Size thresholds of a proposal (mm).
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, Clone, Copy)]
 #[serde(deny_unknown_fields)]
 struct Below {
     hole_diameter: Option<f64>,
@@ -189,9 +189,18 @@ fn recognise(s: &mut Session, p: &Value) -> Result<Value> {
         .body(&body)
         .ok_or_else(|| EngineError::Params(format!("the open design has no body `{}`", body.chars().take(200).collect::<String>())))?;
     let found = shape.recognise()?;
+    // Without a fillet limit, one from the part: fillets narrower than half the default element
+    // size (the tet mesher's, a twentieth-odd of the body's diagonal) are below what a mesh of that
+    // size resolves; those in inside corners are left, as stress gathers there.
+    let given_fillet = below.fillet_radius.is_some();
+    let suggested = 0.5 * shape.size()? / fieldcraft_mesh::tet::DEFAULT_ELEMENTS_ACROSS;
+    let below = Below { fillet_radius: below.fillet_radius.or(Some(suggested)), ..below };
+    let mut warnings: Vec<String> = Vec::new();
     // A chain of fillets is proposed whole or not at all: only when every round in it is below
-    // the threshold.
-    let small = |r: &fieldcraft_geometry::recognise::Recognised| below.of(r.category).is_some_and(|t| r.size < t);
+    // the threshold, and, with the suggested limit, none of it in an inside corner.
+    let small = |r: &fieldcraft_geometry::recognise::Recognised| {
+        below.of(r.category).is_some_and(|t| r.size < t) && (given_fillet || r.category != "fillet" || r.inside_corner != Some(true))
+    };
     let chain_small: BTreeMap<usize, bool> = found.iter().fold(BTreeMap::new(), |mut m, r| {
         *m.entry(r.chain).or_insert(true) &= small(r);
         m
@@ -205,6 +214,21 @@ fn recognise(s: &mut Session, p: &Value) -> Result<Value> {
         }
         let chain = found.get(r.chain).map_or(r.face.clone(), |c| c.face.clone());
         let mut entry = json!({"category": r.category, "face": r.face, "size": r.size, "chain": chain, "proposed": proposed});
+        if let Some(inside) = r.inside_corner {
+            entry["inside_corner"] = json!(inside);
+        }
+        if inside_kept(r, given_fillet, &below) {
+            entry["kept"] = json!(
+                "an inside corner, where stress gathers: taking the fillet off leaves a sharp corner whose stress grows as the mesh gets finer; give a `below` fillet radius to take it off anyway"
+            );
+        }
+        if proposed && given_fillet && r.inside_corner == Some(true) {
+            warnings.push(format!(
+                "fillet `{}` (radius {}) is in an inside corner, where stress gathers: taking it off leaves a sharp corner whose stress grows as the mesh gets finer; keep it where the stress there matters",
+                r.face,
+                crate::units::shown_length(s, r.size)
+            ));
+        }
         if small(r) && !proposed {
             entry["held"] = json!("it continues a larger round of its chain, which stays: the chain comes off whole or not at all");
         }
@@ -233,7 +257,18 @@ fn recognise(s: &mut Session, p: &Value) -> Result<Value> {
         count("hole"),
         proposal.len()
     );
-    Ok(json!({"body": body, "recognised": recognised, "proposal": proposal, "summary": summary}))
+    let mut out = json!({"body": body, "recognised": recognised, "proposal": proposal, "summary": summary, "warnings": warnings});
+    if !given_fillet {
+        out["suggested_below"] =
+            json!({"fillet_radius": suggested, "why": "half the default element size: a mesh of that size does not resolve a narrower fillet"});
+    }
+    Ok(out)
+}
+
+/// Whether `r`, a fillet under the limit in an inside corner, was kept back because the limit was
+/// the suggested one.
+fn inside_kept(r: &fieldcraft_geometry::recognise::Recognised, given_fillet: bool, below: &Below) -> bool {
+    !given_fillet && r.category == "fillet" && r.inside_corner == Some(true) && below.fillet_radius.is_some_and(|t| r.size < t)
 }
 
 fn propose(s: &mut Session, p: &Value) -> Result<Value> {
@@ -495,6 +530,29 @@ mod tests {
 
     /// The bracket's 6 mm fillet is proposed below 8 mm, defeatured back to a sharp corner and
     /// meshed; its holes stay.
+    /// Without a limit, small fillets on outside edges are proposed at a size from the part,
+    /// one in an inside corner is kept and says why; with a limit given it is proposed too, with
+    /// a warning.
+    #[test]
+    fn a_small_fillet_in_an_inside_corner_is_kept_unless_asked() {
+        let (_dir, mut s) = super::super::datum::tests::scripted(json!([
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 60, "width": 40, "height": 10, "body_name": "L"}},
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 10, "width": 40, "height": 60, "operation": "join", "targets": ["L"]}},
+            {"command": "solid.fillet", "params": {"edges": [[10, 20, 10]], "radius": 0.5}},
+            {"command": "solid.fillet", "params": {"edges": [[0, 20, 60]], "radius": 0.5}},
+        ]));
+        let r = s.execute("geometry.defeature.recognise", &json!({"body": "L"})).unwrap();
+        let fillets: Vec<&serde_json::Value> = r["recognised"].as_array().unwrap().iter().filter(|x| x["category"] == "fillet").collect();
+        let inside: Vec<_> = fillets.iter().filter(|x| x["inside_corner"] == true).collect();
+        let outside: Vec<_> = fillets.iter().filter(|x| x["inside_corner"] == false).collect();
+        assert_eq!((inside.len(), outside.len()), (1, 1), "{r}");
+        assert!(outside[0]["proposed"] == true && inside[0]["proposed"] == false && inside[0]["kept"].is_string(), "{r}");
+        assert!(r["suggested_below"]["fillet_radius"].as_f64().unwrap() > 0.5, "{r}");
+        let r = s.execute("geometry.defeature.recognise", &json!({"body": "L", "below": {"fillet_radius": 1}})).unwrap();
+        assert_eq!(r["proposal"].as_array().map(Vec::len), Some(2), "{r}");
+        assert!(r["warnings"].to_string().contains("inside corner"), "{r}");
+    }
+
     #[test]
     fn a_bracket_is_meshed_with_its_small_fillet_defeatured() {
         let (_dir, mut s) = super::super::datum::tests::scripted(json!([

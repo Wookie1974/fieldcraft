@@ -24,6 +24,80 @@ pub const FIT: CommandSpec = CommandSpec {
     run: fit,
 };
 
+pub const REMOVE: CommandSpec = CommandSpec {
+    id: "geometry.body.remove",
+    label: "Remove Body",
+    params: r#"{"bodies": ["Bracket copy"]} — takes bodies of the design out of the model (fork prototype): a duplicate, a stray speck, a part the analysis does not need. They are left out of every mesh, check and picture as if they were not in the file, kept so in the model (saved with it, applied again on opening); their meshes go, and they leave every set as Leave Out does. Replies `removed`, `used_by` (what named them: the sets changed, the sets left empty and kept because a definition still uses them, with those definitions, and the sections removed with an empty set) and `stale_sets`. geometry.body.restore brings them back; one undo step"#,
+    form: Some(super::forms::REMOVE_BODY),
+    kind: CommandKind::Model,
+    requires: &[Requirement::Design],
+    run: remove,
+};
+
+pub const RESTORE: CommandSpec = CommandSpec {
+    id: "geometry.body.restore",
+    label: "Restore Body",
+    params: r#"{"bodies": ["Bracket copy"]} — brings bodies taken out with geometry.body.remove back into the model (fork prototype); they are unmeshed and in no set. One undo step"#,
+    form: Some(super::forms::REMOVE_BODY),
+    kind: CommandKind::Model,
+    requires: &[Requirement::Design],
+    run: restore,
+};
+
+fn remove(s: &mut Session, p: &Value) -> Result<Value> {
+    let bodies: Vec<String> = super::req(p, "bodies")?;
+    if bodies.is_empty() {
+        return Err(EngineError::invalid("bodies", "one body at least"));
+    }
+    let design = s.design.clone().ok_or_else(|| EngineError::Params("open a design first".into()))?;
+    for b in &bodies {
+        if design.source_body(b).is_none() {
+            return Err(EngineError::Params(format!("the open design has no body `{b}`")));
+        }
+    }
+    // What named them: their meshes and sets go as Leave Out takes them (a body never meshed has
+    // nothing to clear, but its sets still name it by geometry).
+    let mut used_by = json!({});
+    let leave = crate::find_command("model.body.leave_out").ok_or_else(|| EngineError::Params("no model.body.leave_out".into()))?;
+    match (leave.run)(s, &json!({"bodies": bodies})) {
+        Ok(r) => {
+            for k in ["sets_changed", "sets_removed", "sections_removed", "kept"] {
+                used_by[k] = r[k].clone();
+            }
+        }
+        Err(e) if e.to_string().starts_with("no mesh on") => {
+            let named: Vec<String> =
+                s.model.sets().iter().filter(|(_, x)| x.geometry.iter().any(|g| bodies.contains(&g.body))).map(|(n, _)| n.clone()).collect();
+            for name in &named {
+                if let Some(mut set) = s.model.set(name).cloned() {
+                    set.geometry.retain(|g| !bodies.contains(&g.body));
+                    if set.geometry.is_empty() && set.nodes.is_empty() && set.elements.is_empty() && set.faces.is_empty() && set.edges.is_empty() {
+                        used_by["kept"] = json!(named);
+                        continue;
+                    }
+                    s.model.replace_set(name, set)?;
+                }
+            }
+            used_by["sets_changed"] = json!(named);
+        }
+        Err(e) => return Err(e),
+    }
+    for b in &bodies {
+        s.model.remove_body(b)?;
+    }
+    let reply = json!({"removed": bodies, "used_by": used_by});
+    super::virtual_faces::reapply(s, &[], &bodies, reply)
+}
+
+fn restore(s: &mut Session, p: &Value) -> Result<Value> {
+    let bodies: Vec<String> = super::req(p, "bodies")?;
+    for b in &bodies {
+        s.model.restore_body(b)?;
+    }
+    let reply = json!({"restored": bodies});
+    super::virtual_faces::reapply(s, &[], &[], reply)
+}
+
 /// Planar within this: every triangle's normal within this of the face's mean (1 − cos).
 const PLANAR: f64 = 1e-9; // unit-factors: a cosine difference
 /// An overlap within this fraction of the body's volume is the whole body.
@@ -286,6 +360,69 @@ mod tests {
         assert!((volume(&again, "Block") - block - 120.0).abs() < 1e-3, "the gap is closed again on opening");
         let c = again.execute("geometry.check", &json!({})).unwrap();
         assert_eq!(c["counts"]["interference"], 0, "{c}");
+    }
+
+    /// Two fits of one body add up: the block closed onto the base below it, then onto a wall
+    /// 0.2 mm beside it; both are in the block, and kept on opening.
+    #[test]
+    fn a_second_fit_on_the_same_body_adds_to_the_first() {
+        let (d, mut s) = opened(json!([
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 100, "width": 60, "height": 10, "body_name": "Base"}},
+            {"command": "solid.box", "params": {"corner": [40, 0, 10.1], "length": 20, "width": 60, "height": 40, "body_name": "Block"}},
+            {"command": "solid.box", "params": {"corner": [60.2, 0, 10], "length": 10, "width": 60, "height": 40, "body_name": "Wall"}},
+        ]));
+        let block = volume(&s, "Block");
+        s.execute("geometry.bodies.fit", &json!({"body": "Block", "to": "Base"})).unwrap();
+        let r = s.execute("geometry.bodies.fit", &json!({"body": "Block", "to": "Wall"})).unwrap();
+        assert_eq!(r["name"], "Fit2", "{r}");
+        // +0.1 × 20 × 60 below, then +0.2 × 60 × 40.1 (the block's side after the first fit).
+        let expected = block + 120.0 + 0.2 * 60.0 * 40.1;
+        assert!((volume(&s, "Block") - expected).abs() < 1e-3, "{} vs {expected}", volume(&s, "Block"));
+        let path = d.path().join("two.fieldcraft");
+        s.execute("file.save", &json!({"path": path.to_str().unwrap()})).unwrap();
+        let mut again = crate::Session::default();
+        again.execute("file.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+        assert!((volume(&again, "Block") - expected).abs() < 1e-3, "both fits again on opening");
+    }
+
+    /// A duplicate is taken out: gone from the design and the check, its set left with the
+    /// others' geometry, kept out on opening; restore brings it back, and so does undo.
+    #[test]
+    fn a_duplicate_is_removed_and_restored() {
+        let (d, mut s) = opened(json!([
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 100, "width": 60, "height": 10, "body_name": "Base"}},
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 100, "width": 60, "height": 10, "body_name": "Copy"}},
+        ]));
+        s.execute("model.set.create", &json!({"name": "all", "geometry": [{"body": "Base"}, {"body": "Copy"}]})).unwrap();
+        let r = s.execute("geometry.body.remove", &json!({"bodies": ["Copy"]})).unwrap();
+        assert_eq!(r["used_by"]["sets_changed"], json!(["all"]), "{r}");
+        assert!(s.design.as_ref().unwrap().body("Copy").is_none());
+        assert_eq!(s.model.set("all").unwrap().geometry.len(), 1);
+        let c = s.execute("geometry.check", &json!({})).unwrap();
+        assert_eq!(c["counts"]["interference"], 0, "{c}");
+        let path = d.path().join("removed.fieldcraft");
+        s.execute("file.save", &json!({"path": path.to_str().unwrap()})).unwrap();
+        let mut again = crate::Session::default();
+        again.execute("file.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+        assert!(again.design.as_ref().unwrap().body("Copy").is_none(), "still out on opening");
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert!(s.design.as_ref().unwrap().body("Copy").is_some(), "undo brings it back");
+        s.execute("edit.redo", &json!({})).unwrap();
+        s.execute("geometry.body.restore", &json!({"bodies": ["Copy"]})).unwrap();
+        assert!(s.design.as_ref().unwrap().body("Copy").is_some(), "restore brings it back");
+    }
+
+    /// The design without its fits is the one before them, and a detail removed after a fit
+    /// keeps the fit.
+    #[test]
+    fn a_fit_stays_under_a_later_detail_removal() {
+        let (_d, mut s) = opened(plate_and_block(9.8));
+        let block = volume(&s, "Block");
+        s.execute("geometry.bodies.fit", &json!({"body": "Block", "to": "Base"})).unwrap();
+        let unfitted = s.design.as_deref().unwrap().unfitted();
+        assert!((unfitted.source_body("Block").unwrap().measure().unwrap().volume - block).abs() < 1e-6);
+        s.execute("geometry.defeature.remove", &json!({"body": "Base", "groups": [["F1:face:0"]]})).ok();
+        assert!((volume(&s, "Block") - (block - 240.0)).abs() < 1e-3, "the fit is still there");
     }
 
     /// A 0.2 mm overlap: cut out of the block (240 mm³ less), the plate unchanged, no overlap left.

@@ -406,6 +406,15 @@ pub static CATALOGUE: &[Capability] = &[
         "Make two parts that should touch touch: a small gap closed by moving the facing face, an overlap cut out, with the volume change said and a preview (fork prototype)",
     )
     .short("Fit"),
+    ready_more(
+        "geometry.body.remove",
+        "Remove Body",
+        Geometry,
+        "Clean up",
+        "Take a duplicate or stray part out of the model: out of every mesh, check and picture, with what used it named; Restore Body brings it back (fork prototype)",
+        &["geometry.body.restore"],
+    )
+    .short("Remove"),
     // Propose lists the walls first, the clear ones and those to decide.
     Capability {
         more: &["geometry.midsurface.propose"],
