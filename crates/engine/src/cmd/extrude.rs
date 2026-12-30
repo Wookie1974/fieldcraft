@@ -426,7 +426,7 @@ pub(super) fn preview(s: &Session, p: &Value) -> Result<Preview> {
     Ok(Preview { nodes: x.section.nodes, quads: x.section.quads, ends: plan.ends, fractions: plan.fractions })
 }
 
-fn hex_extrude(s: &mut Session, p: &Value) -> Result<Value> {
+pub(super) fn hex_extrude(s: &mut Session, p: &Value) -> Result<Value> {
     let p = &super::sizes::sized(s, p);
     let x = setup(s, p)?;
     let m = extrude_to_surface(&x.spec(), &x.faces).map_err(|e| EngineError::of_body(&x.body, e))?;

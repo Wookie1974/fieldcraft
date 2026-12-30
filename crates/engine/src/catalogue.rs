@@ -463,6 +463,13 @@ pub static CATALOGUE: &[Capability] = &[
         &["mesh.hex.mapped", "mesh.hex.detect", "mesh.hex.extrude", "mesh.hex.sweep"],
     ).short("Hex"),
     ready(
+        "mesh.hex.wall",
+        "Wall Hex Mesh",
+        Mesh,
+        "Volume",
+        "Bricks through a thin wall (pipes, elbows, tees, nozzles, thin housings): the outer skin's quadrilaterals swept onto the inner skin",
+    ),
+    ready(
         "mesh.tet.generate",
         "Tet Mesh",
         Mesh,
