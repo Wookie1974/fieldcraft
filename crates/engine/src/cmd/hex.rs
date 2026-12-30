@@ -2469,6 +2469,114 @@ mod coverage {
         }
     }
 
+    /// Thin walls (30 Dec): tip deflection of three cantilevers against beam theory, with 1, 2 and
+    /// 3 hex8 elements through the wall, full integration and incompatible modes, and hex20.
+    #[test]
+    #[ignore = "fork-only study"]
+    fn thin_walls_through_the_thickness() {
+        let (e, nu): (f64, f64) = (210000.0, 0.3);
+        let g = e / (2.0 * (1.0 + nu));
+        // (name, script, wall, direction of the sweep, held end [axis, at], tip [axis, at], load, reference)
+        let plate_i = 40.0 * 4f64.powi(3) / 12.0;
+        let box_i = (60f64.powi(4) - 54f64.powi(4)) / 12.0;
+        let pipe_i = std::f64::consts::PI * (20f64.powi(4) - 16f64.powi(4)) / 4.0;
+        let cases: Vec<(&str, Value, f64, [f64; 3], (usize, f64), (usize, f64), [f64; 3], f64)> = vec![
+            (
+                "plate 200 x 40 x 4",
+                json!([{"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 200, "width": 40, "height": 4, "body_name": "Part"}}]),
+                4.0,
+                [0.0, 0.0, 1.0],
+                (0, 0.0),
+                (0, 200.0),
+                [0.0, 0.0, -100.0],
+                100.0 * 200f64.powi(3) / (3.0 * e * plate_i) + 100.0 * 200.0 / (5.0 / 6.0 * g * 160.0),
+            ),
+            (
+                "box 60 x 60 x 3, 300 long",
+                json!([
+                    {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 300, "width": 60, "height": 60, "body_name": "Part"}},
+                    {"command": "solid.shell", "params": {"faces": [[0, 30, 30], [300, 30, 30]], "thickness": 3, "body": "Part"}}
+                ]),
+                3.0,
+                [1.0, 0.0, 0.0],
+                (0, 0.0),
+                (0, 300.0),
+                [0.0, 0.0, -1000.0],
+                1000.0 * 300f64.powi(3) / (3.0 * e * box_i) + 1000.0 * 300.0 / (g * 2.0 * 54.0 * 3.0),
+            ),
+            (
+                "pipe 40 x 4 on a flange",
+                json!([
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, 0], "radius": 40, "height": 8, "body_name": "Part"}},
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, 8], "radius": 20, "height": 92, "operation": "join", "targets": ["Part"]}},
+                    {"command": "solid.cylinder", "params": {"base": [0, 0, -1], "radius": 16, "height": 102, "operation": "cut", "targets": ["Part"]}}
+                ]),
+                4.0,
+                [0.0, 0.0, 1.0],
+                (2, 0.0),
+                (2, 100.0),
+                [1000.0, 0.0, 0.0],
+                1000.0 * 100f64.powi(3) / (3.0 * e * pipe_i) + 1000.0 * 100.0 / (0.5 * g * std::f64::consts::PI * (400.0 - 256.0)),
+            ),
+        ];
+        for (name, script, wall, direction, held, tip, load, reference) in cases {
+            let bytes = fieldcraft_geometry::script_design(&script.to_string()).unwrap();
+            let (_dir, path) = crate::tests::design_file(&bytes);
+            eprintln!("\n### {name}: beam theory (with shear) {reference:.5} mm");
+            let plate = name.starts_with("plate");
+            for (layers, order, incompatible) in [(1, 1, false), (1, 1, true), (2, 1, false), (2, 1, true), (3, 1, false), (3, 1, true), (1, 2, false), (2, 2, false)] {
+                // The walls of the box and the pipe take their layers from the size: past two the
+                // solve outgrows the factorization's limit.
+                if !plate && (layers > 2 || (layers > 1 && order == 2)) {
+                    continue;
+                }
+                let mut s = Session::default();
+                s.execute("geometry.open", &json!({"path": path})).unwrap();
+                let size = wall / f64::from(layers);
+                let mut params = json!({"body": "Part", "size": size, "order": order, "method": "extrude", "direction": direction});
+                if name.starts_with("plate") {
+                    params["size"] = json!(4.0);
+                    params["layers"] = json!(layers);
+                }
+                let m = match s.execute("mesh.hex.generate", &params) {
+                    Ok(m) => m,
+                    Err(e) => {
+                        eprintln!("  {layers} layer(s) order {order}: mesh REFUSED {}", e.to_string().chars().take(200).collect::<String>());
+                        continue;
+                    }
+                };
+                let pick = |(axis, at): (usize, f64)| -> Vec<u32> {
+                    s.model.nodes().iter().filter(|(_, n)| (fieldcraft_model::units::to_geometry_length(n.xyz[axis]) - at).abs() < 1e-6).map(|(l, _)| *l).collect()
+                };
+                let (held_nodes, tip_nodes) = (pick(held), pick(tip));
+                // A force load is the total, spread over the set.
+                let per = load;
+                let run = |s: &mut Session| -> Result<f64, String> {
+                    s.execute("model.material.create", &json!({"name": "Steel", "elastic": {"type": "isotropic", "young": e, "poisson": nu}})).map_err(|e| e.to_string())?;
+                    s.execute("model.set.create", &json!({"name": "all", "geometry": [{"body": "Part"}]})).map_err(|e| e.to_string())?;
+                    let mut section = json!({"name": "S", "set": "all", "material": "Steel", "kind": {"type": "solid"}});
+                    if incompatible {
+                        section["formulation"] = json!({"incompatible_modes": true});
+                    }
+                    s.execute("model.section.create", &section).map_err(|e| e.to_string())?;
+                    s.execute("model.set.create", &json!({"name": "held", "nodes": held_nodes})).map_err(|e| e.to_string())?;
+                    s.execute("model.set.create", &json!({"name": "tip", "nodes": tip_nodes})).map_err(|e| e.to_string())?;
+                    s.execute("model.boundary_condition.create", &json!({"name": "Clamp", "type": "fixed", "target": {"set": "held"}})).map_err(|e| e.to_string())?;
+                    s.execute("model.load.create", &json!({"name": "P", "type": "force", "target": {"set": "tip"}, "vector": per})).map_err(|e| e.to_string())?;
+                    s.execute("model.step.create", &json!({"name": "Bend", "procedure": {"type": "static"}, "boundary_conditions": ["Clamp"], "loads": ["P"]})).map_err(|e| e.to_string())?;
+                    let r = s.execute("solve.static", &json!({})).map_err(|e| e.to_string().chars().take(200).collect::<String>())?;
+                    Ok(r["max_displacement"]["value"].as_f64().unwrap_or(f64::NAN))
+                };
+                let t = std::time::Instant::now();
+                let label = format!("{layers} layer(s) {}{}", if order == 2 { "hex20" } else { "hex8" }, if incompatible { " incompatible" } else { "" });
+                match run(&mut s) {
+                    Ok(u) => eprintln!("  {label}: {} el, tip {u:.5} mm = {:.3} of theory ({:.1} s)", m["elements"], u / reference, t.elapsed().as_secs_f64()),
+                    Err(e) => eprintln!("  {label}: solve REFUSED {e}"),
+                }
+            }
+        }
+    }
+
 #[test]
     #[ignore = "heavy: cargo xtask test --heavy (monthly heavy run)"]
     fn which_parts_the_hex_meshers_fit() {
