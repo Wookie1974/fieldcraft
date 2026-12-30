@@ -1,4 +1,4 @@
-"""The platform in two models: `beams` (shell deck, everything else beam elements on the deck's nodes, as one draws it first) and `shells` (every plate and wall a shell)."""
+"""The platform in three models: `beams` (shell deck, everything else beam elements on the deck's nodes, as one draws it first), `offset` (the same with each beam at its real depth, see issue 2259) and `shells` (every plate and wall a shell)."""
 import sys,os,math,json; sys.path.insert(0,'..'); from fc import run,Mesh
 from hand import *
 HERE=os.path.dirname(os.path.abspath(__file__)); W2=BB/2; C2=(CB-CT)/2; ZF=-(T/2+BH-BF/2); ZC=-(T/2+BH+HC)   # bottom flange's middle, foot of the columns
@@ -7,6 +7,7 @@ def line(L,h):                                            # mesh lines along a s
     for a,b in zip(k,k[1:]): n=max(1,round((b-a)/h)); o+=[a+(b-a)*i/n for i in range(1,n+1)]
     return o
 def model(kind,h=25.,offset=True):
+    deep=kind=='offset'; name=kind; kind='beams' if deep else kind
     m=Mesh(); X,Y=line(LX,h),line(LY,h); near=lambda v,L:min(abs(v),abs(v-L))<W2
     for i in range(len(X)-1):
         for j in range(len(Y)-1):
@@ -24,7 +25,7 @@ def model(kind,h=25.,offset=True):
         for y in (0,LY): seg([(x,y,0) for x in XX],'beamx')
         for x in (0,LX): seg([(x,y,0) for y in YY],'beamy')
         for x in st: seg([(x,y,0) for y in YY],'stiff')
-        hh=HC+BH/2; n=round(hh/100)
+        hh=-ZC if deep else HC+BH/2; n=round(hh/100)
         for x in (0,LX):
             for y in (0,LY): seg([(x,y,-hh+hh*i/n) for i in range(n+1)],'column')
     else:
@@ -36,13 +37,15 @@ def model(kind,h=25.,offset=True):
         for x in (0,LX):
             for y in (0,LY):
                 for s in (-C2,C2): m.grid([[(x+s,y+v,z) for z in Z] for v in r],'column'); m.grid([[(x+v,y+s,z) for z in Z] for v in r],'column')
-    f=HERE+'/%s.inp'%kind; m.write(f)
+    f=HERE+'/%s.inp'%name; m.write(f)
     c=[("deck.read",{"format":"abaqus","units":"mm-t-s-N-MPa","path":f}),("model.material.create",{"name":"S235","elastic":{"type":"isotropic","young":E,"poisson":NU},"density":RHO}),("model.material.strength",{"name":"S235","yield":FY})]
     sec={'deck':{"type":"shell","thickness":T},'rim':{"type":"shell","thickness":T+BF,**({"offset":BF/2/(T+BF)} if offset else {})},'flange':{"type":"shell","thickness":BF},'web':{"type":"shell","thickness":BW},
          'stiff':{"type":"shell","thickness":ST},'column':{"type":"shell","thickness":CT}}
     if kind=='beams':
         I={"type":"i","height":BH,"width":BB,"web":BW,"flange":BF}
         sec.update(beamx={"type":"beam","profile":I,"orientation":[0,1,0]},beamy={"type":"beam","profile":I,"orientation":[1,0,0]},stiff={"type":"beam","profile":{"type":"rectangle","width":ST,"height":SH},"orientation":[1,0,0]},column={"type":"beam","profile":{"type":"box","width":CB,"height":CB,"thickness":CT},"orientation":[1,0,0]})
+        if deep:
+            for p,d in (("beamx",BH),("beamy",BH),("stiff",SH)): sec[p]["offset"]={"type":"global","vector":[0,0,-(T+d)/2]}
     for p in sorted(m.sets): c+=[("model.set.create",{"name":"e_"+p,"elements":m.sets[p]}),("model.section.create",{"name":p,"set":"e_"+p,"material":"S235","kind":sec[p]})]
     S=lambda name,t:c.append(("model.set.create",{"name":name,"nodes":[i+1 for i,p in enumerate(m.xyz) if t(p)]}))
     z0=min(p[2] for p in m.xyz); feet=[]

@@ -57,23 +57,29 @@ A deck of 3 × 2 m, 6 mm thick, on flat stiffeners 80 × 8 mm every 500 mm. Edge
 The columns' walls (17 times as wide as thick) and the stiffeners (10 times) are stocky. The deck is not: 83 times. It is pressed with 15 MPa at most, far below its buckling stress, so it
 still works with its whole width.
 
-## Two models
+## Two models, and a third
 
 **First: the way one draws it.** The deck in shells, everything else in beams that share the deck's nodes. **Second: everything in shells**, each plate in its real place.
 Half an hour against half a day.
 
-| | Beams on a shell deck | Everything in shells | By hand |
-|---|---|---|---|
-| Unknowns | 18,294 | 60,762 and 153,384 | |
-| Sinking in the middle, on a stiffener | **11.1 mm** | 3.9 and 4.0 mm | at most 5.5 mm |
-| Sway along x / y | 31.8 / 31.2 mm | 35.3 / 35.0 mm | 31.7 / 31.0 mm |
-| Lowest frequency, x / y | 2.10 / 2.12 Hz | 1.95 / 1.96 Hz | 2.15 / 2.17 Hz |
-| Stiffener, largest stress | not shown | 112 and 117 MPa | 117 MPa |
-| Column 200 mm below the beam, first order | from its forces only | 143 MPa | 154 MPa |
-| **"Largest von Mises" of the solve** | **38 MPa** | in the corner, not usable | |
-| Critical factor of the frame | refused | 4.43 and 4.28 | 4.63 exact, 5.52 by the simple formula |
-| Critical factor of the deck | refused | 5.95 and 5.81 | between 4.4 (hinged edges) and 8.0 (fixed edges) |
+**The third** is the first with every beam at its real depth. That needs the beam offset of #2259, on our fork branch `claude/beam-offset`, not in FieldCraft yet.
 
+| | Beams on a shell deck | The same, beams at their depth | Everything in shells | By hand |
+|---|---|---|---|---|
+| Unknowns | 18,294 | 18,318 | 60,762 and 153,384 | |
+| Sinking in the middle, on a stiffener | **11.1 mm** | **4.05 mm** | 3.9 and 4.0 mm | at most 5.5 mm |
+| Sinking of the long edge beam | 3.15 mm | 1.82 mm | 1.72 mm | |
+| Lowest frequency of the deck | 17.2 Hz | 27.2 Hz | 27 Hz | |
+| Sway along x / y | 31.8 / 31.2 mm | 33.7 / 33.4 mm | 35.3 / 35.0 mm | 31.7 / 31.0 mm |
+| Lowest frequency, x / y | 2.10 / 2.12 Hz | 2.04 / 2.05 Hz | 1.95 / 1.96 Hz | 2.15 / 2.17 Hz |
+| Stiffener, largest stress | not shown | not shown | 112 and 117 MPa | 117 MPa |
+| Column 200 mm below the beam, first order | from its forces only | from its forces only | 143 MPa | 154 MPa |
+| **"Largest von Mises" of the solve** | **38 MPa** | 57 MPa, the deck at a corner | in the corner, not usable | |
+| Critical factor of the frame | refused | refused | 4.43 and 4.28 | 4.63 exact, 5.52 by the simple formula |
+| Critical factor of the deck | refused | refused | 5.95 and 5.81 | between 4.4 (hinged edges) and 8.0 (fixed edges) |
+
+- **With the beams at their depth the quick model is good enough.** Sinking and the deck's frequency agree with the shell model within 2 %, the edge beam within 6 %, with an eighth of the
+  unknowns. Its columns run up to the deck, 83 mm longer than between the feet and the beams' axis, which is part of its larger sway.
 - **The shell model sways 11 % more than the hand calculation.** The columns stand on the thin lower flange, which gives way. The hand calculation takes the corner as rigid.
 - **The deck helps the edge beams.** Together they are much stiffer than the beam alone, so the middle sinks less than by hand.
 - **That help has a price.** The deck is then pressed in both directions, 13 MPa along the stiffeners and 6 MPa across. By hand we had first taken only the one along and got a factor
@@ -91,7 +97,7 @@ Half an hour against half a day.
 2. **The columns are drawn in orange.** That is also the colour of high stress in the legend, so a stress picture shows red-hot columns under a blue deck (below). By chance it is nearly right
    here. PR 1993 draws beams grey when a stress is shown.
 3. **Beams sit in the middle of the deck.** A beam has no offset, so a stiffener under a plate loses three quarters of its stiffness and the deck sinks almost three times too far. It is on the safe side, but
-   wrong. #1306 lists it, nobody works on it. Until then: draw stiffeners as shells.
+   wrong. An offset repairs it (third model): #2259, part of #1306, finished on a fork branch. Until then: draw stiffeners as shells.
 4. **A linear step says nothing about sway.** Here it is 28 % on the sideways part. Only *Buckling* tells, and it refuses beams (#694). Nonlinear steps refuse beams and shells, clearly and at once.
 
 ![The first model on develop: a blue deck on orange columns](beams.png)
@@ -121,7 +127,7 @@ Applied from [Before you trust a result](../trust/README.md):
 | 1 | Stress in beams. We worked it out from the forces | PR 1956 warns; the stresses themselves are still open |
 | 2 | *Buckling* with beams. Every frame has to be built from shells to get its critical factor | #694; the beam part has no pull request yet |
 | 3 | Second-order forces of frames | #1308, PRs 1677 and 1683 for beams; #1307, PR 1682 for shells |
-| 4 | Beams with an offset | #1306, nobody |
+| 4 | Beams with an offset | #2259, fork branch `claude/beam-offset`, waits for a maintainer |
 | 5 | Section classes and the member check | no issue |
 | 6 | Load combinations, limits in one table, a report | #1779, #1783, #1732 |
 
@@ -129,4 +135,4 @@ Applied from [Before you trust a result](../trust/README.md):
 
 ## Run it
 
-`python3 hand.py` prints the hand calculation. `FC=target/ci/fieldcraft-cli python3 job.py beams 50` and `job.py shells 25` solve the two models. `picture.py` draws the pictures.
+`python3 hand.py` prints the hand calculation. `FC=target/ci/fieldcraft-cli python3 job.py beams 50` and `job.py shells 25` solve the two models; `job.py offset 50` needs the branch `claude/beam-offset`. `picture.py` draws the pictures.

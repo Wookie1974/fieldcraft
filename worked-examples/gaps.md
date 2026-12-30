@@ -30,11 +30,11 @@ The gaps, the most important first:
 | 12 | A report made from the model | all | #1732, PR 1898 |
 | 13 | The force on a cut through the part | bracket | PR 2215 |
 | 14 | Fatigue data as standards and textbooks give them: stress range, partial factor, surface, size, notch | both | damage below the knee: #1901, PR 2096; the rest: a prototype on the fork branch `claude/fatigue-data`, not offered yet |
-| 15 | Beams with an offset. A stiffener under a plate loses three quarters of its stiffness | platform | #1306, nobody |
+| 15 | Beams with an offset. A stiffener under a plate loses three quarters of its stiffness | platform | #2259 (part of #1306), finished on the fork branch `claude/beam-offset`; the platform then agrees with its shell model within 2 % |
 | 16 | Critical speed with the gyroscopic effect | shaft | #1790, PR 1805 |
 | 17 | Buckling and section class rules of the standard | bracket, platform | no issue; an outline exists |
 
-Nobody works on 15 (offsets) and 17 (rules of the standard). Most of the distance is review and merging, not new work.
+Nobody works on 17 (rules of the standard). Most of the distance is review and merging, not new work.
 
 **The meshing route** (from the post and channel jobs): import, check, absorb, mesh in bricks and join the parts all
 worked; from a sheet-metal solid to quad shells worked with one workaround. Every number agreed with the hand calculation.
