@@ -23,23 +23,25 @@ temperature is enough.
 
 ## Build it in the app
 
+[How to read the steps](../README.md#how-to-read-the-steps).
+
 A quarter of the plate in plane stress. Lengths in inches, stresses in psi, temperatures in °F. In
 step 3 click the face or the edge in the view instead of typing.
 
-1. Tools tab, **Units**: Unit system **in-lbf-s-psi**
+1. Tools tab, File menu, **Units**: Unit system **in, lbf·s²/in, s, lbf, psi, °F**
 2. Mesh tab, Volume menu, **Mesh Block**: Body **Plate**; Element **quad8**; Corners (0, 0, 0), (18, 0, 0), (18, 12, 0), (0, 12, 0); Divisions (36, 24); Curved and named edges: corners 4 to 1 named left; corners 1 to 2 named bottom
 3. Geometry tab, **Set**, 3 times:
    - Name **plate**; click the face
    - Name **left**; click the edge at x = 0
    - Name **bottom**; click the edge at y = 0
-4. Model workspace, Materials tab, **Material**: Name **Aluminium**; Elasticity: Type **Isotropic**; Young's modulus **10400000**; Poisson's ratio **0.3333**; Thermal: Expansion **1.27e-05**; Reference temperature **80**
+4. Model workspace, Materials tab, **Material**, **Custom**: Name **Aluminium**; Elasticity: Type **Isotropic**; Young's modulus **10400000**; Poisson's ratio **0.3333**; **+ Add behaviour**, Thermal: Expansion **1.27e-05**; Reference temperature **80**
 5. Materials tab, **Section**: Name **plate**; Region **plate**; Material **Aluminium**; Kind: Type **Plane stress**; Thickness **0.25**
 6. Loads & BCs tab, **Support**, 2 times:
    - Name **sx**; Type **Symmetry**; Set **left**; Plane normal **X**
    - Name **sy**; Type **Symmetry**; Set **bottom**; Plane normal **Y**
-7. Loads & BCs tab, **Load**: Name **heat**; Type **Temperature field**; Set **plate**; T(x, y, z) **80 + 150*(1 - y/12)**; Length unit **in**; Temperature unit **°F**
+7. Loads & BCs tab, **Load**: Name **heat**; Type **Temperature field** (scroll the list); Set **plate**; T(x, y, z) **80 + 150*(1 - y/12)**; Length unit **in**; Temperature unit **°F**
 8. Steps tab, **Step**: Name **Hot**; Procedure: Type **Static, linear**; Boundary conditions sx, sy; Loads heat
-9. Steps tab, **Solve**: Step **Hot**
+9. Steps tab, **Solve**. It runs at once
 10. Evaluate tab, **Probe**: Step **Hot**; Points (0, 0, 0), (18, 0, 0), (7.2, 1.5, 0)
 
 **What to read.** The first point, the plate's centre, has −8,671 psi along X. The second, the middle

@@ -40,10 +40,12 @@ was nearly solved. Issue #2064, fixed by pull request #2065.
 
 ## Build it in the app
 
+[How to read the steps](../README.md#how-to-read-the-steps).
+
 One case: the steel-like plate, five hole diameters wide. Half of it, in plane stress, 1 mm thick, with
 a hole of 1 mm. Lengths in mm, stresses in MPa. Ten blocks; the last four are the pin.
 
-1. Tools tab, **Units**: Unit system **mm-t-s-N-MPa**
+1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Mesh tab, Volume menu, **Mesh Block**, 10 times:
    - Body **Plate**; Element **quad4**; Corners (0.5, 0, 0), (2.5, 0, 0), (2.5, 2.5, 0), (0.3, 0.4, 0); Divisions (20, 30); Bias (12, 1); Curved and named edges: corners 4 to 1, arc about (0, 0, 0), named hole; corners 1 to 2, named mid
    - Body **Plate**; Element **quad4**; Corners (0.3, 0.4, 0), (2.5, 2.5, 0), (0, 2.5, 0), (0, 0.5, 0); Divisions (20, 30); Bias (12, 1); Curved and named edges: corners 4 to 1, arc about (0, 0, 0), named hole
@@ -58,14 +60,14 @@ a hole of 1 mm. Lengths in mm, stresses in MPa. Ten blocks; the last four are th
 3. Geometry tab, **Set**, 2 times:
    - Name **plate**; click the body **Plate**
    - Name **pin**; click the body **Pin**
-4. Mesh workspace, Mesh tab, Edit group, **Merge**: Set **pin**
+4. Mesh workspace, Mesh tab, Edit menu, **Merge Nodes**: Set **pin**
 5. Geometry tab, **Set**, 5 times:
    - Name **hole**; click the four arcs of the hole, on the plate
    - Name **rim**; click the four outer arcs of the pin
    - Name **core**; click the four inner arcs of the pin
    - Name **end**; click the edge at x = -10
    - Name **line**; click every edge on y = 0, of the plate and of the pin
-6. Model workspace, Materials tab, **Material**, 2 times:
+6. Model workspace, Materials tab, **Material**, **Custom**, 2 times:
    - Name **Plate**; Elasticity: Type **Isotropic**; Young's modulus **57890**; Poisson's ratio **0.31**
    - Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
 7. Materials tab, **Section**, 2 times:
@@ -77,7 +79,7 @@ a hole of 1 mm. Lengths in mm, stresses in MPa. Ten blocks; the last four are th
    - Name **axle**; Type **Displacement**; Set **core**; Values (0, 0, empty, empty, empty, empty)
    - Name **pull**; Type **Displacement**; Set **end**; Values (-0.01, empty, empty, empty, empty, empty)
 10. Steps tab, **Step**: Name **Pull**; Procedure: Type **Nonlinear static**; Nonlinear geometry **off**; Initial increment **1**; Iterations per increment **60**; Boundary conditions half, axle, pull
-11. Steps tab, **Solve**: Step **Pull**
+11. Steps tab, **Solve**. It runs at once
 12. Results workspace, Evaluate tab, **Reactions**: Step **Pull**; Sets end
 13. Evaluate tab, **Probe**: Step **Pull**; Set **hole**
 

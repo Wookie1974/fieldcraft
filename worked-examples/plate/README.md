@@ -28,9 +28,11 @@ not be modelled as a beam.
 
 ## Build it in the app
 
+[How to read the steps](../README.md#how-to-read-the-steps).
+
 The plate and its stiffener as five blocks of solids that share their faces. Lengths in mm, stresses in MPa.
 
-1. Tools tab, **Units**: Unit system **mm-t-s-N-MPa**
+1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Mesh tab, Volume menu, **Mesh Block**, 5 times:
    - Body **Plate**; Element **hex20**; Corners (0, 0, -5), (2000, 0, -5), (2000, 495, -5), (0, 495, -5), (0, 0, 5), (2000, 0, 5), (2000, 495, 5), (0, 495, 5); Divisions (30, 8, 1); Face names: Face 6 (4-1-5-8) **x0**; Face 4 (2-3-7-6) **x1**; Curved and named edges: corners 1 to 4, named rim; corners 2 to 3, named rim; corners 1 to 2, named rim; Corner names: Corner 1 **A**; Corner 2 **B**
    - Body **Plate**; Element **hex20**; Corners (0, 495, -5), (2000, 495, -5), (2000, 505, -5), (0, 505, -5), (0, 495, 5), (2000, 495, 5), (2000, 505, 5), (0, 505, 5); Divisions (30, 1, 1); Face names: Face 6 (4-1-5-8) **x0**; Face 4 (2-3-7-6) **x1**; Curved and named edges: corners 1 to 4, named rim; corners 2 to 3, named rim
@@ -44,7 +46,7 @@ The plate and its stiffener as five blocks of solids that share their faces. Len
    - Name **rim**; click the lower edge all round the plate
    - Name **A**; click the corner at (0, 0, -5)
    - Name **B**; click the corner at (2000, 0, -5)
-4. Model workspace, Materials tab, **Material**: Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
+4. Model workspace, Materials tab, **Material**, **Custom**: Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
 5. Materials tab, **Section**: Name **plate**; Region **all**; Material **Steel**; Kind: Type **Solid**
 6. Loads & BCs tab, **Support**, 3 times:
    - Name **rim**; Type **Displacement**; Set **rim**; Values (empty, empty, 0, empty, empty, empty)
@@ -54,7 +56,7 @@ The plate and its stiffener as five blocks of solids that share their faces. Len
    - Name **push_x0**; Type **Pressure**; Region **x0**; Pressure **1**
    - Name **push_x1**; Type **Pressure**; Region **x1**; Pressure **1**
 8. Steps tab, **Step**: Name **Buckling**; Procedure: Type **Buckling**; Modes **3**; Boundary conditions rim, cornerA, cornerB; Loads push_x0, push_x1
-9. Steps tab, **Solve**: Step **Buckling**
+9. Steps tab, **Solve**. It runs at once
 
 **What to read.** The results panel lists the modes. The first load factor is 173.5: the plate buckles at
 173.5 MPa, where the theory for this cross-section has 173.2. Its shape is one half-wave with the

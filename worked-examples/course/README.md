@@ -139,32 +139,24 @@ place is a sharp corner. It still knows nothing of the weld.*
 
 # The exercises that are only here
 
-**How to read the steps.** Each line names the tab, the button and the fields. Fields that are not named stay as they are. The app opens in the *Mesh* workspace; the large button at the top left changes to *Model* and *Results*.
-Click with the left button; hold Shift to add to what is picked. A drag with the middle button turns the model. *Set* starts with **Faces**: for a body, an edge or a corner choose **Bodies**, **Edges** or **Vertices** first.
-If a button is hard to find, press Ctrl+K and type its name.
-In *Mesh Block* press **Add point** once for every corner and keep the order given. The boxes are so narrow that they show *mm* instead of what you typed (#2111 cures it), so read each number aloud while you type. *Face names* and *Curved and named edges* open with their tick box.
-
-**To read a value, click the point in the solved picture.** A card lists its movement and stress. The form *Probe* does the same for typed coordinates, but its answer, the panel *Probe Results*, can be squeezed to one line by the *Results* panel below it.
-
-**These three exercises were done step by step in the app of 30 December,** following only this text, and corrected where the text was not enough: how to enter the corners, how to read the movement, how to pick several bodies, which side of the cap one can
-see, how to get at the underside. The steps were driven by a script that fills in and sends the real forms and draws the window. No hand was on a mouse, so the clicks themselves still need a first trainee.
+Read [How to read the steps](../README.md#how-to-read-the-steps) first.
 
 ## The bar
 
 A steel bar, 200 × 20 × 20 mm, held at one end, 1,000 N down at the other. **By hand first:** F L³ / 3 E I plus shear = 0.960 mm, and F L / W = 150 MPa at the held end.
 
-1. Tools tab, **Units**: Unit system **mm-t-s-N-MPa**
+1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Mesh tab, Volume menu, **Mesh Block**: Body **Bar**; Element **hex8**; Corners (0, 0, 0), (200, 0, 0), (200, 20, 0), (0, 20, 0), (0, 0, 20), (200, 0, 20), (200, 20, 20), (0, 20, 20); Divisions (20, 2, 2); Face names: Face 6 (4-1-5-8) **root**; Face 4 (2-3-7-6) **tip**
 3. Geometry tab, **Set**, 3 times:
    - Name **all**; click the body **Bar**
-   - Name **root**; click the end face at x = 0
+   - Name **root**; the end face at x = 0 is at the back: press the red ring opposite **X** on the axis cross to see it, then click it. The little house beside the cross brings the first view back
    - Name **tip**; click the end face at x = 200
-4. Model workspace, Materials tab, **Material**: Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
+4. Model workspace, Materials tab, **Material**, **Custom**: Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
 5. Materials tab, **Section**: Name **bar**; Region **all**; Material **Steel**; Kind: Type **Solid**
 6. Loads & BCs tab, **Support**: Name **fix**; Type **Fixed**; Set **root**
-7. Loads & BCs tab, **Load**: Name **push**; Type **Force**; Set **tip**; Force (0, 0, -1000); Distribution **total**
+7. Loads & BCs tab, **Load**: Name **push**; Type **Force**; Set **tip**; Force (0, 0, -1000); Distribution **Total**
 8. Steps tab, **Step**: Name **Push**; Procedure: Type **Static, linear**; Boundary conditions fix; Loads push
-9. Steps tab, **Solve**: Step **Push**
+9. Steps tab, **Solve**. It runs at once
 10. Results workspace, Evaluate tab, **Reactions**: Step **Push**; Sets root
 
 **What to read.** The program first shows the stress on the undeformed bar. The largest value stands in the legend: 118 MPa. For the movement set *Contours* in the *Results* panel to **Displacement magnitude**: the largest is 0.836 mm. Tick
@@ -194,7 +186,7 @@ Then put it back to **Total**, change the force to (0, 0, −500) and ask what t
 
 An L-shaped sheet, 100 × 100 mm, legs 40 mm wide, 10 mm thick, held at the top, 1,000 N down on the end of the arm. The inner corner at (40, 40) is sharp. Three blocks that grow together.
 
-1. Tools tab, **Units**: Unit system **mm-t-s-N-MPa**
+1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Mesh tab, Volume menu, **Mesh Block**, 3 times:
    - Body **Bracket**; Element **quad8**; Corners (0, 0, 0), (40, 0, 0), (40, 40, 0), (0, 40, 0); Divisions (2, 2)
    - Body **Bracket**; Element **quad8**; Corners (40, 0, 0), (100, 0, 0), (100, 40, 0), (40, 40, 0); Divisions (3, 2); Curved and named edges: corners 2 to 3, named arm
@@ -203,16 +195,16 @@ An L-shaped sheet, 100 × 100 mm, legs 40 mm wide, 10 mm thick, held at the top,
    - Name **all**; click the body **Bracket**
    - Name **top**; click the top edge, at y = 100
    - Name **arm**; click the right-hand edge, at x = 100
-4. Model workspace, Materials tab, **Material**: Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
+4. Model workspace, Materials tab, **Material**, **Custom**: Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
 5. Materials tab, **Section**: Name **sheet**; Region **all**; Material **Steel**; Kind: Type **Plane stress**; Thickness **10**
 6. Loads & BCs tab, **Support**: Name **fix**; Type **Fixed**; Set **top**
 7. Loads & BCs tab, **Load**: Name **push**; Type **Traction**; Region **arm**; Traction (0, -2.5, 0)
 8. Steps tab, **Step**: Name **Push**; Procedure: Type **Static, linear**; Boundary conditions fix; Loads push
-9. Steps tab, **Solve**: Step **Push**
+9. Steps tab, **Solve**. It runs at once
 10. Results workspace, Evaluate tab, **Reactions**: Step **Push**; Sets top
 11. Evaluate tab, **Probe**: Step **Push**; Points (40, 40, 0), (30, 40, 0), (100, 0, 0)
 
-**What to read.** The largest stress stands in the legend, and the mark *Max* sits at the inner corner (with the coarsest mesh one node beside it). Click the ball **Z** of the axis cross to look at the sheet from above. *Contours* **Displacement magnitude** gives the movement. For the stress 10 mm beside the corner click the node at (30, 40).
+**What to read.** The largest stress stands in the legend, and the mark *Max* sits at the inner corner (with the coarsest mesh one node beside it). Press the ball **Z** of the axis cross to look at the sheet from above. *Contours* **Displacement magnitude** gives the movement. For the stress 10 mm beside the corner click the node at (30, 40).
 
 **Now halve the elements,** three times. Double every number in *Divisions*.
 
@@ -230,7 +222,7 @@ An L-shaped sheet, 100 × 100 mm, legs 40 mm wide, 10 mm thick, held at the top,
 A square tube 50 × 50 × 5 mm on a plate, with a cap, from a STEP file. 2,000 N push sideways on the cap. **By hand first:** at a height z the stress is F (304 − z) / 12,300 mm³, so 33.2 MPa at z = 100, and 49 MPa at the foot. The top moves 0.301 mm if the
 foot is rigid, 0.313 with the give of the plate.
 
-1. Tools tab, **Units**: Unit system **mm-t-s-N-MPa**
+1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Geometry tab, **Open**: Design **post.step**. Three bodies: Plate, Post, Cap
 3. Geometry tab, **Check**: Element size **8**. It marks 8 short edges and 8 sliver faces: the chamfer of the plate and the round of the cap
 4. Geometry tab, **Absorb**: **From check**. The 8 slivers now belong to their neighbours, for the mesh only
@@ -238,8 +230,8 @@ foot is rigid, 0.313 with the give of the plate.
 6. Geometry tab, **Set**, 3 times:
    - Name **all**; choose **Bodies**, click the first and hold Shift for the other two
    - Name **side**; click the side of the cap at x = 30, on the right in the first view
-   - Name **floor**; click the lowest ball of the axis cross, without a letter, to look from below; then the underside of the plate. The little house beside the cross brings the first view back
-7. Model workspace, Materials tab, **Material**: Name **S355**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
+   - Name **floor**; press the lowest ring of the axis cross, without a letter, to look from below; then click the underside of the plate. The little house beside the cross brings the first view back
+7. Model workspace, Materials tab, **Material**, **Custom**: Name **S355**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
 8. Materials tab, **Section**: Name **steel**; Region **all**; Material **S355**; Kind: Type **Solid**
 9. Loads & BCs tab, **Support**: Name **held**; Type **Fixed**; Set **floor**
 10. Loads & BCs tab, **Load**: Name **push**; Type **Force**; Set **side**; Force (2000, 0, 0)
@@ -278,6 +270,24 @@ learned the most.
 
 - The pages to keep: [eight checks](../trust/README.md), [meshing](../meshing/README.md), [silent errors](../trust/silent.md), [what is missing](../gaps.md).
 - To go on alone: the [portal frame](../portal/README.md), then the [shaft](../job-shaft/README.md), then a part of one's own with a hand calculation beside it.
+
+## How each exercise was tried
+
+All on the version of 30 December, on a server without a screen. **Clicks:** a script presses the buttons by the words on them, types into the fields and picks on the model, in the app's own window code, in a window of 1500 × 940 points. **Forms:** a script opens each form, fills it in and sends
+it. **Nobody has done them with a hand on the mouse yet.** The first trainee should have someone beside them.
+
+| Exercise | Tried | Result |
+|---|---|---|
+| Runway beam | clicks | 4.000 mm |
+| The bar | clicks | 0.8364 mm, 118.1 MPa with hex8 |
+| Heated plate | clicks | the temperature load cannot be created in the form; with the pasted line it can. 11,869 psi at the short edge |
+| The corner, the post | forms | as in the tables |
+| Bolted bracket, stiffened plate, panel, pin in a hole | forms | as in their pages |
+| The other meshes and elements in the tables | command line | as in the tables |
+| The whole job | model solved on the command line, not opened in the app | |
+
+**What the clicks found that the forms did not:** the *Units* button sits in a menu, and the systems have other names than in the text; *Material* opens the library and not an empty form; an I profile is called *I-beam*; a beam made of nodes is not in the picture until one asks for it; a click on a beam
+shows no values; *Solve* asks nothing; and a face can only be picked if it got a name in *Mesh Block*. All step lists now say so.
 
 ## What works only in the merged version
 

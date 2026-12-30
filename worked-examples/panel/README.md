@@ -50,10 +50,12 @@ scripts, `q='CPS8'` selects them.
 
 ## Build it in the app
 
+[How to read the steps](../README.md#how-to-read-the-steps).
+
 The limit load only: a quarter of the panel, half its thickness, one layer of solids. Lengths in
 inches, forces in lbf, stresses in psi.
 
-1. Tools tab, **Units**: Unit system **in-lbf-s-psi**
+1. Tools tab, File menu, **Units**: Unit system **in, lbf·s²/in, s, lbf, psi, °F**
 2. Mesh tab, Volume menu, **Mesh Block**, 3 times:
    - Body **Panel**; Element **hex20**; Corners (2, 0, 0), (12, 0, 0), (12, 12, 0), (1.2, 1.6, 0), (2, 0, 0.0446), (12, 0, 0.0446), (12, 12, 0.0446), (1.2, 1.6, 0.0446); Divisions (10, 12, 1); Curved and named edges: corners 4 to 1, arc about (0, 0, 0); corners 8 to 5, arc about (0, 0, 0.0446); Bias (6, 1, 1); Face names: Face 1 (1-2-3-4) **middle**; Face 3 (1-2-6-5) **y0**
    - Body **Panel**; Element **hex20**; Corners (1.2, 1.6, 0), (12, 12, 0), (0, 12, 0), (0, 2, 0), (1.2, 1.6, 0.0446), (12, 12, 0.0446), (0, 12, 0.0446), (0, 2, 0.0446); Divisions (10, 12, 1); Curved and named edges: corners 4 to 1, arc about (0, 0, 0); corners 8 to 5, arc about (0, 0, 0.0446); Bias (6, 1, 1); Face names: Face 1 (1-2-3-4) **middle**; Face 5 (3-4-8-7) **x0**
@@ -64,7 +66,7 @@ inches, forces in lbf, stresses in psi.
    - Name **y0**; click the face at y = 0
    - Name **middle**; click the three faces at z = 0
    - Name **top**; click the face at y = 29
-4. Model workspace, Materials tab, **Material**: Name **Aluminium**; Elasticity: Type **Isotropic**; Young's modulus **10500000**; Poisson's ratio **0.3333**; Plasticity: Type **Bilinear**; Yield stress **50000**
+4. Model workspace, Materials tab, **Material**, **Custom**: Name **Aluminium**; Elasticity: Type **Isotropic**; Young's modulus **10500000**; Poisson's ratio **0.3333**; **+ Add behaviour**, Plasticity: Type **Bilinear**; Yield stress **50000**
 5. Materials tab, **Section**: Name **sheet**; Region **all**; Material **Aluminium**; Kind: Type **Solid**
 6. Loads & BCs tab, **Support**, 4 times:
    - Name **sx**; Type **Displacement**; Set **x0**; Values (0, empty, empty, empty, empty, empty)
@@ -72,7 +74,7 @@ inches, forces in lbf, stresses in psi.
    - Name **sz**; Type **Displacement**; Set **middle**; Values (empty, empty, 0, empty, empty, empty)
    - Name **pull**; Type **Displacement**; Set **top**; Values (empty, 0.4, empty, empty, empty, empty)
 7. Steps tab, **Step**: Name **Collapse**; Procedure: Type **Nonlinear static**; Nonlinear geometry **off**; Initial increment **0.05**; Max increment **0.05**; Iterations per increment **30**; Boundary conditions sx, sy, sz, pull
-8. Steps tab, **Solve**: Step **Collapse**
+8. Steps tab, **Solve**. It runs at once
 9. Results workspace, Evaluate tab, **Reactions**: Step **Collapse**; Sets top
 
 **What to read.** The force of the set *top* along Y is 22,355 lbf. Four quarters carry 89,420 lbf, and the net

@@ -33,10 +33,12 @@ without root fillets (`shell.py`).
 
 ## Build it in the app
 
+[How to read the steps](../README.md#how-to-read-the-steps).
+
 The frame without its haunches, in about ten minutes. Lengths are in mm, forces in N. After step 2
 the view is still empty: nodes show once members join them.
 
-1. Tools tab, **Units**: Unit system **mm-t-s-N-MPa**
+1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Mesh workspace, Mesh tab, **Add Node**, 5 times:
    - Label **1**; Position (0, 0, 0)
    - Label **2**; Position (0, 6000, 0)
@@ -48,6 +50,9 @@ the view is still empty: nodes show once members join them.
    - Start node **5**; End node **4**; Divisions **10**; Element kind **Beam**
    - Start node **2**; End node **3**; Divisions **20**; Element kind **Beam**
    - Start node **4**; End node **3**; Divisions **20**; Element kind **Beam**
+
+   Nothing shows yet, or only a dot. With the pointer over the view press F to see all of it
+
 4. Geometry tab, **Set**, 6 times:
    - Name **columns**; Elements, Ids: 1-20
    - Name **rafters**; Elements, Ids: 21-60
@@ -55,7 +60,7 @@ the view is still empty: nodes show once members join them.
    - Name **left**; Nodes, Ids: 1
    - Name **right**; Nodes, Ids: 5
    - Name **all**; Elements, Ids: 1-60
-5. Model workspace, Materials tab, **Material**: Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**; Density **7.85e-09**
+5. Model workspace, Materials tab, **Material**, **Custom**: Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**; Density **7.85e-09**
 6. Materials tab, **Section**, 2 times:
    - Name **IPE500**; Region **columns**; Material **Steel**; Kind: Type **Beam**; Profile: Type **General**; Area **11600**; I_y **482000000**; I_z **24100000**; J **1000000**; Shear area y **5987**; Shear area z **5987**; Orientation (0, 0, 1)
    - Name **IPE450**; Region **rafters**; Material **Steel**; Kind: Type **Beam**; Profile: Type **General**; Area **9880**; I_y **337400000**; I_z **16870000**; J **1000000**; Shear area y **5085**; Shear area z **5085**; Orientation (0, 0, 1)
@@ -64,7 +69,7 @@ the view is still empty: nodes show once members join them.
    - Name **roof**; Type **Body force**; Region **rafters**; Force per volume (0, -0.00096705, 0)
    - Name **weight**; Type **Gravity**; Acceleration (0, -13243.5, 0); Region **all**
 9. Steps tab, **Step**: Name **ULS**; Procedure: Type **Static, linear**; Boundary conditions pins; Loads roof, weight
-10. Steps tab, **Solve**: Step **ULS**
+10. Steps tab, **Solve**. It runs at once
 11. Results workspace, Evaluate tab, **Reactions**: Step **ULS**; Sets left, right
 12. Evaluate tab, **Probe**: Step **ULS**; Nodes, Ids: 1, 3, 5
 

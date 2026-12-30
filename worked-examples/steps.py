@@ -51,5 +51,13 @@ for s in json.load(open(sys.argv[1])):
     i,p=s['command'],s['params']; t='; '.join(show(C[i].get('schema',{}),p))
     if i==last: rows[-1][1].append(t)
     else: rows.append([WHERE[i],[t]]); last=i
+import re
+MM,IN='**mm, t, s, N, MPa, °C**. The app starts with it','**in, lbf·s²/in, s, lbf, psi, °F**'
+def words(s):
+    """the names in the app where they are not those of the command"""
+    s=s.replace('Tools tab, **Units**: Unit system **mm-t-s-N-MPa**','Tools tab, File menu, **Units**: Unit system '+MM).replace('Tools tab, **Units**: Unit system **in-lbf-s-psi**','Tools tab, File menu, **Units**: Unit system '+IN)
+    s=s.replace('Materials tab, **Material**','Materials tab, **Material**, **Custom**').replace('Type **I section**','Type **I-beam**').replace('Edit group, **Merge**:','Edit menu, **Merge Nodes**:').replace('Distribution **total**','Distribution **Total**')
+    s=re.sub(r'(; )(Thermal|Plasticity): ',r'\1**+ Add behaviour**, \2: ',s)
+    return re.sub(r'Steps tab, \*\*Solve\*\*: Step \*\*\w+\*\*$','Steps tab, **Solve**. It runs at once',s)
 for w,t in rows:
-    n+=1; print('%d. %s: %s'%(n,w,t[0]) if len(t)==1 else '%d. %s, %d times:\n'%(n,w,len(t))+'\n'.join('   - '+x for x in t))
+    n+=1; print(words('%d. %s: %s'%(n,w,t[0]) if len(t)==1 else '%d. %s, %d times:\n'%(n,w,len(t))+'\n'.join('   - '+x for x in t)))
