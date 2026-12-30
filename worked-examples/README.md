@@ -11,6 +11,12 @@ sources are cited, not copied.
 [Eight short checks](trust/README.md), each with a small example, for every model you build: here and at work. Read
 them first, and go through them at the end of each example. The bolted bracket and the heated plate show how.
 
+## A whole job
+
+[Welded lifting bracket](job-bracket/README.md): one job as a client would get it. Three load cases, strength, deflection
+and fatigue to the Eurocodes, a hand calculation beside every number, and what FieldCraft could not do. The strength is
+fine; one weld fails in fatigue, at a place no stress picture shows.
+
 ## How to use them
 
 - **Build one by hand.** Seven examples have a section *Build it in the app*: nine to thirteen numbered
