@@ -580,7 +580,9 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
     let mut findings = check::check(&shapes, &options)?;
     let overlaps = if interference && shapes.len() > 1 { check::interference(&shapes)? } else { check::Interference::default() };
     findings.extend(overlaps.findings);
-    s.geometry_marks = s.design.as_ref().filter(|_| mark && !findings.is_empty()).map(|design| {
+    // A check that found nothing keeps an empty set of marks: nothing is drawn, and Absorb Faces from
+    // the check can say there was nothing to absorb rather than ask for a check that was run.
+    s.geometry_marks = s.design.as_ref().filter(|_| mark).map(|design| {
         let marks = findings
             .iter()
             .map(|f| {
