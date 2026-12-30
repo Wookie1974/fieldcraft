@@ -80,10 +80,35 @@ steps, so that the turning can be put together afterwards. The mesh is made fine
 
 - Deflection, slope and frequency agree within 2 %, the shoulders within 2 %, except for one point of the third mesh (5 %).
 - Free tetrahedra scatter: a single node in a fillet can be 5 % off. The table above shows it, a mesh of bricks would be smoother.
-- **One number is not settled:** the upper edge of the keyway's end. The model gives 2.66, the measurement 3.39. Jordaan's own model is also
-  below the measurement there. We used 3.39 for the hand check: 140 MPa, far below yield.
+- **One number stays open:** the upper edge of the keyway's end. The model gives 2.66, the measurement 3.39. See *The keyway's edge* below. We used
+  3.39 for the hand check: 140 MPa, far below yield.
 - The other end of the keyway shows more, 2.9. It is only 10 mm from where the torque is put into the model, so that number belongs to the
   model and not to the shaft.
+
+## The keyway's edge
+
+We rebuilt the measured test piece on its own: a plain round bar in torsion, with the proportions Jordaan gives (`keyway.py`). All
+numbers are the largest principal stress divided by the nominal shear stress, near 50° round the keyway's end.
+
+| Tried | At the edge | Just below it |
+|---|---|---|
+| As in the shaft, steel, elements of 1.0 mm at the edge | 2.56 | 2.64 |
+| Elements of 0.5 mm / 0.4 mm | 2.56 / 2.57 | 2.66 / 2.66 |
+| Keyway 19 % deeper (depth counted from its side, not from the top of the shaft) | 2.70 | 2.85 |
+| Keyway 50 % deeper | 2.92 | 3.14 |
+| Poisson's ratio 0.48 instead of 0.3 | 2.70 | 2.97 |
+| Both: 19 % deeper and 0.48 | 2.87 | 3.26 |
+| **Measured** | **3.39**, its neighbours 10° away 3.1 and 3.0 | |
+
+- **Not the mesh.** Elements less than half the size change nothing.
+- **No sign of a fault in FieldCraft.** A bar with a round groove along it has an exact solution (Timoshenko and Goodier). There the largest stress comes out at
+  1.945 and 1.930 on two meshes, against 1.926: 1 % and 0.2 % off (`groove.py`).
+- **Partly the test piece.** Fessler measured on a plastic model with frozen stresses. Such plastics have a Poisson's ratio of very
+  nearly 1/2 when the stress is frozen in ([NACA Report 1148](https://ntrs.nasa.gov/api/citations/19930092176/downloads/19930092176.pdf)), and steel has 0.3. That raises the stress here by 5 to 12 %.
+- **Partly the measurement.** The point at 50° stands out from its neighbours by about 0.3. In the bottom fillet of the same test the measured values lie below the model instead, 2.35 against 2.5.
+- **Not known:** how the depth of the test piece was counted. The original paper of 1969 was not open to us.
+
+So the difference is explained in part, not in full. For steel the model's 2.7 is probably nearer, but the measured 3.39 is the safe number to design with.
 
 ## The eight rules
 
@@ -116,4 +141,4 @@ Applied from [Before you trust a result](../trust/README.md):
 
 `python3 hand.py` prints the hand calculation. `FC=target/ci/fieldcraft-cli python3 job.py` solves the first two meshes, `job.py 2 3` the
 third (about 3 minutes and 10 GB of memory each). `part.json` is the shaft as a SolidCraft script, `shaft.step` the result, `picture.py` draws
-the picture.
+the picture. `keyway.py` and `groove.py` belong to *The keyway's edge*.

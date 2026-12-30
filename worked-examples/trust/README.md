@@ -245,6 +245,23 @@ whether or not anything yields. #2203 proposes both warnings. Past the end of a 
 
 ---
 
+## When the model and a measurement differ
+
+This will happen, and neither is right just because of what it is. Go through the possible causes one at a time, changing only one thing in each run:
+
+1. **The mesh:** half the element size at that place.
+2. **The solver:** a similar shape that has an exact solution.
+3. **The part:** is it the same shape, held and loaded the same way, of a material with the same Poisson's ratio?
+4. **The reading:** the same point, the same stress, divided by the same nominal stress?
+5. **The measurement:** do neighbouring points agree with each other?
+
+**Example.** At the end of a [keyway in a shaft](../job-shaft/README.md#the-keyways-edge) FieldCraft gave 2.7 times the nominal stress, a published
+measurement 3.4. Half the element size changed nothing. A grooved bar came out within 0.2 % of its exact solution. The test piece was plastic with another
+Poisson's ratio, worth 5 to 12 %, and the measured point stood out from its neighbours by 10 %. That explains part of the difference. The rest stays
+open, so the report says so and designs with the higher number.
+
+---
+
 ## What FieldCraft does check for you today
 
 These were tried too, and it catches them:
