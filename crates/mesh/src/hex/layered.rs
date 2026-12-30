@@ -820,8 +820,12 @@ pub(crate) fn layout(ctxs: &[Ctx], prepared: &Prepared, refine: u32) -> Result<L
     };
     // Where a curve's floor leaves its pieces under the collapse length, the size around it is
     // its spacing growing by the model's growth (Persson 2006; Borouchaki, Hecht and Frey 1998),
-    // so no held edge is much shorter than its neighbours.
-    let mut bound: Vec<(P, f64)> = Vec::new();
+    // so no held edge is much shorter than its neighbours. The curve itself keeps its spacing all
+    // along: grown from its own tessellation's points, the size would ripple between them, and a
+    // curve sampled unevenly (finer where an edge it was merged from ended) would be divided off
+    // its even spacing there.
+    let mut bound: Vec<(usize, P, f64)> = Vec::new();
+    let mut own: Vec<Option<f64>> = vec![None; arr.curves.len()];
     let mut in_regions = std::collections::BTreeSet::new();
     for (region, _) in arr.regions.iter().zip(used.iter()).filter(|(_, u)| **u) {
         for &(c, _) in region.loops.iter().flatten() {
@@ -833,12 +837,24 @@ pub(crate) fn layout(ctxs: &[Ctx], prepared: &Prepared, refine: u32) -> Result<L
             let ideal = crate::size::ideal_divisions(ctx.field, &poly)?;
             if ideal < crate::shell::COLLAPSE_BELOW * floor as f64 {
                 let len: f64 = poly.windows(2).map(|w| dist(w[0], w[1])).sum();
-                bound.extend(poly.iter().map(|&p| (p, len / floor as f64)));
+                let spacing = len / floor as f64;
+                bound.extend(poly.iter().map(|&p| (c, p, spacing)));
+                if let Some(slot) = own.get_mut(c) {
+                    *slot = Some(spacing);
+                }
             }
         }
     }
     let growth = fieldcraft_model::sizes::DEFAULT_GROWTH;
-    let graded = |p: P| bound.iter().fold(ctx.field.size(p), |h, &(x, s)| h.min(s + growth * dist(p, x)));
+    // The graded size along curve `c`.
+    let graded = |c: usize| {
+        let own = own.get(c).copied().flatten();
+        let bound = &bound;
+        move |p: P| {
+            let h = own.map_or(ctx.field.size(p), |s| ctx.field.size(p).min(s));
+            bound.iter().filter(|b| b.0 != c).fold(h, |h, &(_, x, s)| h.min(s + growth * dist(p, x)))
+        }
+    };
     let fine = f64::from(1u32 << refine.min(8));
     // Along a joined curve, each curved piece's spacing is at most its length over its own floor,
     // so its nodes follow its own turn rather than the joined curve's length, and the curve takes
@@ -846,6 +862,7 @@ pub(crate) fn layout(ctxs: &[Ctx], prepared: &Prepared, refine: u32) -> Result<L
     let pieces: Vec<Vec<Piece>> = (0..arr.curves.len()).map(|c| prepared.pieces(c, &curve3d(c), frame, ctx.opts.chordal_tolerance)).collect();
     let spaced = |c: usize| {
         let pieces = pieces.get(c).map(Vec::as_slice).unwrap_or(&[]);
+        let graded = graded(c);
         move |p: P| {
             let near =
                 |pts: &[P]| pts.windows(2).map(|w| dist(p, crate::tet::geometry::closest_on_segment(p, w[0], w[1]))).fold(f64::INFINITY, f64::min);
