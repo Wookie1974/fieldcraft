@@ -19,6 +19,8 @@ pub(crate) mod file;
 pub(crate) mod forms;
 mod geometry;
 pub(crate) mod hex;
+#[cfg(test)]
+mod hex_census;
 mod image;
 mod implicit_dynamic;
 mod initial;
@@ -26,6 +28,11 @@ mod instances;
 mod line_mesh;
 mod linearize;
 pub(crate) mod mesh;
+#[cfg(test)]
+mod sections_census;
+#[cfg(test)]
+mod shell_census;
+pub(crate) mod shell_sections;
 mod step;
 
 pub use datum::edit_params as datum_edit_params;
@@ -146,6 +153,7 @@ pub static ALL: &[CommandSpec] = &[
     midsurface::MIDSURFACE,
     midsurface::MIDSURFACE_DELETE,
     midsurface::MIDSURFACE_PROPOSE,
+    shell_sections::SECTIONS,
     stitch::STITCH,
     stitch::STITCH_DELETE,
     mesh::NODE_ADD,

@@ -66,7 +66,26 @@ pub(crate) fn own(command: &str, v: &Value) -> Option<String> {
                 None => quantity(crate::describe::sig3(v.get("area")?.as_f64()?)),
             };
             let surfaces = count(v["sheets"].as_array()?.len() as u64, "surface");
-            Some(format!("{} › {}: {surfaces}, {area}, {thickness}", v.get("solid")?.as_str()?, v.get("name")?.as_str()?))
+            // The surfaces' area, reaching into the joints between walls: more than the walls' own,
+            // which the Midsurface form gives.
+            Some(format!("{} › {}: {surfaces}, {area} with the joints, {thickness}", v.get("solid")?.as_str()?, v.get("name")?.as_str()?))
+        }
+        "model.section.midsurface" => {
+            let sections = v["sections"].as_array()?;
+            let unit = v.pointer("/units/length").and_then(Value::as_str).unwrap_or("");
+            let thicknesses: Vec<String> = sections
+                .iter()
+                .filter_map(|x| x["thickness"].as_f64())
+                .map(|t| format!("{} {unit}", quantity(crate::describe::sig3(t))).trim().to_string())
+                .collect();
+            let unsure = v["unsure"].as_array().map_or(0, Vec::len);
+            Some(format!(
+                "{}: {} ({}){}",
+                v.get("midsurface")?.as_str()?,
+                count(sections.len() as u64, "shell section"),
+                thicknesses.join(", "),
+                if unsure > 0 { format!(", {} to decide", count(unsure as u64, "wall")) } else { String::new() }
+            ))
         }
         "assembly.instance" => Some(match n("count")? {
             0 => "No assembly instances in the design".to_string(),
@@ -530,10 +549,10 @@ mod tests {
         assert_eq!(line("geometry.open", failed), "Opened bracket as a new model: 2 bodies, 1 feature failed to rebuild");
         let mid = json!({"name": "Mid", "solid": "Case", "body": "Case/Mid", "area": 4768.0, "sheets": vec![json!({}); 6],
             "thicknesses": [{"thickness": 2.0, "geometry": []}], "units": {"length": "mm", "area": "mm²"}});
-        assert_eq!(line("geometry.midsurface", mid), "Case › Mid: 6 surfaces, 4,770 mm², 2 mm");
+        assert_eq!(line("geometry.midsurface", mid), "Case › Mid: 6 surfaces, 4,770 mm² with the joints, 2 mm");
         let beam = json!({"name": "Mid", "solid": "Beam", "area": 13600.0, "sheets": vec![json!({}); 3],
             "thicknesses": [{"thickness": 3.0}, {"thickness": 4.0}], "units": {"length": "mm", "area": "mm²"}});
-        assert_eq!(line("geometry.midsurface", beam), "Beam › Mid: 3 surfaces, 13,600 mm², 3–4 mm");
+        assert_eq!(line("geometry.midsurface", beam), "Beam › Mid: 3 surfaces, 13,600 mm² with the joints, 3–4 mm");
         assert_eq!(
             line("assembly.instance", json!({"count": 0, "active": 0, "suppressed": 0, "instances": []})),
             "No assembly instances in the design"

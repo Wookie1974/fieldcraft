@@ -92,7 +92,7 @@ pub(crate) struct MidCard {
     pub body: String,
     pub walls: Vec<WallRow>,
     pub uncovered: Vec<UncoveredFace>,
-    /// "6 walls, all 2 mm · 4,768 mm²".
+    /// "6 walls, all 2 mm · 4,768 mm² of wall".
     pub headline: String,
     /// "bottom, 4 sides, top: every one clear".
     pub places: String,
@@ -256,7 +256,9 @@ pub(crate) fn card(proposed: Option<&Proposed>, params: &Map<String, Value>, uni
     let lo = chosen.iter().map(|w| w.thickness).reduce(f64::min);
     let hi = chosen.iter().map(|w| w.thickness).reduce(f64::max);
     let area: f64 = chosen.iter().map(|w| w.area).sum();
-    let area = area_text(area);
+    // The walls' own area: the surfaces made are larger by where they reach into their joints,
+    // as the result's line says.
+    let area = format!("{} of wall", area_text(area));
     let headline = match (lo, hi) {
         (Some(lo), Some(hi)) if n == 1 || shown(lo) == shown(hi) => {
             format!("{}, {}{} · {area}", count(n, "wall"), if n == 1 { "" } else { "all " }, shown(lo))
@@ -475,7 +477,7 @@ mod tests {
     #[test]
     fn the_card_says_the_walls_and_what_it_cannot_cover() {
         let card = card(Some(&proposal()), &params(json!({"name": "Mid", "body": "Case"})), &mm(), &words());
-        assert_eq!(card.headline, "3 walls, all 2 mm · 3,000 mm²");
+        assert_eq!(card.headline, "3 walls, all 2 mm · 3,000 mm² of wall");
         assert_eq!(card.places, "bottom, 2 sides; 1 wall needs a decision");
         assert_eq!(card.run_label.as_deref(), Some("Make 3 surfaces"));
         assert_eq!(card.waits, None);
@@ -499,7 +501,7 @@ mod tests {
         toggle(&first, 3, &mut p);
         assert_eq!(p["walls"].as_array().map(Vec::len), Some(4));
         let all = card(Some(&proposal()), &p, &mm(), &words());
-        assert_eq!((all.headline.as_str(), all.run_label.as_deref()), ("4 walls, 2–5 mm · 4,000 mm²", Some("Make 4 surfaces")));
+        assert_eq!((all.headline.as_str(), all.run_label.as_deref()), ("4 walls, 2–5 mm · 4,000 mm² of wall", Some("Make 4 surfaces")));
         toggle(&all, 3, &mut p);
         assert!(!p.contains_key("walls"), "the clear walls are the command's own default: {p:?}");
         for i in 0..3 {

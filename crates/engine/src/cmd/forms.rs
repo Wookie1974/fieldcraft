@@ -3797,6 +3797,10 @@ pub const MIDSURFACE: &[Field] = &[
     flag("review", "Walls to decide too").help("Without a list of walls: also build the ones Propose Midsurface says need a decision."),
 ];
 pub const MIDSURFACE_DELETE: &[Field] = existing!("Midsurface", C::Midsurface);
+pub const SHELL_SECTIONS: &[Field] = &[
+    reference("midsurface", "Midsurface", C::Midsurface).help("The midsurface whose walls get sections.").hint("the model's only one"),
+    reference("material", "Material", C::Material).help("The material of every section.").hint("the model's only one"),
+];
 pub const MIDSURFACE_PROPOSE: &[Field] = &[
     reference("body", "Body", C::Body).help("The solid whose walls to list.").req(),
     above_zero("max_thickness", "Largest thickness", D::Length).help("The thickest wall looked for.").hint("what takes in every clear wall"),
