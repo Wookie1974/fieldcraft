@@ -211,47 +211,50 @@ Mesh never mixes bricks and tetrahedra inside one body on its own: a part is all
 
 **Measured:** 20 common parts, each made in SolidCraft and taken through STEP, meshed by *Partitioned Mesh*, *Auto*,
 quadratic, at about a twentieth of the part. FieldCraft develop 816c2382, and the same with our eight open meshing
-PRs merged (1556 and 1557, 1563, 1984, 2092, 2109, 2150, 2219, 2226). The script is `hex_census` on our fork branch
-`claude/hex-census`.
+PRs merged (1556 and 1557, 1563, 1984, 2092, 2109, 2150, 2219, 2226), and those with our 15-node wedge prototype on
+top (fork branch `claude/wedge15`, no PR until a maintainer answers on #2265). The script is `hex_census` on our fork
+branch `claude/hex-census`.
 
-| Part | Develop | With our open PRs | Worst scaled Jacobian | What stops the bricks |
-|---|---|---|---|---|
-| L bracket with a hole in each leg | tets | tets | 0.35 (tet10) | holes in two directions (#1265) |
-| L bracket with filleted corners | **hex** | **hex** | 0.68 | |
-| Flange with hub and 6 bolt holes | **hex** | **hex** | 0.44 | |
-| Flanged pipe end | **hex** | **hex** | 0.46 | |
-| Stepped shaft | **hex** | **hex** | 0.71 | |
-| Stepped shaft with a keyway | tets (91 s) | **hex** | 0.78 | fixed by PR 2092 |
-| Stepped shaft with shoulder fillets | tets | tets | 0.33 (tet10) | order 2: no 15-node wedge at the axis (#2265); order 1 with PR 2150 is 82 % bricks, wedges and pyramids on the axis, worst 0.14 |
-| Shaft with a cross hole | tets | tets | 0.36 (tet10) | a second direction (#1265) |
-| Bearing housing (bore across, bolt holes down) | tets | tets | 0.35 (tet10) | a second direction (#1265) |
-| Housing with two ribs | **hex** | **hex** | 1.00 | |
-| Ribbed plate with a boss | **hex** | **hex** | 0.64 | |
-| Pipe tee | tets | tets | 0.35 (tet10) | a branch (#1265) |
-| Clevis | **hex** | **hex** | 0.64 | |
-| Plate with countersunk and blind holes | tets | tets | 0.34 (tet10) | the countersink cones (#2265) |
-| Block with a filleted pocket | **hex** | **hex** | 0.53 | |
-| Plate with a hole | **hex** | **hex** | 0.64 | |
-| T bracket, holes in both directions | tets | tets | 0.36 (tet10) | holes in two directions (#1265) |
-| Lever with crossing holes | tets | tets | 0.36 (tet10) | holes in two directions (#1265) |
-| Spoked pulley | tets (1,256 s) | **hex** (0.8 s) | 0.68 | fixed by PR 2092 |
-| Angle with a gusset | **hex** | **hex** | 0.67 | |
-| **All hex** | **10 of 20** | **12 of 20** | | |
+| Part | Develop | With our open PRs | And the wedge15 prototype | Worst scaled Jacobian | What stops the bricks |
+|---|---|---|---|---|---|
+| L bracket with a hole in each leg | tets | tets | tets | 0.35 (tet10) | holes in two directions (#1265) |
+| L bracket with filleted corners | **hex** | **hex** | **hex** | 0.68 | |
+| Flange with hub and 6 bolt holes | **hex** | **hex** | **hex** | 0.44 | |
+| Flanged pipe end | **hex** | **hex** | **hex** | 0.46 | |
+| Stepped shaft | **hex** | **hex** | **hex** | 0.71 | |
+| Stepped shaft with a keyway | tets (91 s) | **hex** | **hex** | 0.78 | fixed by PR 2092 |
+| Stepped shaft with shoulder fillets | tets | tets | **hex** (87 % hex20, wedge15 and pyramid13 on the axis) | 0.14 (on the axis) | order 2 needs a 15-node wedge at the axis (#2265); our prototype adds it |
+| Shaft with a cross hole | tets | tets | tets | 0.36 (tet10) | a second direction (#1265) |
+| Bearing housing (bore across, bolt holes down) | tets | tets | tets | 0.35 (tet10) | a second direction (#1265) |
+| Housing with two ribs | **hex** | **hex** | **hex** | 1.00 | |
+| Ribbed plate with a boss | **hex** | **hex** | **hex** | 0.64 | |
+| Pipe tee | tets | tets | tets | 0.35 (tet10) | a branch (#1265) |
+| Clevis | **hex** | **hex** | **hex** | 0.64 | |
+| Plate with countersunk and blind holes | tets | tets | tets | 0.34 (tet10) | the countersink cones (#2265) |
+| Block with a filleted pocket | **hex** | **hex** | **hex** | 0.53 | |
+| Plate with a hole | **hex** | **hex** | **hex** | 0.64 | |
+| T bracket, holes in both directions | tets | tets | tets | 0.36 (tet10) | holes in two directions (#1265) |
+| Lever with crossing holes | tets | tets | tets | 0.36 (tet10) | holes in two directions (#1265) |
+| Spoked pulley | tets (1,256 s) | **hex** (0.8 s) | **hex** (0.8 s) | 0.68 | fixed by PR 2092 |
+| Angle with a gusset | **hex** | **hex** | **hex** | 0.67 | |
+| **All hex** | **10 of 20** | **12 of 20** | **13 of 20** | | |
 
 **What this means for you:**
 - **Most prismatic and turned parts are fine:** brackets with fillets, flanges, plain and keyed shafts, ribbed housings and
   plates, pockets and clevises all mesh in bricks with good quality (worst 0.44 to 1.00).
 - **Six of the eight that fail have features in two directions.** Split them into pieces that each run one way
   (*Partition* by datum planes, step 4), or accept tetrahedra. Automatic splitting is #1265.
-- **The other two are blocked by one detail round their axis.** A filleted solid shaft meshes mostly in bricks with
-  linear elements (order 1, with PR 2150), with wedges and pyramids along the axis; take hex8 with incompatible modes
-  for bending (trust rule 1). For countersinks, take the cone out before meshing if it doesn't matter for strength
-  (step 2). #2265 asks for the general fix.
+- **The other two are blocked by one detail round their axis.** A filleted solid shaft revolves in bricks with linear
+  elements (order 1, with PR 2150), with wedges and pyramids along the axis. In bending that is as good as quadratic
+  tetrahedra here: tip deflection 100.7 % of the hand value (tet10 101.5 %); the surface stress next to the fixed end
+  is 93 % (tet10 94 %), and it reaches 101 % at half the size. With our wedge15 prototype the same shaft meshes in
+  quadratic bricks (hex20, with 15-node wedges on the axis): tip 101.5 %, surface stress 100.4 % at the coarse size.
+  For countersinks, take the cone out before meshing if it doesn't matter for strength (step 2). #2265 asks for the
+  general fix.
 - **Read the message.** When a part falls back to tetrahedra, PR 2219 puts one plain sentence first, saying what stopped
   it and what to do. For example: "it revolves, but quadratic elements close on its axis into wedges, which have no
   15-node form yet; mesh it with linear elements (order 1): mostly bricks, with wedges and pyramids on the axis …".
-  Before it,
-  the message was a list of each method's reasons.
+  Before it, the message was a list of each method's reasons.
 
 **FieldCraft today:** the keyed shaft and the pulley need PR 2092. The pulley took 21 minutes on develop before it gave up.
 

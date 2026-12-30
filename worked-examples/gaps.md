@@ -61,12 +61,12 @@ Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not
 | 4 | A step says nothing when a tightening load was left out, when a joint has slipped, or when parts pass through each other | #2274 |
 | 5 | The largest stress shown lies above what the material can carry (1,207 MPa at a yield stress of 900) | PR 2225 |
 
-From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in hex?"): 12 of 20 all hex with our open PRs, 10 on develop.
+From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in hex?"): 12 of 20 all hex with our open PRs, 10 on develop, 13 with our wedge15 prototype on top.
 
 | | Gap | Covered by |
 |---|---|---|
 | 1 | Holes or branches in a second direction send a part to tets (6 of 20) | #1265 (JSwetz); our cut-plane prototype on `claude/hex-coverage` |
-| 2 | A detail round the one direction does too: a filleted solid shaft at order 2 (no 15-node wedge), countersunk holes (2 of 20) | #2265 (filed); the message now says the way round (PR 2219, second commit) |
+| 2 | A detail round the one direction does too: a filleted solid shaft at order 2 (no 15-node wedge), countersunk holes (2 of 20) | #2265 (filed, no answer yet); the message says the way round (PR 2219); the shaft: our wedge15 prototype on `claude/wedge15` (hex20 with wedges on the axis, surface stress 100.4 % of the hand value) |
 | 3 | A keyed shaft and a spoked pulley fail on develop (the pulley after 21 minutes) | PR 2092 |
 | 4 | No body is mixed hex and tets: a part is all one or the other | no issue |
 
