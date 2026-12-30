@@ -41,7 +41,7 @@ fn profile(points: &[[f64; 2]], depth: f64) -> Vec<Value> {
 }
 
 /// The parts: (name, what it stands for, SolidCraft script, element size in mm).
-fn parts() -> Vec<(&'static str, &'static str, Vec<Value>, f64)> {
+pub(super) fn parts() -> Vec<(&'static str, &'static str, Vec<Value>, f64)> {
     let mut out = Vec::new();
     // 1 L bracket, a fillet in the inside corner, a hole in each leg.
     let mut v = profile(&[[0.0, 0.0], [60.0, 0.0], [60.0, 8.0], [8.0, 8.0], [8.0, 50.0], [0.0, 50.0]], 40.0);
