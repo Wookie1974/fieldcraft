@@ -679,6 +679,9 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
     let anchors = |display, extent| glyphs.anchor_bounds(display, Show::DEFAULT.glyphs(), extent);
     let Some((view, result)) = plot else {
         let mut scene = model_scene(s, &base, p);
+        if s.color_by == crate::section_colors::ColorBy::Section && s.style != Style::Wireframe {
+            crate::section_colors::paint(&mut scene, &base, &crate::section_colors::section_colors(s, &base, p));
+        }
         mark(&mut scene, &base, &marked(s), p.marked);
         // `bodies` names the drawn surfaces in order.
         let drawn: Vec<&str> = bodies.iter().map(String::as_str).collect();

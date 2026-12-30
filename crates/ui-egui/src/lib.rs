@@ -83,6 +83,7 @@ pub mod spacemouse;
 pub mod spacemouse_settings;
 pub mod start;
 pub mod status_bar;
+pub mod section_key;
 pub mod study;
 pub mod theme;
 pub mod timeline;
@@ -2033,6 +2034,7 @@ impl ModelApp {
                 .hash(&mut h);
         }
         format!("{:?}", self.datum_preview()).hash(&mut h);
+        (self.session.color_by, self.session.revision()).hash(&mut h);
         h.finish()
     }
 
@@ -2143,6 +2145,15 @@ impl ModelApp {
             if self.plot.1.is_none() && show.mesh && style != scene::Style::Wireframe {
                 let marked = fieldcraft_engine::view::marked(&self.session);
                 fieldcraft_engine::view::mark(&mut s, &self.display.1, &marked, theme::rgb(t.error));
+            }
+            // Colour by section: each section's elements in its colour, those without one in the
+            // warning colour (over the marks, which are of the type colours).
+            if self.plot.1.is_none()
+                && show.mesh
+                && style != scene::Style::Wireframe
+                && let Some(c) = section_key::colors(self, &t)
+            {
+                fieldcraft_engine::section_colors::paint(&mut s, &self.display.1, &c);
             }
             // Faces merged for meshing, each one face in the warm colour where geometry faces are
             // drawn; then what Check Geometry found, in the error colour: its faces, short edges

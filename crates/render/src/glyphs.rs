@@ -46,7 +46,7 @@
 //! places symbols may go); [`Glyphs::draw`] chooses among them for the symbol unit and places
 //! them at the nodes' current positions (a results plot's deformed shape) in the given colours.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use fieldcraft_model::{BoundaryCondition, ContactSurfaces, ElementFace, Load, Model, Procedure, ResolvedSet, Target};
 
@@ -66,6 +66,8 @@ pub const MAX_PER_DEFINITION: usize = 400;
 pub const MAX_SYMBOLS: usize = 6000;
 /// Most lines one coupling draws to its nodes.
 const MAX_COUPLING_LINES: usize = 24;
+/// The spacing of support symbols in symbol units: a clamp's width (see `boundary_condition`).
+const CONSTRAINT_SPACING: f64 = 3.6; // unit-factors: symbol units
 /// How far symbols over a results plot fade toward the background ([`GlyphColors::over_results`]).
 pub const MUTED: f64 = 0.55;
 /// Most nodes or faces of one set looked at when choosing where symbols go (a larger set is
@@ -397,15 +399,28 @@ fn perpendiculars(a: Vec3) -> (Vec3, Vec3) {
     (u, v)
 }
 
-/// Thin `items` at their positions to one per grid cell of side `cell` (the first in each),
-/// then stride them down to `cap`.
+/// Thin `items` at their positions so that no two kept are closer than `cell` (the first of
+/// each crowd, in order: a greedy spacing on a grid of side `cell`, each new item checked against
+/// the kept ones in its cell and the 26 around it), then stride them down to `cap`. Points along
+/// a shell's edge keep a symbol's width apart, where one per grid cell could put two side by side
+/// across a cell boundary.
 fn thin<T: Copy>(items: impl IntoIterator<Item = (T, Vec3)>, cell: f64, cap: usize) -> Vec<T> {
     let cell = if cell.is_finite() && cell > 0.0 { cell } else { 1.0 };
     let key = |v: f64| (v / cell).floor().clamp(-1e15, 1e15) as i64;
-    let mut seen = HashSet::with_capacity(cap.saturating_mul(4).min(MAX_SCAN));
+    let mut grid: HashMap<(i64, i64, i64), Vec<Vec3>> = HashMap::with_capacity(cap.saturating_mul(4).min(MAX_SCAN));
     let mut kept: Vec<T> = Vec::new();
     for (item, p) in items {
-        if p.is_finite() && seen.insert((key(p.x), key(p.y), key(p.z))) {
+        if !p.is_finite() {
+            continue;
+        }
+        let (i, j, k) = (key(p.x), key(p.y), key(p.z));
+        let crowded = (-1..=1).any(|a| {
+            (-1..=1).any(|b| {
+                (-1..=1).any(|c| grid.get(&(i.saturating_add(a), j.saturating_add(b), k.saturating_add(c))).is_some_and(|ps| ps.iter().any(|q| q.dist(p) < cell)))
+            })
+        });
+        if !crowded {
+            grid.entry((i, j, k)).or_default().push(p);
             kept.push(item);
         }
     }
@@ -615,7 +630,10 @@ impl Builder<'_> {
                 (dofs != 0).then_some(Spot { dofs, ..s })
             })
             .collect();
-        self.group(owner, Shape::Constraint, spots, Vec::new(), total, 2.4);
+        // Apart by the symbol's own width: a clamp's marks reach 1.8 units from its node on each
+        // side (a translation's triangle 1 unit, the rotation's behind it 0.8 more), so 3.6 units
+        // keeps neighbours from touching and each one readable.
+        self.group(owner, Shape::Constraint, spots, Vec::new(), total, CONSTRAINT_SPACING);
     }
 
     fn load(&mut self, name: &str, load: &Load) {
@@ -1618,14 +1636,17 @@ mod tests {
             let (s, d) = drawn_at(&g, &m, &view(GlyphShow::ALL, u));
             (s.lines.len() / 6, d.notes)
         };
-        // Zoomed in, the cap; zoomed out, one per grid cell of 2.4 units.
+        // Zoomed in, the cap; zoomed out, a clamp's width apart.
         let (close, notes) = count(0.01);
         assert!(close <= MAX_PER_DEFINITION && close > MAX_PER_DEFINITION * 9 / 10, "{close}");
         assert_eq!(notes, vec![format!("Clamp: {close} of {} nodes", n * n)]);
         for u in [2.0f64, 5.0, 20.0] {
-            let cells = (100.0 / (2.4 * u)).floor() + 1.0;
+            // Points at least d apart in a 100 × 100 square: their d/2 discs fit in the square
+            // grown by d/2 on each side, at most at the hexagonal packing density π/√12.
+            let d = CONSTRAINT_SPACING * u;
+            let most = (100.0 + d) * (100.0 + d) * (std::f64::consts::PI / 12f64.sqrt()) / (std::f64::consts::PI * d * d / 4.0);
             let (k, _) = count(u);
-            assert!(k as f64 <= cells * cells && k > 0, "unit {u}: {k}");
+            assert!(k as f64 <= most && k > 0, "unit {u}: {k} > {most}");
         }
         assert!(count(20.0).0 < count(5.0).0 && count(5.0).0 < count(2.0).0);
     }
@@ -1893,6 +1914,11 @@ mod tests {
     fn grid_thinning_keeps_one_per_cell_and_respects_the_cap() {
         let items: Vec<(u32, Vec3)> = (0..100).map(|i| (i, Vec3::new(f64::from(i) * 0.1, 0.0, 0.0))).collect();
         assert_eq!(thin(items.iter().copied(), 1.0, 1000).len(), 10);
+        // Kept ones are at least a cell apart, across cell boundaries too.
+        let shifted: Vec<(u32, Vec3)> = (0..100).map(|i| (i, Vec3::new(f64::from(i) * 0.1 + 0.95, 0.0, 0.0))).collect();
+        let kept = thin(shifted.iter().copied(), 1.0, 1000);
+        let at: Vec<f64> = kept.iter().map(|&i| f64::from(i) * 0.1 + 0.95).collect();
+        assert!(at.windows(2).all(|w| w[1] - w[0] >= 1.0 - 1e-9), "{at:?}");
         assert_eq!(thin(items.iter().copied(), 1e-9, 7).len(), 7);
         assert_eq!(thin(items.iter().copied(), f64::NAN, 1000).len(), 10);
         assert!(thin::<u32>([], 1.0, 10).is_empty());
