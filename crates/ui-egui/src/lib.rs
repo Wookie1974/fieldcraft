@@ -73,6 +73,7 @@ pub mod results;
 pub mod results_panel;
 pub mod samples;
 pub mod scene;
+pub mod section_key;
 pub mod selection;
 mod set_form;
 pub mod settings;
@@ -89,6 +90,8 @@ pub mod timeline;
 pub mod titlebar;
 pub mod toolbar;
 pub mod updates;
+#[cfg(test)]
+mod ux_shell;
 pub mod viewport;
 pub mod workspace_mode;
 
@@ -97,6 +100,9 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use fieldcraft_engine::catalogue::{self, Tab, Workspace};
+
+/// Shell sections from a midsurface, one per wall thickness: a midsurface model's Section stage.
+const MIDSURFACE_SECTIONS: &str = "model.section.midsurface";
 use fieldcraft_engine::{EngineError, Session};
 use fieldcraft_model::DisplaySystem;
 use fieldcraft_render::glyphs::{self, Definition, Drawn, Glyphs};
@@ -1262,6 +1268,11 @@ impl ModelApp {
                 } else {
                     self.set_status(line.clone(), false);
                 }
+                // Why the card's next step is a suggestion of the reply's own (Midsurface for a thin part).
+                let line = match v.pointer("/suggest/reason").and_then(Value::as_str) {
+                    Some(reason) => format!("{line}. {reason}"),
+                    None => line,
+                };
                 self.record(id, label, line, tone, study::Follow::after(id, v, changed));
             }
             Err(e) => {
@@ -2022,7 +2033,8 @@ impl ModelApp {
             (d.meshed, d.colors) = fieldcraft_engine::view::body_context(&self.session, &names);
             let was_empty = self.display.1.bounds.is_empty();
             self.display = (Some(self.revision), d);
-            self.glyphs = self.session.glyphs(&self.display.1, None);
+            let names: Vec<&str> = self.pick.names.iter().map(|n| n.name.as_str()).collect();
+            self.glyphs = self.session.glyphs(&self.display.1, None, &names);
             if was_empty && !self.display.1.bounds.is_empty() {
                 self.reframe = framing::Reframe::merge(self.reframe, framing::Reframe::Fit);
             }
@@ -2082,6 +2094,7 @@ impl ModelApp {
                 .hash(&mut h);
         }
         format!("{:?}", self.datum_preview()).hash(&mut h);
+        (self.session.color_by, self.session.revision()).hash(&mut h);
         h.finish()
     }
 
@@ -2196,6 +2209,15 @@ impl ModelApp {
             if self.plot.1.is_none() && show.mesh && style != scene::Style::Wireframe {
                 let marked = fieldcraft_engine::view::marked(&self.session);
                 fieldcraft_engine::view::mark(&mut s, &self.display.1, &marked, theme::rgb(t.error));
+            }
+            // Colour by section: each section's elements in its colour, those without one in the
+            // warning colour (over the marks, which are of the type colours).
+            if self.plot.1.is_none()
+                && show.mesh
+                && style != scene::Style::Wireframe
+                && let Some(c) = section_key::colors(self, &t)
+            {
+                fieldcraft_engine::section_colors::paint(&mut s, &self.display.1, &c);
             }
             // Faces merged for meshing, each one face in the warm colour where geometry faces are
             // drawn; then what Check Geometry found, in the error colour: its faces, short edges
@@ -2895,7 +2917,7 @@ impl ModelApp {
         if let Some(plot) = self.plot.1.as_ref().filter(|_| self.ui.result_symbols) {
             let key = (self.revision, plot.view.step.clone());
             if self.step_glyphs.0.as_ref() != Some(&key) {
-                self.step_glyphs = (Some(key), self.session.glyphs(&self.display.1, Some(&plot.view.step)));
+                self.step_glyphs = (Some(key), self.session.glyphs(&self.display.1, Some(&plot.view.step), &[]));
             }
         }
     }
@@ -4528,7 +4550,32 @@ impl ModelApp {
         use fieldcraft_engine::requirement::Requirement;
         let key = (self.revision, self.session.revision(), Requirement::Result.met(&self.session), Requirement::ResultsShown.met(&self.session));
         if self.setup.0 != Some(key) {
-            self.setup = (Some(key), std::sync::Arc::new(self.session.progress()));
+            let mut stages = self.session.progress();
+            // A surface design (a midsurface model) is meshed with the surface mesh its surfaces
+            // are made for, as the Activity card's next step after Midsurface says, not a volume mesh.
+            if self.session.design_is_surfaces()
+                && let Some(quad) = catalogue::find(study::QUAD_SURFACE)
+            {
+                for s in stages.iter_mut().filter(|s| s.stage == fieldcraft_engine::progress::Stage::Mesh) {
+                    s.command = quad.id;
+                    s.place = format!("{} › {}", quad.tab.label(), quad.label);
+                }
+            }
+            // And its sets and sections are the midsurface's, one of each per wall thickness, in one
+            // step.
+            if self.session.design_is_surfaces()
+                && !self.session.model.midsurfaces().is_empty()
+                && let Some(from) = catalogue::find(MIDSURFACE_SECTIONS)
+            {
+                use fieldcraft_engine::progress::{Stage, Status};
+                let sections_done = stages.iter().any(|s| s.stage == Stage::Section && s.status == Status::Done);
+                for s in stages.iter_mut().filter(|s| s.stage == Stage::Section || (s.stage == Stage::Sets && !sections_done)) {
+                    s.command = from.id;
+                    s.label = from.label;
+                    s.place = format!("{} › {}", from.tab.label(), from.label);
+                }
+            }
+            self.setup = (Some(key), std::sync::Arc::new(stages));
         }
         self.setup.1.clone()
     }
@@ -5076,6 +5123,9 @@ fn takes_picks_as_region(command: &str, text: &str, set: &str) -> bool {
     // Only the field the command takes its set from: a pressure's stale `target` is not its region.
     selection::region(command, &params) == Some(set)
 }
+
+#[cfg(test)]
+mod setup_symbols_study;
 
 #[cfg(test)]
 mod tests {
@@ -5692,6 +5742,35 @@ mod tests {
         app.close_dialog();
         app.run("mesh.shell", json!({"body": "Case", "kind": "quad4"})).unwrap();
         assert!(app.prompt.is_none() && app.session.model.elements().values().all(|e| e.kind == fieldcraft_model::ElementKind::Quad4));
+    }
+
+    /// After Midsurface the Stages dock's Mesh starts Quad Surface Mesh, the step the Activity
+    /// card names, not the volume mesher; a solid's stays the volume mesher.
+    #[test]
+    fn a_midsurface_models_mesh_stage_is_the_surface_mesh() {
+        let mut app = ModelApp::new(Session::default());
+        let dir = std::env::temp_dir().join(format!("fieldcraft-surface-stage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let design = dir.join("plate.solidcraft");
+        std::fs::write(&design, fieldcraft_geometry::sample::plate_design(&fieldcraft_geometry::sample::Plate::default()).unwrap()).unwrap();
+        app.run("geometry.open", json!({"path": design.to_string_lossy()})).unwrap();
+        let mesh_stage =
+            |app: &mut ModelApp| app.setup_stages().iter().find(|s| s.stage == fieldcraft_engine::progress::Stage::Mesh).map(|s| s.command).unwrap();
+        assert_eq!(mesh_stage(&mut app), "mesh.tet.generate");
+        let body = app.session.design.as_ref().unwrap().bodies[0].name.clone();
+        app.run("geometry.midsurface", json!({"name": "Mid", "body": body, "review": true})).unwrap();
+        assert!(app.session.design_is_surfaces());
+        assert_eq!(mesh_stage(&mut app), study::QUAD_SURFACE);
+        app.start(study::QUAD_SURFACE).unwrap();
+        assert_eq!(app.dialog.as_ref().map(|d| d.command), Some("mesh.shell"));
+        app.close_dialog();
+        let section_stage = |app: &mut ModelApp| {
+            app.setup_stages().iter().find(|s| s.stage == fieldcraft_engine::progress::Stage::Section).map(|s| s.command).unwrap()
+        };
+        assert_eq!(section_stage(&mut app), MIDSURFACE_SECTIONS);
+        let sets_stage = app.setup_stages().iter().find(|s| s.stage == fieldcraft_engine::progress::Stage::Sets).map(|s| s.command);
+        assert_eq!(sets_stage, Some(MIDSURFACE_SECTIONS), "its sets are made with the sections");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A model made by opening a design as a new model is named after the design until it is saved.

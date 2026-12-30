@@ -179,8 +179,8 @@ const NODE_SIZE: f64 = 5.0;
 const MAX_TARGET: f64 = 1e12; // unit-factors: a cap on hostile input
 /// Section plane coordinates beyond this magnitude are refused.
 pub const MAX_SECTION: f64 = 1e12; // unit-factors: a cap on hostile input
-/// A closed surface's volume is well away from 0 when above this fraction of its area times
-/// its size.
+/// A closed surface's vector area is below this fraction of its area (0 but for rounding), and
+/// its volume above this fraction of its area times its size.
 const ENCLOSES: f64 = 1e-6; // unit-factors: relative to the area times the size
 /// The smallest sine of the half angle a perspective fit divides by.
 const MIN_SINE: f64 = 1e-6; // unit-factors: the sine of an angle
@@ -758,10 +758,14 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
     // A result with nothing to draw (a grid solve's result on a hidden body) leaves the model.
     let plot = s.results_view.as_ref().and_then(|v| s.latest_result(&v.step).map(|(r, _)| (v, r))).filter(|(_, r)| r.drawn_in(s));
     // Over a results plot, the symbols of what its step used.
-    let glyphs = s.glyphs(&base, plot.map(|(v, _)| v.step.as_str()));
+    let names: Vec<&str> = bodies.iter().map(String::as_str).collect();
+    let glyphs = s.glyphs(&base, plot.map(|(v, _)| v.step.as_str()), &names);
     let anchors = |display, extent| glyphs.anchor_bounds(display, Show::DEFAULT.glyphs(), extent);
     let Some((view, result)) = plot else {
         let mut scene = model_scene(s, &base, p);
+        if s.color_by == crate::section_colors::ColorBy::Section && s.style != Style::Wireframe {
+            crate::section_colors::paint(&mut scene, &base, &crate::section_colors::section_colors(s, &base, p));
+        }
         mark(&mut scene, &base, &marked(s), p.marked);
         // `bodies` names the drawn surfaces in order.
         let drawn: Vec<&str> = bodies.iter().map(String::as_str).collect();
@@ -1127,22 +1131,27 @@ fn target(v: &Value) -> Result<Target> {
 /// The centre of mass of the solid a closed triangle surface bounds (the divergence theorem), or
 /// the centre of area of an open one; `None` without triangles.
 fn centre_of_mass<'a>(tris: impl Iterator<Item = &'a [Vec3; 3]>) -> Option<Vec3> {
-    let (mut volume, mut moment, mut area, mut areal) = (0.0, Vec3::ZERO, 0.0, Vec3::ZERO);
+    let (mut volume, mut moment, mut area, mut areal, mut vector_area) = (0.0, Vec3::ZERO, 0.0, Vec3::ZERO, Vec3::ZERO);
     for [a, b, c] in tris {
         let v = a.dot(b.cross(*c)) / 6.0;
         volume += v;
         moment = moment + (*a + *b + *c) * (v / 4.0);
-        let s = (*b - *a).cross(*c - *a).len() * 0.5;
+        let n = (*b - *a).cross(*c - *a) * 0.5;
+        let s = n.len();
         area += s;
+        vector_area = vector_area + n;
         areal = areal + (*a + *b + *c) * (s / 3.0);
     }
     if !(area > 0.0) {
         return None;
     }
-    // A closed surface's volume is well away from 0 compared with its area times its size;
-    // an open one (a shell) has none worth the name.
+    // A closed surface encloses a volume: its vector area is 0 (so the volume is the same about
+    // any origin), and the volume is well away from 0 compared with its area times its size. An
+    // open one (a shell, a midsurface) has none worth the name: its "volume" about the origin
+    // only measures how far from the origin it lies.
     let size = area.sqrt();
-    let c = if volume.abs() > ENCLOSES * area * size { moment * (1.0 / volume) } else { areal * (1.0 / area) };
+    let closed = vector_area.len() <= ENCLOSES * area && volume.abs() > ENCLOSES * area * size;
+    let c = if closed { moment * (1.0 / volume) } else { areal * (1.0 / area) };
     c.is_finite().then_some(c)
 }
 
@@ -1543,7 +1552,7 @@ mod tests {
         let direct = |s: &Session| super::aim(s, &explicit, Camera::default(), 1.6).unwrap();
         let clean_direct = direct(&s);
         let clean_symbols = super::scene(&s, &Palette::LIGHT).0.lines;
-        let clean_unit = s.glyphs(&display(&s).0, None).model_unit();
+        let clean_unit = s.glyphs(&display(&s).0, None, &[]).model_unit();
         // Older planar meshes could save the triangulator's super-triangle as unused nodes.
         for (label, xyz) in [(4, [-195., -95., 0.]), (5, [205., -95., 0.]), (6, [5., 205., 0.])] {
             s.model.set_node(label, xyz).unwrap();
@@ -1559,7 +1568,7 @@ mod tests {
         let legacy_direct = direct(&s);
         assert_eq!((legacy_direct.target, legacy_direct.distance), (clean_direct.target, clean_direct.distance));
         assert_eq!(super::scene(&s, &Palette::LIGHT).0.lines, clean_symbols);
-        assert_eq!(s.glyphs(&display(&s).0, None).model_unit(), clean_unit);
+        assert_eq!(s.glyphs(&display(&s).0, None, &[]).model_unit(), clean_unit);
         let plane = section_plane(&s, Some(Section { axis: 1, at: None }), &display(&s).0, Vec3::Y).unwrap();
         assert_eq!(plane.origin.y, 5.0);
         s.execute("view.section", &json!({"plane": "y"})).unwrap();
@@ -1799,6 +1808,17 @@ mod tests {
         // An open surface (one face of a box) has its centre of area.
         let face = [[Vec3::ZERO, Vec3::X, Vec3::new(1.0, 1.0, 0.0)], [Vec3::ZERO, Vec3::new(1.0, 1.0, 0.0), Vec3::Y]];
         assert!(centre_of_mass(face.iter()).unwrap().dist(Vec3::new(0.5, 0.5, 0.0)) < 1e-12);
+        // Away from the origin too: an open surface's "volume" about the origin is no volume
+        // (a midsurface shell's centre was put far off its plate, and the picture with it).
+        let lifted = face.map(|t| t.map(|p| p + Vec3::new(3.0, -2.0, 5.0)));
+        assert!(centre_of_mass(lifted.iter()).unwrap().dist(Vec3::new(3.5, -1.5, 5.0)) < 1e-12);
+        // An open T (a plate with a rib standing on it), away from the origin.
+        let rib = [
+            [Vec3::new(3.0, -1.5, 5.0), Vec3::new(4.0, -1.5, 5.0), Vec3::new(4.0, -1.5, 6.0)],
+            [Vec3::new(3.0, -1.5, 5.0), Vec3::new(4.0, -1.5, 6.0), Vec3::new(3.0, -1.5, 6.0)],
+        ];
+        let tee: Vec<[Vec3; 3]> = lifted.iter().chain(rib.iter()).copied().collect();
+        assert!(centre_of_mass(tee.iter()).unwrap().dist(Vec3::new(3.5, -1.5, 5.25)) < 1e-12);
         assert_eq!(centre_of_mass([].iter()), None);
         let err = frame_at(
             &s,

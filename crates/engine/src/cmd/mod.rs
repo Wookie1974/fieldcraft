@@ -22,7 +22,9 @@ pub(crate) mod file;
 mod fit;
 pub(crate) mod forms;
 mod geometry;
-mod hex;
+pub(crate) mod hex;
+#[cfg(test)]
+mod hex_census;
 mod image;
 mod implicit_dynamic;
 mod initial;
@@ -30,6 +32,11 @@ mod instances;
 mod line_mesh;
 mod linearize;
 pub(crate) mod mesh;
+#[cfg(test)]
+mod sections_census;
+#[cfg(test)]
+mod shell_census;
+pub(crate) mod shell_sections;
 mod step;
 
 pub use datum::edit_params as datum_edit_params;
@@ -125,6 +132,7 @@ pub static ALL: &[CommandSpec] = &[
     view::SHOW_ALL,
     view::SECTION,
     view::STYLE,
+    view::COLOR,
     view::WIREFRAME,
     views::SAVE,
     views::RESTORE,
@@ -158,6 +166,7 @@ pub static ALL: &[CommandSpec] = &[
     fit::FIT,
     fit::REMOVE,
     fit::RESTORE,
+    shell_sections::SECTIONS,
     stitch::STITCH,
     stitch::STITCH_DELETE,
     mesh::NODE_ADD,

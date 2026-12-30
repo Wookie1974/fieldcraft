@@ -166,6 +166,12 @@ fn encloses_volume(shape: &Shape, tolerance: f64) -> bool {
     shape.measure().is_ok_and(|m| 2.0 * m.volume.abs() > tolerance * m.area)
 }
 
+/// Whether `shape` encloses a volume at the default tolerance ([`encloses_volume`]): a solid,
+/// not a surface body.
+pub(crate) fn has_volume(shape: &Shape) -> bool {
+    shape.size().is_ok_and(|diag| encloses_volume(shape, DEFAULT_RELATIVE_TOLERANCE * diag))
+}
+
 /// Whether `shape` is a surface body ([`Input::sheet`]): no volume (asked first, so a solid is
 /// never tessellated here), and B-rep edges that bound one face at the default tolerance.
 pub(super) fn is_surface_body(shape: &Shape) -> bool {

@@ -124,7 +124,9 @@ fn stages_lane(app: &mut ModelApp, ui: &mut egui::Ui, lane: Rect, pill: bool) ->
     let mut start = None;
     for s in shown(&all) {
         let at = Rect::from_min_size(pos2(x, y - STAGE_CHIP / 2.0), Vec2::splat(STAGE_CHIP));
-        let icon = fieldcraft_engine::catalogue::entry_of(s.command).map_or(FALLBACK_ICON, |c| c.id);
+        let icon = fieldcraft_engine::catalogue::entry_of(s.command)
+            .or_else(|| fieldcraft_engine::catalogue::find(s.command))
+            .map_or(FALLBACK_ICON, |c| c.id);
         let tip = format!("{} · {}", name(s), s.place);
         let mut chip = left.new_child(egui::UiBuilder::new().id_salt(("fc_dock_stage", s.label)).max_rect(at));
         let r = crate::components::stage_chip(&mut chip, icon, s.status, &tip);
@@ -134,7 +136,12 @@ fn stages_lane(app: &mut ModelApp, ui: &mut egui::Ui, lane: Rect, pill: bool) ->
         }
         x = at.right() + k.space_6;
     }
-    let next = shown(&all).find(|s| s.status == Status::Next).map_or_else(|| "All stages done".to_string(), |s| format!("Next: {}", name(s)));
+    // The next stage may be one the dock hides (Sets, made on the way to a section): the first
+    // shown one still to do is next then, not "All stages done".
+    let hidden_next = all.iter().any(|s| s.status == Status::Next && HIDDEN.contains(&s.stage));
+    let next = shown(&all)
+        .find(|s| s.status == Status::Next || (hidden_next && matches!(s.status, Status::Todo | Status::Blocked)))
+        .map_or_else(|| "All stages done".to_string(), |s| format!("Next: {}", name(s)));
     lp.text(pos2(x - k.space_6 + k.space_10, y), Align2::LEFT_CENTER, next, kit::type_face::semibold(k.font_body), t.accent_ink);
     if let Some(command) = start
         && let Err(e) = app.start(command)

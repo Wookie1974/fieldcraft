@@ -3575,6 +3575,9 @@ pub const VIEW_STYLE: &[Field] =
     &[choice("style", "Style", &[("shaded_edges", "Shaded with edges"), ("shaded", "Shaded"), ("wireframe", "Wireframe")])
         .help("How pictures draw the model.")
         .req()];
+pub const VIEW_COLOR: &[Field] = &[choice("by", "Colour by", &[("type", "Element type"), ("section", "Section")])
+    .help("What the element faces are coloured by; by section, the elements without one stand out.")
+    .req()];
 pub const VIEW_SAVE: &[Field] = &[
     text("name", "Name").help("The view's name; a view of that name is replaced.").req(),
     group("camera", "Camera", CAMERA).help("The camera kept: where it looks from and at.").hint("the camera last aimed"),
@@ -3593,6 +3596,9 @@ pub const IMAGE_SAVE: &[Field] = &[
     path("path", "File", true).help("The PNG picture to write.").req(),
     tuple("size", "Size", &["Width", "Height"], 2, true).help("The picture's width and height in pixels, each 16 to 4096.").hint("1600 × 1000"),
     group("camera", "Camera", CAMERA).help("The camera the picture is taken with: where it looks from and at.").hint("the viewport's camera"),
+    flag("legend", "Key under the picture")
+        .help("The contour's colours and range under the picture, or the sections' while the faces are coloured by section.")
+        .def("true"),
 ];
 pub const VIEW_NAME: &[Field] = &[reference("name", "View", C::SavedView).help("The saved view.").req()];
 
@@ -3821,6 +3827,10 @@ pub const FIT_BODIES: &[Field] = &[
     reference("to", "To", C::Body).help("The part it should touch; it stays as it is.").req(),
     above_zero("max_gap", "Largest gap", D::Length).help("The widest gap closed.").hint("what Check Geometry calls near faces"),
     flag("preview", "Preview only").help("Say what would change, without changing it."),
+];
+pub const SHELL_SECTIONS: &[Field] = &[
+    reference("midsurface", "Midsurface", C::Midsurface).help("The midsurface whose walls get sections.").hint("the model's only one"),
+    reference("material", "Material", C::Material).help("The material of every section.").hint("the model's only one"),
 ];
 pub const MIDSURFACE_PROPOSE: &[Field] = &[
     reference("body", "Body", C::Body).help("The solid whose walls to list.").req(),

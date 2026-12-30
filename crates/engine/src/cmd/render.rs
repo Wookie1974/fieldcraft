@@ -92,7 +92,7 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// The bar's colours: the picture's dark end with light text.
-const BAR: Colors = Colors { background: Rgb(0x1e, 0x22, 0x28), text: Rgb(0xf2, 0xf4, 0xf7), dim: Rgb(0xb8, 0xbf, 0xc9) };
+pub(super) const BAR: Colors = Colors { background: Rgb(0x1e, 0x22, 0x28), text: Rgb(0xf2, 0xf4, 0xf7), dim: Rgb(0xb8, 0xbf, 0xc9) };
 
 /// A number of a legend or label: four significant figures, no trailing zeros.
 fn number(v: f64) -> String {
@@ -106,9 +106,9 @@ fn number(v: f64) -> String {
 }
 
 /// The caption bar of a picture showing `report` (the results display's reply).
-fn bar(s: &Session, render: &Render, report: &Value) -> Bar {
-    let display = s.units();
-    let legend = report.get("contour").filter(|_| render.legend).and_then(|c| {
+/// The colour key of the contour `report` shows (a results report), as a caption bar draws it.
+pub(super) fn contour_legend(s: &Session, report: &Value) -> Option<Legend> {
+    report.get("contour").and_then(|c| {
         let unit = c["unit"].as_str().map(|u| format!(" {u}")).unwrap_or_default();
         // The legend's clamp where it has one, else the field's range.
         let end = |k: &str| c["legend"][k].as_f64().or_else(|| c["range"][k]["value"].as_f64());
@@ -119,7 +119,12 @@ fn bar(s: &Session, render: &Render, report: &Value) -> Bar {
         let colors = (0..bands).map(|k| fieldcraft_render::contour::band_color(&stops, k, bands)).collect();
         let title = c["label"].as_str().map(|l| format!("{l}  ")).unwrap_or_default();
         Some(Legend { low: format!("{title}{}{unit}", number(low)), high: format!("{}{unit}", number(high)), bands: colors })
-    });
+    })
+}
+
+fn bar(s: &Session, render: &Render, report: &Value) -> Bar {
+    let display = s.units();
+    let legend = if render.legend { contour_legend(s, report) } else { None };
     let detail = if render.time_label {
         match (
             report.get("time").and_then(Value::as_f64),
@@ -141,7 +146,7 @@ fn bar(s: &Session, render: &Render, report: &Value) -> Bar {
     } else {
         None
     };
-    Bar { caption: render.caption.clone(), legend, detail }
+    Bar { caption: render.caption.clone(), legend, detail, keys: Vec::new() }
 }
 
 /// `path` with `_NNNNN` before its extension, and its folder and stem: the pictures' names.

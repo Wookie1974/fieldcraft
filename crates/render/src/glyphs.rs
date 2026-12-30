@@ -46,9 +46,9 @@
 //! places symbols may go); [`Glyphs::draw`] chooses among them for the symbol unit and places
 //! them at the nodes' current positions (a results plot's deformed shape) in the given colours.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use fieldcraft_model::{BoundaryCondition, ContactSurfaces, ElementFace, Load, Model, Procedure, ResolvedSet, Target};
+use fieldcraft_model::{BoundaryCondition, ContactSurfaces, ElementFace, GeometryRef, Load, Model, Procedure, ResolvedSet, Target};
 
 use crate::display::{centre, polygon_normal};
 use crate::{Aabb3, DisplayMesh, Rgb, Scene, SceneFill, SceneLabel, SceneLine, ScenePoint, SceneTri, Vec3};
@@ -66,11 +66,16 @@ pub const MAX_PER_DEFINITION: usize = 400;
 pub const MAX_SYMBOLS: usize = 6000;
 /// Most lines one coupling draws to its nodes.
 const MAX_COUPLING_LINES: usize = 24;
+/// The spacing of support symbols in symbol units: a clamp's width (see `boundary_condition`).
+const CONSTRAINT_SPACING: f64 = 3.6; // unit-factors: symbol units
 /// How far symbols over a results plot fade toward the background ([`GlyphColors::over_results`]).
 pub const MUTED: f64 = 0.55;
 /// Most nodes or faces of one set looked at when choosing where symbols go (a larger set is
 /// strided down to this first).
 const MAX_SCAN: usize = 200_000;
+/// Most divisions of a geometry face triangle's sides when spreading symbols over it before
+/// meshing.
+const MAX_FACE_SPLIT: f64 = 64.0;
 /// Segments of a curved arrow.
 const ARC_SEGMENTS: usize = 18;
 /// Steps a symbol unit is rounded to per doubling ([`quantise_unit`]).
@@ -224,7 +229,12 @@ pub fn quantise_unit(unit: f64) -> Option<(i32, f64)> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Anchor {
     Node(u32),
-    Point { label: u32, xyz: Vec3 },
+    Point {
+        label: u32,
+        xyz: Vec3,
+    },
+    /// A place on a geometry face of a set not on the mesh yet: fixed, it never moves.
+    Geometry(Vec3),
 }
 
 impl Anchor {
@@ -232,6 +242,7 @@ impl Anchor {
         match self {
             Self::Node(n) => pos(n),
             Self::Point { label, xyz } => Some(pos(label).unwrap_or(xyz)),
+            Self::Geometry(xyz) => Some(xyz),
         }
         .filter(|p| p.is_finite())
     }
@@ -245,6 +256,9 @@ struct Face {
     corners: [u32; 4],
     count: usize,
     outward: Vec3,
+    /// A place on a geometry face of a set not on the mesh yet (no corners): drawn there, along
+    /// `outward`.
+    at: Option<Vec3>,
 }
 
 /// A place a node symbol may go: its anchor, where it is on the undeformed model (for
@@ -397,15 +411,30 @@ fn perpendiculars(a: Vec3) -> (Vec3, Vec3) {
     (u, v)
 }
 
-/// Thin `items` at their positions to one per grid cell of side `cell` (the first in each),
-/// then stride them down to `cap`.
+/// Thin `items` at their positions so that no two kept are closer than `cell` (the first of
+/// each crowd, in order: a greedy spacing on a grid of side `cell`, each new item checked against
+/// the kept ones in its cell and the 26 around it), then stride them down to `cap`. Points along
+/// a shell's edge keep a symbol's width apart, where one per grid cell could put two side by side
+/// across a cell boundary.
 fn thin<T: Copy>(items: impl IntoIterator<Item = (T, Vec3)>, cell: f64, cap: usize) -> Vec<T> {
     let cell = if cell.is_finite() && cell > 0.0 { cell } else { 1.0 };
     let key = |v: f64| (v / cell).floor().clamp(-1e15, 1e15) as i64;
-    let mut seen = HashSet::with_capacity(cap.saturating_mul(4).min(MAX_SCAN));
+    let mut grid: HashMap<(i64, i64, i64), Vec<Vec3>> = HashMap::with_capacity(cap.saturating_mul(4).min(MAX_SCAN));
     let mut kept: Vec<T> = Vec::new();
     for (item, p) in items {
-        if p.is_finite() && seen.insert((key(p.x), key(p.y), key(p.z))) {
+        if !p.is_finite() {
+            continue;
+        }
+        let (i, j, k) = (key(p.x), key(p.y), key(p.z));
+        let crowded = (-1..=1).any(|a| {
+            (-1..=1).any(|b| {
+                (-1..=1).any(|c| {
+                    grid.get(&(i.saturating_add(a), j.saturating_add(b), k.saturating_add(c))).is_some_and(|ps| ps.iter().any(|q| q.dist(p) < cell))
+                })
+            })
+        });
+        if !crowded {
+            grid.entry((i, j, k)).or_default().push(p);
             kept.push(item);
         }
     }
@@ -428,7 +457,26 @@ struct Builder<'m> {
     marks: Vec<(usize, Mark)>,
     /// Free arrows placed so far (each beside the last).
     free: usize,
+    /// Where a geometry face is drawn: its surface and face tag in [`DisplayMesh::surface_tris`].
+    locate: Option<&'m Locate<'m>>,
 }
+
+/// Where a geometry entity of a set ([`GeometryRef`]) is, for symbols drawn before meshing.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Place {
+    /// A face of a drawn surface: the surface's index and the face's tag
+    /// ([`crate::display::SurfaceTri`]).
+    Face { surface: u32, face: u32 },
+    /// A whole drawn surface (a body).
+    Body(u32),
+    /// An edge: a polyline along it.
+    Edge(Vec<Vec3>),
+    /// A vertex.
+    Point(Vec3),
+}
+
+/// Finds a geometry entity of a set ([`Place`]).
+pub type Locate<'a> = dyn Fn(&GeometryRef) -> Option<Place> + 'a;
 
 impl Builder<'_> {
     fn set(&mut self, name: &str) -> Option<&ResolvedSet> {
@@ -492,13 +540,75 @@ impl Builder<'_> {
                         }
                     }
                 }
-                let spots = at
+                let spots: Vec<Spot> = at
                     .into_iter()
                     .map(|(n, p)| Spot { at: Anchor::Node(n), p, normal: normals.get(&n).and_then(|v| v.normalized()), dofs: 0 })
                     .collect();
+                if spots.is_empty() {
+                    let places = self.geometry_places(s);
+                    let n = places.len();
+                    let spots = places.into_iter().map(|(p, normal)| Spot { at: Anchor::Geometry(p), p, normal, dofs: 0 }).collect();
+                    return (spots, n);
+                }
                 (spots, total)
             }
         }
+    }
+
+    /// The places on the geometry of set `name` (its faces, edges and vertices), with the
+    /// outward normal where it is on a face, while the set has no nodes on the mesh (a support or
+    /// load set up before meshing): points spread over the faces' display triangles and along the
+    /// edges, thinned when drawn like nodes are.
+    fn geometry_places(&mut self, name: &str) -> Vec<(Vec3, Option<Vec3>)> {
+        let (Some(locate), Some(set)) = (self.locate, self.model.set(name)) else { return Vec::new() };
+        if self.set(name).is_some_and(|r| !r.nodes.is_empty()) {
+            return Vec::new();
+        }
+        let places: Vec<Place> = set.geometry.iter().filter_map(locate).collect();
+        if places.is_empty() {
+            return Vec::new();
+        }
+        let wanted: BTreeSet<(u32, u32)> =
+            places.iter().filter_map(|p| if let Place::Face { surface, face } = p { Some((*surface, *face)) } else { None }).collect();
+        let bodies: BTreeSet<u32> = places.iter().filter_map(|p| if let Place::Body(b) = p { Some(*b) } else { None }).collect();
+        // Points spread over each triangle about a symbol unit apart at the model's own size (a
+        // face's display triangles can be few and long: a flat rectangle is two), which drawing
+        // then thins to the screen's density.
+        let step = 0.5 * model_unit(&self.display.visible_bounds(true, true, false));
+        let mut out: Vec<(Vec3, Option<Vec3>)> = Vec::new();
+        for p in &places {
+            match p {
+                Place::Point(q) => out.push((*q, None)),
+                Place::Edge(line) => {
+                    for w in line.windows(2) {
+                        let (Some(&a), Some(&b)) = (w.first(), w.get(1)) else { continue };
+                        let n = if step > 0.0 { ((b - a).len() / step).ceil().clamp(1.0, MAX_FACE_SPLIT) as usize } else { 1 };
+                        out.extend((0..n).map(|k| (a + (b - a) * ((k as f64 + 0.5) / n as f64), None)));
+                    }
+                }
+                Place::Face { .. } | Place::Body(_) => {}
+            }
+        }
+        for t in scan(&self.display.surface_tris).filter(|t| wanted.contains(&(t.body, t.face)) || bodies.contains(&t.body)) {
+            if !t.normal.is_finite() || out.len() >= MAX_SCAN {
+                continue;
+            }
+            let [a, b, c] = t.p;
+            let longest = (b - a).len().max((c - b).len()).max((a - c).len());
+            let n = if step > 0.0 && longest.is_finite() { (longest / step).ceil().clamp(1.0, MAX_FACE_SPLIT) as usize } else { 1 };
+            let at = |i: f64, j: f64| a + (b - a) * (i / n as f64) + (c - a) * (j / n as f64);
+            for i in 0..n {
+                for j in 0..n - i {
+                    out.push((at(i as f64 + 1.0 / 3.0, j as f64 + 1.0 / 3.0), Some(t.normal)));
+                    if i + j + 1 < n {
+                        out.push((at(i as f64 + 2.0 / 3.0, j as f64 + 2.0 / 3.0), Some(t.normal)));
+                    }
+                }
+            }
+        }
+        out.retain(|(p, _)| p.is_finite());
+        out.truncate(MAX_SCAN);
+        out
     }
 
     /// A thermal condition's symbol (`shape`, at nodes) at its target's nodes.
@@ -511,6 +621,13 @@ impl Builder<'_> {
     /// The faces of a set (its element faces, else the edges of its 2D elements) with their
     /// centres, and how many it has.
     fn faces(&mut self, set: &str) -> (Vec<(Face, Vec3)>, usize) {
+        // Before meshing: the places on the set's faces (a face load has no direction on an edge).
+        let places: Vec<(Vec3, Vec3)> = self.geometry_places(set).into_iter().filter_map(|(p, n)| Some((p, n?))).collect();
+        if !places.is_empty() {
+            let n = places.len();
+            let at = places.into_iter().map(|(p, outward)| (Face { corners: [0; 4], count: 0, outward, at: Some(p) }, p)).collect();
+            return (at, n);
+        }
         let model = self.model;
         let Some(r) = self.set(set) else { return (Vec::new(), 0) };
         let face = |labels: &[u32], outward: Vec3| {
@@ -518,7 +635,7 @@ impl Builder<'_> {
             for (slot, l) in corners.iter_mut().zip(labels) {
                 *slot = *l;
             }
-            Face { corners, count: labels.len().min(4), outward }
+            Face { corners, count: labels.len().min(4), outward, at: None }
         };
         let corners_at = |labels: &[u32]| -> Option<Vec<Vec3>> { labels.iter().map(|&n| xyz(model, n)).collect() };
         let mut found: Vec<(Face, Vec3)> = Vec::new();
@@ -610,12 +727,17 @@ impl Builder<'_> {
                 let rotates = match s.at {
                     Anchor::Node(n) => rotating.contains(&n),
                     Anchor::Point { .. } => true,
+                    // A solid's face before meshing: its nodes will not rotate.
+                    Anchor::Geometry(_) => false,
                 };
                 let dofs = if rotates { dofs } else { dofs & 0b000_111 };
                 (dofs != 0).then_some(Spot { dofs, ..s })
             })
             .collect();
-        self.group(owner, Shape::Constraint, spots, Vec::new(), total, 2.4);
+        // Apart by the symbol's own width: a clamp's marks reach 1.8 units from its node on each
+        // side (a translation's triangle 1 unit, the rotation's behind it 0.8 more), so 3.6 units
+        // keeps neighbours from touching and each one readable.
+        self.group(owner, Shape::Constraint, spots, Vec::new(), total, CONSTRAINT_SPACING);
     }
 
     fn load(&mut self, name: &str, load: &Load) {
@@ -796,10 +918,10 @@ impl Glyphs {
     /// The symbols of `model`'s boundary conditions, loads, contact and tie surfaces, reference
     /// points, couplings and explicit steps' initial velocities and rigid walls.
     pub fn from_model(model: &Model) -> Glyphs {
-        Self::build(model, &DisplayMesh::from_model(model))
+        Self::build(model, &DisplayMesh::from_model(model), None)
     }
 
-    fn build(model: &Model, display: &DisplayMesh) -> Glyphs {
+    fn build(model: &Model, display: &DisplayMesh, locate: Option<&Locate>) -> Glyphs {
         let extent = display.visible_bounds(true, true, false);
         let unit = model_unit(&extent);
         // The sets a symbol can be drawn for (used by a definition other than a section) resolved
@@ -809,7 +931,7 @@ impl Glyphs {
         let definitions: Vec<&fieldcraft_model::Set> = wanted.iter().map(|(_, s)| *s).collect();
         let sets: BTreeMap<String, ResolvedSet> =
             wanted.iter().map(|(n, _)| (*n).clone()).zip(model.resolve_definitions(&definitions).into_iter().map(|(r, _)| r)).collect();
-        let mut b = Builder { model, sets, rotating: None, display, owners: Vec::new(), groups: Vec::new(), marks: Vec::new(), free: 0 };
+        let mut b = Builder { model, sets, rotating: None, display, owners: Vec::new(), groups: Vec::new(), marks: Vec::new(), free: 0, locate };
         for (name, bc) in model.boundary_conditions() {
             b.boundary_condition(name, bc);
         }
@@ -830,7 +952,19 @@ impl Glyphs {
 
     /// Build symbols at the extent of the displayed geometry, omitting hidden definitions.
     pub fn from_display_hiding(model: &Model, display: &DisplayMesh, hidden: &dyn Fn(Definition, &str) -> bool) -> Glyphs {
-        let mut g = Self::build(model, display);
+        Self::from_display_on_geometry(model, display, hidden, None)
+    }
+
+    /// [`Glyphs::from_display_hiding`], with the supports and loads of sets that are not on the
+    /// mesh yet drawn on their geometry faces, which `locate` finds among the drawn surfaces: what
+    /// is set up shows before meshing.
+    pub fn from_display_on_geometry(
+        model: &Model,
+        display: &DisplayMesh,
+        hidden: &dyn Fn(Definition, &str) -> bool,
+        locate: Option<&Locate>,
+    ) -> Glyphs {
+        let mut g = Self::build(model, display, locate);
         let gone: Vec<bool> = g.owners.iter().map(|(d, n)| hidden(*d, n)).collect();
         let kept = |owner: usize| !gone.get(owner).copied().unwrap_or(false);
         g.groups.retain(|x| kept(x.owner));
@@ -1302,16 +1436,19 @@ impl Draw<'_> {
 
     /// The symbol of a face group's shape on `face` (at its corners' positions `pos`).
     fn face_symbol(&mut self, shape: Shape, face: &Face, pos: &impl Fn(u32) -> Option<Vec3>, u: f64) {
-        let mut p = [Vec3::ZERO; 4];
-        let corners = face.corners.iter().take(face.count).map(|&n| pos(n));
-        if face.count == 0 || corners.zip(p.iter_mut()).any(|(q, slot)| q.map(|q| *slot = q).is_none()) {
-            return;
-        }
-        let p = p.get(..face.count).unwrap_or(&[]);
-        let c = centre(p);
-        // The face's own normal now (it may be deformed), on the side it pointed.
-        let outward = if face.count >= 3 { polygon_normal(p).map(|n| if n.dot(face.outward) < 0.0 { -n } else { n }) } else { None };
-        let outward = outward.unwrap_or(face.outward);
+        let (c, outward) = if let Some(at) = face.at {
+            (at, face.outward)
+        } else {
+            let mut p = [Vec3::ZERO; 4];
+            let corners = face.corners.iter().take(face.count).map(|&n| pos(n));
+            if face.count == 0 || corners.zip(p.iter_mut()).any(|(q, slot)| q.map(|q| *slot = q).is_none()) {
+                return;
+            }
+            let p = p.get(..face.count).unwrap_or(&[]);
+            // The face's own normal now (it may be deformed), on the side it pointed.
+            let outward = if face.count >= 3 { polygon_normal(p).map(|n| if n.dot(face.outward) < 0.0 { -n } else { n }) } else { None };
+            (centre(p), outward.unwrap_or(face.outward))
+        };
         let (len, head) = (2.2 * u, 0.7 * u);
         match shape {
             Shape::Pressure { onto: true } => self.arrow(c + outward * len, -outward, len, head),
@@ -1624,14 +1761,17 @@ mod tests {
             let (s, d) = drawn_at(&g, &m, &view(GlyphShow::ALL, u));
             (s.lines.len() / 6, d.notes)
         };
-        // Zoomed in, the cap; zoomed out, one per grid cell of 2.4 units.
+        // Zoomed in, the cap; zoomed out, a clamp's width apart.
         let (close, notes) = count(0.01);
         assert!(close <= MAX_PER_DEFINITION && close > MAX_PER_DEFINITION * 9 / 10, "{close}");
         assert_eq!(notes, vec![format!("Clamp: {close} of {} nodes", n * n)]);
         for u in [2.0f64, 5.0, 20.0] {
-            let cells = (100.0 / (2.4 * u)).floor() + 1.0;
+            // Points at least d apart in a 100 × 100 square: their d/2 discs fit in the square
+            // grown by d/2 on each side, at most at the hexagonal packing density π/√12.
+            let d = CONSTRAINT_SPACING * u;
+            let most = (100.0 + d) * (100.0 + d) * (std::f64::consts::PI / 12f64.sqrt()) / (std::f64::consts::PI * d * d / 4.0);
             let (k, _) = count(u);
-            assert!(k as f64 <= cells * cells && k > 0, "unit {u}: {k}");
+            assert!(k as f64 <= most && k > 0, "unit {u}: {k} > {most}");
         }
         assert!(count(20.0).0 < count(5.0).0 && count(5.0).0 < count(2.0).0);
     }
@@ -1899,6 +2039,11 @@ mod tests {
     fn grid_thinning_keeps_one_per_cell_and_respects_the_cap() {
         let items: Vec<(u32, Vec3)> = (0..100).map(|i| (i, Vec3::new(f64::from(i) * 0.1, 0.0, 0.0))).collect();
         assert_eq!(thin(items.iter().copied(), 1.0, 1000).len(), 10);
+        // Kept ones are at least a cell apart, across cell boundaries too.
+        let shifted: Vec<(u32, Vec3)> = (0..100).map(|i| (i, Vec3::new(f64::from(i) * 0.1 + 0.95, 0.0, 0.0))).collect();
+        let kept = thin(shifted.iter().copied(), 1.0, 1000);
+        let at: Vec<f64> = kept.iter().map(|&i| f64::from(i) * 0.1 + 0.95).collect();
+        assert!(at.windows(2).all(|w| w[1] - w[0] >= 1.0 - 1e-9), "{at:?}");
         assert_eq!(thin(items.iter().copied(), 1e-9, 7).len(), 7);
         assert_eq!(thin(items.iter().copied(), f64::NAN, 1000).len(), 10);
         assert!(thin::<u32>([], 1.0, 10).is_empty());

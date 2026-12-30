@@ -47,6 +47,7 @@ pub mod requirement;
 pub mod results;
 pub mod sample;
 pub mod schema;
+pub mod section_colors;
 mod solver_diagnostic;
 pub mod units;
 pub mod usage;
@@ -446,6 +447,9 @@ pub struct Session {
     pub(crate) section_bounds: Option<(view::SectionBoundsKey, fieldcraft_render::Aabb3)>,
     /// How pictures draw the model (`view.style`): shaded with element edges by default.
     pub style: view::Style,
+    /// What the element faces are coloured by (`view.color`): their type by default, or their
+    /// section. View state like the style: not saved, no edit.
+    pub color_by: section_colors::ColorBy,
     /// The bodies whose mesh is drawn as wireframe, its element edges only (`view.wireframe`),
     /// while the others are shaded. View state like the style: not saved, no edit.
     pub wireframe: std::collections::BTreeSet<String>,
@@ -881,6 +885,12 @@ impl Session {
     /// Make the session another document (see [`Session::opened`]).
     pub(crate) fn mark_opened(&mut self) {
         self.opened = next_revision();
+    }
+
+    /// Whether the open design is surface bodies only (a midsurface model, surfaces drawn as
+    /// such): its mesh is a surface mesh, not a volume mesh.
+    pub fn design_is_surfaces(&self) -> bool {
+        self.design.as_ref().is_some_and(|d| !d.bodies.is_empty() && d.bodies.iter().all(|b| !cmd::hex::has_volume(b)))
     }
 
     /// Identifies the current state (see [`Session::is_dirty`]).

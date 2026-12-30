@@ -30,13 +30,19 @@ pub struct Bar {
     pub caption: Option<String>,
     pub legend: Option<Legend>,
     pub detail: Option<String>,
+    /// A categorical key (each a colour swatch and its text): the sections of a picture coloured
+    /// by section.
+    pub keys: Vec<(Rgb, String)>,
 }
 
 impl Bar {
     pub fn is_empty(&self) -> bool {
-        self.caption.is_none() && self.legend.is_none() && self.detail.is_none()
+        self.caption.is_none() && self.legend.is_none() && self.detail.is_none() && self.keys.is_empty()
     }
 }
+
+/// Most keys a bar draws.
+const MAX_KEYS: usize = 16;
 
 /// Most bands a legend draws.
 const MAX_BANDS: usize = 64;
@@ -62,7 +68,8 @@ fn right_width(bar: &Bar, px: usize) -> usize {
         .legend
         .as_ref()
         .map_or(0, |l| text_width(&l.low, px) + text_width(&l.high, px) + 2 * gap + swatch(px) * l.bands.len().min(MAX_BANDS) + 2 * gap);
-    detail + legend
+    let keys: usize = bar.keys.iter().take(MAX_KEYS).map(|(_, t)| swatch(px) + gap + text_width(t, px) + 2 * gap).sum();
+    detail + legend + keys
 }
 
 /// The width of one band's swatch.
@@ -144,6 +151,15 @@ pub fn under(rgba: Vec<u8>, w: usize, h: usize, bar: &Bar, colors: &Colors) -> (
         p.text((right, y), px, &l.low, colors.dim);
         right = right.saturating_sub(margin);
     }
+    // The keys right to left too, each its swatch then its text, in their order left to right.
+    for (color, text) in bar.keys.iter().take(MAX_KEYS).rev() {
+        let (sw, sh) = (swatch(px), font::H * px);
+        right = right.saturating_sub(text_width(text, px));
+        p.text((right, y), px, text, colors.dim);
+        right = right.saturating_sub(px * font::ADVANCE + sw);
+        p.fill((right, y), (sw, sh), *color);
+        right = right.saturating_sub(margin);
+    }
     if let Some(c) = &bar.caption {
         // The caption takes what is left on the left, cut short to fit.
         let room = right.saturating_sub(margin) / (font::ADVANCE * px);
@@ -171,6 +187,7 @@ mod tests {
             caption: Some("AIO radiator · fan air".into()),
             legend: Some(Legend { low: "25 °C".into(), high: "45 °C".into(), bands: vec![Rgb(1, 2, 200), Rgb(200, 2, 1)] }),
             detail: Some("t = 0.25 s".into()),
+            keys: Vec::new(),
         };
         let (out, total) = under(picture.clone(), w, h, &bar, &COLORS);
         assert_eq!(total, h + height(h));
@@ -185,6 +202,11 @@ mod tests {
         assert_eq!(under(picture[..8].to_vec(), w, h, &bar, &COLORS).1, h);
         // A long caption and a narrow picture never draw outside.
         let long = Bar { caption: Some("x".repeat(10_000)), ..bar };
+        // A key draws its swatches.
+        let keyed =
+            Bar { keys: vec![(Rgb(9, 200, 9), "Plate · shell 4 mm".into()), (Rgb(200, 9, 200), "Rib · shell 3 mm".into())], ..Bar::default() };
+        let (out, _) = under(vec![255u8; w * h * 4], w, h, &keyed, &COLORS);
+        assert!(count(&out[w * h * 4..], Rgb(9, 200, 9)) > 10 && count(&out[w * h * 4..], Rgb(200, 9, 200)) > 10);
         let (out, total) = under(vec![0u8; 16 * 16 * 4], 16, 16, &long, &COLORS);
         assert_eq!(out.len(), 16 * total * 4);
     }

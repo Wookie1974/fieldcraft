@@ -749,6 +749,14 @@ pub static CATALOGUE: &[Capability] = &[
         "Solid, shell (shell thickness), beam, rod, 2D (plane stress, plane strain, axisymmetric) or axisymmetric shell section assigned to a set, with its element formulation",
         &["model.section.edit", "model.section.delete", "model.beam.orientation", "model.beam.orientation.clear"],
     ),
+    ready(
+        "model.section.midsurface",
+        "Midsurface Sections",
+        Materials,
+        "Sections",
+        "A set and a shell section for each wall thickness a midsurface measured, in one step; tapered and varying walls named",
+    )
+    .short("From Midsurface"),
     soon("model.section.composite", "Composite", Materials, "Sections", "M8", "Composite layups and continuum shells"),
     ready(
         "model.section.compute",
