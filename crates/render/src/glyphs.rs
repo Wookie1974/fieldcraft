@@ -67,7 +67,7 @@ pub const MAX_SYMBOLS: usize = 6000;
 /// Most lines one coupling draws to its nodes.
 const MAX_COUPLING_LINES: usize = 24;
 /// The spacing of support symbols in symbol units: a clamp's width (see `boundary_condition`).
-const CONSTRAINT_SPACING: f64 = 3.6; // unit-factors: symbol units
+const CONSTRAINT_SPACING: f64 = 3.6;
 /// How far symbols over a results plot fade toward the background ([`GlyphColors::over_results`]).
 pub const MUTED: f64 = 0.55;
 /// Most nodes or faces of one set looked at when choosing where symbols go (a larger set is

@@ -31,7 +31,7 @@ pub const SECTIONS: CommandSpec = CommandSpec {
 
 /// Span over thickness from which a wall counts as thin for the suggestion (Ventsel &
 /// Krauthammer 2001, §1.1; see the module docs).
-pub const THIN_ASPECT: f64 = 10.0; // unit-factors: a ratio of lengths
+pub const THIN_ASPECT: f64 = 10.0;
 /// Two thicknesses are the same within this fraction (as `geometry.midsurface`'s own grouping).
 const SAME_THICKNESS: f64 = 1e-6; // unit-factors: relative to the thickness
 /// Bodies looked at for the suggestion: opening an assembly suggests nothing.
@@ -39,7 +39,7 @@ const MAX_BODIES: usize = 4;
 /// Faces a warning names before "and n more".
 const MAX_NAMED: usize = 8;
 /// Significant digits of a thickness in a name or a summary: what a drawing gives.
-const NAME_DIGITS: f64 = 3.0; // unit-factors: a count of digits
+const NAME_DIGITS: f64 = 3.0;
 
 fn one_of(what: &str, given: Option<String>, names: Vec<&str>, missing: &str) -> Result<String> {
     match given {
