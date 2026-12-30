@@ -135,7 +135,7 @@ pub use steps::{
 };
 pub use tie::Tie;
 pub use units::DisplaySystem;
-pub use virtual_faces::{Defeature, FaceMerge, FaceSplit, Midsurface, Stitch};
+pub use virtual_faces::{BodyFit, Defeature, FaceMerge, FaceOffset, FaceSplit, Midsurface, Stitch};
 
 /// The largest node or element label. Nastran's GRID and element ids stop at 99 999 999 (eight
 /// digits in a small field), the tightest of the three formats.
@@ -310,6 +310,9 @@ pub struct Model {
     /// Midsurfaces that stand in for thin-walled solids, in the order they were made.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     midsurfaces: Vec<Midsurface>,
+    /// Body fits (fork prototype), in the order they apply.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    fits: Vec<BodyFit>,
     /// Placed part instances from the design's occurrences.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     instances: Vec<PartInstance>,
@@ -402,6 +405,8 @@ struct ModelData {
     defeatures: Vec<Defeature>,
     #[serde(default)]
     midsurfaces: Vec<Midsurface>,
+    #[serde(default)]
+    fits: Vec<BodyFit>,
     #[serde(default)]
     instances: Vec<PartInstance>,
     #[serde(default)]
@@ -545,6 +550,9 @@ impl TryFrom<ModelData> for Model {
         }
         for v in d.midsurfaces {
             m.set_midsurface(v)?;
+        }
+        for v in d.fits {
+            m.set_fit(v)?;
         }
         if !d.instances.is_empty() {
             m.set_instances(d.instances)?;
@@ -707,6 +715,7 @@ impl Model {
             face_splits: self.face_splits.clone(),
             defeatures: self.defeatures.clone(),
             midsurfaces: self.midsurfaces.clone(),
+            fits: self.fits.clone(),
             instances: self.instances.clone(),
             fatigue: self.fatigue.clone(),
         }
@@ -759,7 +768,7 @@ impl Model {
     }
 
     /// Counts of each kind of definition, for summaries.
-    pub fn definition_counts(&self) -> [(&'static str, usize); 27] {
+    pub fn definition_counts(&self) -> [(&'static str, usize); 28] {
         [
             ("sets", self.sets.len()),
             ("materials", self.materials.len()),
@@ -788,6 +797,7 @@ impl Model {
             ("face_splits", self.face_splits.len()),
             ("defeatures", self.defeatures.len()),
             ("midsurfaces", self.midsurfaces.len()),
+            ("fits", self.fits.len()),
         ]
     }
 

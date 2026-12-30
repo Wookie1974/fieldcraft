@@ -848,6 +848,7 @@ impl Model {
             face_splits: _,
             defeatures: _,
             midsurfaces,
+            fits,
             instances,
             // Load factors and choices only: dimensionless.
             fatigue: _,
@@ -905,6 +906,11 @@ impl Model {
         }
         for m in midsurfaces {
             f(Q::Length, &mut m.max_thickness);
+        }
+        for fit in fits {
+            for o in &mut fit.offsets {
+                f(Q::Length, &mut o.distance);
+            }
         }
         for inst in instances {
             f(Q::Length, &mut inst.transform[3]);
@@ -1006,6 +1012,7 @@ impl Model {
         keep_map(&self.mesh_plans, &c.mesh_plans, &b.mesh_plans, &mut out.mesh_plans);
         keep_list(&self.stitches, &c.stitches, &b.stitches, &mut out.stitches);
         keep_list(&self.midsurfaces, &c.midsurfaces, &b.midsurfaces, &mut out.midsurfaces);
+        keep_list(&self.fits, &c.fits, &b.fits, &mut out.fits);
         keep_by_id(&self.instances, &c.instances, &b.instances, &mut out.instances, |inst| inst.id.as_str());
         Ok(out)
     }

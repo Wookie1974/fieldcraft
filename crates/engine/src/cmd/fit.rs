@@ -17,7 +17,7 @@ use crate::{CommandKind, CommandSpec, EngineError, Result, Session};
 pub const FIT: CommandSpec = CommandSpec {
     id: "geometry.bodies.fit",
     label: "Fit Bodies",
-    params: r#"{"body": "Block" (the part that changes), "to": "Base" (the part it should touch, unchanged), "max_gap"?: 1.0 (a length: the largest gap closed; default 0.3 of geometry.check's default size, so what Check Geometry calls near faces), "preview"?: false} — makes `body` touch `to` on the B-rep (fork prototype): each planar face of `body` that faces a planar face of `to` across a gap of at most `max_gap` (parallel and opposite, their areas overlapping seen along the normal) is moved onto it (SolidCraft's Offset Face), and where the two overlap, the overlap is cut out of `body` (Combine, cut, `to` kept). With `preview` nothing changes. Replies `gaps` ([{face, gap, area, volume}]), `overlap` ({volume} or null), `volume` ({before, after, change, change_percent} of `body`), `moved` (the largest face movement), `applied` and `warnings`. Faces of `body` may be named anew: sets on them are listed by the next mesh as stale. One undo step"#,
+    params: r#"{"body": "Block" (the part that changes), "to": "Base" (the part it should touch, unchanged), "max_gap"?: 1.0 (a length: the largest gap closed; default 0.3 of geometry.check's default size, so what Check Geometry calls near faces), "preview"?: false, "name"?: "Fit1"} — makes `body` touch `to` on the B-rep (fork prototype): each planar face of `body` that faces a planar face of `to` across a gap of at most `max_gap` (parallel and opposite, their areas overlapping seen along the normal) is moved onto it (SolidCraft's Offset Face), and where the two overlap, the overlap is cut out of `body` (Combine, cut, `to` kept). With `preview` nothing changes. Replies `gaps` ([{face, gap, area, volume}]), `overlap` ({volume} or null), `volume` ({before, after, change, change_percent} of `body`), `moved` (the largest face movement), `applied` and `warnings`. The fit is kept in the model (saved with it, applied again whenever the design is opened or cut; the same name again replaces it); `body`'s mesh goes and sets on its faces are listed in `stale_sets`. One undo step"#,
     form: Some(super::forms::FIT_BODIES),
     kind: CommandKind::Model,
     requires: &[Requirement::Design],
@@ -26,11 +26,13 @@ pub const FIT: CommandSpec = CommandSpec {
 
 /// Planar within this: every triangle's normal within this of the face's mean (1 − cos).
 const PLANAR: f64 = 1e-9; // unit-factors: a cosine difference
+/// An overlap within this fraction of the body's volume is the whole body.
+const WHOLE: f64 = 1e-6; // unit-factors: a fraction of a volume
 /// Opposite within this (1 + cos of the angle between the normals).
 const OPPOSITE: f64 = 1e-9; // unit-factors: a cosine difference
 /// The default largest gap as a fraction of the smaller body's diagonal: geometry.check's gap
 /// fraction (0.3) of its default size (a twentieth of the smallest body's diagonal).
-const DEFAULT_GAP: f64 = 0.3 / 20.0; // unit-factors: fractions of a size
+const DEFAULT_GAP: f64 = 0.3 / 20.0;
 
 /// A planar face of a tessellation: its name, outward unit normal, centroid and triangles.
 struct Planar {
@@ -161,27 +163,31 @@ fn fit(s: &mut Session, p: &Value) -> Result<Value> {
     let before = a.measure()?.volume;
     // A body wholly inside the other is a copy, or a part modelled inside another: nothing of it
     // would be left to fit.
-    if overlap.is_some_and(|v| v >= before * (1.0 - 1e-6)) {
+    if overlap.is_some_and(|v| v >= before * (1.0 - WHOLE)) {
         return Err(EngineError::Params(format!(
             "`{body}` lies wholly inside `{to}` (a copy of it, or a part modelled inside it): cutting the overlap would leave nothing; leave `{body}` out of the analysis instead (model.body.leave_out), or fit `{to}` to it"
         )));
     }
-    let mut next = (*design).clone();
+    // The fit is kept in the model and applied with the design's other changes whenever it is
+    // built (datum::partitioned): saved with the model, and there again when it is opened.
+    let name: String = super::opt(p, "name")?
+        .unwrap_or_else(|| (1..).map(|k| format!("Fit{k}")).find(|n| s.model.fits().iter().all(|f| &f.name != n)).unwrap_or_else(|| "Fit".into()));
+    let si = |mm: f64| crate::units::geometry().to_si(fieldcraft_model::units::Quantity::Length, mm).unwrap_or(f64::NAN);
+    let fit = fieldcraft_model::BodyFit {
+        name: name.clone(),
+        body: body.clone(),
+        to: to.clone(),
+        offsets: gaps.iter().map(|(f, g, _)| fieldcraft_model::FaceOffset { face: f.clone(), distance: si(*g) }).collect(),
+        cut: overlap.is_some(),
+    };
+    let mut trial = s.model.clone();
+    trial.set_fit(fit)?;
+    let fitted = super::datum::partitioned(&design, &trial)?;
+    if let Some(e) = fitted.errors.iter().find(|e| e.feature == format!("fit {name}")) {
+        return Err(EngineError::Params(format!("`{body}` cannot be fitted to `{to}`: {}", e.message)));
+    }
+    let after = fitted.source_body(&body).map(|b| b.measure().map(|m| m.volume)).transpose()?.unwrap_or(f64::NAN);
     let mut warnings = Vec::new();
-    if !gaps.is_empty() {
-        let moves: Vec<(String, f64)> = gaps.iter().map(|(f, g, _)| (f.clone(), *g)).collect();
-        match next.with_faces_offset(&body, &moves)? {
-            Ok(d) => next = d,
-            Err(why) => return Err(EngineError::Params(format!("the gap between `{body}` and `{to}` cannot be closed: {why}"))),
-        }
-    }
-    if overlap.is_some() {
-        match next.with_overlap_cut(&body, &to)? {
-            Ok(d) => next = d,
-            Err(why) => return Err(EngineError::Params(format!("the overlap of `{body}` with `{to}` cannot be cut out: {why}"))),
-        }
-    }
-    let after = next.source_body(&body).map(|b| b.measure().map(|m| m.volume)).transpose()?.unwrap_or(f64::NAN);
     // What the change should be from what was found: the gaps' slabs added, the overlap taken.
     let expected: f64 = gaps.iter().map(|(_, g, area)| g * area).sum::<f64>() - overlap.unwrap_or(0.0);
     if (after - before - expected).abs() > 0.01 * expected.abs().max(f64::MIN_POSITIVE) {
@@ -191,11 +197,14 @@ fn fit(s: &mut Session, p: &Value) -> Result<Value> {
             crate::units::shown_volume(s, expected)
         ));
     }
+    let mut reply = json!({});
     if !preview {
-        s.design = Some(std::sync::Arc::new(next));
+        s.model = trial;
+        reply = super::virtual_faces::reapply(s, &[format!("fit {name}")], std::slice::from_ref(&body), reply)?;
     }
     let moved = gaps.iter().map(|(_, g, _)| *g).fold(0.0, f64::max);
-    Ok(json!({
+    let mut out = json!({
+        "name": name,
         "body": body,
         "to": to,
         "gaps": gaps.iter().map(|(f, g, area)| json!({"face": f, "gap": g, "area": area, "volume": g * area})).collect::<Vec<_>>(),
@@ -204,7 +213,14 @@ fn fit(s: &mut Session, p: &Value) -> Result<Value> {
         "moved": moved,
         "applied": !preview,
         "warnings": warnings,
-    }))
+    });
+    // What reapplying cleared (the body's mesh) and the sets it left stale.
+    if let (Some(o), Some(r)) = (out.as_object_mut(), reply.as_object()) {
+        for (k, v) in r {
+            o.insert(k.clone(), v.clone());
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -251,6 +267,25 @@ mod tests {
         assert_eq!(c["counts"]["interference"], 0, "{c}");
         s.execute("edit.undo", &json!({})).unwrap();
         assert_eq!(volume(&s, "Block"), block, "undo brings the gap back");
+    }
+
+    /// The fit is kept in the model: saved, opened again, and the block is fitted again from
+    /// the STEP file (its mesh made after the fit sees the closed gap).
+    #[test]
+    fn a_fit_survives_save_and_open() {
+        let (d, mut s) = opened(plate_and_block(10.1));
+        let block = volume(&s, "Block");
+        let r = s.execute("geometry.bodies.fit", &json!({"body": "Block", "to": "Base"})).unwrap();
+        assert_eq!(r["name"], "Fit1", "{r}");
+        assert_eq!(s.model.fits().len(), 1);
+        let path = d.path().join("fitted.fieldcraft");
+        s.execute("file.save", &json!({"path": path.to_str().unwrap()})).unwrap();
+        let mut again = crate::Session::default();
+        again.execute("file.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+        assert_eq!(again.model.fits(), s.model.fits());
+        assert!((volume(&again, "Block") - block - 120.0).abs() < 1e-3, "the gap is closed again on opening");
+        let c = again.execute("geometry.check", &json!({})).unwrap();
+        assert_eq!(c["counts"]["interference"], 0, "{c}");
     }
 
     /// A 0.2 mm overlap: cut out of the block (240 mm³ less), the plate unchanged, no overlap left.

@@ -49,6 +49,16 @@ pub struct Design {
     /// The midsurfaces last built from [`Design::source`], which partitions and merges do not
     /// change: built once, not at every cut.
     pub(crate) built: std::sync::Arc<Vec<crate::midsurface::Built>>,
+    /// The body fits applied ([`Design::fitted`], fork prototype) and the source before them.
+    pub(crate) fit: Option<std::sync::Arc<FitApplied>>,
+}
+
+/// What [`Design::fitted`] applied: the fits, and the source and bodies before them.
+#[derive(Debug)]
+pub(crate) struct FitApplied {
+    fits: Vec<fieldcraft_model::BodyFit>,
+    source: std::sync::Arc<Vec<Shape>>,
+    bodies: Vec<Shape>,
 }
 
 /// A feature of the design that failed to rebuild.
@@ -337,6 +347,7 @@ fn rebuild_with_body_names(doc: &Document, naming: BodyNames) -> Result<Design> 
         defeat: None,
         mids: Vec::new(),
         built: Default::default(),
+        fit: None,
     })
 }
 
@@ -472,6 +483,68 @@ impl Design {
             }
         }
         self.rebuilt_keeping(&doc, body)
+    }
+
+    /// The design without its body fits ([`Design::fitted`]): the source as it was before them.
+    pub fn unfitted(&self) -> Design {
+        match &self.fit {
+            Some(a) => Design { source: std::sync::Arc::clone(&a.source), bodies: a.bodies.clone(), fit: None, ..self.clone() },
+            None => self.clone(),
+        }
+    }
+
+    /// Fork prototype (round 38): the design with `fits` applied to its source, from the design
+    /// before any (each fit's faces moved by their distances in mm, then its overlap cut out), as
+    /// features after the design's own, rebuilt once; the fitted bodies take the place of the
+    /// source's. A fit that cannot be applied is listed in [`Design::errors`] (`fit <name>`), and
+    /// the others still apply. The same fits again on the same design are not built twice.
+    pub fn fitted(&self, fits: &[fieldcraft_model::BodyFit]) -> Result<Design> {
+        let base = self.unfitted();
+        if fits.is_empty() {
+            return Ok(base);
+        }
+        if let Some(a) = self.fit.as_deref().filter(|a| a.fits == fits && std::sync::Arc::ptr_eq(&a.source, &base.source)) {
+            let _ = a;
+            return Ok(self.clone());
+        }
+        let mut out = base.clone();
+        out.fit =
+            Some(std::sync::Arc::new(FitApplied { fits: fits.to_vec(), source: std::sync::Arc::clone(&base.source), bodies: base.bodies.clone() }));
+        let mut source: Vec<Shape> = base.source.as_ref().clone();
+        for f in fits {
+            let offsets: Vec<(String, f64)> = f.offsets.iter().map(|o| (o.face.clone(), o.distance)).collect();
+            let step = |d: &Design| -> Result<std::result::Result<Design, String>> {
+                let mut d = d.clone();
+                if !offsets.is_empty() {
+                    match d.with_faces_offset(&f.body, &offsets)? {
+                        Ok(next) => d = next,
+                        Err(why) => return Ok(Err(why)),
+                    }
+                }
+                if f.cut {
+                    match d.with_overlap_cut(&f.body, &f.to)? {
+                        Ok(next) => d = next,
+                        Err(why) => return Ok(Err(why)),
+                    }
+                }
+                Ok(Ok(d))
+            };
+            // Each fit from the source as fitted so far, so fits of one body add up.
+            let current = Design { source: std::sync::Arc::new(source.clone()), fit: None, ..base.clone() };
+            match step(&current) {
+                Ok(Ok(d)) => {
+                    if let (Some(slot), Some(fitted)) = (source.iter_mut().find(|b| b.name == f.body), d.source_body(&f.body)) {
+                        *slot = fitted.clone();
+                    }
+                }
+                Ok(Err(message)) => out.errors.push(FeatureError { feature: format!("fit {}", f.name), message, bodies: vec![f.body.clone()] }),
+                Err(e @ crate::Error::Model(_)) => return Err(e),
+                Err(e) => out.errors.push(FeatureError { feature: format!("fit {}", f.name), message: e.to_string(), bodies: vec![f.body.clone()] }),
+            }
+        }
+        out.bodies = source.clone();
+        out.source = std::sync::Arc::new(source);
+        Ok(out)
     }
 
     /// The design `doc` builds, as long as it builds as before (no new error) and keeps `body`.
