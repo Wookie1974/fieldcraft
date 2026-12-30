@@ -157,10 +157,14 @@ pub const ALIASES: &[(&str, &str, &str)] = &[
     ("model.section.compute", "compute", ACCENT),
     // Two parts made to touch: SolidCraft's Align.
     ("geometry.bodies.fit", "align", ACCENT),
+    // Small details taken off the B-rep: SolidCraft's Delete Face.
+    ("geometry.defeature.details", "delete_face", ACCENT),
+    // A short edge collapsed into a point: SolidCraft's midpoint of a line.
+    ("geometry.edge.collapse", "line_mid", ACCENT),
     // A part taken out of the model: SolidCraft's Suppress.
     ("geometry.body.remove", "suppress", ACCENT),
     // A section per wall thickness of a midsurface: thickness put back on the surfaces.
-    ("model.section.midsurface", "thicken", ACCENT),
+    ("model.section.midsurface", "offset_two_sides", ACCENT),
     // Time stepping, until an implicit dynamic icon of FieldCraft's own is drawn in the icon library.
     ("model.step.implicit_dynamic", "timeline_play", ACCENT),
     ("solve.implicit_dynamic", "timeline_play", ACCENT),

@@ -3844,12 +3844,37 @@ pub const MIDSURFACE: &[Field] = &[
     flag("review", "Walls to decide too").help("Without a list of walls: also build the ones Propose Midsurface says need a decision."),
 ];
 pub const MIDSURFACE_DELETE: &[Field] = existing!("Midsurface", C::Midsurface);
+pub const DEFEATURE_DETAILS: &[Field] = &[
+    reference("body", "Body", C::Body).help("The body whose small details to find.").req(),
+    above_zero("size", "Element size", D::Length).help("Details narrower than a fraction of this are small.").req(),
+];
+pub const DEFEATURE_REMOVE: &[Field] = &[
+    reference("body", "Body", C::Body).help("The body to take small details off.").req(),
+    above_zero("size", "Element size", D::Length).help("Details narrower than a fraction of this are small."),
+    flag("details", "Small details").help("Engravings, steps, grooves and small faces Find Small Details lists."),
+    flag("recognised", "Fillets and chamfers").help("The fillets, chamfers and holes Recognise Features proposes."),
+    group(
+        "below",
+        "Propose below",
+        &[
+            positive("hole_diameter", "Hole diameter", D::Length).help("Propose holes narrower than this."),
+            positive("fillet_radius", "Fillet radius", D::Length).help("Propose fillets with a smaller radius."),
+            positive("chamfer", "Chamfer", D::Length).help("Propose chamfers narrower than this."),
+        ],
+    )
+    .help("Size thresholds for the recognised features.")
+    .hint("a fillet size from the part"),
+    list("groups", "Face groups", &GROUP_FACES, 10_000).help("Groups of faces to take off, each by persistent name."),
+];
+const GROUP_FACE: Field = text("face", "Face");
+const GROUP_FACES: Field = list("faces", "Faces", &GROUP_FACE, 10_000);
 pub const REMOVE_BODY: &[Field] = &[references("bodies", "Bodies", C::Body).help("The bodies to take out of the model, or to bring back.").req()];
 pub const FIT_BODIES: &[Field] = &[
     reference("body", "Body", C::Body).help("The part that changes: its faces move, or the overlap is cut out of it.").req(),
     reference("to", "To", C::Body).help("The part it should touch; it stays as it is.").req(),
     above_zero("max_gap", "Largest gap", D::Length).help("The widest gap closed.").hint("what Check Geometry calls near faces"),
     flag("preview", "Preview only").help("Say what would change, without changing it."),
+    text("name", "Name").help("The fit's name in the model.").hint("Fit1, Fit2, …"),
 ];
 pub const SHELL_SECTIONS: &[Field] = &[
     reference("midsurface", "Midsurface", C::Midsurface).help("The midsurface whose walls get sections.").hint("the model's only one"),

@@ -491,7 +491,8 @@ impl Design {
             let c = [0, 1, 2].map(|k| (p(t[0])[k] + p(t[1])[k] + p(t[2])[k]) / 3.0);
             let kind = solidcraft_doc::FeatureKind::OffsetFace {
                 faces: vec![solidcraft_doc::FacePick::from(solidcore_record::Vec3::new(c[0], c[1], c[2]))],
-                distance: solidcraft_doc::Expr::new(format!("{distance} mm")),
+                // A bare number is in the design's own length unit, the geometry's.
+                distance: solidcraft_doc::Expr::new(format!("{distance}")),
                 body: Some(solidcraft_doc::BodyName::from(body.to_string())),
             };
             if let Err(e) = doc.add_feature(kind, Some("Fit")) {

@@ -6,7 +6,7 @@ Every entry is a toolbar button. **Ready** entries run their command; **coming s
 shown greyed with the roadmap milestone that brings them (ROADMAP.md). Scripts, the command line,
 the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 
-144 ready, 46 coming soon.
+145 ready, 46 coming soon.
 
 ## Geometry
 
@@ -30,6 +30,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Clean up | Defeature — Take small holes, fillets, chamfers and bosses out for meshing, from a proposal list with each one on or off | ready | `geometry.defeature`, `geometry.defeature.propose`, `geometry.defeature.recognise`, (`geometry.defeature.delete`) |
 | Clean up | Stitch — Close an imported surface's gaps under a tolerance: open points welded, T-junctions split | ready | `geometry.stitch`, (`geometry.stitch.delete`) |
 | Clean up | Fit Bodies — Make two parts that should touch touch: a small gap closed by moving the facing face, an overlap cut out, with the volume change said and a preview (fork prototype) | ready | `geometry.bodies.fit` |
+| Clean up | Find Small Details — Group what is small on a body into engravings, steps, grooves and small faces, and take them off the B-rep with Remove Details (fork prototype) | ready | `geometry.defeature.details`, `geometry.defeature.remove` |
 | Clean up | Remove Body — Take a duplicate or stray part out of the model: out of every mesh, check and picture, with what used it named; Restore Body brings it back (fork prototype) | ready | `geometry.body.remove`, `geometry.body.restore` |
 | Clean up | Midsurface — Turn a thin-walled solid into surfaces halfway through its walls for shell meshes, each with its thickness | ready | `geometry.midsurface`, `geometry.midsurface.propose`, (`geometry.midsurface.delete`) |
 | Parts | Instances — Part instances placed from SolidCraft occurrences | ready | `assembly.instance`, (`assembly.instance.rename`) |
@@ -247,7 +248,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | File | Export Netgen Mesh — Write a linear 2D or 3D mesh with named regions and boundaries as Netgen VOL | ready | `mesh.export.vol` |
 | File | Units — The units the model is shown and typed in | ready | `model.units` |
 | View | Show All — Show every item hidden in the viewport (hide, show and isolate items, or draw a body's mesh as wireframe, from the browser) | ready | `view.show_all`, `view.save`, `view.restore`, `view.delete`, `view.list`, `view.spacemouse.settings`, `view.spacemouse.set`, `view.spacemouse.button.set`, `view.spacemouse.driver.status`, (`view.hide`), (`view.show`), (`view.isolate`), (`view.wireframe`) |
-| View | Section View — Cut the model by a plane and close the cut: the mesh sliced with its field on the plane, the design's bodies capped in their colours | ready | `view.section`, `view.style` |
+| View | Section View — Cut the model by a plane and close the cut: the mesh sliced with its field on the plane, the design's bodies capped in their colours | ready | `view.section`, `view.style`, `view.color` |
 | View | Display Group — Show and hide parts of the model | coming soon (M9) |  |
 | History | Undo — Undo the last command that changed the model | ready | `edit.undo`, (`edit.journal.step`), (`edit.roll`) |
 | History | Redo — Redo the command undone last | ready | `edit.redo` |
