@@ -59,6 +59,8 @@ the bolt holes hangs on a damping nobody knows. Two ways to a result 5 to 10,000
 [Hanger on two preloaded bolts](job-bolt/README.md): contact, friction and yielding, step by step against a measured single bolt, a measured hanger and the exact slip load. It holds. On develop it does not solve with friction;
 with our open PRs it does. With five results that look finished but are not.
 
+[Bracket from a messy supplier file](job-cleanup/README.md): an overlap, a gap, a duplicate, a loose bolt, a speck, small fillets and an engraved part number, cleaned up inside FieldCraft (with fork prototypes) in 25 steps and solved in hex20. The upright's stress matches the hand calculation within 2 %; what still sends a user back, or makes them hesitate, is listed.
+
 [How close is FieldCraft to professional use?](gaps.md) What could be signed, and the ranked list of what is missing.
 
 [Values from design codes that nobody has looked up yet](code-values.md): 24 values in one table, which conclusion hangs on each, and whether 10 or 20 % would change it. For one sitting with the standards on the desk.

@@ -1,9 +1,9 @@
 # How close is FieldCraft to professional use?
 
-Ten whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
+Eleven whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
 [stepped shaft](job-shaft/README.md), a [steel platform](job-platform/README.md) in beams and shells, a [post on a base plate](job-post/README.md) taken from a STEP assembly of
 three parts through cleanup, connection and a brick mesh, a [sheet-metal channel](job-channel/README.md) taken from a STEP solid
-to a quad shell mesh, a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields, a [bracket on a truck](job-truck/README.md) under vibration and shock, an [arm between hot and cold](job-hot-arm/README.md), an [open tank](job-tank/README.md) under water and wind, and a [lifting lug](job-lug/README.md) on a pin. December 2026, FieldCraft develop 816c2382.
+to a quad shell mesh, a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields, a [bracket on a truck](job-truck/README.md) under vibration and shock, an [arm between hot and cold](job-hot-arm/README.md), an [open tank](job-tank/README.md) under water and wind, a [lifting lug](job-lug/README.md) on a pin, and a [bracket from a messy supplier file](job-cleanup/README.md), cleaned up without going back to CAD. December 2026, FieldCraft develop 816c2382.
 
 **What can be signed today:** deflections, support forces, natural frequencies, stresses away from corners, and peak stresses in
 real fillets on a fine mesh. In the solid parts they agree with the hand calculation or published tables within about 2 %; in the
@@ -58,6 +58,9 @@ What slowed a user down or could mislead, the most important first:
 | 6 | Find Bonds finds touching parts, but bonds work only in the grid solve; for a mesh, Partitioned Mesh ties or merges the parts itself | no issue |
 | 7 | A small gap or overlap between two parts that should touch cannot be closed in FieldCraft; the parts go back to CAD. Tet Mesh bridges such a gap or overlap without a word at some element sizes and not at others | Fit Bodies prototype on the fork branch `claude/cleanup-census` (round 38); the silent bridging has no issue yet |
 | 8 | A duplicate body (the same part twice in the file) solves without a word, the part counted twice | #1656 finds it (as an overlap the size of the part) |
+| 9 | A duplicate or stray part cannot be taken out of the design, only left out of the mesh: Check Geometry keeps listing it and the result picture still draws it ([messy bracket job](job-cleanup/README.md)) | no issue |
+| 10 | Small fillets are recognised but not proposed for removal until a size limit is typed in | #1903 (fork prototype) |
+| 11 | Tet Mesh joins a 0.1 mm gap or a 0.2 mm overlap without a word at one element size and not at the next | #2289, PR 2290 |
 
 Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not offered yet.
 
