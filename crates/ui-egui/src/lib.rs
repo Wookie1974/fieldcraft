@@ -4951,6 +4951,9 @@ fn probe_rows(reply: &Value, plot: Option<&results::Plot>, units: &DisplaySystem
 /// open at once in one process hung NVIDIA's driver on a GB10 (#614). A test that failed while
 /// holding the turn leaves it to the next.
 #[cfg(test)]
+mod results_round;
+
+#[cfg(test)]
 pub(crate) fn gpu_turn() -> std::sync::MutexGuard<'static, ()> {
     static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
     TURN.lock().unwrap_or_else(|e| e.into_inner())
