@@ -124,9 +124,11 @@ the scale; a mode with no translation at all is scaled by its largest rotation.
    are those above σ.
 6. **Modes.** Each expanded to every node and scaled to a largest translation of 1. Fewer than
    `modes` found: "found k of the N buckling modes asked for". A first mode that changes along one
-   element edge by more than 2 sin(π/8) of its largest translation has fewer than four linear, or two
-   quadratic, elements in a half wave: "the first mode is too short for the mesh", as the load factor
-   is then too high. A negative load factor found:
+   element edge (along half of it, from corner to mid-side node, in quadratic elements) by more than
+   2 tan(π/8) of its largest translation has fewer than four linear, or two quadratic, elements in a
+   half wave: "the first mode is too short for the mesh", as the load factor is then too high. A mode
+   that swings to one side only, as between two clamped ends, is found only with a single linear
+   element in a half wave, so no warning does not prove the mesh fine enough. A negative load factor found:
    "the reversed load buckles too: negative load factor λ (and k more found)".
 
 ## Output
