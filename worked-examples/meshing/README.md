@@ -298,9 +298,11 @@ itself.
 
 **What this means for you:** pipework and vessel nozzles mesh in quadratic bricks that give the textbook stresses away
 from the junction. At the junction itself the inner corner (a tee's crotch) is cut by the elements' straight chords:
-about 1.5 % of the branch's pressure force goes missing there, so read the peak at the crotch with care and refine there.
-No published tee or nozzle test with complete dimensions has been checked yet (ORNL-5021, a pressurised
-cylinder-to-cylinder model, is the candidate: it needs a large run).
+of the branch's pressure force, 0.42 % goes missing there at 4 mm (a quarter of the bore's radius), 0.16 % at 2.8 mm and
+0.13 % at 2 mm, so it shrinks as you refine. *Wall Hex Mesh* warns when this happens, counting the element faces that cut
+the corner: read the peak at the crotch with care, and halve the size there to check it. No published tee or nozzle test
+has been checked yet. The candidate is ORNL-5021, a pressurised cylinder-to-cylinder model, but its report could not be
+read from our build server.
 
 **FieldCraft today:** the keyed shaft and the pulley need PR 2092. The pulley took 21 minutes on develop before it gave up.
 
