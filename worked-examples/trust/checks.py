@@ -14,6 +14,10 @@ def rule1():
     L,b,h=200.,10.,10.; exact=L**3/3/210000/(b*h**3/12)+L/(5/6*210000/2.6*b*h)
     for what,kind,n,form in (('hex8','hex8',[20,2,2],None),('hex8 with incompatible modes','hex8',[20,2,2],{"incompatible_modes":True}),('hex20','hex20',[20,2,2],None),('tet4','tet4',[20,2,2],None),('tet4, 4 times finer','tet4',[80,8,8],None),('tet10','tet10',[20,2,2],None)):
         r=run(beam(kind,n,form))[-1]; print('  %-29s %6d unknowns: %3.0f %% of the real deflection%s'%(what,r['dofs'],100*r['max_displacement']['value']/exact,said(r)))
+    I=b*h**3/12; f=1.8751**2/(2*math.pi)*math.sqrt(210000*I/(7.85e-9*b*h*L**4)) # Euler-Bernoulli
+    for what,form in (('hex8',None),('hex8 with incompatible modes',{"incompatible_modes":True})):
+        c=[(k,{**p,"density":7.85e-9} if k=="model.material.create" else p) for k,p in beam('hex8',[20,2,2],form) if k!="model.load.create"]; c=c[:-2]+solve(['fix'],[],{"type":"frequency","modes":1},"solve.frequency")
+        r=run(c)[-1]; print('  %-29s first frequency %.0f %% of beam theory%s'%(what,100*r['modes'][0]['frequency']/f,said(r)))
 def rule2():
     # a thin plate, 200 x 40 x 4
     L,b,h=200.,40.,4.; exact=L**3/3/210000/(b*h**3/12)+L/(5/6*210000/2.6*b*h)

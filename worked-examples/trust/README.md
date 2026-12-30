@@ -40,13 +40,14 @@ known from beam theory.
 | tet4, four times finer | 19,683 | 89 % |
 | tet10 (quadratic) | 3,075 | 99 % |
 
-The stresses are too low as well, so the part looks safer than it is. The shape looks right in every case.
+The stresses are too low as well, so the part looks safer than it is. The shape looks right in every case. A natural frequency goes wrong the other way: the first one of this bar comes out
+20 % too high with hex8, and within 1 % with incompatible modes.
 
 **Incompatible modes have limits.** They help little when the elements are strongly skewed, and rubber squeezed
 by more than about 20 % can stop the solve. Use quadratic elements there.
 
 **FieldCraft today:** no warning. #2202 (hex8, quad4) and #2214 (tet4) make a linear static step say how much is
-lost at least. #2210 asks whether the better elements should be the default.
+lost at least, and #2202 a frequency step as well. #2210 asks whether the better elements should be the default.
 
 ## 2. More layers do not repair a poor element
 
