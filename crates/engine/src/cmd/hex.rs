@@ -2338,6 +2338,137 @@ mod coverage {
         }
     }
 
+    /// Round 3 (30 Dec): everyday machine parts not tried before. (name, script, element size,
+    /// wall probe: the wall's thickness and a point on its mid-plane with the direction across it).
+    #[allow(clippy::type_complexity)]
+    fn parts_round3() -> Vec<(&'static str, Value, f64, Option<(f64, [f64; 3], usize)>)> {
+        let c = |base: [f64; 3], r: f64, h: f64, axis: &str, op: &str, name: Option<&str>| {
+            let mut p = json!({"base": base, "radius": r, "height": h, "axis": axis});
+            match name {
+                Some(n) => {
+                    p["body_name"] = json!(n);
+                }
+                None => {
+                    p["operation"] = json!(op);
+                }
+            }
+            json!({"command": "solid.cylinder", "params": p})
+        };
+        let b = |corner: [f64; 3], l: f64, w: f64, h: f64, op: Option<&str>| {
+            let mut p = json!({"corner": corner, "length": l, "width": w, "height": h});
+            if let Some(op) = op {
+                p["operation"] = json!(op);
+            } else {
+                p["body_name"] = json!("Part");
+            }
+            json!({"command": "solid.box", "params": p})
+        };
+        let tee = json!([
+            c([-60.0, 0.0, 0.0], 20.0, 120.0, "X", "", Some("Part")),
+            c([0.0, 0.0, 0.0], 20.0, 60.0, "Z", "join", None),
+            c([-61.0, 0.0, 0.0], 16.0, 122.0, "X", "cut", None),
+            c([0.0, 0.0, 0.0], 16.0, 61.0, "Z", "cut", None)
+        ]);
+        let mut flanged = vec![c([0.0, 0.0, 0.0], 40.0, 8.0, "Z", "", Some("Part")), c([0.0, 0.0, 8.0], 20.0, 92.0, "Z", "join", None), c([0.0, 0.0, -1.0], 16.0, 102.0, "Z", "cut", None)];
+        for k in 0..4 {
+            let a = std::f64::consts::FRAC_PI_2 * f64::from(k) + std::f64::consts::FRAC_PI_4;
+            flanged.push(c([30.0 * a.cos(), 30.0 * a.sin(), -1.0], 3.5, 10.0, "Z", "cut", None));
+        }
+        let mut spline = vec![c([0.0, 0.0, 0.0], 30.0, 20.0, "Z", "", Some("Part")), c([0.0, 0.0, -1.0], 12.0, 22.0, "Z", "cut", None)];
+        for k in 0..6 {
+            // Six slots in the bore, 4 wide and 3 deep: boxes turned onto the axis' spokes by their corners.
+            let a = std::f64::consts::PI / 3.0 * f64::from(k);
+            let (ca, sa) = (a.cos(), a.sin());
+            let pts: Vec<[f64; 2]> = [[11.0, -2.0], [15.0, -2.0], [15.0, 2.0], [11.0, 2.0]].iter().map(|p| [p[0] * ca - p[1] * sa, p[0] * sa + p[1] * ca]).collect();
+            spline.push(json!({"command": "sketch.create", "params": {"plane": "XY", "name": format!("Slot{k}")}}));
+            spline.push(json!({"command": "sketch.line", "params": {"points": pts, "closed": true}}));
+            spline.push(json!({"command": "sketch.finish", "params": {}}));
+            spline.push(json!({"command": "solid.extrude", "params": {"distance": 20, "operation": "cut", "targets": ["Part"]}}));
+        }
+        let lever = json!([
+            b([0.0, 0.0, 0.0], 120.0, 20.0, 12.0, None),
+            c([10.0, 10.0, -1.0], 4.0, 14.0, "Z", "cut", None),
+            c([110.0, 10.0, -1.0], 4.0, 14.0, "Z", "cut", None),
+            c([60.0, -1.0, 6.0], 3.0, 22.0, "Y", "cut", None)
+        ]);
+        let mut pulley = vec![c([0.0, 0.0, 0.0], 50.0, 12.0, "Z", "", Some("Part")), c([0.0, 0.0, -1.0], 44.0, 14.0, "Z", "cut", None), c([0.0, 0.0, 0.0], 12.0, 12.0, "Z", "join", None), c([0.0, 0.0, -1.0], 6.0, 14.0, "Z", "cut", None)];
+        for (x, y, l, w) in [(11.0, -3.0, 34.0, 6.0), (-45.0, -3.0, 34.0, 6.0), (-3.0, 11.0, 6.0, 34.0), (-3.0, -45.0, 6.0, 34.0)] {
+            pulley.push(b([x, y, 3.0], l, w, 6.0, Some("join")));
+        }
+        let hollow = json!([
+            c([0.0, 0.0, 0.0], 15.0, 100.0, "Z", "", Some("Part")),
+            c([0.0, 0.0, -1.0], 10.0, 102.0, "Z", "cut", None),
+            c([-16.0, 0.0, 50.0], 4.0, 32.0, "X", "cut", None)
+        ]);
+        vec![
+            ("pipe-tee", tee, 4.0, Some((4.0, [-40.0, 0.0, 18.0], 2))),
+            ("flanged-pipe", Value::Array(flanged), 4.0, Some((4.0, [18.0, 0.0, 50.0], 0))),
+            ("splined-hub", Value::Array(spline), 3.0, None),
+            ("lever-cross-holes", lever, 3.0, None),
+            ("spoked-pulley", Value::Array(pulley), 3.0, Some((6.0, [47.0, 0.0, 6.0], 0))),
+            ("hollow-shaft-cross-hole", hollow, 3.0, Some((5.0, [12.5, 0.0, 20.0], 0))),
+        ]
+    }
+
+    /// Element layers across a wall: the distinct node positions along `axis` within the wall
+    /// near the probe's point (a line across the wall at it).
+    fn layers_across(s: &Session, wall: f64, at: [f64; 3], axis: usize, size: f64) -> usize {
+        let mut levels: Vec<f64> = s
+            .model
+            .nodes()
+            .values()
+            .map(|n| n.xyz.map(fieldcraft_model::units::to_geometry_length))
+            .filter(|p| (0..3).all(|k| k == axis || (p[k] - at[k]).abs() <= 0.75 * size) && (p[axis] - at[axis]).abs() <= 0.5 * wall + 1e-6)
+            .map(|p| (p[axis] * 1e3).round() / 1e3)
+            .collect();
+        levels.sort_by(f64::total_cmp);
+        levels.dedup();
+        levels.len().saturating_sub(1)
+    }
+
+    #[test]
+    #[ignore = "fork-only study"]
+    fn typical_parts_round3() {
+        let only = std::env::var("FC_PART").ok();
+        for (name, script, size, wall) in parts_round3() {
+            if only.as_deref().is_some_and(|o| o != name) {
+                continue;
+            }
+            let (_d, mut native) = super::super::datum::tests::scripted(script);
+            let dir = crate::tests::TempDir::new();
+            let path = dir.path().join("part.step");
+            if let Err(e) = native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap()})) {
+                eprintln!("\n### {name}\nexport failed: {e}");
+                continue;
+            }
+            let open = || {
+                let mut s = Session::default();
+                s.execute("geometry.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+                s
+            };
+            eprintln!("\n### {name}");
+            for (label, id, params) in [
+                ("hex auto", "mesh.hex.generate", json!({"order": 1, "size": size})),
+                ("octree", "mesh.hex.octree", json!({"size": size})),
+                ("cells auto", "mesh.cells", json!({"default": "auto", "size": size})),
+            ] {
+                let mut s = open();
+                let t = std::time::Instant::now();
+                match s.execute(id, &params) {
+                    Ok(r) => {
+                        let q = s.execute("mesh.quality", &json!({})).unwrap();
+                        let sj = q["metrics"]["scaled_jacobian"]["min"].as_f64().unwrap_or(f64::NAN);
+                        let method = r["bodies"][0]["method"].as_str().or_else(|| r["cells"][0]["method"].as_str()).unwrap_or("").to_string();
+                        let why = r["cells"][0]["why"].as_str().unwrap_or("").chars().take(200).collect::<String>();
+                        let layers = wall.map(|(t, at, axis)| format!(", layers across the {t} mm wall: {}", layers_across(&s, t, at, axis, size))).unwrap_or_default();
+                        eprintln!("{label}: OK {} el, SJmin {sj:.3} ({:.1} s) [{method}]{layers} {why}", r["elements"], t.elapsed().as_secs_f64());
+                    }
+                    Err(e) => eprintln!("{label}: REFUSED ({:.1} s): {}", t.elapsed().as_secs_f64(), e.to_string().chars().take(400).collect::<String>()),
+                }
+            }
+        }
+    }
+
 #[test]
     #[ignore = "heavy: cargo xtask test --heavy (monthly heavy run)"]
     fn which_parts_the_hex_meshers_fit() {
