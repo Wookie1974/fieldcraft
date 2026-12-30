@@ -1,8 +1,29 @@
 //! Linear static and frequency analysis of a model's step, and their results.
+//!
+//! A static solve also says how much too stiff its first-order elements make the model, by the
+//! principle of minimum potential energy (K.-J. Bathe, *Finite Element Procedures*, 2nd ed., 2014,
+//! §4.3.2 and §4.3.4: a formulation with more freedom has the lower energy). Let U = ½ uᵀ K u be
+//! the strain energy of the solution and U − R that of the same displacement with the additional
+//! freedom. The bound needs either supports that do not move or no loads:
+//! - loads f, every prescribed value zero: at the trial displacement s u the potential energy is
+//!   s² (U − R) − 2 s U, least at s = U / (U − R), so the loads do at least U / (U − R) times
+//!   the work;
+//! - prescribed motion, no loads: u is itself a trial displacement, so the reactions do at most
+//!   (U − R) / U of the work.
+//!
+//! With both at once only the sign is known.
+//!
+//! The lowest natural mode φ that is not rigid bounds its own frequency the same way: by Rayleigh's
+//! principle (Bathe, §2.6) the additional freedom gives at most ω² (U − R) / U, U and R now those
+//! of φ, as the rigid motions take part in neither.
+//!
+//! So does the lowest buckling shape φ its load factor λ = φᵀ K φ / φᵀ (−K_σ) φ (Bathe, §6.8.2), the
+//! least such quotient: at the same preload stress the additional freedom gives at most λ (U − R) / U.
 
 use fieldcraft_fem::ElementType;
 use fieldcraft_fem::beam::BeamForces;
-use fieldcraft_fem::element::{Extrapolation, extrapolation};
+use fieldcraft_fem::dense::Matrix;
+use fieldcraft_fem::element::{Extrapolation, Formulation, extrapolation};
 use fieldcraft_fem::pipe::PipeStress;
 use fieldcraft_fem::plane::Theory;
 use fieldcraft_fem::quadrature::Rule;
@@ -20,7 +41,7 @@ use crate::eigen::{Operator, Wanted, lanczos};
 use crate::ldlt::{Kind, Symmetric};
 use crate::sparse::{Csr, ElementMatrix, NodeGraph, Scatter};
 use crate::system::{
-    InitialState, Mesh, StructuralKernel, add_thermal_loads, inelastic_warnings, kind_block, kind_spread, loads, pipe_pressures, prescribed,
+    Elem, InitialState, Mesh, StructuralKernel, add_thermal_loads, inelastic_warnings, kind_block, kind_spread, loads, pipe_pressures, prescribed,
     structural_body_forces, temperature_loads, translation_block,
 };
 use crate::{Error, Limits, Result};
@@ -452,6 +473,125 @@ pub(crate) fn assemble(mesh: &Mesh, graph: &NodeGraph, mass: Option<MassKind>) -
     Ok(Assembled { k, m })
 }
 
+/// The share of deflection lost to parasitic shear and volume strain that is worth a warning: the
+/// 5 % commonly taken as engineering accuracy (O. C. Zienkiewicz, J. Z. Zhu, *A simple error
+/// estimator and adaptive procedure for practical engineering analysis*, Int. J. Numer. Methods
+/// Eng. 24:337–357, 1987).
+const TOO_STIFF: f64 = 0.05;
+
+/// What drives a static step, which decides what a bound on its energy says (see the module
+/// documentation).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Driven {
+    Loads,
+    Motion,
+    Both,
+}
+
+impl Driven {
+    fn of(moved: bool, loaded: bool) -> Driven {
+        match (moved, loaded) {
+            (true, true) => Driven::Both,
+            (true, false) => Driven::Motion,
+            (false, _) => Driven::Loads,
+        }
+    }
+
+    /// What `better` elements would change, for the lost share R / (U − R).
+    fn consequence(self, better: &str, extra: f64) -> String {
+        let percent = 100.0 * extra;
+        match self {
+            Driven::Loads => format!("with {better} the same mesh would deflect at least {percent:.0} % more"),
+            Driven::Motion => format!("the reactions are at least {percent:.0} % larger than with {better} on the same mesh"),
+            Driven::Both => format!("with {better} the same mesh would give way noticeably more"),
+        }
+    }
+}
+
+/// The warning about fully integrated hex8 and quad4 elements that make the model too stiff in
+/// bending or near incompressibility: the bound of the module documentation with the incompatible
+/// modes as the additional freedom, whose energy at u is lower by R = ½ Σ uᵀ Kᵤₐ Kₐₐ⁻¹ Kₐᵤ u.
+fn parasitic_stiffness(mesh: &Mesh, k: &Csr, u: &[f64], driven: Driven) -> Result<Option<String>> {
+    let mut ku = vec![0.0; u.len()];
+    k.mul(u, &mut ku);
+    let energy: f64 = u.iter().zip(&ku).map(|(a, b)| a * b).sum();
+    let released = released_energy(mesh, u)?;
+    let extra = released / (energy - released);
+    if !(energy > 0.0 && released < energy && extra > TOO_STIFF) {
+        return Ok(None);
+    }
+    Ok(Some(parasitic_warning(&driven.consequence("incompatible modes", extra))))
+}
+
+/// The same warning of a frequency step, from its lowest mode that is not rigid: `omega2` is its
+/// eigenvalue and `phi` its shape, normalised to φᵀ M φ = 1.
+fn parasitic_frequency(mesh: &Mesh, mode: usize, omega2: f64, phi: &[f64]) -> Result<Option<String>> {
+    let released = released_energy(mesh, phi)?;
+    let extra = (omega2 / (omega2 - released)).sqrt() - 1.0;
+    if !(released < omega2 && extra > TOO_STIFF) {
+        return Ok(None);
+    }
+    Ok(Some(parasitic_warning(&format!(
+        "the frequency of mode {mode} is at least {:.0} % higher than with incompatible modes on the same mesh, and those of other modes that bend are too high as well",
+        100.0 * extra
+    ))))
+}
+
+/// The same warning of a buckling step, from its lowest load factor's shape `phi`: `reduced` holds it on
+/// the free unknowns, whose stiffness is `k`.
+pub(crate) fn parasitic_buckling(mesh: &Mesh, k: &Csr, reduced: &[f64], phi: &[f64]) -> Result<Option<String>> {
+    let mut kp = vec![0.0; reduced.len()];
+    k.mul(reduced, &mut kp);
+    let energy: f64 = reduced.iter().zip(&kp).map(|(a, b)| a * b).sum();
+    let released = released_energy(mesh, phi)?;
+    let extra = released / (energy - released);
+    if !(energy > 0.0 && released < energy && extra > TOO_STIFF) {
+        return Ok(None);
+    }
+    Ok(Some(parasitic_warning(&format!(
+        "the lowest buckling load factor is at least {:.0} % higher than with incompatible modes on the same mesh, which is not on the safe side",
+        100.0 * extra
+    ))))
+}
+
+fn parasitic_warning(consequence: &str) -> String {
+    format!(
+        "the first-order elements (hex8 or quad4) with full integration make the model too stiff, mostly where it bends or the material is nearly incompressible: {consequence}. Turn on incompatible modes in the section's formulation, or mesh with second-order elements; for rubber and the like turn on hybrid"
+    )
+}
+
+/// 2 R: twice the energy the fully integrated hex8 and quad4 elements would give up at `u` with
+/// incompatible modes.
+fn released_energy(mesh: &Mesh, u: &[f64]) -> Result<f64> {
+    let suspects: Vec<_> = mesh
+        .elements
+        .iter()
+        .filter(|e| matches!(e.kind, ElementKind::Hex8 | ElementKind::Quad4) && e.formulation == Formulation::Full && !e.twist)
+        .collect();
+    let mut released = 0.0;
+    for round in parallel::blocks(suspects.len(), ROUND) {
+        fieldcraft_model::progress::check()?;
+        let round = suspects.get(round).unwrap_or_default();
+        let parts = parallel::map_grained(round.len(), GRAIN, |i| -> Result<f64> {
+            let Some(e) = round.get(i) else { return Err(Error::Internal("element index".into())) };
+            let at = |err| Error::element(e.label, err);
+            let kernel = e.kernel()?;
+            let softer = Elem { formulation: Formulation::IncompatibleModes, ..(*e).clone() };
+            let dofs = e.dofs(&mesh.layout, kernel.dofs().node)?;
+            let ue: Vec<f64> = dofs.iter().map(|d| u.get(*d).copied().unwrap_or(0.0)).collect();
+            let work = |k: Matrix| k.mul_vec(&ue).iter().zip(&ue).map(|(a, b)| a * b).sum::<f64>();
+            // An element too long for its modes' own stiffness to be factored counts for nothing:
+            // the estimate never fails a solve that succeeded.
+            let Ok(soft) = softer.kernel()?.stiffness(&e.d) else { return Ok(0.0) };
+            Ok(work(kernel.stiffness(&e.d).map_err(at)?) - work(soft))
+        });
+        for part in parts {
+            released += part?;
+        }
+    }
+    Ok(released)
+}
+
 /// Factor a free-dof matrix; a singular pivot is reported as the free-dof column it hit.
 pub(crate) fn factor_raw(a: &Csr, limits: &Limits) -> std::result::Result<Factor, FactorError> {
     Factor::new(&UpperColumns::from_symmetric(a), limits.max_factor_entries)
@@ -680,6 +820,12 @@ pub(crate) fn static_on(setup: &Setup<'_>, limits: &Limits) -> Result<StaticResu
     let u = red.expand(&q, true);
     if u.iter().any(|x| !x.is_finite()) {
         return Err(Error::Singular("the solution is not finite; the model is ill-conditioned".into()));
+    }
+    // The bound holds for loads and prescribed motion; a thermal or initial strain loads the
+    // incompatible modes too, which it leaves out.
+    if field.is_none() && initial.stress.iter().all(Option::is_none) {
+        let driven = Driven::of(red.largest_prescribed() > 0.0, f.iter().any(|x| *x != 0.0));
+        warnings.extend(parasitic_stiffness(mesh, &k, &u, driven)?);
     }
     let (displacement, rotation, point_motion) = split(&u, mesh);
     let reactions = match sector {
@@ -1069,9 +1215,19 @@ pub fn solve_frequency(model: &Model, step: Option<&str>, options: &FrequencyOpt
     // Participation: Γ_d = φᵀ M r_d on the full DOF space (φ = T_f φ_f, zero on held DOFs,
     // coupled/tied motion on slave DOFs). This gives exact continuum inner products for both
     // consistent and lumped mass matrices and satisfies Σ Γ_d² ≤ r_dᵀ M r_d.
+    let highest = pairs.values.iter().map(|l| l.max(0.0).sqrt()).fold(0.0, f64::max);
+    // The lowest mode of all, so only without a lower limit or a shift that may leave some out.
+    let lowest = if min_hz.is_none() && options.shift.is_none() {
+        pairs.values.iter().position(|l| !crate::psd::is_rigid_mode(l.max(0.0).sqrt(), highest))
+    } else {
+        None
+    };
     let mut out = Vec::with_capacity(pairs.values.len());
     for (lambda, phi) in pairs.values.iter().zip(&pairs.vectors) {
         let full = red.expand(phi, false);
+        if lowest == Some(out.len()) {
+            warnings.extend(parasitic_frequency(&mesh, out.len() + 1, *lambda, &full)?);
+        }
         let gamma = |d: usize| mr_full.get(d).map_or(0.0, |y| y.iter().zip(&full).map(|(a, b)| a * b).sum());
         let participation = [gamma(0), gamma(1), gamma(2)];
         let rotation_participation = [gamma(3), gamma(4), gamma(5)];
