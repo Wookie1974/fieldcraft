@@ -6,7 +6,7 @@ Every entry is a toolbar button. **Ready** entries run their command; **coming s
 shown greyed with the roadmap milestone that brings them (ROADMAP.md). Scripts, the command line,
 the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 
-137 ready, 46 coming soon.
+136 ready, 46 coming soon.
 
 ## Geometry
 
@@ -15,7 +15,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Import | Open Design — Open a SolidCraft design or CAD file (STEP, IGES, FreeCAD, Rhino) with named faces and placed bodies | ready | `geometry.open` |
 | Import | Triangle Mesh — Read a triangle surface (3MF, STL, OBJ, PLY, glTF) | ready | `geometry.import.mesh` |
 | Inspect | Bodies — List the open design's bodies, volumes and named faces, edges and vertices | ready | `geometry.bodies`, `geometry.centre`, `geometry.features` |
-| Inspect | Check Geometry — Short edges, small and sliver faces and near faces against the element size, and bodies whose solids overlap, located | ready | `geometry.check` |
+| Inspect | Check Geometry — Short edges, small and sliver faces and near faces against the element size, located | ready | `geometry.check` |
 | Inspect | Check Surface — Weld, closed, manifold, orientation and self-intersection checks; feature edges | ready | `mesh.surface.check` |
 | Inspect | Tessellate — Tessellate a body into a face-tagged boundary surface | ready | `geometry.tessellate` |
 | Reference | Datum Plane — A datum plane: principal plane and offset, three points or datum points, point and normal, normal to an axis | ready | `geometry.datum`, (`geometry.datum.edit`), (`geometry.datum.delete`), (`geometry.datum.suppress`) |
@@ -73,8 +73,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Improve | Layers — Boundary padding and layers through thin walls | coming soon (M6) |  |
 | Edit | Node — Add a node | ready | `mesh.node.add`, `mesh.node.remove` |
 | Edit | Straight Member — Mesh a straight member between two nodes | ready | `mesh.member.create`, `mesh.member.array`, `mesh.member.subdivide`, `mesh.member.extrude` |
-| Edit | Clear Mesh — Remove the meshes of chosen bodies (their elements and the nodes only they use), to mesh them again or leave them out; sets that named them are reported | ready | `mesh.clear` |
-| Edit | Element — Add an element on existing nodes | ready | `mesh.element.add`, `mesh.element.remove` |
+| Edit | Element — Add an element on existing nodes | ready | `mesh.element.add`, `mesh.element.remove`, `mesh.clear`, `model.body.leave_out` |
 | Edit | Mirror Mesh — Mirror a body's mesh across a plane, joined on the plane (mesh half a symmetric part) | ready | `mesh.mirror` |
 | Edit | Merge Nodes — Merge coincident nodes, keeping sets, loads and boundary conditions on the survivors; check for duplicates and cracks, renumber | ready | `mesh.node.merge`, `mesh.renumber` |
 | Edit | Remesh Region — Remesh a region in place; split and collapse elements | coming soon (M6) |  |
