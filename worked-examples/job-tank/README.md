@@ -3,6 +3,10 @@
 *Example report, written as for a client. The tank and the wind pressure are ours, the rules are those of the Eurocodes. FieldCraft develop 816c2382 (December 2026), without our open pull requests. AI-assisted.
 It shows a way of working; it does not replace a check by the engineer who signs.*
 
+> **Not checked against the standard:** the wind round the tank follows EN 1993-4-1, Annex C, **written down from memory**. We found no open source that prints these factors. An
+> [open paper](https://eprints.whiterose.ac.uk/id/eprint/88202/) (Tsavdaridis and others, equation 3) prints another distribution for tanks, by Greiner. With it every conclusion stays the same, but the pull at the foot is a fifth higher, and this report now uses
+> that higher value. Look the factors up before anybody signs.
+
 ## Result
 
 **Water is no problem for the 6 mm wall. Wind is, when the tank is empty. Weld a stiffening ring to the top edge and anchor the foot.**
@@ -11,7 +15,7 @@ It shows a way of working; it does not replace a check by the engineer who signs
 |---|---|---|---|
 | Full of water: highest stress | below 235 MPa | 104 MPa | the same |
 | Empty in the wind: buckling, load factor | 3.3 | **3.1** | 5.9 |
-| Empty in the wind: pull at the foot | anchors for 44 kN per metre | to be added | to be added |
+| Empty in the wind: pull at the foot | anchors for 53 kN per metre | to be added | to be added |
 
 - **The ring:** flat steel 150 × 8 mm, about 300 kg. A wall of 8 mm would do too (6.6), with 4 tonnes more steel.
 - **The stress says nothing about the danger.** In the wind it is 9 MPa, a twenty-sixth of the yield stress. The wall buckles long before that matters.
@@ -33,8 +37,8 @@ A cylinder of S235, 10 m wide, 8 m high, 6 mm thick, open at the top, held at th
 |---|---|
 | Wall full of water, with the bending at the foot | exact: Timoshenko and Woinowsky-Krieger, *Theory of Plates and Shells*, long cylinder with a clamped foot |
 | Buckling under even outside pressure, and the reduction to one half for normal workmanship | EN 1993-1-6 (2007), Annex D, as quoted in the open [thesis of Jääskeläinen, LUT University](https://lutpub.lut.fi/handle/10024/168660) |
-| Wind round a single tank | EN 1993-4-1, Annex C. We did not have the text open; the five factors give exactly 1.0 in front, as they should. To be checked before anybody signs |
-| Extra suction inside an open tank, 0.6 | the same annex |
+| Wind round a single tank | EN 1993-4-1, Annex C, from memory, see the note at the top. The factors give exactly 1.0 in front, as they should |
+| Extra suction inside an open tank, 0.6 | the same annex; this value we found confirmed in a search result |
 | Pull at the foot in the wind | exact for a thin shell: membrane theory |
 
 The needed load factor is 1.5 for the wind × 1.1 for the steel ÷ 0.5 for dents and tolerances = 3.3. The standard gives the 0.5 for even pressure; using it for wind is our choice.
@@ -71,6 +75,7 @@ The wind presses only on a strip of about 80° in front and sucks everywhere els
 | 6 mm, ring | 6.12, fine mesh **5.93** |
 | 5 mm, ring | 3.87 |
 | 8 mm, no ring | 6.61 |
+| Greiner's distribution, 6 mm, fine mesh | 3.21 without the ring, 6.06 with it |
 
 **The pull at the foot:**
 
@@ -79,10 +84,11 @@ The wind presses only on a strip of about 80° in front and sucks everywhere els
 | By hand, the tank as one stiff tube | 2.1 |
 | By hand, as a thin shell | **31.5** |
 | FieldCraft | **31.5** (32.8 with the ring) |
+| FieldCraft, with Greiner's distribution | 37.8 |
 | Weight of the wall, holding it down | 3.7 |
 
 A thin tank does not tip over as one piece. Its round wall changes shape, and the front lifts. The whole push of the wind is 41.5 kN, by hand and in FieldCraft.
-For the anchors: 1.5 × 31.5 − 0.9 × 3.7 = 44 N/mm, at the front. The design has to hold it all round, because the wind can come from anywhere.
+For the anchors, with the higher of the two: 1.5 × 37.8 − 0.9 × 3.7 = 53 N/mm, at the front. The design has to hold it all round, because the wind can come from anywhere.
 
 ## Results that look right but are not
 
@@ -90,7 +96,7 @@ For the anchors: 1.5 × 31.5 − 0.9 × 3.7 = 44 N/mm, at the front. The design 
 
 | | Shown | Right |
 |---|---|---|
-| Elements of 0.9 m, about two in each half wave | load factor **5.4** | 3.1 |
+| Elements of 0.9 m, about two in each half wave (our open pull request warns, #2278) | load factor **5.4** | 3.1 |
 | The suction inside the open tank forgotten | **5.5** | 3.1 |
 | Only the stress checked | 9 MPa, "26 times safe" | buckles at 3.1 times |
 | 60 mm elements at the foot | **68 MPa** | 104 |
@@ -109,4 +115,4 @@ For the anchors: 1.5 × 31.5 − 0.9 × 3.7 = 44 N/mm, at the front. The design 
 
 ## Run it
 
-`python3 job.py check foot blow wind traps`, then `picture.py`. Set `FC` to the command line tool. All of it takes about four minutes.
+`python3 job.py check foot blow wind other traps`, then `picture.py`. Set `FC` to the command line tool. All of it takes about four minutes.

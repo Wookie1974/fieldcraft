@@ -17,23 +17,23 @@ errors is on [its own page](trust/silent.md).
 
 | | Gap | What it does | Which job | Covered by |
 |---|---|---|---|---|
-| 1 | The default elements are far too stiff in bending | **wrong, silent** | all | PRs 2202, 2214 warn; #2210 asks for safer defaults |
-| 2 | Stress in beams. The largest stress and the safety factor leave them out: 38 MPa shown, 177 in the columns. Their moments are missing from the reactions too | **wrong, silent** | platform | PR 1956 warns and adds the moments; the stresses themselves are still open |
-| 3 | A shell's largest stress is that of its top face only | **wrong, silent** | platform, channel, tank | #1937, PR 1940 |
+| 1 | The default elements are far too stiff in bending | **wrong**, said or fixed in a PR | all | PRs 2202, 2214 warn; #2210 asks for safer defaults |
+| 2 | Stress in beams. The largest stress and the safety factor leave them out: 38 MPa shown, 177 in the columns. Their moments are missing from the reactions too | **wrong**, said or fixed in a PR | platform | PR 1956 warns and adds the moments; the stresses themselves are still open |
+| 3 | A shell's largest stress is that of its top face only | **wrong**, said or fixed in a PR | platform, channel, tank | #1937, PR 1940 |
 | 4 | A linear step goes past yield or bends far, and says nothing | **wrong, silent** | all | #2203, waits for the maintainers |
 | 5 | Contact with friction stops at load 0 in a tightened joint: 0 of 8 models solve on develop, 8 of 8 with our PRs | no result | bolt | PRs 2140, 2153, 2169, 2183 |
 | 6 | A nonlinear step says nothing when the tightening was left out, the joint slipped, or parts pass through each other | **wrong, silent** | bolt | #2274, waits for the maintainers |
 | 7 | Fatigue at the root of a fillet weld. It decided the bracket | not possible, no hint | bracket | first step on the fork branch `claude/weld-root`, proposed on #1785 |
 | 8 | Weld strength in the throat, and fatigue at the weld toe | by hand | bracket, post | #2145, PR 2146; #1785, PR 1817 |
-| 9 | Fatigue life read in a sharp corner | **wrong, silent** | bracket | PR 2234 |
-| 10 | A temperature left empty is 0 °C: a force 59 % too high | **wrong, silent** | hot arm | #2217, a question to the maintainers; PR 2218 for mixed materials |
-| 11 | Quad shell meshes cover bolt holes, and join ribs at only a few nodes | **wrong, silent** | channel | PRs 1563, 2200 |
+| 9 | Fatigue life read in a sharp corner | **wrong**, said or fixed in a PR | bracket | PR 2234 |
+| 10 | A temperature left empty is 0 °C: a force 59 % too high | **wrong**, said or fixed in a PR | hot arm | #2217, a question to the maintainers; PR 2218 for mixed materials |
+| 11 | Quad shell meshes cover bolt holes, and join ribs at only a few nodes | **wrong**, said or fixed in a PR | channel | PRs 1563, 2200 |
 | 12 | Load combinations with their factors; limits and use for every load case in one table | by hand | all | #1779, PR 1793; #1783, PR 1807 |
 | 13 | Buckling and second-order forces of frames with beams. *Buckling* refuses beams, so a frame has to be built from shells | not possible | platform | #694, the beam part has no pull request; #1308, PRs 1677 and 1683 |
 | 14 | Shells that move far or have dents, in a nonlinear step. Thin tanks and silos need it when the simple buckling check is not enough | not possible | tank | #1307, PR 1682 |
-| 15 | Random vibration: a table without its unit, or one that starts too high | **wrong, silent** | truck | PR 2100 |
+| 15 | Random vibration: a table without its unit, or one that starts too high | **wrong**, said or fixed in a PR | truck | PR 2100 |
 | 16 | Bolts tightened to a force, and their check | by hand | bracket, post, bolt | #882, PR 1736; #1784, PR 1864 |
-| 17 | Fatigue from loads that do not go up and down together. The program picks the wrong place | **wrong, silent** | shaft | #1723, PR 1893 |
+| 17 | Fatigue from loads that do not go up and down together. The program picks the wrong place | **wrong**, said or fixed in a PR | shaft | #1723, PR 1893 |
 | 18 | Beams with an offset. A stiffener under a plate loses three quarters of its stiffness | wrong if drawn so | platform | #2259, finished on the fork branch `claude/beam-offset` |
 | 19 | A report made from the model | by hand | all | #1732, PR 1898 |
 | 20 | Fatigue data as standards give them: stress range, partial factor, surface, size, notch | by hand | bracket, shaft, truck | #1901, PR 2096; the rest: a prototype on the fork branch `claude/fatigue-data`, not offered yet |
@@ -42,7 +42,7 @@ errors is on [its own page](trust/silent.md).
 | 23 | Friction with large displacements in a tightened joint | no result | bolt | #2168: cause known, the cure is a choice for the maintainers |
 | 24 | Buckling and section class rules of the standard | by hand | bracket, platform | no issue; an outline exists |
 
-Of the 24, only number 24 has nobody working on it. Ten are wrong numbers without a word, and each of them has an open pull request or a question waiting for the maintainers. Most of the distance is review and merging, not new work.
+Of the 24, only number 24 has nobody working on it. Ten are wrong numbers without a word on develop: for 8 an open pull request brings a fix or a warning, 2 wait for an answer from the maintainers. Most of the distance is review and merging, not new work.
 
 **The meshing route** (from the post and channel jobs): import, check, absorb, mesh in bricks and join the parts all
 worked; from a sheet-metal solid to quad shells worked with one workaround. Every number agreed with the hand calculation.
@@ -94,7 +94,7 @@ Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not
 | | Gap | Covered by |
 |---|---|---|
 | 1 | Large movements and dents in shells | #1307, PR 1682 |
-| 2 | A coarse mesh gives a buckling load far too high, and nothing is said | no issue |
+| 2 | A coarse mesh gives a buckling load far too high, and nothing is said | PR 2279 warns |
 | 3 | A pressure that follows a formula round the tank took 90 separate loads | no issue |
 
 From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in hex?"): 12 of 20 all hex with our open PRs, 10 on develop, 13 with our wedge15 prototype on top, 18 with *Auto Hex* over all our prototypes (fork `claude/hex-auto`; on assemblies it ties touching bodies, or names them when asked to leave them loose).

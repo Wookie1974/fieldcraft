@@ -40,5 +40,14 @@ def traps():
     buckle('right','wind',n=360,m=72); buckle('elements of about 0.9 m','wind',n=36,m=9,base=900.); buckle('suction inside forgotten','wind',inner=0.)
     for side in (True,False):
         b=Tank(); b.pressure('p',[e for c in b.col for e in c],RHOW*G*H/2,inside=side); b.step('P',{"type":"static"}); r=b.solve([("solve.static",{"step":"P"})])[0]; print('water pressure from the %s: largest stress %.1f MPa'%('inside' if side else 'outside, a wrong side of the shell',r['max_von_mises']['value']),r['warnings'],flush=True)
+def other():
+    """the same with a published wind distribution"""
+    for l,k in (('no ring',{}),('ring',dict(ring=True))):
+        v=[]
+        for f in (cp,greiner):
+            b=Tank(n=360,m=72,**k); b.wind(cp=f); b.step('B',{"type":"buckle","modes":1}); v.append(b.solve([("solve.buckle",{"step":'B'})])[0]['modes'][0]['load_factor'])
+        print('%s: load factor %.2f with the annex as we know it, %.2f with Greiner\'s'%(l,*v),flush=True)
+    for f,n in ((cp,'annex'),(greiner,'Greiner')):
+        b=Tank(); b.wind(cp=f); b.step('W',{"type":"static"}); foot=[i+1 for i,x in enumerate(b.m.xyz) if abs(x[2])<1e-6]; r=b.solve([("solve.static",{"step":"W"}),("solve.probe",{"step":"W","nodes":foot})]); print('%s: pull at the foot %.1f N/mm'%(n,max(-q['reaction'][2] for q in r[1]['nodes'])/(2*math.pi*R/len(foot))))
 if __name__=='__main__':
     for a in sys.argv[1:] or ['check','foot','blow','wind']: globals()[a]()

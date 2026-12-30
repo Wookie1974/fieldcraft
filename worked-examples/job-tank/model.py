@@ -5,6 +5,7 @@ R,H,T=5000.,8000.,6.; E,NU,FY=210e3,.3,235.; RHOW,G=1e-9,9810.                  
 RING=(150.,8.)                                                                      # flat ring at the top, outwards: width, thickness
 Q=1.0e-3; IN=-.6                                                                    # wind pressure at the top of the tank 1.0 kN/m2; pressure inside an open tank, as a share of it
 def cp(a,d=2*R/H): return -.54+.16*d+(.28+.04*d)*math.cos(a)+(1.04-.2*d)*math.cos(2*a)+(.36-.05*d)*math.cos(3*a)-(.14-.05*d)*math.cos(4*a)   # EN 1993-4-1, Annex C, one tank alone
+def greiner(a): return -.55+.25*math.cos(a)+math.cos(2*a)+.45*math.cos(3*a)-.15*math.cos(4*a)                                      # Greiner's proposal for tanks, as printed by Tsavdaridis et al., eq. 3
 class Tank:
     def __init__(s,n=180,m=36,ring=False,t=T,kind='S4',base=60.,grade=8.):
         """n elements round, m up, the lowest ones `base` high and growing"""
@@ -27,7 +28,7 @@ class Tank:
         s.c+=[("model.set.create",{"name":name,"faces":[{"element":e,"face":2 if inside else 1} for e in els]}),("model.load.create",{"name":name,"type":"pressure","set":name,"magnitude":p})]; s.loads.append(name)
     def water(s):
         s.c+=[("model.set.create",{"name":"wet","faces":[{"element":e,"face":2} for c in s.col for e in c]}),("model.load.create",{"name":"water","type":"hydrostatic_pressure","set":"wet","density":RHOW,"level":H,"gravity":G,"up":[0,0,1]})]; s.loads.append('water')
-    def wind(s,q=Q,inner=IN):
+    def wind(s,q=Q,inner=IN,cp=cp):
         for i,c in enumerate(s.col[:s.n//2]): s.pressure('w%d'%i,c+s.col[s.n-1-i],q*(cp(2*math.pi*(i+.5)/s.n)-inner))
     def uniform(s,p): s.pressure('all',[e for c in s.col for e in c],p)
     def step(s,name,proc): s.c.append(("model.step.create",{"name":name,"procedure":proc,"boundary_conditions":["foot"],"loads":s.loads}))
