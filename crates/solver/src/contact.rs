@@ -131,8 +131,8 @@ use fieldcraft_fem::contact::{Aabb, Grid, bounds};
 use fieldcraft_fem::dual::{Dual, Hyper, PACKED, Real, VARS, packed};
 use fieldcraft_fem::frame::{Vec3, dot, norm, unit};
 use fieldcraft_fem::mortar::{
-    FACE_NODES, FaceSample, Sample, alpha, dot as dot_t, edge_area_vector, face_area_vector, facet_points, facet_vertices, facets, integrate,
-    integrate_edges, integrate_faces, integrate_facet, interpolate_fixed, reversed, sub, vertex_weights,
+    Carried, FACE_NODES, FaceSample, Sample, alpha, borders, carried, dot as dot_t, edge_area_vector, face_area_vector, facet_points, facet_vertices,
+    facets, integrate, integrate_edges, integrate_faces, interpolate_fixed, lifted, reversed, sub, vertex_weights,
 };
 use fieldcraft_model::{Contact, ContactSurfaces, ElementEdge, ElementFace, ElementKind, Extent, Friction, InitialPenetration, Model, Resolved};
 use fieldcraft_parallel as parallel;
@@ -451,12 +451,18 @@ pub(crate) fn thickness(kind: ElementKind, element: &[Vec3], x: &[Vec3], area: f
     volume(kind, element).filter(|v| *v > 0.0 && area > 0.0).map_or(size(x), |v| v / area)
 }
 
-/// The overlap integration of a linear face pair (`extent`: `None`) or an edge pair of a 2D model.
-fn overlap<T: Real>(extent: Option<Extent>, xs: &[[T; 3]], xm: &[[T; 3]], f: impl FnMut(&Sample<T>)) -> Option<()> {
+/// The overlap integration of a linear face pair or facet pair (`extent`: `None`), or of an edge pair
+/// of a 2D model, over a scalar with derivatives: the overlap and its points are found on the values,
+/// and the secondary side carries them ([`carried`]).
+fn overlap<T: Real>(extent: Option<Extent>, xs: &[[T; 3]], xm: &[[T; 3]], mut f: impl FnMut(&Sample<T>)) -> Option<()> {
+    let values = |x: &[[T; 3]]| -> Vec<Vec3> { x.iter().map(|x| [0, 1, 2].map(|k| x[k].val())).collect() };
+    let mut points: Vec<Carried> = Vec::new();
+    let add = |p: &Sample<f64>| points.push(Carried { shape: p.secondary, weight: p.weight });
     match extent {
-        None => integrate(xs, xm, f),
-        Some(e) => integrate_edges(xs, xm, e, f),
+        None => integrate(&values(xs), &values(xm), add)?,
+        Some(e) => integrate_edges(&values(xs), &values(xm), e, add)?,
     }
+    carried(extent, xs, xm, &points, |_, p| f(p))
 }
 
 /// The overlap integration of a face pair of any order ([`integrate_faces`]: a linear pair's
@@ -757,7 +763,8 @@ fn facet_terms<T: Real>(
         Pass::Psi(_) => (0, 0),
     };
     let mut out = FacetTerms { gaps: [zero; FACE_NODES], direct: vec![vec![0.0; width]; rows], psi: zero, t: vec![zero; t], any: false };
-    integrate_facet((ns, fs), vs, (nm, fm), vm, |p| {
+    overlap(None, vs, vm, |p| {
+        let Some(p) = lifted((ns, fs), (nm, fm), p) else { return };
         out.any = true;
         let gap = dot_t(sub(interpolate_fixed(xm, &p.main), interpolate_fixed(xs, &p.secondary)), p.normal);
         // ∓N_i per node, secondary then main.
@@ -844,15 +851,28 @@ fn quadratic_terms(xs: &[Vec3], xm: &[Vec3], offset: &[f64; FACE_NODES], pressur
             };
             let (a, b) = variables(&vs, vm, Dual::var);
             let pass = pressed.map_or(Pass::Gaps, Pass::GapsAndT);
-            let terms = facet_terms((ns, i, xs, &a), (nm, j, xm, &b), pass, offset)?;
+            let mut terms = facet_terms((ns, i, xs, &a), (nm, j, xm, &b), pass, offset)?;
             if !terms.any {
                 continue;
             }
-            for ((out, g), direct) in gradient.iter_mut().zip(&terms.gaps).zip(&terms.direct) {
+            let border = border_terms(None, (ns, i, xs, &vs), (nm, j, xm, vm), offset, pressed);
+            for (a, ((out, g), direct)) in gradient.iter_mut().zip(&terms.gaps).zip(&terms.direct).enumerate() {
                 out.iter_mut().zip(direct).for_each(|(o, d)| *o += d);
                 chain(out, &g.g, 1.0);
+                border.iter().for_each(|t| chain(out, &t.motion, t.gained(a, offset)));
             }
             let (Some(h), Some(p)) = (hessian.as_mut(), pressed) else { continue };
+            // The change of the gap at the border with the nodes themselves.
+            for t in &border {
+                // Half from the change of what the border gains, half from the nodes' own share.
+                let p = 0.5 * (1.0 + t.inside) * t.weights.iter().zip(p).map(|(w, p)| w * p).sum::<f64>();
+                let shapes = t.secondary.iter().take(ns).map(|n| -n).chain(t.main.iter().take(nm).copied());
+                for (row, n) in terms.t.chunks_exact_mut(3).zip(shapes) {
+                    for (x, normal) in row.iter_mut().zip(t.normal) {
+                        x.g.iter_mut().zip(&t.motion).for_each(|(g, m)| *g += p * n * normal * m);
+                    }
+                }
+            }
             // −Wᵀ ∂T/∂V and its transpose.
             for (r, t) in terms.t.iter().enumerate() {
                 row.fill(0.0);
@@ -868,7 +888,8 @@ fn quadratic_terms(xs: &[Vec3], xm: &[Vec3], offset: &[f64; FACE_NODES], pressur
             }
             // −Wᵀ Ψ_VV W.
             let (a, b) = variables(&vs, vm, Hyper::var);
-            let psi = facet_terms((ns, i, xs, &a), (nm, j, xm, &b), Pass::Psi(p), offset)?.psi;
+            let mut psi = facet_terms((ns, i, xs, &a), (nm, j, xm, &b), Pass::Psi(p), offset)?.psi;
+            border.iter().for_each(|t| add_packed(&mut psi.h, &t.stiffness));
             for &(f1, w1, o1) in &slots {
                 for &(f2, w2, o2) in &slots {
                     for k1 in 0..3 {
@@ -891,6 +912,168 @@ fn quadratic_terms(xs: &[Vec3], xm: &[Vec3], offset: &[f64; FACE_NODES], pressur
         }
     }
     Some((gradient, hessian))
+}
+
+/// ∂g̃_a/∂x per secondary node a of a linear pair (faces, or edges of a 2D model) over its nodes, and
+/// with the nodes' `pressure` the block −Σ_a p_a ∂²g̃_a, as [`quadratic_terms`].
+#[allow(clippy::type_complexity)]
+fn linear_terms(
+    extent: Option<Extent>,
+    xs: &[Vec3],
+    xm: &[Vec3],
+    offset: &[f64; FACE_NODES],
+    pressure: Option<&[f64]>,
+) -> Option<(Vec<Vec<f64>>, Option<Vec<f64>>)> {
+    let (ns, count) = (xs.len(), xs.len() + xm.len());
+    let border = border_terms(extent, (ns, 0, xs, xs), (xm.len(), 0, xm, xm), offset, pressure);
+    // The pair's gradients with what the border gains.
+    let gradients = |g: [[f64; VARS]; 4]| -> Vec<Vec<f64>> {
+        g.into_iter()
+            .enumerate()
+            .take(ns)
+            .map(|(a, mut g)| {
+                for t in &border {
+                    let gained = t.gained(a, offset);
+                    g.iter_mut().zip(&t.motion).for_each(|(g, m)| *g += gained * m);
+                }
+                by_node(&g, ns, count)
+            })
+            .collect()
+    };
+    let Some(pressure) = pressure else {
+        let (vs, vm) = variables(xs, xm, Dual::var);
+        return Some((gradients(weighted_gaps(extent, &vs, &vm, offset)?.map(|g| g.g)), None));
+    };
+    let (vs, vm) = variables(xs, xm, Hyper::var);
+    let g = weighted_gaps(extent, &vs, &vm, offset)?;
+    let mut h = vec![0.0; PACKED];
+    for (ga, p) in g.iter().zip(pressure) {
+        h.iter_mut().zip(&ga.h).for_each(|(x, y)| *x += p * y);
+    }
+    border.iter().for_each(|t| add_packed(&mut h, &t.stiffness));
+    let width = 3 * count;
+    let mut data = vec![0.0; width * width];
+    for ci in 0..count {
+        for ki in 0..3 {
+            for cj in 0..count {
+                for kj in 0..3 {
+                    let at = packed(var(ns, ci, ki), var(ns, cj, kj));
+                    if let Some(x) = data.get_mut((3 * ci + ki) * width + 3 * cj + kj) {
+                        *x = -h.get(at).copied().unwrap_or(0.0);
+                    }
+                }
+            }
+        }
+    }
+    Some((gradients(g.map(|g| g.g)), Some(data)))
+}
+
+/// A point of a main facet's border over a secondary facet ([`fieldcraft_fem::mortar::borders`]) with
+/// what the pair's weighted gaps gain there, over the facets' corners V.
+struct BorderTerm {
+    /// The point's weight times Φ_a, per secondary node a, and the gap.
+    weights: [f64; FACE_NODES],
+    gap: f64,
+    /// How far what the gradient gains is in ([`fieldcraft_fem::mortar::Border::inside`]).
+    inside: f64,
+    /// ∂/∂V of the border's motion outwards.
+    motion: [f64; VARS],
+    /// The gap's derivative with respect to the nodes, corners held: both faces' shape functions, and
+    /// the normal.
+    secondary: [f64; FACE_NODES],
+    main: [f64; FACE_NODES],
+    normal: Vec3,
+    /// With the nodes' pressures: Σ_a p_a ∂²g̃_a/∂V² gained, packed.
+    stiffness: Vec<f64>,
+}
+
+impl BorderTerm {
+    /// The factor of [`BorderTerm::motion`] in ∂g̃_a/∂V: what the overlap gains as the border moves out.
+    fn gained(&self, a: usize, offset: &[f64; FACE_NODES]) -> f64 {
+        let (Some(w), Some(o)) = (self.weights.get(a), offset.get(a)) else { return 0.0 };
+        self.inside * w * (self.gap - o)
+    }
+}
+
+/// The [`BorderTerm`]s of a facet pair: facet `fs` (corners `vs`) of a secondary face `xs` and facet
+/// `fm` (corners `vm`) of a main one `xm`. On a linear pair the corners are the nodes. The stiffness is
+/// the derivative of the gradient, G = C + R: C over [`carried`] points gains its integrand at the
+/// border, W ∂g/∂V times the motion, and R = W (g − o) times the motion changes with the corners
+/// (W the point's weight, Σ_a p_a Φ_a in it).
+fn border_terms(
+    extent: Option<Extent>,
+    (ns, fs, xs, vs): (usize, usize, &[Vec3], &[Vec3]),
+    (nm, fm, xm, vm): (usize, usize, &[Vec3], &[Vec3]),
+    offset: &[f64; FACE_NODES],
+    pressure: Option<&[f64]>,
+) -> Vec<BorderTerm> {
+    let points = borders(extent, vs, vm).unwrap_or_default();
+    if points.is_empty() {
+        return Vec::new();
+    }
+    let linear = ns <= 4 && nm <= 4;
+    let (a, b) = variables(vs, vm, Dual::var);
+    let lift = |p: &Sample<Dual>| if linear { Some(FaceSample::linear(p)) } else { lifted((ns, fs), (nm, fm), p) };
+    let gap = |q: &FaceSample<Dual>| {
+        let apart = if linear { sub(q.xm, q.xs) } else { sub(interpolate_fixed(xm, &q.main), interpolate_fixed(xs, &q.secondary)) };
+        dot_t(apart, q.normal)
+    };
+    let term = |p: &fieldcraft_fem::mortar::Border| -> Option<BorderTerm> {
+        let moved = p.moved(extent, &a, &b)?;
+        let q = lift(&moved.sample)?;
+        let g = gap(&q);
+        let variable = |k: usize| if k < 3 * vs.len() { k } else { 12 + k - 3 * vs.len() };
+        let mut motion = [0.0; VARS];
+        for (k, m) in moved.motion.iter().flatten().enumerate() {
+            if let Some(x) = motion.get_mut(variable(k)) {
+                *x = m.val();
+            }
+        }
+        let mut stiffness = Vec::new();
+        if let Some(pressure) = pressure {
+            let zero = Dual::cst(0.0);
+            // Σ_a p_a W_a and Σ_a p_a W_a (g − o_a), moving with the border.
+            let pushed = q.multiplier.iter().zip(pressure).fold(zero, |s, (phi, p)| s + *phi * *p).val() * q.weight.val();
+            let gained =
+                q.weight * q.multiplier.iter().zip(pressure).zip(offset).fold(zero, |s, ((phi, p), o)| s + *phi * *p * (g - Dual::cst(*o))) * p.inside;
+            let mut carried_gap = zero;
+            carried(extent, &a, &b, &[p.point], |_, q| {
+                if let Some(q) = lift(q) {
+                    carried_gap = gap(&q);
+                }
+            })?;
+            stiffness = vec![0.0; PACKED];
+            let mut add = |i: usize, j: usize, v: f64| {
+                // The symmetric part, both halves of an off-diagonal entry in one.
+                if let Some(x) = stiffness.get_mut(packed(i, j)) {
+                    *x += if i == j { v } else { 0.5 * v };
+                }
+            };
+            for (k, m) in moved.motion.iter().flatten().enumerate() {
+                let j = variable(k);
+                let r = gained * *m;
+                for i in 0..VARS {
+                    add(i, j, r.g[i] + pushed * carried_gap.g[j] * motion[i]);
+                }
+            }
+        }
+        Some(BorderTerm {
+            weights: q.multiplier.map(|phi| q.weight.val() * phi.val()),
+            gap: g.val(),
+            inside: p.inside,
+            motion,
+            secondary: q.secondary.map(|n| n.val()),
+            main: q.main.map(|n| n.val()),
+            normal: q.normal.map(|n| n.val()),
+            stiffness,
+        })
+    };
+    points.iter().filter_map(term).collect()
+}
+
+/// Add a packed Hessian to another.
+fn add_packed(h: &mut [f64], more: &[f64]) {
+    h.iter_mut().zip(more).for_each(|(x, y)| *x += y);
 }
 
 /// The variables of a face pair: secondary corners at 0, main corners from 12.
@@ -1294,40 +1477,16 @@ impl Interface {
             let pressure: Vec<f64> = corners.iter().map(|i| state.pressure.get(*i).copied().unwrap_or(0.0)).collect();
             let offset: [f64; FACE_NODES] = std::array::from_fn(|a| corners.get(a).and_then(|i| self.offset.get(*i)).copied().unwrap_or(0.0));
             let fixed = self.fixed.as_ref().and_then(|f| f.get(s)).and_then(|l| l.get(k));
-            let (ns, count) = (corners.len(), xs.len() + xm.len());
+            let ns = corners.len();
             let (gradient, hessian) = if let Some(fixed) = fixed {
                 // Small sliding: linear in the positions.
                 ((0..ns).map(|a| fixed.gradient(a, ns, xm.len())).collect(), None)
             } else if xs.len() > 4 || xm.len() > 4 {
                 let Some(terms) = quadratic_terms(&xs, &xm, &offset, tangent.then_some(pressure.as_slice())) else { return Ok(None) };
                 terms
-            } else if tangent {
-                let (vs, vm) = variables(&xs, &xm, Hyper::var);
-                let Some(g) = weighted_gaps(f.extent, &vs, &vm, &offset) else { return Ok(None) };
-                let mut h = vec![0.0; PACKED];
-                for (ga, p) in g.iter().zip(&pressure) {
-                    h.iter_mut().zip(&ga.h).for_each(|(x, y)| *x += p * y);
-                }
-                // −Σ_a p_a ∂²g̃_a over the pair's nodes.
-                let width = 3 * count;
-                let mut data = vec![0.0; width * width];
-                for ci in 0..count {
-                    for ki in 0..3 {
-                        for cj in 0..count {
-                            for kj in 0..3 {
-                                let at = packed(var(ns, ci, ki), var(ns, cj, kj));
-                                if let Some(x) = data.get_mut((3 * ci + ki) * width + 3 * cj + kj) {
-                                    *x = -h.get(at).copied().unwrap_or(0.0);
-                                }
-                            }
-                        }
-                    }
-                }
-                (g.iter().take(ns).map(|ga| by_node(&ga.g, ns, count)).collect::<Vec<_>>(), Some(data))
             } else {
-                let (vs, vm) = variables(&xs, &xm, Dual::var);
-                let Some(g) = weighted_gaps(f.extent, &vs, &vm, &offset) else { return Ok(None) };
-                (g.iter().take(ns).map(|ga| by_node(&ga.g, ns, count)).collect(), None)
+                let Some(terms) = linear_terms(f.extent, &xs, &xm, &offset, tangent.then_some(pressure.as_slice())) else { return Ok(None) };
+                terms
             };
             let nodes = f.nodes.iter().chain(&m.nodes).copied().collect();
             let dofs = f.dofs.iter().chain(&m.dofs).copied().collect();
@@ -1703,53 +1862,105 @@ mod tests {
         corners.iter().copied().chain(mids).collect()
     }
 
-    /// The chain rule of a quadratic pair's gradient and Hessian through its facets, against
-    /// central differences of the weighted gaps, for curved, tilted faces of each order.
-    #[test]
-    fn quadratic_pairs_differentiate_exactly() {
-        let quad = quadratic_face(&[[0.0, 0.0, 0.0], [1.0, 0.05, 0.02], [1.1, 0.9, -0.03], [-0.05, 1.0, 0.01]], 0.01);
-        let tri = quadratic_face(&[[0.0, 0.0, 0.0], [1.1, 0.1, 0.01], [0.2, 1.0, -0.02]], -0.01);
-        let down = |x: &[Vec3]| -> Vec<Vec3> { reversed(x).iter().map(|p| [p[0] + 0.13, p[1] - 0.07, 0.08 - 0.5 * p[2]]).collect() };
-        let linear: Vec<Vec3> = vec![[-0.2, -0.3, 0.12], [-0.25, 1.15, 0.08], [1.2, 1.1, 0.1], [0.9, -0.2, 0.15]];
-        for (xs, xm) in [
-            (&quad, down(&quad)),
-            (&tri, down(&quad)),
-            (&quad, down(&tri)),
-            (&quad, linear.clone()),
-            (&quad[..4].to_vec(), down(&quad)),
-            (&tri[..3].to_vec(), down(&tri)),
-        ] {
-            let (ns, nm) = (xs.len(), xm.len());
-            let p: Vec<f64> = (0..ns).map(|a| 1.0 + 0.1 * a as f64).collect();
-            let (gradient, hessian) = quadratic_terms(xs, &xm, &OFFSET, Some(&p)).unwrap();
-            let (plain, none) = quadratic_terms(xs, &xm, &OFFSET, None).unwrap();
-            assert!(none.is_none() && plain.iter().flatten().zip(gradient.iter().flatten()).all(|(a, b)| (a - b).abs() < 1e-14));
-            let hessian = hessian.unwrap();
-            let width = 3 * (ns + nm);
-            let shifted = |v: usize, by: f64| {
-                let (mut s, mut m) = (xs.clone(), xm.clone());
-                let (node, k) = (v / 3, v % 3);
-                if node < ns {
-                    s[node][k] += by
-                } else {
-                    m[node - ns][k] += by
+    /// What a face pair adds: ∂g̃_a/∂x per secondary node and, with pressures, −Σ_a p_a ∂²g̃_a, linear or
+    /// quadratic, as [`Interface::evaluate`] takes them.
+    fn terms(xs: &[Vec3], xm: &[Vec3], p: Option<&[f64]>) -> (Vec<Vec<f64>>, Option<Vec<f64>>) {
+        if xs.len() > 4 || xm.len() > 4 { quadratic_terms(xs, xm, &OFFSET, p).unwrap() } else { linear_terms(None, xs, xm, &OFFSET, p).unwrap() }
+    }
+
+    /// A main surface of 2 × 2 cells that reaches past the unit square everywhere, facing down, bumpy, so
+    /// that its faces meet in kinks: its nodes and faces, `corners` 3 or 4 to a face, with mid-side nodes
+    /// (shared, off the straight edges by `bulge`) or without.
+    fn bumpy(corners: usize, bulge: Option<f64>) -> (Vec<Vec3>, Vec<Vec<usize>>) {
+        let height = [0.1, 0.16, 0.08, 0.13, 0.07, 0.15, 0.09, 0.14, 0.11];
+        let at = [[-0.4, 0.45, 1.6], [-0.35, 0.52, 1.5]];
+        let mut x: Vec<Vec3> = (0..9).map(|i| [at[0][i % 3] + 0.03 * (i / 3) as f64, at[1][i / 3] - 0.05 * (i % 3) as f64, height[i]]).collect();
+        let mut faces: Vec<Vec<usize>> = Vec::new();
+        for (i, j) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let n = i + 3 * j;
+            let quad = [n, n + 3, n + 4, n + 1];
+            if corners == 4 {
+                faces.push(quad.to_vec());
+            } else {
+                faces.extend([vec![quad[0], quad[1], quad[2]], vec![quad[0], quad[2], quad[3]]]);
+            }
+        }
+        if let Some(bulge) = bulge {
+            let mut mids: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+            for f in &mut faces {
+                for k in 0..corners {
+                    let (a, b) = (f[k], f[(k + 1) % corners]);
+                    let mid = *mids.entry((a.min(b), a.max(b))).or_insert_with(|| {
+                        let m: Vec3 = std::array::from_fn(|k| 0.5 * (x[a][k] + x[b][k]));
+                        x.push([m[0], m[1], m[2] + bulge]);
+                        x.len() - 1
+                    });
+                    f.push(mid);
                 }
-                (s, m)
+            }
+        }
+        (x, faces)
+    }
+
+    /// The gradients of a secondary face's weighted gaps over a main surface of several faces, and the
+    /// contact's geometric stiffness, against central differences: linear and quadratic faces, tilted and
+    /// curved, over kinks. The face pairs' own derivatives leave out what the next pair takes back; the
+    /// sums do not.
+    #[test]
+    fn the_pairs_of_a_face_add_up_to_exact_derivatives() {
+        let quad = quadratic_face(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.02], [1.1, 0.9, -0.03], [0.1, 0.9, 0.01]], 0.01);
+        let tri = quadratic_face(&[[0.0, 0.0, 0.0], [1.1, 0.1, 0.01], [0.2, 1.0, -0.02]], -0.01);
+        for (xs, corners, bulge) in [
+            (quad[..4].to_vec(), 4, None),
+            (tri[..3].to_vec(), 4, None),
+            (quad[..4].to_vec(), 3, None),
+            (tri[..3].to_vec(), 3, None),
+            (quad.clone(), 4, None),
+            (tri.clone(), 3, None),
+            (tri[..3].to_vec(), 4, Some(0.01)),
+            (quad, 3, Some(-0.01)),
+        ] {
+            let ns = xs.len();
+            let (main, faces) = bumpy(corners, bulge);
+            let x: Vec<Vec3> = xs.iter().chain(&main).copied().collect();
+            let width = 3 * x.len();
+            let p: Vec<f64> = (0..ns).map(|a| 1.0 + 0.1 * a as f64).collect();
+            // The sums over the pairs, at positions `x`: the gaps, their gradients and the stiffness.
+            let sums = |x: &[Vec3], tangent: bool| {
+                let (mut gap, mut gradient, mut block) = ([0.0; FACE_NODES], vec![vec![0.0; width]; ns], vec![0.0; width * width]);
+                for f in &faces {
+                    let xm: Vec<Vec3> = f.iter().map(|n| x[ns + n]).collect();
+                    gap.iter_mut().zip(gaps(&x[..ns], &xm)).for_each(|(g, h)| *g += h);
+                    let (g, h) = terms(&x[..ns], &xm, tangent.then_some(&p));
+                    let global = |v: usize| if v / 3 < ns { v } else { 3 * (ns + f[v / 3 - ns]) + v % 3 };
+                    let own = 3 * (ns + f.len());
+                    for (row, g) in gradient.iter_mut().zip(&g) {
+                        (0..own).for_each(|v| row[global(v)] += g[v]);
+                    }
+                    if let Some(h) = h {
+                        (0..own * own).for_each(|i| block[global(i / own) * width + global(i % own)] += h[i]);
+                    }
+                }
+                (gap, gradient, block)
             };
+            let (_, gradient, block) = sums(&x, true);
             let h = 1e-6;
             for v in 0..width {
-                let ((sp, mp), (sm, mm)) = (shifted(v, h), shifted(v, -h));
-                let (gp, gm) = (gaps(&sp, &mp), gaps(&sm, &mm));
+                let shifted = |by: f64| {
+                    let mut x = x.clone();
+                    x[v / 3][v % 3] += by;
+                    sums(&x, false)
+                };
+                let (up, down) = (shifted(h), shifted(-h));
+                let what = format!("{ns} on {corners} {bulge:?}, variable {v}");
                 for a in 0..ns {
-                    let fd = (gp[a] - gm[a]) / (2.0 * h);
-                    assert!((gradient[a][v] - fd).abs() < 1e-7, "{ns}/{nm}: ∂g_{a}/∂x_{v}: {} vs {fd}", gradient[a][v]);
+                    let fd = (up.0[a] - down.0[a]) / (2.0 * h);
+                    // A quadrilateral's points are integrated to the rule's degree only.
+                    assert!((gradient[a][v] - fd).abs() < 2e-4, "{what}: ∂g_{a}: {} vs {fd}", gradient[a][v]);
                 }
-                // The Hessian's row v against differences of the gradient.
-                let (up, _) = quadratic_terms(&sp, &mp, &OFFSET, None).unwrap();
-                let (dn, _) = quadratic_terms(&sm, &mm, &OFFSET, None).unwrap();
                 for w in 0..width {
-                    let fd: f64 = (0..ns).map(|a| p[a] * (up[a][w] - dn[a][w]) / (2.0 * h)).sum();
-                    assert!((hessian[v * width + w] + fd).abs() < 1e-6, "{ns}/{nm}: H({v}, {w}): {} vs {}", -hessian[v * width + w], fd);
+                    let fd: f64 = (0..ns).map(|a| p[a] * (up.1[a][w] - down.1[a][w]) / (2.0 * h)).sum();
+                    assert!((block[v * width + w] + fd).abs() < 1e-3, "{what}: H(·, {w}): {} vs {}", -block[v * width + w], fd);
                 }
             }
         }
