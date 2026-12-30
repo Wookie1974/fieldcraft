@@ -129,7 +129,7 @@ pub fn element_card(kind: ElementKind) -> &'static str {
         ElementKind::Quad4 => "CQUAD4",
         ElementKind::Quad8 => "CQUAD8",
         ElementKind::Tet4 | ElementKind::Tet10 => "CTETRA",
-        ElementKind::Wedge6 => "CPENTA",
+        ElementKind::Wedge6 | ElementKind::Wedge15 => "CPENTA",
         // CPYRAM takes five to thirteen grids: G6–G9 on the base edges G1–G2 … G4–G1, G10–G13 on
         // the edges G1–G5 … G4–G5, the model's order.
         ElementKind::Pyramid5 | ElementKind::Pyramid13 => "CPYRAM",
@@ -150,6 +150,9 @@ pub fn element_card(kind: ElementKind) -> &'static str {
 pub fn solid_rule(kind: ElementKind, f: Formulation) -> std::result::Result<(Option<&'static str>, Option<&'static str>), String> {
     if f.hybrid {
         return Err("the hybrid (displacement–pressure) formulation".into());
+    }
+    if kind == ElementKind::Wedge15 {
+        return Err("wedge15 elements (not written to Nastran decks yet)".into());
     }
     let quadratic = kind.is_quadratic();
     match (kind, f.incompatible_modes, f.integration) {

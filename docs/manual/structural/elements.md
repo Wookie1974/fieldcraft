@@ -46,7 +46,7 @@ Timoshenko beam and an Euler–Bernoulli beam:
 
 | Field | Value | Default | Meaning |
 |---|---|---|---|
-| `type` | `solid` | — | continuum solid elements (tet4, tet10, wedge6, pyramid5, pyramid13, hex8, hex20) |
+| `type` | `solid` | — | continuum solid elements (tet4, tet10, wedge6, wedge15, pyramid5, pyramid13, hex8, hex20) |
 | `type` | `plane_stress` | — | 2D continuum, σzz = 0; `thickness` required |
 | `type` | `plane_strain` | — | 2D continuum, εzz = 0; `thickness` 1 mm by default |
 | `type` | `generalized_plane_strain` | — | 2D continuum between bounding planes `thickness` apart (1 mm by default) that may move apart and rotate: εzz = (w + θx (y − y_r) − θy (x − x_r)) / t, with w, θx, θy degrees of freedom 3, 4, 5 of the section's `reference_point` |
@@ -201,10 +201,19 @@ xy, xz, yz with engineering shear strains.
 | tet4 | 4 | centroid (1 point) | — | symmetric 4-point (degree 2) | — | refused |
 | tet10 | 10 | symmetric 4-point (degree 2) | — | conical product, 4 per direction (degree 5) | — | 1 (constant) |
 | wedge6 | 6 | 3 triangle points × 2 Gauss points | — | the same | — | refused |
+| wedge15 | 15 | conical triangle product, 3 × 3, times 3 Gauss points | — | the same | — | refused |
 | pyramid5 | 5 | collapsed (Duffy) product, 2 × 2 × 2 | — | collapsed product, 3 × 3 × 3 | — | refused |
 | pyramid13 | 13 | collapsed (Duffy) product, 3 × 3 × 3 | — | collapsed product, 4 × 4 × 4 | — | refused |
 | hex8 | 8 | 2 × 2 × 2 | explicit dynamics only (one point, hourglass control) | 2 × 2 × 2 | 9 condensed modes | 1 (constant) |
 | hex20 | 20 | 3 × 3 × 3 | 2 × 2 × 2 | 3 × 3 × 3 | — | 4 (1, x, y, z) |
+
+Wedge15 is the quadratic serendipity wedge (Zienkiewicz, Taylor & Zhu, *The Finite Element
+Method: Its Basis and Fundamentals*, 7th ed., 2013, ch. 6): corners 1–6 as wedge6, then the
+mid-points of edges 1–2, 2–3, 3–1, 4–5, 5–6, 6–4, 1–4, 2–5, 3–6. Its triangular faces have the
+tri6 trace of tet10 and its quadrilateral faces the quad8 trace of hex20, so it joins both
+conformingly. The structured mesher makes it where a revolution's hex20 close on the axis.
+Its rule is the conical (collapsed) triangle product with three points per direction (exact to
+degree 4 on the triangle) times three-point Gauss in ζ (degree 5).
 
 Pyramid13 uses a rational quadratic serendipity basis with eight midside nodes. Its base has
 the quad8 trace used by hex20, and its four sides have the tri6 trace used by tet10.
@@ -635,7 +644,7 @@ beams warns that only solid, 2D and truss elements are strained ([Heat transfer]
 
 | Element | Linear static, frequency | Buckling | Heat transfer | Nonlinear static | Explicit dynamics |
 |---|---|---|---|---|---|
-| tet4, tet10, wedge6, pyramid5, pyramid13, hex8 (full, incompatible), hex20 (full, reduced) | yes | yes | yes (conduction on the element's full rule; the formulation does not apply) | yes (hex8 incompatible: enhanced assumed strain, stopped by an hourglass check in large compression) | tet4 (nodal-pressure) and one-point hex8 only |
+| tet4, tet10, wedge6, wedge15, pyramid5, pyramid13, hex8 (full, incompatible), hex20 (full, reduced) | yes | yes | yes (conduction on the element's full rule; the formulation does not apply) | yes (hex8 incompatible: enhanced assumed strain, stopped by an hourglass check in large compression) | tet4 (nodal-pressure) and one-point hex8 only |
 | hybrid hex8, hex20, tet10 | yes | yes | yes (as the displacement element) | yes (needs the neo-Hookean option or another hyperelastic or plastic model with a volumetric split) | refused |
 | plane stress tri3, tri6, quad4, quad8 | yes | yes | refused | refused | tri3 (full integration) and quad4 (one-point reduced integration with hourglass control) |
 | plane strain tri3, tri6, quad4, quad8 (and hybrid quad4, quad8, tri6) | yes | yes | refused | yes | tri3 (full integration) and quad4 (one-point reduced integration with hourglass control); hybrid refused |
@@ -677,7 +686,8 @@ PBEAM, and the same resultant beam (its stress and strain output in Abaqus are t
 section strains SE, a general section having no section points to give S and E at);
 pyramid5 to C3D5, CPYRAM and an LS-DYNA degenerate solid. Pyramid13 is a CPYRAM
 with all thirteen grids. Abaqus and LS-DYNA exports report pyramid13
-as unsupported. The Euler–Bernoulli beam (`beam_theory`
+as unsupported. Wedge15 is not written to any deck yet: the Abaqus, Nastran and LS-DYNA exports
+refuse it by name. The Euler–Bernoulli beam (`beam_theory`
 euler_bernoulli) has no shear flexibility: B33 with the same BEAM SECTION as B31 (with a general
 profile its BEAM GENERAL SECTION without TRANSVERSE SHEAR STIFFNESS); CBAR with a PBAR
 of A, I1, I2 and J and blank shear factors K1 and K2 (Nastran; PBEAML and PBARL compute shear factors
@@ -928,7 +938,7 @@ explicit, engine and io test suites hashed identically before and after.
 - Trusses: isotropic Young's modulus only; refused in nonlinear steps.
 - Reduced integration exists for hex20 and quad8 only in implicit analyses; reduced hex8 and quad4
   need hourglass control and are refused there.
-- Hybrid elements need isotropic elasticity; hybrid tet4, wedge6, pyramid5, pyramid13 and tri3 are refused;
+- Hybrid elements need isotropic elasticity; hybrid tet4, wedge6, wedge15, pyramid5, pyramid13 and tri3 are refused;
   continuous nodal-pressure (Taylor–Hood) elements are not implemented.
 - quad9, hex27 and wedge15 have shape functions only.
 - Material axes are the global axes: there are no material orientations.

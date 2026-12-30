@@ -678,7 +678,7 @@ fn linear(kind: ElementKind) -> Option<ElementKind> {
         ElementKind::Tri3 | ElementKind::Tri6 => ElementKind::Tri3,
         ElementKind::Quad4 | ElementKind::Quad8 => ElementKind::Quad4,
         ElementKind::Tet4 | ElementKind::Tet10 => ElementKind::Tet4,
-        ElementKind::Wedge6 => ElementKind::Wedge6,
+        ElementKind::Wedge6 | ElementKind::Wedge15 => ElementKind::Wedge6,
         ElementKind::Hex8 | ElementKind::Hex20 => ElementKind::Hex8,
         _ => return None,
     })

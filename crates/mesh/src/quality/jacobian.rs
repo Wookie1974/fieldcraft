@@ -88,6 +88,7 @@ fn domain(kind: ElementKind) -> Result<(Vec<Factor>, [(usize, usize); 3])> {
         ElementKind::Tet4 => (vec![Factor { dim: 3, deg: 1 }], [(0, 1), (0, 2), (0, 3)]),
         ElementKind::Tet10 => (vec![Factor { dim: 3, deg: 2 }], [(0, 1), (0, 2), (0, 3)]),
         ElementKind::Wedge6 => (vec![Factor { dim: 2, deg: 1 }, seg(1)], [(0, 1), (0, 2), (1, 1)]),
+        ElementKind::Wedge15 => (vec![Factor { dim: 2, deg: 2 }, seg(2)], [(0, 1), (0, 2), (1, 1)]),
         ElementKind::Hex8 => (vec![seg(1); 3], [(0, 1), (1, 1), (2, 1)]),
         ElementKind::Hex20 => (vec![seg(2); 3], [(0, 1), (1, 1), (2, 1)]),
         other => return Err(Error::Invalid(format!("{} is not a solid element", other.name()))),
@@ -147,6 +148,38 @@ fn serendipity(x: [f64; 3], xyz: &[[f64; 3]]) -> [f64; 3] {
     out
 }
 
+/// The 15-node serendipity wedge's shape functions at area coordinates `l` and `ζ ∈ [-1, 1]`
+/// (corners: a quadratic triangle times the linear interval, less the vertical bubble; triangle
+/// edges: 2·lₐ·l_b·(1 ± ζ); vertical edges: lₐ·(1 − ζ²)), applied to the node coordinates.
+fn wedge15_map(l: [f64; 3], z: f64, xyz: &[[f64; 3]]) -> [f64; 3] {
+    let mut out = [0.0; 3];
+    let mut add = |n: f64, p: Option<&[f64; 3]>| {
+        if let Some(p) = p {
+            for (o, c) in out.iter_mut().zip(p) {
+                *o += n * c;
+            }
+        }
+    };
+    let bubble = 1.0 - z * z;
+    for i in 0..6 {
+        let (li, side) = (l[i % 3], if i < 3 { -1.0 } else { 1.0 });
+        add(li * (2.0 * li - 1.0) * (1.0 + z * side) * 0.5 - li * bubble * 0.5, xyz.get(i));
+    }
+    for (e, &(a, b)) in WEDGE_EDGES.iter().enumerate() {
+        let n = if e < 6 {
+            let side = if a < 3 { -1.0 } else { 1.0 };
+            2.0 * l[a % 3] * l[b % 3] * (1.0 + z * side)
+        } else {
+            l[a % 3] * bubble
+        };
+        add(n, xyz.get(6 + e));
+    }
+    out
+}
+
+/// The wedge's edges in the model's order (wedge6's), whose midpoints are wedge15's nodes 6 to 14.
+const WEDGE_EDGES: [(usize, usize); 9] = [(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3), (0, 3), (1, 4), (2, 5)];
+
 /// The geometry map in Bernstein form: one polynomial per coordinate.
 fn geometry(kind: ElementKind, xyz: &[[f64; 3]]) -> Result<[Bernstein; 3]> {
     let (factors, _) = domain(kind)?;
@@ -182,6 +215,45 @@ fn geometry(kind: ElementKind, xyz: &[[f64; 3]]) -> Result<[Bernstein; 3]> {
         ElementKind::Hex8 => {
             for (i, c) in HEX_CORNERS.iter().enumerate() {
                 put(*c, node(i)?);
+            }
+        }
+        ElementKind::Wedge15 => {
+            if xyz.len() < 15 {
+                return Err(Error::Invalid("wedge15 needs 15 nodes".into()));
+            }
+            // The serendipity map lies in the space of the quadratic triangle times the quadratic
+            // interval, so interpolating it at that space's 18 Lagrange nodes reproduces it; then
+            // convert each direction from Lagrange to Bernstein (a tensor product, as for hex20).
+            // Triangle nodes: the corners (Bernstein [0,0], [2,0], [0,2]) and edge midpoints.
+            let tri: [([f64; 3], [usize; 2]); 6] = [
+                ([1.0, 0.0, 0.0], [0, 0]),
+                ([0.0, 1.0, 0.0], [2, 0]),
+                ([0.0, 0.0, 1.0], [0, 2]),
+                ([0.5, 0.5, 0.0], [1, 0]),
+                ([0.0, 0.5, 0.5], [1, 1]),
+                ([0.5, 0.0, 0.5], [0, 1]),
+            ];
+            let mut v = [[[0.0; 3]; 3]; 6];
+            for (t, (l, _)) in tri.iter().enumerate() {
+                for (k, z) in [-1.0, 0.0, 1.0].into_iter().enumerate() {
+                    v[t][k] = wedge15_map(*l, z, xyz);
+                }
+            }
+            // Along ζ: the middle value becomes the control point.
+            for row in v.iter_mut() {
+                row[1] = quadratic_control(row[0], row[1], row[2]);
+            }
+            // Across the triangle: each edge midpoint's value becomes its edge's control point.
+            for (m, (a, b)) in [(3, (0, 1)), (4, (1, 2)), (5, (2, 0))] {
+                let (va, vb) = (v[a], v[b]);
+                for (k, x) in v[m].iter_mut().enumerate() {
+                    *x = quadratic_control(va[k], *x, vb[k]);
+                }
+            }
+            for ((_, ij), row) in tri.iter().zip(&v) {
+                for (k, &x) in row.iter().enumerate() {
+                    put([ij[0], ij[1], k], x);
+                }
             }
         }
         ElementKind::Hex20 => {

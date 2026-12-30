@@ -3096,6 +3096,7 @@ pub const ELEMENT_ADD: &[Field] = &[
             ("tet4", "tet4"),
             ("tet10", "tet10"),
             ("wedge6", "wedge6"),
+            ("wedge15", "wedge15"),
             ("pyramid5", "pyramid5"),
             ("pyramid13", "pyramid13"),
             ("hex8", "hex8"),

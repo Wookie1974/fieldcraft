@@ -128,6 +128,11 @@ pub fn pyramid13(xi: [f64; 3]) -> Shape {
     crate::basis::Basis::Pyramid13.eval(xi)
 }
 
+/// Fifteen-node quadratic (serendipity) wedge, corners then the wedge6 edges' midpoints.
+pub fn wedge15(xi: [f64; 3]) -> Shape {
+    crate::basis::Basis::Wedge15.eval(xi)
+}
+
 /// Twenty-node serendipity hexahedron.
 pub fn hex20(xi: [f64; 3]) -> Shape {
     let mut s = Shape::new(20);

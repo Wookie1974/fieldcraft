@@ -386,14 +386,16 @@ fn mesh_pyramid13_round_trips_without_changing_existing_kind_codes() {
         (ElementKind::Pyramid5, 13),
         (ElementKind::Beam3, 14),
         (ElementKind::Pyramid13, 15),
+        (ElementKind::Wedge15, 16),
     ];
     assert_eq!(mesh::KIND_CODES, prior_codes);
     let mut model = Model::default();
-    for i in 1..=13 {
+    for i in 1..=15 {
         model.set_node(i, [i as f64, 0.0, 0.0]).unwrap();
     }
     model.set_element(1, ElementKind::Pyramid5, (1..=5).collect()).unwrap();
     model.set_element(2, ElementKind::Pyramid13, (1..=13).collect()).unwrap();
+    model.set_element(3, ElementKind::Wedge15, (1..=15).collect()).unwrap();
     let bytes = mesh::encode(&model).unwrap();
     let mut decoded = Model::default();
     mesh::decode_into(&mut decoded, &bytes).unwrap();
