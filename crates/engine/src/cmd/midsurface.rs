@@ -187,7 +187,30 @@ fn midsurface(s: &mut Session, p: &Value) -> Result<Value> {
         o.insert("sheets".into(), r.sheets.iter().zip(places.iter().copied().chain(std::iter::repeat(None))).map(sheet).collect());
         o.insert("thicknesses".into(), by_thickness(r).into());
         o.insert("uncovered".into(), uncovered_json(&r.uncovered).into());
-        let said = warnings(s, r, &places);
+        let mut said = warnings(s, r, &places);
+        // A default limit drawn from the clear walls can leave a thicker wall out (a stiffened
+        // plate's plate, its faces split by the stiffeners): the shells then miss that part of the
+        // solid, so say so, with the thickness that takes it in.
+        if max.is_none() {
+            let out: Vec<&Uncovered> = r.uncovered.iter().filter(|u| u.reason == "out_of_range").collect();
+            let nearest = out.iter().filter_map(|u| u.gap).fold(f64::INFINITY, f64::min);
+            if !out.is_empty() {
+                let names: Vec<&str> = out.iter().map(|u| u.face.as_str()).collect();
+                said.push(format!(
+                    "{} of `{solid}` ({}) {} in no surface: the wall behind {} is thicker than the {} the shells take in by default, so the shell model leaves that part of the solid out{}",
+                    counted(out.len(), "face"),
+                    names.join(", "),
+                    if out.len() == 1 { "is" } else { "are" },
+                    if out.len() == 1 { "it" } else { "them" },
+                    crate::units::shown_length(s, max_thickness),
+                    if nearest.is_finite() {
+                        format!("; the nearest is {} thick: give `max_thickness` of at least that to take it in (geometry.midsurface.propose lists them)", crate::units::shown_length(s, nearest))
+                    } else {
+                        String::new()
+                    }
+                ));
+            }
+        }
         if !said.is_empty()
             && let Some(w) = o.entry("warnings").or_insert_with(|| json!([])).as_array_mut()
         {
@@ -274,6 +297,39 @@ mod tests {
 
     use super::super::datum::tests::scripted;
     use crate::Session;
+
+    /// A plate 5 thick with two T stiffeners of 4: the default limit comes from the clear
+    /// walls (4 mm), the plate's faces, split by the stiffeners, are no clear wall, so it is left
+    /// out; the reply says so and names the thickness that takes it in, and with that the plate
+    /// is in the shells.
+    #[test]
+    fn a_thicker_wall_left_out_by_the_default_limit_is_named() {
+        let bx = |c: [f64; 3], d: [f64; 3], first: bool| {
+            let mut p = json!({"corner": c, "length": d[0], "width": d[1], "height": d[2]});
+            if first {
+                p["body_name"] = json!("Panel");
+            } else {
+                p["operation"] = json!("join");
+                p["targets"] = json!(["Panel"]);
+            }
+            json!({"command": "solid.box", "params": p})
+        };
+        let mut script = vec![bx([0.0, 0.0, 0.0], [300.0, 200.0, 5.0], true)];
+        for y in [60.0, 140.0] {
+            script.push(bx([0.0, y - 2.0, 5.0], [300.0, 4.0, 40.0], false));
+            script.push(bx([0.0, y - 20.0, 45.0], [300.0, 40.0, 4.0], false));
+        }
+        let (_d, mut s) = scripted(Value::Array(script.clone()));
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let r = s.execute("geometry.midsurface", &json!({"name": "Mid", "body": "Panel"})).unwrap();
+        let said = r["warnings"].to_string();
+        assert!(said.contains("in no surface") && said.contains("max_thickness"), "{r}");
+        let (_d, mut s) = scripted(Value::Array(script));
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let r = s.execute("geometry.midsurface", &json!({"name": "Mid", "body": "Panel", "max_thickness": 5.5})).unwrap();
+        assert!(r["area"].as_f64().unwrap() > 100_000.0, "{r}");
+        assert!(!r["warnings"].to_string().contains("in no surface"), "{r}");
+    }
 
     fn plate(thickness: f64) -> Value {
         json!([{"command": "solid.box", "params": {"length": 40, "width": 30, "height": thickness, "corner": [0, 0, 0], "body_name": "Plate"}}])
