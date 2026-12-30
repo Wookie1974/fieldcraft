@@ -41,7 +41,7 @@ use crate::{CommandKind, CommandSpec, EngineError, Result, Session};
 pub const FIND: CommandSpec = CommandSpec {
     id: "interaction.bond.find",
     label: "Find Bonds",
-    params: r#"{"bodies": ["Shaft", "Hub"] (default: every body of the open design but the cells of a partitioned body; a cell named here is searched, and `create` refuses it, as the grid solve does), "tolerance": 0.01 (a length: how far apart faces may be and still touch; default, for each pair of bodies, the tolerance solve.static.grid left at its defaults gives a bond of the two: twice the larger chordal tolerance it triangulates them at), "create": false (true: add, for each pair of bodies that touch, the sets `bond_N_first` and `bond_N_second` of the faces that touch and a bond `bond_N` between them, N the first number all three names are free at; with a `tolerance` given, the bond's own; a pair with a face a bond already holds to the other body is not bonded again, and `bonded_by` names that bond), "grip": "bonded" | "sliding" (of the created bonds; default bonded)} — the pairs of bodies whose faces touch: faces of the two that face each other and lie within the tolerance of each other, each meeting the other as seen along its own normal (a face that stands on the other's, as the wall of a hole on the face the hole ends at, is not found with it), with the area they share (`area`, and per pair of faces under `faces`) and the `tolerance` they were searched within; `tolerance` is the one given (null when none is); `warnings` names each bond created whose tolerance, the one given or the default for its two bodies, is above the smallest cells solve.static.grid left at its defaults gives one of its bodies, a twentieth of its diagonal, divided where its curved faces turn across them (the solve refuses a bond tolerance above the smallest cells of the bodies it joins); nothing is solved"#,
+    params: r#"{"bodies": ["Shaft", "Hub"] (default: every body of the open design but the cells of a partitioned body; a cell named here is searched, and `create` refuses it, as the grid solve does), "tolerance": 0.01 (a length: how far apart faces may be and still touch; default, for each pair of bodies, the tolerance solve.static.grid left at its defaults gives a bond of the two: twice the larger chordal tolerance it triangulates them at), "create": false (true: add, for each pair of bodies that touch, the sets `bond_N_first` and `bond_N_second` of the faces that touch and a bond `bond_N` between them, N the first number all three names are free at; with a `tolerance` given, the bond's own; a pair with a face a bond already holds to the other body is not bonded again, and `bonded_by` names that bond), "grip": "bonded" | "sliding" (of the created bonds; default bonded)} — for the grid solve (solve.static.grid; a mesh's touching bodies are joined by mesh.cells, which `summary` says): the pairs of bodies whose faces touch: faces of the two that face each other and lie within the tolerance of each other, each meeting the other as seen along its own normal (a face that stands on the other's, as the wall of a hole on the face the hole ends at, is not found with it), with the area they share (`area`, and per pair of faces under `faces`) and the `tolerance` they were searched within; `tolerance` is the one given (null when none is); `warnings` names each bond created whose tolerance, the one given or the default for its two bodies, is above the smallest cells solve.static.grid left at its defaults gives one of its bodies, a twentieth of its diagonal, divided where its curved faces turn across them (the solve refuses a bond tolerance above the smallest cells of the bodies it joins); nothing is solved"#,
     form: Some(super::forms::BOND_FIND),
     kind: CommandKind::Model,
     requires: &[Requirement::Design],
@@ -166,7 +166,23 @@ fn find(s: &mut Session, p: &Value) -> Result<Value> {
         }
         reply_pairs.push(entry);
     }
-    Ok(json!({"tolerance": asked, "pairs": reply_pairs, "created": made, "warnings": warnings}))
+    // Bonds join bodies in the grid solve only: a user who meshes is pointed at the route that joins
+    // touching bodies of a mesh by itself.
+    let touching = match reply_pairs.len() {
+        0 => "No bodies touch".to_string(),
+        1 => "1 pair of bodies touches".to_string(),
+        n => format!("{n} pairs of bodies touch"),
+    };
+    let summary = format!(
+        "{touching}{}. Bonds hold bodies together in the grid solve only; to mesh them, Partitioned Mesh (mesh.cells) joins touching bodies itself, merging faces that match and tying the rest",
+        if made.is_empty() { String::new() } else { format!(", {} bonded", made.len()) }
+    );
+    if !made.is_empty() && !s.model.elements().is_empty() {
+        warnings.push(
+            "the model has a mesh, and the mesh solvers and decks refuse a model with a bond: delete the bonds to solve the mesh (Partitioned Mesh ties touching bodies), or solve on the grid (solve.static.grid)".to_string(),
+        );
+    }
+    Ok(json!({"summary": summary, "tolerance": asked, "pairs": reply_pairs, "created": made, "warnings": warnings}))
 }
 
 /// The first bond of the model, by name, that holds one of `faces` to body `other`.
@@ -230,6 +246,9 @@ mod tests {
         // None given: each pair has its own, the one the solve left at its defaults takes.
         assert!(r["tolerance"].is_null() && pair["tolerance"].as_f64().is_some_and(|t| t > 0.0), "{r}");
         assert!(s.model.bonds().is_empty() && s.model.sets().is_empty(), "nothing is created without `create`");
+        // The summary points a user who meshes at the route that joins a mesh's bodies.
+        let said = r["summary"].as_str().unwrap_or_default();
+        assert!(said.starts_with("1 pair of bodies touches.") && said.contains("grid solve only") && said.contains("Partitioned Mesh"), "{r}");
 
         let r = s.execute("interaction.bond.find", &json!({"create": true, "grip": "sliding"})).unwrap();
         assert_eq!(r["created"], json!(["bond_1"]), "{r}");

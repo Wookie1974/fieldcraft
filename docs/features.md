@@ -109,7 +109,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Panel | Capability | Status | Command |
 |---|---|---|---|
 | Constraints | Bond — Hold two bodies of the design to each other where their faces touch, bonded or sliding (grid solve) | ready | `interaction.bond`, `interaction.bond.edit`, `interaction.bond.delete` |
-| Constraints | Find Bonds — Find where faces of the design's bodies touch, and bond them | ready | `interaction.bond.find` |
+| Constraints | Find Bonds — Find where faces of the design's bodies touch, and bond them for the grid solve (Partitioned Mesh joins a mesh's touching bodies itself) | ready | `interaction.bond.find` |
 | Constraints | Cyclic Symmetry — Model one sector of a rotationally periodic part: its low and high cuts paired node by node about the axis | ready | `model.cyclic_symmetry.create`, `model.cyclic_symmetry.delete` |
 | Constraints | Tie — Tie non-matching meshes together (dual mortar constraints) | ready | `interaction.tie`, `interaction.tie.edit`, `interaction.tie.delete` |
 | Constraints | Coupling — Kinematic or distributing coupling of a set to a reference point | ready | `model.coupling.create`, `model.coupling.edit`, `model.coupling.delete` |
