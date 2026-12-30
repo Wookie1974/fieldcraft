@@ -1,6 +1,6 @@
 # Values from design codes that nobody has looked up yet
 
-The job reports use rules from standards that we could not open. We had them from papers and help pages that quote them, or from memory. **All of them are unchecked.** With the standards on the desk this is one sitting: list A first, it can change a conclusion.
+The job reports use rules from standards that we could not open. We had them from papers and help pages that quote them, or from memory. **None of them was read in a standard itself.** With the standards on the desk this is one sitting: list A first, it can change a conclusion.
 
 Clause numbers are from memory too, for the 2005 editions. They tell you where to start looking. Before you sign, ask which edition and which National Annex the contract names.
 
@@ -10,18 +10,18 @@ Clause numbers are from memory too, for the 2005 editions. They tell you where t
 
 | | Value we used | Where to look | We had it from | What hangs on it | Flips if it is off by |
 |---|---|---|---|---|---|
-| 1 | Tensile strength of S355: **490 MPa** | EN 1993-1-1, Table 3.1; EN 10025-2, Table 7 | memory | [Bracket](job-bracket/README.md): flange welds in LC2, use 0.97 | **3 %.** With the 470 MPa that we used for the lug it is 1.01, not met |
+| 1 | Tensile strength of S355: **490 MPa**, or **470** | **Looked up in open sources on 30 December:** both exist. EN 1993-1-1, Table 3.1 as corrected in 2009, has 490 up to 40 mm; EN 10025-2 has 470 from 3 to 100 mm. Still to find out: which one your National Annex takes (the British takes 470) | [SteelConstruction.info](https://www.steelconstruction.info/Steel_material_properties), [corrigendum](https://www.technickenormy.cz/publicdoc/85905.pdf), [data sheet](https://siderticino.it/en/steel-datasheets/s355j2/) | [Bracket](job-bracket/README.md): flange welds in LC2, use 0.97 | **3 %.** With 470 it is 1.01, not met. A throat of 6 mm holds with both |
 | 2 | β_w **0.9** for S355, γ_M2 **1.25**, and the rule for fillet welds | EN 1993-1-8, 4.5.3.2 and Table 4.1 | help pages | the same welds | 3 % |
 | 3 | Load factor **1.5** | EN 1990, Table A1.2(B), and the National Annex | memory | the same welds; [platform](job-platform/README.md): columns, 0.93 | 3 %; 7 % |
 | 4 | Lug, steel behind the pin: **F / (2 t f_y) + 2 d₀ / 3** | EN 1993-1-8, Table 3.9 | memory | [Lug](job-lug/README.md): plate long enough with the 40 mm hole, 40.5 of 42 mm | 6 %. With the 36.5 mm hole that we recommend: no |
 | 5 | Lug, contact pressure at most **2.5 f_y**, γ 1.0 | EN 1993-1-8, 3.13.2 | memory | the 36.5 mm hole is good, 0.88. That 40 mm is bad does not flip | 12 % |
 | 6 | Lug, bearing in service **0.6 t d f_y** for a pin that is taken out | EN 1993-1-8, Table 3.10 | a paper that prints it | bearing in service, 0.88 | 12 % |
-| 7 | S355, 16 to 40 mm thick: yield **345 MPa** | EN 10025-2, Table 7 | memory | Lug: numbers 4 to 6 all contain it. The strength does not hang on it, use 0.53 | 4 %, 12 %, 12 % |
+| 7 | S355, 16 to 40 mm thick: yield **345 MPa** | EN 10025-2, Table 7 | memory; the [data sheet](https://siderticino.it/en/steel-datasheets/s355j2/) agrees. EN 1993-1-1 would allow 355 | Lug: numbers 4 to 6 all contain it. The strength does not hang on it, use 0.53 | 4 %, 12 %, 12 % |
 | 8 | Tank, wind round it: Fourier factors, and **0.6** suction inside | EN 1993-4-1, Annex C; EN 1993-1-4 for the height | memory; 0.6 seen in a search result | [Tank](job-tank/README.md): it needs a ring, 3.1 of 3.3 | 6 %, on the safe side only: less wind and the ring is not needed. With the ring: no |
 | 9 | Tank, **0.5** for dents, workmanship class C | EN 1993-1-6, Annex D, Table D.5 | a thesis | the same | 6 %, same side |
 | 10 | Frame with sideways push: the factor **0.9 (1 + …)** for force with bending | EN 1993-1-1, Annex B, Table B.1 | memory | Platform: column, 0.93. With the 100 mm columns that we recommend: no | 8 % |
 | 11 | S235: **235 MPa**, cold-formed box | EN 10219-1; EN 1993-1-1, Table 3.1 | memory | the same column | 7 % |
-| 12 | C45 +QT, 40 to 100 mm: tensile **630 MPa** | EN ISO 683-1 | maker's data sheet | [Shaft](job-shaft/README.md): fatigue, safety 1.58 of 1.5. With the thicker shaft that we recommend: no | 5 % |
+| 12 | C45 +QT, 40 to 100 mm: tensile **630 MPa** | EN ISO 683-1 | two makers' data sheets agree | [Shaft](job-shaft/README.md): fatigue, safety 1.58 of 1.5. With the thicker shaft that we recommend: no | 5 % |
 | 13 | Endurance **0.5** × tensile, surface **4.51 S^−0.265**, size **1.24 d^−0.107** | Shigley, *Mechanical Engineering Design*, chapter 6 | web page that quotes it | the same | 6 % |
 
 ## B. Not off by 20 %, but still unchecked

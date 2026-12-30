@@ -9,7 +9,7 @@
 tension flange crack from the root after about 180,000 lifts; 2,000,000 are asked for.
 
 **Do this:** weld the tension flange to the plate with full penetration. With fillet welds the throat would
-have to be 11.2 mm instead of 5 mm.
+have to be 11.2 mm instead of 5 mm. Make the fillet welds of the lower flange 6 mm instead of 5: at 5 mm they pass or fail in LC2 depending on which standard's strength the contract takes, see [below](#which-strength-for-the-welds).
 
 | Check | Load case | Value | Limit | Use |
 |---|---|---|---|---|
@@ -17,7 +17,7 @@ have to be 11.2 mm instead of 5 mm.
 | Arm, stress | LC2 | 205 MPa | 355 MPa | 0.58 |
 | Arm, stability | LC2 | buckling factor 25.6 | see below | 0.61 |
 | Web, shear | LC1, LC2 | 34 MPa | 205 MPa | 0.16 |
-| Flange welds, throat 5 mm | LC2 | 423 MPa | 436 MPa | 0.97 |
+| Flange welds, throat 5 mm | LC2 | 423 MPa | 436 or 418 MPa | 0.97 or **1.01** |
 | Web welds, throat 5 mm | LC1, LC2 | 58 MPa | 436 MPa | 0.13 |
 | Deflection at the hook | Service | 1.18 mm | 2.0 mm | 0.59 |
 | Fatigue, weld toe | Fatigue | 41.7 MPa | 59.3 MPa | 0.70 |
@@ -58,8 +58,19 @@ hook and its eye, corrosion, impact.
 | Weld root of a loaded fillet weld, stress in the throat | category 36 | [Welding in the World](https://link.springer.com/content/pdf/10.1007/s40194-021-01237-6.pdf) |
 
 **Unchecked: all of the above,** and from memory the strength of S355 (355 and 490 MPa) and the load factors 1.35 and 1.5. The sources quote the standard; we did not have the standard itself open.
-Before signing, check each value in your own copy, and which edition the contract names (the 2005 editions are being replaced). **The first to look up is the 490 MPa:** with 470 the flange welds are at
-1.01 in LC2 instead of 0.97, and that also concerns the lower flange, which keeps its fillet welds. What each value decides: [list](../code-values.md).
+Before signing, check each value in your own copy, and which edition the contract names (the 2005 editions are being replaced). What each value decides: [list](../code-values.md).
+
+### Which strength for the welds?
+
+S355 has two tensile strengths, and both are right. We read them in open sources that quote the standards, not in the standards:
+
+| Tensile strength | Where it comes from | Flange welds, 5 mm, LC2 | with 6 mm |
+|---|---|---|---|
+| 510 MPa | EN 1993-1-1 before its correction of 2009. Do not use | 0.93 | 0.78 |
+| 490 MPa | EN 1993-1-1, Table 3.1 as corrected, up to 40 mm thick. Used in this report | 0.97 | 0.81 |
+| 470 MPa | EN 10025-2, the lowest a mill may deliver from 3 to 100 mm; the [British National Annex](https://www.steelconstruction.info/Steel_material_properties) takes this one | **1.01** | 0.84 |
+
+The National Annex of the contract decides. A throat of 6 mm holds with all three.
 
 ## The model
 
