@@ -179,8 +179,8 @@ const NODE_SIZE: f64 = 5.0;
 const MAX_TARGET: f64 = 1e12; // unit-factors: a cap on hostile input
 /// Section plane coordinates beyond this magnitude are refused.
 pub const MAX_SECTION: f64 = 1e12; // unit-factors: a cap on hostile input
-/// A closed surface's volume is well away from 0 when above this fraction of its area times
-/// its size.
+/// A closed surface's vector area is below this fraction of its area (0 but for rounding), and
+/// its volume above this fraction of its area times its size.
 const ENCLOSES: f64 = 1e-6; // unit-factors: relative to the area times the size
 /// The smallest sine of the half angle a perspective fit divides by.
 const MIN_SINE: f64 = 1e-6; // unit-factors: the sine of an angle
@@ -1040,22 +1040,27 @@ fn target(v: &Value) -> Result<Target> {
 /// The centre of mass of the solid a closed triangle surface bounds (the divergence theorem), or
 /// the centre of area of an open one; `None` without triangles.
 fn centre_of_mass<'a>(tris: impl Iterator<Item = &'a [Vec3; 3]>) -> Option<Vec3> {
-    let (mut volume, mut moment, mut area, mut areal) = (0.0, Vec3::ZERO, 0.0, Vec3::ZERO);
+    let (mut volume, mut moment, mut area, mut areal, mut vector_area) = (0.0, Vec3::ZERO, 0.0, Vec3::ZERO, Vec3::ZERO);
     for [a, b, c] in tris {
         let v = a.dot(b.cross(*c)) / 6.0;
         volume += v;
         moment = moment + (*a + *b + *c) * (v / 4.0);
-        let s = (*b - *a).cross(*c - *a).len() * 0.5;
+        let n = (*b - *a).cross(*c - *a) * 0.5;
+        let s = n.len();
         area += s;
+        vector_area = vector_area + n;
         areal = areal + (*a + *b + *c) * (s / 3.0);
     }
     if !(area > 0.0) {
         return None;
     }
-    // A closed surface's volume is well away from 0 compared with its area times its size;
-    // an open one (a shell) has none worth the name.
+    // A closed surface encloses a volume: its vector area is 0 (so the volume is the same about
+    // any origin), and the volume is well away from 0 compared with its area times its size. An
+    // open one (a shell, a midsurface) has none worth the name: its "volume" about the origin
+    // only measures how far from the origin it lies.
     let size = area.sqrt();
-    let c = if volume.abs() > ENCLOSES * area * size { moment * (1.0 / volume) } else { areal * (1.0 / area) };
+    let closed = vector_area.len() <= ENCLOSES * area && volume.abs() > ENCLOSES * area * size;
+    let c = if closed { moment * (1.0 / volume) } else { areal * (1.0 / area) };
     c.is_finite().then_some(c)
 }
 
@@ -1667,6 +1672,17 @@ mod tests {
         // An open surface (one face of a box) has its centre of area.
         let face = [[Vec3::ZERO, Vec3::X, Vec3::new(1.0, 1.0, 0.0)], [Vec3::ZERO, Vec3::new(1.0, 1.0, 0.0), Vec3::Y]];
         assert!(centre_of_mass(face.iter()).unwrap().dist(Vec3::new(0.5, 0.5, 0.0)) < 1e-12);
+        // Away from the origin too: an open surface's "volume" about the origin is no volume
+        // (a midsurface shell's centre was put far off its plate, and the picture with it).
+        let lifted = face.map(|t| t.map(|p| p + Vec3::new(3.0, -2.0, 5.0)));
+        assert!(centre_of_mass(lifted.iter()).unwrap().dist(Vec3::new(3.5, -1.5, 5.0)) < 1e-12);
+        // An open T (a plate with a rib standing on it), away from the origin.
+        let rib = [
+            [Vec3::new(3.0, -1.5, 5.0), Vec3::new(4.0, -1.5, 5.0), Vec3::new(4.0, -1.5, 6.0)],
+            [Vec3::new(3.0, -1.5, 5.0), Vec3::new(4.0, -1.5, 6.0), Vec3::new(3.0, -1.5, 6.0)],
+        ];
+        let tee: Vec<[Vec3; 3]> = lifted.iter().chain(rib.iter()).copied().collect();
+        assert!(centre_of_mass(tee.iter()).unwrap().dist(Vec3::new(3.5, -1.5, 5.25)) < 1e-12);
         assert_eq!(centre_of_mass([].iter()), None);
         let err = frame_at(
             &s,
