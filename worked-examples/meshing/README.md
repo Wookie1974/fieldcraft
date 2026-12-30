@@ -228,7 +228,7 @@ branch `claude/hex-census`.
 | Bearing housing (bore across, bolt holes down) | tets | tets | tets | 0.35 (tet10) | a second direction (#1265) |
 | Housing with two ribs | **hex** | **hex** | **hex** | 1.00 | |
 | Ribbed plate with a boss | **hex** | **hex** | **hex** | 0.64 | |
-| Pipe tee | tets | tets | tets | 0.35 (tet10) | a branch (#1265) |
+| Pipe tee | tets | tets | tets (**hex** by *Wall Hex Mesh*, below) | 0.35 (tet10); 0.39 (hex20 through the wall) | a branch (#1265) |
 | Clevis | **hex** | **hex** | **hex** | 0.64 | |
 | Plate with countersunk and blind holes | tets | tets | tets | 0.34 (tet10) | the countersink cones (#2265) |
 | Block with a filleted pocket | **hex** | **hex** | **hex** | 0.53 | |
@@ -253,7 +253,7 @@ branch `claude/hex-census`.
   | Bearing housing | 3: the top of the base and both sides of the block (z = 15, x = ±25) | 0.41 | yes, with our count fix | PR 2074 should (concave edges); our suggestion gives x = ±30, worst 0.47 |
   | Lever, holes across a plain bar | 2: either side of the cross hole (x = 54, 66) | 0.51 | yes, with our count fix | our suggestion (fork) |
   | Shaft with a cross hole | none: a slab of a round bar is curved across the hole | | | needs a block layout round the hole |
-  | Pipe tee | none: the branch meets the run all round | | | needs a sweep through the wall |
+  | Pipe tee | none: the branch meets the run all round | | | a sweep through the wall: our *Wall Hex Mesh* prototype (below) |
 
   Without our count fix the pieces are only tied (glued by constraints), not one mesh: pieces swept different ways round
   their division counts on the cut apart. The fix and the suggestion step are on our fork branch
@@ -272,6 +272,35 @@ branch `claude/hex-census`.
   it and what to do. For example: "it revolves, but quadratic elements close on its axis into wedges, which have no
   15-node form yet; mesh it with linear elements (order 1): mostly bricks, with wedges and pyramids on the axis …".
   Before it, the message was a list of each method's reasons.
+
+### Thin walls: pipes, elbows, tees and nozzles
+
+**Rule.** A thin-walled part (a pipe, an elbow, a tee, a nozzle on a vessel, a thin housing) meshes in bricks through its
+wall: quadrilaterals on the outer surface swept straight through the wall onto the inner surface, two layers or more
+through the thickness. Partitioned Mesh cannot do it today (a tee is branched); our fork prototype *Wall Hex Mesh*
+(`mesh.hex.wall`, fork branch `claude/wall-sweep`, no PR) does it in one step: it finds the two skins and the end faces
+itself.
+
+| | |
+|---|---|
+| <img src="https://raw.githubusercontent.com/Wookie1974/fieldcraft/ux-images/round31/pipe-tee-wall.png" width="360"> | <img src="https://raw.githubusercontent.com/Wookie1974/fieldcraft/ux-images/round31/pipe-tee-wall-cut.png" width="360"> |
+| <img src="https://raw.githubusercontent.com/Wookie1974/fieldcraft/ux-images/round31/elbow-wall.png" width="360"> | <img src="https://raw.githubusercontent.com/Wookie1974/fieldcraft/ux-images/round31/nozzle-wall.png" width="360"> |
+
+**Measured** (hex20, two layers through the wall, our SolidCraft parts opened as STEP):
+
+| Part | Elements | Worst scaled Jacobian | Volume against the CAD | Stress check | Result |
+|---|---|---|---|---|---|
+| Quarter pipe, R 20 / 16, 10 MPa inside | 760 | 0.96 | +0.007 % | Lamé (thick cylinder) | displacement within 0.03 %, hoop stress within 0.1 to 0.8 % |
+| 90° elbow, bend radius 60, tube 20 / 16 | 1,960 | 0.64 | +0.01 % | exact equilibrium of the tube's upper half | within 0.35 %; 0.08 % at half the size |
+| Pipe tee, 20 / 16 | 3,314 | 0.39 | −0.09 % | (run too short for a far field) | |
+| Tee with a long run (300) | 6,796 | 0.32 | −0.03 % | Lamé, 100 mm from the branch | hoop 2.3 %, hoop force 0.4 % |
+| Nozzle R 15 / 12 on a vessel R 60 / 54 | 5,956 | 0.30 | −0.13 % | Lamé, 30 mm from the vessel's end | within 1 %, hoop force 0.01 % |
+
+**What this means for you:** pipework and vessel nozzles mesh in quadratic bricks that give the textbook stresses away
+from the junction. At the junction itself the inner corner (a tee's crotch) is cut by the elements' straight chords:
+about 1.5 % of the branch's pressure force goes missing there, so read the peak at the crotch with care and refine there.
+No published tee or nozzle test with complete dimensions has been checked yet (ORNL-5021, a pressurised
+cylinder-to-cylinder model, is the candidate: it needs a large run).
 
 **FieldCraft today:** the keyed shaft and the pulley need PR 2092. The pulley took 21 minutes on develop before it gave up.
 
