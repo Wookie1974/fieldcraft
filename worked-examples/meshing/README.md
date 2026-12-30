@@ -243,7 +243,24 @@ branch `claude/hex-census`.
 - **Most prismatic and turned parts are fine:** brackets with fillets, flanges, plain and keyed shafts, ribbed housings and
   plates, pockets and clevises all mesh in bricks with good quality (worst 0.44 to 1.00).
 - **Six of the eight that fail have features in two directions.** Split them into pieces that each run one way
-  (*Partition* by datum planes, step 4), or accept tetrahedra. Automatic splitting is #1265.
+  (*Partition* by datum planes, step 4), or accept tetrahedra. Automatic splitting is #1265. Measured with planes
+  picked by hand (worst scaled Jacobian, hex20 at the census size):
+
+  | Part | Cuts that work | Worst | Pieces share nodes? | Covered automatically by |
+  |---|---|---|---|---|
+  | L bracket | 2: through the inside fillet's axis (x = 12, y = 12) | 0.46 | yes, with our count fix | PR 2074 (JSwetz, open; read from its text, not run) |
+  | T bracket | 3: through both fillet axes and across the web (x = 24, 36, y = 9) | 0.61 | yes, with our count fix | PR 2074 (same) |
+  | Bearing housing | 3: the top of the base and both sides of the block (z = 15, x = ±25) | 0.41 | yes, with our count fix | PR 2074 should (concave edges); our suggestion gives x = ±30, worst 0.47 |
+  | Lever, holes across a plain bar | 2: either side of the cross hole (x = 54, 66) | 0.51 | yes, with our count fix | our suggestion (fork) |
+  | Shaft with a cross hole | none: a slab of a round bar is curved across the hole | | | needs a block layout round the hole |
+  | Pipe tee | none: the branch meets the run all round | | | needs a sweep through the wall |
+
+  Without our count fix the pieces are only tied (glued by constraints), not one mesh: pieces swept different ways round
+  their division counts on the cut apart. The fix and the suggestion step are on our fork branch
+  `claude/suggested-cuts` (no PR): *Suggest Cuts* shows the planes as datum planes `Cut-1`, `Cut-2`, …, you move or
+  delete them, *Accept Cuts* partitions by them, then *Partitioned Mesh*. The lever meshed that way bends within 0.5 to
+  0.7 % of beam theory at a section between the holes, and its tip moves exactly as much as a fine tet10 mesh says
+  (0.004 %).
 - **The other two are blocked by one detail round their axis.** A filleted solid shaft revolves in bricks with linear
   elements (order 1, with PR 2150), with wedges and pyramids along the axis. In bending that is as good as quadratic
   tetrahedra here: tip deflection 100.7 % of the hand value (tet10 101.5 %); the surface stress next to the fixed end
