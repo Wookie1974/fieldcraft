@@ -188,6 +188,9 @@ pub enum Action {
     CreateDatumPoint,
     /// Write the mesh's surface as STL (`mesh.export.stl`).
     ExportStl,
+    /// Leave a meshed body out of the analysis (`model.body.leave_out`): its mesh goes and the
+    /// sets that name it are tidied.
+    LeaveOut,
     /// Mesh a part (`mesh.tet.generate`'s form on its body or bodies).
     MeshPart,
     /// Frame a part's bodies in the viewport.
@@ -293,6 +296,11 @@ pub fn tip(target: &Target, action: &Action) -> Option<String> {
         (Action::Transform, Target::MeshEntity(..) | Target::MultiSelection { .. }) => format!("Move the nodes of this {noun}, in its form"),
         (Action::CreateDatumPoint, Target::SubGeometry(_) | Target::MeshEntity(..)) => format!("Make a datum point at this {noun}, in its form"),
         (Action::ExportStl, Target::Mesh(_)) => "Write the outer surface of the mesh to an STL file".to_string(),
+        (Action::LeaveOut, Target::Mesh(body)) => {
+            format!(
+                "Leave {body} out of the analysis: clear its mesh and take it out of the sets that name it; a set it alone made up goes with its section. Undo brings it all back."
+            )
+        }
         _ => return None,
     };
     Some(tip)
@@ -431,6 +439,7 @@ pub fn items(app: &ModelApp, target: &Target) -> Vec<kit::Item> {
             }
             push_entry(&mut items, target, true, "inspect_quality", "Inspect Quality…", Action::InspectQuality);
             push_entry(&mut items, target, true, "export_stl", "Export STL…", Action::ExportStl);
+            push_entry(&mut items, target, true, "leave_out", "Leave Out of Analysis", Action::LeaveOut);
         }
         Target::MeshEntity(entity, _) => {
             let node = matches!(entity, Item::Node(_));
@@ -606,6 +615,7 @@ pub fn picked(item: &kit::Item) -> Option<Action> {
         "transform" => Action::Transform,
         "create_datum_point" => Action::CreateDatumPoint,
         "export_stl" => Action::ExportStl,
+        "leave_out" => Action::LeaveOut,
         "mesh_part" => Action::MeshPart,
         "fit_part" => Action::FitPart,
         "select_instances" => Action::SelectInstances,
@@ -891,6 +901,10 @@ pub fn apply(app: &mut ModelApp, target: Target, action: Action) {
             app.open_form("mesh.export.stl", json!({}));
             Ok(Value::Null)
         }
+        Action::LeaveOut => match target {
+            Target::Mesh(body) => app.run_once("model.body.leave_out", json!({"bodies": [body]})),
+            _ => Ok(Value::Null),
+        },
         Action::MeshPart => {
             if let Target::Part { bodies, .. } = &target {
                 match bodies.as_slice() {
@@ -1237,6 +1251,7 @@ mod tests {
             Action::Transform,
             Action::CreateDatumPoint,
             Action::ExportStl,
+            Action::LeaveOut,
             Action::Suppress(true),
             Action::Suppress(false),
             Action::Hide,
