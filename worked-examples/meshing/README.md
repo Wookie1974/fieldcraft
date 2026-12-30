@@ -202,5 +202,48 @@ average. For a stress you will use, the elements where it sits matter most.
 
 ---
 
+## How big can my model be?
+
+**Rule.** On a 32 GB machine, meshing and the picture are not the limit; the solve is. A chunky solid part solves
+up to about **300,000 unknowns** (degrees of freedom: three per node) at the solver's default memory limit, and to
+about **650,000** if you raise it. Meshing and the picture work at a million unknowns. Professional parts are
+often bigger than that: model the region that matters, use symmetry (*Mirror*), or use shells for thin walls (step 4).
+
+**Measured** on the build server: AMD EPYC 9655P, 12 cores available, 32 GB of memory, FieldCraft develop 816c2382,
+built at full optimisation as the app is. Each size ran in its own process; "peak" is that process's highest memory.
+Two parts: the L bracket (80 × 50 × 60 mm, 8 mm walls, a 6 mm fillet, two 10 mm holes) in tet10, and a plain
+60 × 40 × 20 mm block in hex20, both fixed at the base under their own weight times ten.
+
+| Part, element size | Unknowns | Elements | Meshing | Solve | Peak memory |
+|---|---|---|---|---|---|
+| bracket, 4 mm | 34,000 | 6,500 | 3.4 s | 0.5 s | 0.5 GB |
+| bracket, 2.6 mm | 94,000 | 19,000 | 4.7 s | 2.3 s | 1.3 GB |
+| bracket, 1.9 mm | 224,000 | 48,000 | 7.9 s | 8.3 s | 3.5 GB |
+| bracket, 1.3 mm | 655,000 | 148,000 | 19.7 s | refused at the default limit; **52 s** with *Max factor entries* 1.2 billion | 13.7 GB |
+| bracket, 1.05 mm | 1,229,000 | 283,000 | 36 s | not tried (an estimated 3 billion factor entries, more than 32 GB holds) | 0.4 GB to mesh |
+| block, 2 mm | 82,000 | 6,000 | 0.6 s | 4.4 s | 2.1 GB |
+| block, 1.24 mm | 321,000 | 24,600 | 2.5 s | refused at the default limit (needs 0.77 billion factor entries) | 2.6 GB |
+| block, 0.83 mm | 1,053,000 | 83,000 | 8.5 s | refused (needs 4.1 billion entries, 33 GB) | 8.1 GB |
+
+**What this means:**
+- **Meshing grows with the size**, about 13 s per 100,000 tetrahedra on this machine. The first few seconds of a
+  small mesh are fixed cost.
+- **The picture keeps up.** After meshing, the mesh is drawn within 1 s even at 1.2 million unknowns, because only the
+  outer surface is drawn (120,000 triangles at 1.2 million). Turning the view costs under 4 ms per step on the
+  processor. A first results contour takes 0.4 s at 655,000 unknowns, and switching to another field 0.06 s.
+- **A section cut** takes 0.3 s at 655,000 unknowns and 1 to 2 s at 1.2 million each time you move the plane.
+  Before PR 2251, every mouse movement over a cut model cut the whole mesh again: 0.4 s per movement at 1.2 million,
+  so the cursor lagged. PR 2251 cuts once per plane position (0.006 ms per movement).
+- **The solve grows much faster than the model.** Two and a half times the unknowns took three to four times the time and memory (94,000 to 224,000). The
+  solver factorises the stiffness matrix directly. Its memory limit (*Max factor entries*, under Advanced in the
+  solve form) is 400 million by default, about 5 GB. A part that needs more is refused at once with the number it
+  needs. Raise it only as far as half your memory: 13 bytes per entry is a fair estimate of the peak.
+  Bricks need more than tetrahedra for the same unknowns: a block of hex20 is more tightly coupled.
+
+**FieldCraft today:** larger models wait for the maintainers' plans: a cloud GPU solver (#411), better orderings for the
+factor (#883) and an iterative solver option (#1724). Many bodies (assemblies) are slower in their own ways: see #2037.
+
+---
+
 **Pull requests named here:** #1656, #1914, #1933, #1936, #1949, #2009, #2017, #2040, #2050, #2092, #2109, #2148, #2150,
-#2152, #2200, #2202, #2210, #2219, #2221, #2226. Some are from other contributors; all are open as of 30 December 2026.
+#2152, #2200, #2202, #2210, #2219, #2221, #2226, #2233, #2236, #2251. Some are from other contributors; all are open as of 30 December 2026.
