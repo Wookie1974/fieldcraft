@@ -23,8 +23,8 @@ The gaps, the most important first:
 | 9 | Press fits | shaft | #1780, PR 1799 |
 | 10 | A report made from the model | both | #1732, PR 1898 |
 | 11 | The force on a cut through the part | bracket | PR 2215 |
-| 12 | Fatigue data as standards and textbooks give them: stress range, partial factor, surface, size, notch | both | partly #1901, PR 2096; the rest has no issue |
+| 12 | Fatigue data as standards and textbooks give them: stress range, partial factor, surface, size, notch | both | damage below the knee: #1901, PR 2096; the rest: a prototype on the fork branch `claude/fatigue-data`, not offered yet |
 | 13 | Critical speed with the gyroscopic effect | shaft | #1790, PR 1805 |
 | 14 | Buckling and section class rules of the standard | bracket | no issue |
 
-Only 12 and 14 have nobody working on them. Most of the distance is review and merging, not new work.
+Only 14 has nobody working on it. Most of the distance is review and merging, not new work.

@@ -128,7 +128,7 @@ Applied from [Before you trust a result](../trust/README.md):
 | | Gap | Covered by |
 |---|---|---|
 | 1 | Fatigue from bending that turns together with a steady torque. *Fatigue* reads one step, so it sees the bending alone and picks the wrong shoulder: 1.81 on the right, 2.38 on the left. With the torque the left one is the weaker, 1.62. We added it up outside | #1723, PR 1893 |
-| 2 | The endurance limit of the part: surface, size and notch are worked out by hand and typed in | no issue |
+| 2 | The endurance limit of the part: surface, size and notch are worked out by hand and typed in | a prototype on the fork branch `claude/fatigue-data`, not offered yet |
 | 3 | Limits for deflection, slope and safety in one table | #1783, PR 1807 |
 | 4 | The fits of gear and bearings | #1780, PR 1799 |
 | 5 | Critical speed with the gyroscopic effect. Here the shaft is so far below that it does not matter | #1790, PR 1805 |
