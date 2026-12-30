@@ -68,19 +68,36 @@ fn what(s: &Session, kind: &SectionKind) -> String {
     }
 }
 
+/// The 64-bit FNV-1a hash of `name` (Fowler, Noll and Vo): the same on every platform.
+fn fnv1a(name: &str) -> u64 {
+    name.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+}
+
 /// The section colours of the elements `display` draws, in the colours of `p`.
 pub fn section_colors(s: &Session, display: &DisplayMesh, p: &Palette) -> SectionColors {
     let m = &s.model;
     let mut by_element = BTreeMap::new();
     let mut rows = Vec::new();
-    for (i, (name, section)) in m.sections().iter().enumerate() {
-        let color = p.bodies[i % p.bodies.len()];
+    // Each section keeps its colour when others come or go: the one its name picks (FNV-1a), or
+    // the next one not taken yet.
+    let mut taken = vec![false; p.bodies.len()];
+    for (name, section) in m.sections() {
+        let n = p.bodies.len().max(1);
+        let picked = (fnv1a(name) % n as u64) as usize;
+        let slot = (0..n).map(|k| (picked + k) % n).find(|&k| !taken.get(k).copied().unwrap_or(true)).unwrap_or(picked);
+        if let Some(t) = taken.get_mut(slot) {
+            *t = true;
+        }
+        if taken.iter().all(|t| *t) {
+            taken.iter_mut().for_each(|t| *t = false);
+        }
+        let color = p.bodies.get(slot).copied().unwrap_or(p.shell);
         let mut count = 0;
         if let Ok(r) = m.resolve_set(&section.set) {
             for e in r.elements {
                 // An element two sections claim keeps the first (the model check names it).
-                if !by_element.contains_key(&e) {
-                    by_element.insert(e, color);
+                if let std::collections::btree_map::Entry::Vacant(v) = by_element.entry(e) {
+                    v.insert(color);
                     count += 1;
                 }
             }
@@ -114,7 +131,9 @@ mod tests {
     #[test]
     fn sections_get_colours_and_the_rest_stands_out() {
         let mut s = Session::default();
-        for (label, x, y) in [(1, 0.0, 0.0), (2, 0.01, 0.0), (3, 0.02, 0.0), (4, 0.03, 0.0), (5, 0.0, 0.01), (6, 0.01, 0.01), (7, 0.02, 0.01), (8, 0.03, 0.01)] {
+        for (label, x, y) in
+            [(1, 0.0, 0.0), (2, 0.01, 0.0), (3, 0.02, 0.0), (4, 0.03, 0.0), (5, 0.0, 0.01), (6, 0.01, 0.01), (7, 0.02, 0.01), (8, 0.03, 0.01)]
+        {
             s.model.set_node(label, [x, y, 0.0]).unwrap();
         }
         for (label, nodes) in [(1, vec![1, 2, 6, 5]), (2, vec![2, 3, 7, 6]), (3, vec![3, 4, 8, 7])] {
@@ -136,6 +155,11 @@ mod tests {
         assert_eq!(rows, [("Thick", "shell 5 mm", 1), ("Thin", "shell 2 mm", 1)]);
         assert_eq!(c.missing, 1);
         assert_ne!(c.by_element[&1], c.by_element[&2]);
+        // A section keeps its colour when another goes.
+        let mut fewer = Session { model: s.model.clone(), ..Session::default() };
+        fewer.model.remove_section("Thin").unwrap();
+        let after = super::section_colors(&fewer, &display, &p);
+        assert_eq!(after.by_element[&2], c.by_element[&2]);
         let mut scene = crate::view::build(&display, crate::view::Style::Shaded, crate::view::Show::DEFAULT, &p);
         super::paint(&mut scene, &display, &c);
         let colors: std::collections::BTreeSet<_> = scene.tris.iter().map(|t| (t.color.0, t.color.1, t.color.2)).collect();

@@ -128,7 +128,8 @@ pub const COLOR: CommandSpec = CommandSpec {
         s.color_by = by;
         let display = fieldcraft_render::DisplayMesh::from_model(&s.model);
         let c = crate::section_colors::section_colors(s, &display, &crate::view::Palette::LIGHT);
-        let rows: Vec<serde_json::Value> = c.rows.iter().map(|r| serde_json::json!({"name": r.name, "what": r.what, "elements": r.elements})).collect();
+        let rows: Vec<serde_json::Value> =
+            c.rows.iter().map(|r| serde_json::json!({"name": r.name, "what": r.what, "elements": r.elements})).collect();
         Ok(serde_json::json!({ "by": by, "sections": rows, "without_section": c.missing }))
     },
 };

@@ -428,7 +428,9 @@ fn thin<T: Copy>(items: impl IntoIterator<Item = (T, Vec3)>, cell: f64, cap: usi
         let (i, j, k) = (key(p.x), key(p.y), key(p.z));
         let crowded = (-1..=1).any(|a| {
             (-1..=1).any(|b| {
-                (-1..=1).any(|c| grid.get(&(i.saturating_add(a), j.saturating_add(b), k.saturating_add(c))).is_some_and(|ps| ps.iter().any(|q| q.dist(p) < cell)))
+                (-1..=1).any(|c| {
+                    grid.get(&(i.saturating_add(a), j.saturating_add(b), k.saturating_add(c))).is_some_and(|ps| ps.iter().any(|q| q.dist(p) < cell))
+                })
             })
         });
         if !crowded {

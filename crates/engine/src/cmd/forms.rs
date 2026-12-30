@@ -3592,6 +3592,9 @@ pub const IMAGE_SAVE: &[Field] = &[
     path("path", "File", true).help("The PNG picture to write.").req(),
     tuple("size", "Size", &["Width", "Height"], 2, true).help("The picture's width and height in pixels, each 16 to 4096.").hint("1600 × 1000"),
     group("camera", "Camera", CAMERA).help("The camera the picture is taken with: where it looks from and at.").hint("the viewport's camera"),
+    flag("legend", "Key under the picture")
+        .help("The contour's colours and range under the picture, or the sections' while the faces are coloured by section.")
+        .def("true"),
 ];
 pub const VIEW_NAME: &[Field] = &[reference("name", "View", C::SavedView).help("The saved view.").req()];
 

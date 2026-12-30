@@ -17,7 +17,7 @@ use crate::{CommandKind, CommandSpec, EngineError, Result, Session};
 pub const SAVE: CommandSpec = CommandSpec {
     id: "view.image.save",
     label: "Save Image",
-    params: r#"{"path": "view.png", "size"?: [1600, 1000], "camera"?: {"yaw": -70, "pitch": 18, "distance"?: 300, "target"?: [x, y, z] | {"center_of": "mass" | "bbox", "bodies"?}, "fit"?: true, "fov"?: 0, "roll"?: 0}} — writes a PNG picture of the model as the viewport shows it: the geometry or mesh, the analysis symbols and the results display, with the session's camera (the app's viewport, or the last MCP picture's; `camera` takes ui.camera's parameters instead, in the display units). `size` is [width, height] in pixels, each 16 to 4096. Needs no solved step. Replies {path, size, renderer}"#,
+    params: r#"{"path": "view.png", "size"?: [1600, 1000], "camera"?: {"yaw": -70, "pitch": 18, "distance"?: 300, "target"?: [x, y, z] | {"center_of": "mass" | "bbox", "bodies"?}, "fit"?: true, "fov"?: 0, "roll"?: 0}, "legend"?: true (a key under the picture: the contour's colours and range while a contour is shown, the sections while the faces are coloured by section; false leaves it out)} — writes a PNG picture of the model as the viewport shows it: the geometry or mesh, the analysis symbols and the results display, with the session's camera (the app's viewport, or the last MCP picture's; `camera` takes ui.camera's parameters instead, in the display units). `size` is [width, height] in pixels, each 16 to 4096. Needs no solved step. Replies {path, size (with the key), renderer}"#,
     form: Some(super::forms::IMAGE_SAVE),
     kind: CommandKind::Session,
     requires: &[],
@@ -42,10 +42,38 @@ fn save(s: &mut Session, p: &Value) -> Result<Value> {
     let path = file_param(s, p, "path", Access::Write)?;
     let framed = crate::view::frame_at(s, &aim, w as usize, h as usize, &Palette::LIGHT, None)?;
     let (rgba, renderer) = crate::view::draw_rgba(&framed, w, h)?;
+    // The key under the picture, as the window shows it beside the model: the contour's colours
+    // and range, or the sections' colours when the faces are coloured by section.
+    let keyed: bool = opt(p, "legend")?.unwrap_or(true);
+    let bar = if keyed { key(s, framed.shown.contour.is_some()) } else { fieldcraft_render::caption::Bar::default() };
+    let (rgba, h) =
+        if bar.is_empty() { (rgba, h as usize) } else { fieldcraft_render::caption::under(rgba, w as usize, h as usize, &bar, &super::render::BAR) };
+    let h = u32::try_from(h).unwrap_or(u32::MAX);
     let png = fieldcraft_render::png(w as usize, h as usize, &rgba)
         .ok_or_else(|| EngineError::Params("view.image.save: the picture could not be encoded".into()))?;
     fieldcraft_io::fs::write_output(std::path::Path::new(&path), &png)?;
     Ok(json!({"path": path, "size": [w, h], "renderer": renderer}))
+}
+
+/// The key a saved picture carries: the contour's legend while one is drawn, else the sections'
+/// colours while the faces are coloured by section.
+fn key(s: &Session, contour: bool) -> fieldcraft_render::caption::Bar {
+    use fieldcraft_render::caption::Bar;
+    if contour {
+        let report = s.results_report();
+        let caption = report.get("step").and_then(Value::as_str).map(|st| format!("Step {st}"));
+        return Bar { caption, legend: super::render::contour_legend(s, &report), ..Bar::default() };
+    }
+    if s.color_by == crate::section_colors::ColorBy::Section {
+        let display = fieldcraft_render::DisplayMesh::from_model(&s.model);
+        let c = crate::section_colors::section_colors(s, &display, &crate::view::Palette::LIGHT);
+        let mut keys: Vec<(fieldcraft_render::Rgb, String)> = c.rows.iter().map(|r| (r.color, format!("{} {}", r.name, r.what))).collect();
+        if c.missing > 0 {
+            keys.push((c.missing_color, format!("no section: {} elements", c.missing)));
+        }
+        return Bar { caption: Some("Sections".into()), keys, ..Bar::default() };
+    }
+    Bar::default()
 }
 
 #[cfg(test)]
@@ -87,6 +115,25 @@ mod tests {
         let full = d.join("full.png");
         s.execute("view.image.save", &json!({"path": full})).unwrap();
         assert_eq!(png_size(&std::fs::read(&full).unwrap()), (super::DEFAULT_SIZE[0], super::DEFAULT_SIZE[1]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A contour plot saved carries its legend under the picture (taller than asked), and
+    /// `legend: false` leaves it out.
+    #[test]
+    fn a_contour_picture_carries_its_legend() {
+        let d = dir("legend");
+        let mut s = Session::default();
+        crate::cmd::solve::tests::cantilever(&mut s);
+        s.execute("solve.static", &json!({})).unwrap();
+        s.execute("results.contour", &json!({"field": "von_mises"})).unwrap();
+        let keyed = d.join("keyed.png");
+        let r = s.execute("view.image.save", &json!({"path": keyed, "size": [320, 200]})).unwrap();
+        let (w, h) = png_size(&std::fs::read(&keyed).unwrap());
+        assert!(w == 320 && h > 200, "{r}");
+        let bare = d.join("bare.png");
+        s.execute("view.image.save", &json!({"path": bare, "size": [320, 200], "legend": false})).unwrap();
+        assert_eq!(png_size(&std::fs::read(&bare).unwrap()), (320, 200));
         let _ = std::fs::remove_dir_all(&d);
     }
 

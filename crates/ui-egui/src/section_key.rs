@@ -26,8 +26,12 @@ fn color(c: fieldcraft_render::Rgb) -> Color32 {
 
 /// The key's lines: (colour, text, count).
 fn lines(c: &SectionColors) -> Vec<(Color32, String, String)> {
-    let mut out: Vec<(Color32, String, String)> =
-        c.rows.iter().take(MAX_ROWS).map(|r| (color(r.color), format!("{} · {}", r.name, r.what), fieldcraft_engine::thousands(r.elements))).collect();
+    let mut out: Vec<(Color32, String, String)> = c
+        .rows
+        .iter()
+        .take(MAX_ROWS)
+        .map(|r| (color(r.color), format!("{} · {}", r.name, r.what), fieldcraft_engine::thousands(r.elements)))
+        .collect();
     if c.rows.len() > MAX_ROWS {
         out.push((Color32::TRANSPARENT, format!("… {} more", c.rows.len() - MAX_ROWS), String::new()));
     }
@@ -49,7 +53,10 @@ fn layout(c: &SectionColors, painter: &egui::Painter, content: Rect) -> Rect {
     let rows = lines(c);
     let widest = rows
         .iter()
-        .map(|(_, text, n)| painter.layout_no_wrap(text.clone(), font.clone(), Color32::WHITE).size().x + painter.layout_no_wrap(n.clone(), font.clone(), Color32::WHITE).size().x)
+        .map(|(_, text, n)| {
+            painter.layout_no_wrap(text.clone(), font.clone(), Color32::WHITE).size().x
+                + painter.layout_no_wrap(n.clone(), font.clone(), Color32::WHITE).size().x
+        })
         .fold(painter.layout_no_wrap("Sections".into(), FontId::proportional(k.font_heading), Color32::WHITE).size().x, f32::max);
     let size = vec2(PAD * 3.0 + SWATCH + widest + PAD, PAD * 2.0 + LINE * (rows.len() as f32 + 1.0));
     Rect::from_min_size(pos2(content.left() + PAD, content.bottom() - PAD - size.y), size)

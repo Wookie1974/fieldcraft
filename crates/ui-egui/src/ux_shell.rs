@@ -166,14 +166,22 @@ fn assembly_looks() {
     let _ = run(&mut app, "import", "geometry.open", json!({"path": path}));
     let _ = run(&mut app, "mesh", "mesh.tet.generate", json!({"size": 6, "order": "quadratic"}));
     for (name, e) in [("Steel", 210000), ("Alu", 70000)] {
-        let _ = run(&mut app, "material", "model.material.create", json!({"name": name, "elastic": {"type": "isotropic", "young": e, "poisson": 0.3}}));
+        let _ =
+            run(&mut app, "material", "model.material.create", json!({"name": name, "elastic": {"type": "isotropic", "young": e, "poisson": 0.3}}));
     }
     for (body, mat) in [("Base", "Steel"), ("Post", "Alu")] {
         let _ = run(&mut app, "set", "model.set.create", json!({"name": body.to_lowercase(), "geometry": [{"body": body}]}));
-        let _ = run(&mut app, "section", "model.section.create", json!({"name": format!("{body}_{mat}"), "set": body.to_lowercase(), "material": mat, "kind": {"type": "solid"}}));
+        let _ = run(
+            &mut app,
+            "section",
+            "model.section.create",
+            json!({"name": format!("{body}_{mat}"), "set": body.to_lowercase(), "material": mat, "kind": {"type": "solid"}}),
+        );
     }
     let k = fieldcraft_engine::units::geometry().to_si(fieldcraft_model::units::Quantity::Length, 1.0).unwrap_or(f64::NAN);
-    let at = |app: &ModelApp, z: f64| -> Vec<u32> { app.session.model.nodes().iter().filter(|(_, n)| (n.xyz[2] - z * k).abs() < 1e-9).map(|(l, _)| *l).collect() };
+    let at = |app: &ModelApp, z: f64| -> Vec<u32> {
+        app.session.model.nodes().iter().filter(|(_, n)| (n.xyz[2] - z * k).abs() < 1e-9).map(|(l, _)| *l).collect()
+    };
     let (bottom, top) = (at(&app, 0.0), at(&app, 70.0));
     let _ = run(&mut app, "bottom", "model.set.create", json!({"name": "bottom", "nodes": bottom}));
     let _ = run(&mut app, "top", "model.set.create", json!({"name": "top", "nodes": top}));
@@ -182,5 +190,6 @@ fn assembly_looks() {
     shot(&mut app, &dir, "a1-assembly");
     if run(&mut app, "colour by section", "view.color", json!({"by": "section"})).is_ok() {
         shot(&mut app, &dir, "a2-assembly-by-section");
+        let _ = run(&mut app, "image", "view.image.save", json!({"path": format!("{dir}/a3-assembly-saved.png"), "size": [1600, 1000]}));
     }
 }
