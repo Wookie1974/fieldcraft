@@ -202,7 +202,7 @@ fn hex_census() {
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .map(|c| json!({"method": c["method"], "kind": c["kind"], "elements": c["elements"], "why": c.get("why").and_then(Value::as_str).map(|w| w.chars().take(400).collect::<String>())}))
+                    .map(|c| json!({"method": c["method"], "kind": c["kind"], "elements": c["elements"], "why": c.get("why").and_then(Value::as_str).map(|w| w.chars().take(4000).collect::<String>())}))
                     .collect();
                 out["cells"] = json!(cells);
                 let info = s.execute("model.info", &json!({})).unwrap_or_default();
