@@ -37,6 +37,15 @@ fn run(app: &mut ModelApp, what: &str, id: &str, p: Value) -> Result<Value, Stri
     r
 }
 
+/// Click the Stages dock's Next, as a new user does.
+fn stage(app: &mut ModelApp) {
+    let next = app.setup_stages().iter().find(|s| s.status == fieldcraft_engine::progress::Status::Next).map(|s| (s.label, s.command));
+    eprintln!("STAGE next {next:?}");
+    if let Some((_, command)) = next {
+        let _ = app.start(command);
+    }
+}
+
 #[test]
 #[ignore = "fork-only walkthrough"]
 fn shell_walkthrough() {
@@ -51,12 +60,19 @@ fn shell_walkthrough() {
     let _ = run(&mut app, "units", "model.units", json!({"system": "mm-t-s-N-MPa"}));
     let _ = run(&mut app, "import", "geometry.open", json!({"path": path}));
     shot(&mut app, &dir, "01-imported");
-    app.open_form("geometry.midsurface", json!({}));
+    // The Activity card's next step, as a new user clicks it (Midsurface, when it says why).
+    let follow = app.feed.newest().next().map(|e| (e.line.clone(), e.follow));
+    eprintln!("FOLLOW after open: {follow:?}");
+    if let Some((_, crate::study::Follow::Tool(tool))) = follow {
+        let _ = app.start(tool);
+    } else {
+        app.open_form("geometry.midsurface", json!({}));
+    }
     shot(&mut app, &dir, "02-midsurface-form");
     app.close_dialog();
     let mid = run(&mut app, "midsurface", "geometry.midsurface", json!({"name": "Mid", "body": "Panel"})).unwrap_or_default();
     shot(&mut app, &dir, "03-midsurface");
-    app.open_form("mesh.shell", json!({}));
+    stage(&mut app);
     shot(&mut app, &dir, "04-shell-form");
     app.close_dialog();
     let _ = run(&mut app, "shell mesh", "mesh.shell", json!({"size": 6, "kind": "quad4", "body": "Panel/Mid"}));
@@ -67,20 +83,10 @@ fn shell_walkthrough() {
         "model.material.create",
         json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}, "density": 7.85e-9}),
     );
-    for (i, t) in mid["thicknesses"].as_array().cloned().unwrap_or_default().iter().enumerate() {
-        let _ = run(&mut app, "thickness set", "model.set.create", json!({"name": format!("t{i}"), "geometry": t["geometry"]}));
-        if i == 0 {
-            app.open_form("model.section.create", json!({"set": format!("t{i}"), "material": "Steel"}));
-            shot(&mut app, &dir, "06-section-form");
-            app.close_dialog();
-        }
-        let _ = run(
-            &mut app,
-            "section",
-            "model.section.create",
-            json!({"name": format!("shell{i}"), "set": format!("t{i}"), "material": "Steel", "kind": {"type": "shell", "thickness": t["thickness"]}}),
-        );
-    }
+    stage(&mut app);
+    shot(&mut app, &dir, "06-section-form");
+    app.close_dialog();
+    let _ = run(&mut app, "sections", "model.section.midsurface", json!({}));
     shot(&mut app, &dir, "07-sections");
     // Supports along the plate's two short edges, the load as pressure on the plate.
     let plate: Vec<Value> = mid["sheets"]
@@ -133,13 +139,5 @@ fn shell_walkthrough() {
     shot(&mut app, &dir, "12-von-mises");
     let _ = run(&mut app, "displacement", "results.contour", json!({"step": "Load", "field": "displacement"}));
     shot(&mut app, &dir, "13-displacement");
-    eprintln!("CAM app {:?}", serde_json::to_string(&app.cam).unwrap_or_default());
-    {
-        use fieldcraft_engine::view::{Aim, Palette, frame_at};
-        let aim = Aim::new(fieldcraft_render::Orientation::of(fieldcraft_render::StandardView::Iso)).targeted();
-        let f = frame_at(&app.session, &aim, 1600, 1000, &Palette::LIGHT, None).unwrap();
-        eprintln!("CAM framed {:?} radius {}", serde_json::to_string(&f.cam).unwrap_or_default(), f.scene.radius);
-    }
-    eprintln!("CAM session {:?}", app.session.camera.as_ref().map(|a| a.json()));
     let _ = run(&mut app, "image", "view.image.save", json!({"path": format!("{dir}/14-saved-image.png"), "size": [1600, 1000]}));
 }
