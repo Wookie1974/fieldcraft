@@ -202,15 +202,26 @@ fn sub_tets(kind: ElementKind) -> &'static [[usize; 4]] {
 /// `pos` (a deformed shape's, or `None` for a node not drawn). Elements come in label order.
 pub fn mesh_caps(model: &Model, pos: &impl Fn(u32) -> Option<Vec3>, hidden: &std::collections::BTreeSet<u32>, plane: &Plane) -> Vec<CapTri> {
     let mut out = Vec::new();
-    for (&label, e) in model.elements().iter().filter(|(l, _)| !hidden.contains(l)) {
+    // One buffer for every element's nodes: a million elements made a million small allocations.
+    let mut at: Vec<(u32, Vec3)> = Vec::new();
+    'elements: for (&label, e) in model.elements().iter().filter(|(l, _)| !hidden.contains(l)) {
         let tets = sub_tets(e.kind);
         if tets.is_empty() {
             continue;
         }
-        let Some(at) = e.nodes.iter().map(|&n| pos(n).map(|p| (n, p))).collect::<Option<Vec<(u32, Vec3)>>>() else { continue };
-        // Most elements are far from the plane: skip them on their corners' sides.
-        let sides: Vec<bool> = at.iter().map(|(_, p)| plane.away(*p)).collect();
-        if sides.iter().all(|s| *s) || sides.iter().all(|s| !*s) {
+        at.clear();
+        // Most elements are far from the plane: skip them on their nodes' sides.
+        let (mut any_away, mut any_kept) = (false, false);
+        for &n in &e.nodes {
+            let Some(p) = pos(n) else { continue 'elements };
+            if plane.away(p) {
+                any_away = true;
+            } else {
+                any_kept = true;
+            }
+            at.push((n, p));
+        }
+        if !(any_away && any_kept) {
             continue;
         }
         for tet in tets {
