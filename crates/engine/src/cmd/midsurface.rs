@@ -147,6 +147,8 @@ fn midsurface(s: &mut Session, p: &Value) -> Result<Value> {
     if review && listed.is_some() {
         return Err(EngineError::invalid("review", "goes without `walls`, which names the walls to build"));
     }
+    // The walls were chosen here (not named by the caller) and without `review`.
+    let listed_by_default = listed.is_none() && !review;
     let (walls, max_thickness) = match (listed, max) {
         // Nothing to look for: building them finds them.
         (Some(walls), Some(max)) => (walls, max),
@@ -204,10 +206,24 @@ fn midsurface(s: &mut Session, p: &Value) -> Result<Value> {
                     if out.len() == 1 { "it" } else { "them" },
                     crate::units::shown_length(s, max_thickness),
                     if nearest.is_finite() {
-                        format!("; the nearest is {} thick: give `max_thickness` of at least that to take it in (geometry.midsurface.propose lists them)", crate::units::shown_length(s, nearest))
+                        format!("; the nearest is {} thick: give `max_thickness` of at least that to take it in (geometry.midsurface.propose lists them)", shown_at_least(s, nearest))
                     } else {
                         String::new()
                     }
+                ));
+            }
+        }
+        // A wall that needs a decision is not built by default (`review` or `walls` build it): a
+        // closed tube's round wall, say, leaving only its ends. Say so, as for a wall too thick.
+        if listed_by_default {
+            let open: Vec<&str> = r.uncovered.iter().filter(|u| u.reason == "wall_not_chosen").map(|u| u.face.as_str()).collect();
+            if !open.is_empty() {
+                said.push(format!(
+                    "{} of `{solid}` ({}) {} in no surface: {} on a wall that needs a decision, which is built only when asked, so the shell model leaves that part of the solid out; geometry.midsurface.propose says what to decide, and `review` (or `walls`) builds it",
+                    counted(open.len(), "face"),
+                    open.join(", "),
+                    if open.len() == 1 { "is" } else { "are" },
+                    if open.len() == 1 { "it lies" } else { "they lie" },
                 ));
             }
         }
@@ -289,6 +305,24 @@ fn walls(s: &Session, p: &Value) -> Result<Value> {
     }))
 }
 
+/// A length of the geometry (mm) to give as a limit, as the display shows it but rounded up at
+/// its precision (six significant digits), so giving the number shown takes in the length itself.
+fn shown_at_least(s: &Session, mm: f64) -> String {
+    use fieldcraft_model::units::Quantity;
+    let shown = crate::units::geometry().to_si(Quantity::Length, mm).and_then(|si| s.units().express(Quantity::Length, si));
+    match shown {
+        Ok(v) if v.is_finite() && v > 0.0 => {
+            let step = libm::pow(10.0, libm::floor(libm::log10(v)) - 5.0);
+            // The nearest at that precision, or the next one up when it is below: by more than
+            // the few roundings of the conversion, so a length that is a round number stays one.
+            let nearest = libm::round(v / step) * step;
+            let up = if nearest < v * (1.0 - 4.0 * f64::EPSILON) { nearest + step } else { nearest };
+            format!("{} {}", fieldcraft_model::units::format_number(up), s.units().symbol(Quantity::Length))
+        }
+        _ => crate::units::shown_length(s, mm),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -297,6 +331,37 @@ mod tests {
 
     use super::super::datum::tests::scripted;
     use crate::Session;
+
+    /// A tube with closed ends: its round wall needs a decision, so by default only the two
+    /// ends are built; the reply says the round wall's faces are in no surface, and `review`
+    /// builds it.
+    #[test]
+    fn a_wall_left_for_a_decision_is_named() {
+        let script = json!([
+            {"command": "solid.cylinder", "params": {"base": [0.0, 0.0, 0.0], "radius": 50.0, "height": 150.0, "axis": "X", "body_name": "Tank"}},
+            {"command": "solid.cylinder", "params": {"base": [4.0, 0.0, 0.0], "radius": 46.0, "height": 142.0, "axis": "X", "operation": "cut", "targets": ["Tank"]}}
+        ]);
+        let (_d, mut s) = scripted(script.clone());
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let r = s.execute("geometry.midsurface", &json!({"name": "Mid", "body": "Tank"})).unwrap();
+        let said = r["warnings"].to_string();
+        assert!(said.contains("needs a decision") && said.contains("review"), "{r}");
+        let (_d, mut s) = scripted(script);
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let r = s.execute("geometry.midsurface", &json!({"name": "Mid", "body": "Tank", "review": true})).unwrap();
+        assert!(!r["warnings"].to_string().contains("needs a decision"), "{r}");
+    }
+
+    /// The limit the warning suggests is rounded up, never down: giving it takes the wall in.
+    #[test]
+    fn the_suggested_limit_is_rounded_up() {
+        let mut s = Session::default();
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let shown = super::shown_at_least(&s, 100.00049);
+        let v: f64 = shown.split(' ').next().unwrap().parse().unwrap();
+        assert!(v >= 100.00049, "{shown}");
+        assert_eq!(super::shown_at_least(&s, 5.0).split(' ').next(), Some("5"));
+    }
 
     /// A plate 5 thick with two T stiffeners of 4: the default limit comes from the clear
     /// walls (4 mm), the plate's faces, split by the stiffeners, are no clear wall, so it is left
