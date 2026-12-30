@@ -3744,6 +3744,13 @@ pub const PARTITION: &[Field] = &[
     references("bodies", "Bodies", C::Body).help("The bodies to divide; every body the plane cuts when empty.").hint("every body the plane divides"),
 ];
 pub const PARTITION_DELETE: &[Field] = existing!("Partition", C::Partition);
+pub const CUTS_SUGGEST: &[Field] = &[
+    reference("body", "Body", C::Body).help("The body to suggest cuts for; the design's only body when empty.").hint("the design's only body"),
+    flag("preview", "Show as datum planes").help("Make each suggestion a datum plane Cut-<n> to move or delete before accepting.").def("true"),
+];
+pub const CUTS_ACCEPT: &[Field] = &[references("datums", "Datum planes", C::DatumPlane)
+    .help("The planes to cut by, in turn; every datum plane named Cut-<n> when empty.")
+    .hint("every Cut-<n> datum plane")];
 pub const FACES_MERGE: &[Field] = &[
     NAME,
     face_rows("faces", "Faces")
