@@ -71,11 +71,38 @@ would rise by 12 %.
 | 6 | 145 | 126 | 156 |
 
 - **Up to 1.5 mm the model is within 5 %**, with the finer mesh within 7 %. There the flange is already bending plastically.
-- **After that it is too low, by 13 % at 6 mm, and we do not know why.** The error is on the safe side. The first version of this report blamed the small displacements it was solved with. That was wrong:
-  an experimental build that can solve it with large displacements gives 126 kN at 6 mm too (106 or 107 at 1 mm, 120 or 121 at 3 mm).
+- **After that it is too low, by 13 % at 6 mm.** The error is on the safe side. See the next section.
 - **The bolt force grows although nobody pulls the bolt.** The flange works like a lever and pries on it: 156 kN in the bolt for 63 kN of outside load. That is why the bolt must be checked with its own force.
 - **A mesh one and a half times finer** lowers the load by 2 to 3 % (103 kN at 1 mm, 119 at 4 mm). The bolt was not refined.
 - The load was read from the contact forces. At 1 mm it was compared with the reactions at the web: the same, 105.46 kN.
+
+### Why is it too low at 6 mm?
+
+We changed one thing at a time. We did not adjust anything until it fitted.
+
+| Change | 1 mm | 3 mm | 6 mm |
+|---|---|---|---|
+| **Measured** | **110** | **131** | **145** |
+| As above | 106 | 120 | 126 |
+| Large displacements (experimental build) | 107 | 121 | 126 |
+| Friction 0.2 / 0.5 instead of 0.3 | 104 / 108 | 118 / 123 | 124 / 130 |
+| Tightened 20 % less | 104 | 120 | 126 |
+| Bolt steel as the paper gives it | 106 | 120 | 127 |
+| Web and weld of the web's own, stronger steel | 107 | 122 | 128 |
+| Washers under head and nut, 30 mm wide | 110 | 125 | 132 |
+| Flange 10.0 mm thick instead of 9.6 | 113 | 128 | 135 |
+| Flange steel 10 % stronger | 112 | 130 | 137 |
+| **Washers, web steel and bolt steel together** | **112** | **128** | **136** |
+| The same with the finer mesh | 109 | 124 | 132 |
+
+- **About a third to a half of the gap was our model.** We had left out the washers, and we had given the web and the bolts too simple a steel. With them the load is 6 % too low at 6 mm, or 9 % with the finer mesh.
+- **The rest cannot be settled from the published data.** The true friction, the tightening and the washers of this specimen are not given, nor is the scatter between specimens. Friction and a few tenths of a
+  millimetre of flange are each worth 3 to 9 kN.
+- **The flange's steel is not the reason.** The paper shows the measured tensile test. Read from the picture, its stress agrees with our curve within 5 %.
+- **Two wrong guesses on the way:** small displacements (the first version of this report), and the hardening of the steel. A flange that hardens at once would give 141 kN and look like the answer, but the tensile test shows a yield plateau.
+- **By hand:** the plastic limit of the design code, with the stress the steel has reached at 6 mm (about 390 MPa) instead of the yield stress, gives 88 kN with the simple method and 104 with the better one. The model is above both.
+
+The web's yield stress is not in the paper; 400 MPa is our assumption. The width of the washers is that of the standard for these bolts. The other tables in this report use the first model. `why.py` runs these rows.
 
 ## Step 3: push sideways until it slips
 
@@ -138,5 +165,5 @@ From [Before you trust a result](../trust/README.md), with the five for nonlinea
 
 ## Run it
 
-`python3 share.py` runs the single bolt, `job.py pull slip both` the hanger, `job.py develop` what develop can do, `traps.py` the five traps. Set `FC` to the command line tool.
+`python3 share.py` runs the single bolt, `job.py pull slip both` the hanger, `job.py develop` what develop can do, `traps.py` the five traps, `why.py` the comparison with the test. Set `FC` to the command line tool.
 For everything with friction it has to be a build with PRs 2140, 2153, 2169 and 2183; ours is the branch `claude/all-ready-check`.
