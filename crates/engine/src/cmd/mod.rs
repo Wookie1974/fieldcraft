@@ -158,6 +158,7 @@ pub static ALL: &[CommandSpec] = &[
     mesh::MEMBER_EXTRUDE,
     mesh::ELEMENT_REMOVE,
     replace::CLEAR,
+    replace::LEAVE_OUT,
     mesh::QUALITY,
     mesh::QUALITY_MARK,
     mesh::VERIFY,
