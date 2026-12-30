@@ -530,7 +530,7 @@ fn limit_quantity(q: &serde_json::Map<String, Value>) -> Option<Quantity> {
     match text("type")? {
         "field" => crate::results::Field::parse(text("field")?)?.quantity(),
         "reaction" => Some(if text("part").is_some_and(|p| p.starts_with('m')) { Quantity::Moment } else { Quantity::Force }),
-        "frequency" => Some(Quantity::Frequency),
+        "frequency" | "frequency_distance" => Some(Quantity::Frequency),
         _ => None,
     }
 }

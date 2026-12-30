@@ -222,4 +222,4 @@ mod corner_tests;
 #[cfg(test)]
 mod cost_tests;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

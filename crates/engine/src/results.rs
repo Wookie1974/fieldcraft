@@ -1382,6 +1382,59 @@ fn safety_factors(model: &Model, nodes: &[u32], stress: &[[f64; 6]]) -> Result<V
     Ok(yields.into_iter().zip(stress).map(|(y, t)| y / fieldcraft_fem::von_mises(t)).collect())
 }
 
+/// `field`, a stress or what follows from one, at every node of a static result with shells
+/// ([`StepResult::nodes`] order), once per stress a node has: of each sheet of shells its top and its
+/// bottom, elsewhere (and where a solid shares the node) the nodal average. A node with fewer of them
+/// has NaN in the rest. `None` for a result without shells or a field that is no stress.
+pub(crate) fn shell_layers(model: &Model, r: &StepResult, field: Field) -> Result<Option<Vec<(Option<&'static str>, Vec<f64>)>>> {
+    let Kind::Static(s) = r.kind() else { return Ok(None) };
+    if s.shells.is_empty() || s.stress.len() != s.nodes.len() {
+        return Ok(None);
+    }
+    let component = |k: usize| -> Box<dyn Fn(&[f64; 6]) -> f64> { Box::new(move |t| t.get(k).copied().unwrap_or(f64::NAN)) };
+    let principal =
+        |k: usize| -> Box<dyn Fn(&[f64; 6]) -> f64> { Box::new(move |t| fieldcraft_fem::principal(t).get(k).copied().unwrap_or(f64::NAN)) };
+    let of: Box<dyn Fn(&[f64; 6]) -> f64> = match field {
+        Field::VonMises | Field::SafetyFactor => Box::new(fieldcraft_fem::von_mises),
+        Field::MaxPrincipal => principal(0),
+        Field::MidPrincipal => principal(1),
+        Field::MinPrincipal => principal(2),
+        Field::StressXx => component(0),
+        Field::StressYy => component(1),
+        Field::StressZz => component(2),
+        Field::StressXy => component(3),
+        Field::StressXz => component(4),
+        Field::StressYz => component(5),
+        _ => return Ok(None),
+    };
+    let surfaces = shell_surfaces(model, s);
+    let shared = crate::fatigue::continuum_nodes(model, s, &surfaces);
+    let sheets = surfaces.values().map(Vec::len).max().unwrap_or(0);
+    let layer = |at: &dyn Fn(usize, u32) -> Option<[f64; 6]>| -> Result<Vec<f64>> {
+        let stress: Vec<[f64; 6]> = s.nodes.iter().enumerate().map(|(i, n)| at(i, *n).unwrap_or([f64::NAN; 6])).collect();
+        if field == Field::SafetyFactor {
+            let mut factors = safety_factors(model, &s.nodes, &stress)?;
+            for (v, t) in factors.iter_mut().zip(&stress) {
+                if t.iter().any(|x| x.is_nan()) {
+                    *v = f64::NAN;
+                }
+            }
+            return Ok(factors);
+        }
+        Ok(stress.iter().map(|t| if t.iter().any(|x| x.is_nan()) { f64::NAN } else { of(t) }).collect())
+    };
+    let nodal = nodal_stresses(model, r, field, Pick::default(), None)?;
+    let average = |i: usize, n: u32| (!surfaces.contains_key(&n) || shared.contains(&n)).then(|| nodal.get(i).copied()).flatten();
+    let mut out = vec![(None, layer(&average)?)];
+    for k in 0..sheets {
+        for (side, name) in [(0, "top"), (1, "bottom")] {
+            let of_sheet = |_: usize, n: u32| surfaces.get(&n).and_then(|v| v.get(k)).and_then(|(_, both)| both.get(side)).copied();
+            out.push((Some(name), layer(&of_sheet)?));
+        }
+    }
+    Ok(Some(out))
+}
+
 /// Each element's yield strength by its section (the least of several). Refuses a material
 /// without one on an element with a result node.
 fn element_yields(model: &Model, nodes: &[u32]) -> Result<std::collections::BTreeMap<u32, f64>> {

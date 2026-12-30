@@ -182,7 +182,7 @@ fn governing(a: NodeFatigue, b: NodeFatigue) -> NodeFatigue {
 
 /// The nodes of the shells (`surfaces`) that a solid or 2D continuum shares: their nodal stress is an
 /// average of both.
-fn continuum_nodes(model: &Model, r: &StaticResult, surfaces: &BTreeMap<u32, Vec<(u32, crate::results::Surfaces)>>) -> BTreeSet<u32> {
+pub(crate) fn continuum_nodes(model: &Model, r: &StaticResult, surfaces: &BTreeMap<u32, Vec<(u32, crate::results::Surfaces)>>) -> BTreeSet<u32> {
     if surfaces.is_empty() {
         return BTreeSet::new();
     }

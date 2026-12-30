@@ -101,6 +101,9 @@ pub enum LimitedQuantity {
     },
     /// The natural frequency of a mode (from 1).
     Frequency { mode: u32 },
+    /// The distance (Hz) from `from` to the natural frequency nearest to it: how far a structure stays
+    /// from the frequency that drives it, whichever side its own are on.
+    FrequencyDistance { from: f64 },
     /// The buckling load factor of a mode (from 1).
     Buckling { mode: u32 },
 }
@@ -110,7 +113,7 @@ impl LimitedQuantity {
         match self {
             LimitedQuantity::Field { set, .. } => set.as_deref(),
             LimitedQuantity::Reaction { set, .. } => Some(set),
-            LimitedQuantity::Frequency { .. } | LimitedQuantity::Buckling { .. } => None,
+            LimitedQuantity::Frequency { .. } | LimitedQuantity::FrequencyDistance { .. } | LimitedQuantity::Buckling { .. } => None,
         }
     }
 
@@ -118,7 +121,7 @@ impl LimitedQuantity {
         match self {
             LimitedQuantity::Field { set, .. } => set.as_mut(),
             LimitedQuantity::Reaction { set, .. } => Some(set),
-            LimitedQuantity::Frequency { .. } | LimitedQuantity::Buckling { .. } => None,
+            LimitedQuantity::Frequency { .. } | LimitedQuantity::FrequencyDistance { .. } | LimitedQuantity::Buckling { .. } => None,
         }
     }
 }
@@ -201,6 +204,16 @@ impl DesignRequirement {
             }
             LimitedQuantity::Reaction { about: Some(p), .. } => check_coordinates(p)?,
             LimitedQuantity::Reaction { about: None, .. } => {}
+            LimitedQuantity::FrequencyDistance { from } => {
+                if !(from.is_finite() && *from >= 0.0) {
+                    return Err(Error::Invalid(format!("the frequency to stay away from must be 0 or above, got {from}")));
+                }
+                if self.bound != Bound::Min || self.limit <= 0.0 {
+                    return Err(Error::Invalid(
+                        "a distance from a frequency takes a lower limit above 0: how far away the nearest natural frequency has to stay".into(),
+                    ));
+                }
+            }
             LimitedQuantity::Frequency { mode } | LimitedQuantity::Buckling { mode } => {
                 if !(1..=MAX_MODE).contains(mode) {
                     return Err(Error::Invalid(format!("the mode must be from 1 to {MAX_MODE}, got {mode}")));
@@ -349,6 +362,10 @@ mod tests {
             limit(Bound::Max, 1.0, f64::NAN),
             limit(Bound::Max, 1.0, 1e300),
             DesignRequirement { quantity: LimitedQuantity::Buckling { mode: 0 }, ..limit(Bound::Min, 1.0, 1.0) },
+            DesignRequirement { quantity: LimitedQuantity::FrequencyDistance { from: -1.0 }, ..limit(Bound::Min, 1.0, 1.0) },
+            DesignRequirement { quantity: LimitedQuantity::FrequencyDistance { from: f64::NAN }, ..limit(Bound::Min, 1.0, 1.0) },
+            DesignRequirement { quantity: LimitedQuantity::FrequencyDistance { from: 25.0 }, ..limit(Bound::Max, 1.0, 1.0) },
+            DesignRequirement { quantity: LimitedQuantity::FrequencyDistance { from: 25.0 }, ..limit(Bound::Min, 0.0, 1.0) },
             field("", None),
             field("von mises", None),
             field("von_mises", Some("nope")),

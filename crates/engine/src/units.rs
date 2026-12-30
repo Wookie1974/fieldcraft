@@ -791,6 +791,28 @@ pub const REPLIES: &[(&str, &[(&str, Dim)])] = &[
         ],
     ),
     (
+        "results.reactions.steps",
+        &[
+            ("/about", Dim::Length),
+            ("/rows/*/force", Dim::Force),
+            ("/rows/*/moment", Dim::Moment),
+            ("/extremes/*/fx/min/value", Dim::Force),
+            ("/extremes/*/fx/max/value", Dim::Force),
+            ("/extremes/*/fy/min/value", Dim::Force),
+            ("/extremes/*/fy/max/value", Dim::Force),
+            ("/extremes/*/fz/min/value", Dim::Force),
+            ("/extremes/*/fz/max/value", Dim::Force),
+            ("/extremes/*/mx/min/value", Dim::Moment),
+            ("/extremes/*/mx/max/value", Dim::Moment),
+            ("/extremes/*/my/min/value", Dim::Moment),
+            ("/extremes/*/my/max/value", Dim::Moment),
+            ("/extremes/*/mz/min/value", Dim::Moment),
+            ("/extremes/*/mz/max/value", Dim::Moment),
+            ("/extremes/*/force/max/value", Dim::Force),
+            ("/extremes/*/moment/max/value", Dim::Moment),
+        ],
+    ),
+    (
         "results.reactions",
         &[
             ("/about", Dim::Length),

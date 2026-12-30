@@ -910,8 +910,10 @@ impl Model {
         // The limits are not listed: a field's quantity is the engine's to say. No command that works on
         // a converted copy reads or makes one, and one that is unchanged keeps its value.
         for r in requirements.values_mut() {
-            if let LimitedQuantity::Reaction { about: Some(p), .. } = &mut r.quantity {
-                each(p, Q::Length, f);
+            match &mut r.quantity {
+                LimitedQuantity::Reaction { about: Some(p), .. } => each(p, Q::Length, f),
+                LimitedQuantity::FrequencyDistance { from } => f(Q::Frequency, from),
+                _ => {}
             }
         }
         for inst in instances {

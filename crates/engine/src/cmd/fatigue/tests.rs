@@ -896,7 +896,7 @@ fn the_overlay_stations_do_not_serialise_the_fatigue_inputs() {
 
 /// The strip of #2104: four shells, 40 × 10 × 1 mm, pulled to 30 MPa and bent to ±60 MPa by
 /// `moment` (100 N·mm: tension on +z), the shells in `turned` wound the other way.
-fn bent_strip(moment: f64, turned: &[u32], loading: Value, mean_stress: &str) -> Session {
+pub(crate) fn bent_strip(moment: f64, turned: &[u32], loading: Value, mean_stress: &str) -> Session {
     let mut s = Session::default();
     let mut script = vec![json!({"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}})];
     for i in 0..5 {

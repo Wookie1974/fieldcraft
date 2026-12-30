@@ -2817,6 +2817,13 @@ pub const DESIGN_REQUIREMENT: &[Field] = &[
                 ],
             ),
             variant("frequency", "Natural frequency", &[int("mode", "Mode", 1, 1_000_000).help("The mode, from 1.").req().def("1")]),
+            variant(
+                "frequency_distance",
+                "Distance from a frequency",
+                &[num("from", "Away from", D::Hertz)
+                    .help("The frequency that drives the part, such as a machine's running speed. The limit is how far the nearest natural frequency has to stay from it, on either side.")
+                    .req()],
+            ),
             variant("buckling", "Buckling load factor", &[int("mode", "Mode", 1, 1_000_000).help("The mode, from 1.").req().def("1")]),
         ],
     )
@@ -2835,6 +2842,11 @@ pub const DESIGN_REQUIREMENT: &[Field] = &[
     text("source", "Source").help("Where the limit comes from, such as a drawing note."),
 ];
 pub const DESIGN_REQUIREMENT_DELETE: &[Field] = existing!("Requirement", C::DesignRequirement);
+pub const REACTION_STEPS: &[Field] = &[
+    references("steps", "Steps", C::SolvedStep).help("The solved static steps to compare.").hint("every solved static step"),
+    references("sets", "Sets", C::Set).help("The sets whose reactions to sum.").hint("the sets the steps' supports hold"),
+    xyz("about", "About point", D::Length).help("The point moments are taken about."),
+];
 pub const RESULTS_REQUIREMENTS: &[Field] =
     &[references("names", "Requirements", C::DesignRequirement).help("The requirements to evaluate.").hint("all of them")];
 

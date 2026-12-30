@@ -18,7 +18,7 @@ use crate::{CommandKind, CommandSpec, EngineError, Result, Session, StepResult};
 pub const CREATE: CommandSpec = CommandSpec {
     id: "model.requirement.create",
     label: "Requirement",
-    params: r#"{"name": "R4", "quantity": {"type": "field", "field": "displacement", "set"?: "tip" (default every node), "take": "max" | "min"} | {"type": "reaction", "set": "base", "part": "force" | "fx" | "fy" | "fz" | "moment" | "mx" | "my" | "mz" (force, moment: magnitudes), "about"?: [0, 0, 0] (for moments)} | {"type": "frequency", "mode": 1} | {"type": "buckling", "mode": 1}, "bound": "max" | "min", "limit": 0.5 (in the quantity's display unit, or "0.5 mm"), "factor"?: 1.5 (default 1), "steps"?: ["Lift"] (default every step that can give the quantity, later ones too), "source"?: "drawing 4711, note 7"} — a limit the part has to keep, stored with the model; results.requirements evaluates it. `field` is a results.contour id with a value to compare (no status code). The factor makes the requirement harder: factor × value against an upper limit above 0 (or a lower one below 0), value against factor × limit otherwise; a temperature takes none. No limit is built in"#,
+    params: r#"{"name": "R4", "quantity": {"type": "field", "field": "displacement", "set"?: "tip" (default every node), "take": "max" | "min"} | {"type": "reaction", "set": "base", "part": "force" | "fx" | "fy" | "fz" | "moment" | "mx" | "my" | "mz" (force, moment: magnitudes), "about"?: [0, 0, 0] (for moments)} | {"type": "frequency", "mode": 1} | {"type": "frequency_distance", "from": 24.7} (how far the nearest natural frequency is from a driving one, on either side; a lower limit) | {"type": "buckling", "mode": 1}, "bound": "max" | "min", "limit": 0.5 (in the quantity's display unit, or "0.5 mm"), "factor"?: 1.5 (default 1), "steps"?: ["Lift"] (default every step that can give the quantity, later ones too), "source"?: "drawing 4711, note 7"} — a limit the part has to keep, stored with the model; results.requirements evaluates it. `field` is a results.contour id with a value to compare (no status code). The factor makes the requirement harder: factor × value against an upper limit above 0 (or a lower one below 0), value against factor × limit otherwise; a temperature takes none. No limit is built in"#,
     form: Some(super::forms::DESIGN_REQUIREMENT),
     kind: CommandKind::Model,
     requires: &[],
@@ -62,7 +62,7 @@ pub const DELETE: CommandSpec = CommandSpec {
 pub const REPORT: CommandSpec = CommandSpec {
     id: "results.requirements",
     label: "Requirements",
-    params: r#"{"names"?: ["R4"] (default all)} — the model's requirements (model.requirement.create) against the solved steps. `rows` has one row per requirement and step: `status` ("met", "not_met", or "not_evaluated" with its `reason`: the step is not in the model, not solved, or its result is stale; the field is not in the result, a material value it needs is missing, or no node of the set has a value), `value`, `limit`, `factor`, `unit`, `margin` (0 is exactly met, "infinity" for an infinite value; null with `margin_note` where there is no ratio: a zero limit, a value on the safe side of zero, a temperature), and where the value is: `node` and `xyz` for a field, `nodes` read and `nodes_without_value`. A step with saved frames is judged by its worst saved state (`frame`; none: the final state; `frames_without_field`: frames that did not keep the field). `averaged`, for a quantity from stresses: how the elements' stresses were averaged at the node before the value was taken. `warnings` are the solve's. `summary` counts the statuses; `all_met` is true only when there is a row and every row is met. `record` says what was checked: FieldCraft's version, the design file with its SHA-256 and the mesh. A comparison of numbers against the limits given, not a certification"#,
+    params: r#"{"names"?: ["R4"] (default all)} — the model's requirements (model.requirement.create) against the solved steps. `rows` has one row per requirement and step: `status` ("met", "not_met", or "not_evaluated" with its `reason`: the step is not in the model, not solved, or its result is stale; the field is not in the result, a material value it needs is missing, or no node of the set has a value), `value`, `limit`, `factor`, `unit`, `margin` (0 is exactly met, "infinity" for an infinite value; null with `margin_note` where there is no ratio: a zero limit, a value on the safe side of zero, a temperature), and where the value is: `node` and `xyz` for a field, `nodes` read and `nodes_without_value`. A step with saved frames is judged by its worst saved state (`frame`; none: the final state; `frames_without_field`: frames that did not keep the field). `surface`: of a shell, whose two surfaces are both read, the one it is on ("top" is the side its normal points to). `mode`: the natural frequency nearest to the one to stay away from. `averaged`, for a quantity from stresses: how the elements' stresses were averaged at the node before the value was taken. `warnings` are the solve's. `summary` counts the statuses; `all_met` is true only when there is a row and every row is met. `record` says what was checked: FieldCraft's version, the design file with its SHA-256 and the mesh. A comparison of numbers against the limits given, not a certification"#,
     form: Some(super::forms::RESULTS_REQUIREMENTS),
     kind: CommandKind::Session,
     requires: &[Requirement::DesignRequirement],
@@ -74,7 +74,7 @@ pub(crate) fn quantity_of(q: &LimitedQuantity) -> Option<Quantity> {
     match q {
         LimitedQuantity::Field { field, .. } => Field::parse(field)?.quantity(),
         LimitedQuantity::Reaction { part, .. } => Some(if part.is_moment() { Quantity::Moment } else { Quantity::Force }),
-        LimitedQuantity::Frequency { .. } => Some(Quantity::Frequency),
+        LimitedQuantity::Frequency { .. } | LimitedQuantity::FrequencyDistance { .. } => Some(Quantity::Frequency),
         LimitedQuantity::Buckling { .. } => None,
     }
 }
@@ -142,7 +142,7 @@ fn gives(p: &Procedure, q: &LimitedQuantity) -> bool {
         LimitedQuantity::Reaction { .. } => {
             matches!(p, Procedure::Static {} | Procedure::NonlinearStatic(_) | Procedure::CoupledTemperatureDisplacement {})
         }
-        LimitedQuantity::Frequency { .. } => matches!(p, Procedure::Frequency { .. }),
+        LimitedQuantity::Frequency { .. } | LimitedQuantity::FrequencyDistance { .. } => matches!(p, Procedure::Frequency { .. }),
         LimitedQuantity::Buckling { .. } => matches!(p, Procedure::Buckle { .. }),
     }
 }
@@ -158,6 +158,10 @@ struct Reached {
     frames_without_field: usize,
     /// Taken from the nodal average of the elements' stresses ([`AVERAGED`]).
     averaged: bool,
+    /// Of a shell: the surface it is on.
+    surface: Option<&'static str>,
+    /// The mode that gives it, from 1.
+    mode: Option<usize>,
 }
 
 type Evaluated = std::result::Result<Reached, String>;
@@ -194,8 +198,18 @@ fn field_reached(s: &Session, r: &std::sync::Arc<StepResult>, id: &str, set: Opt
         Err(e) => return Ok(Err(e.to_string())),
     };
     let inside = |label: u32| members.as_ref().is_none_or(|m| m.nodes.binary_search(&label).is_ok());
+    // A shell's stress differs from one surface to the other, and a limit holds for both.
+    let layers = if from_stresses(field) && !field.is_fatigue() { crate::results::shell_layers(&s.model, r, field)? } else { None };
     let read = |frame: Option<usize>| -> Result<(Option<(u32, f64)>, usize, usize)> {
-        let values = s.field_values(r, field, Pick { mode: 1, frame })?;
+        let values = match (&layers, frame) {
+            (Some(layers), None) => layers.iter().skip(1).fold(layers.first().map(|(_, v)| v.clone()).unwrap_or_default(), |mut best, (_, layer)| {
+                for (b, v) in best.iter_mut().zip(layer).filter(|(b, v)| !v.is_nan() && (b.is_nan() || worse(take, **v, **b))) {
+                    *b = *v;
+                }
+                best
+            }),
+            _ => s.field_values(r, field, Pick { mode: 1, frame })?,
+        };
         let (mut found, mut counted, mut without) = (None::<(u32, f64)>, 0, 0);
         for (&label, &v) in r.nodes().iter().zip(&values).filter(|(l, _)| inside(**l)) {
             if v.is_nan() {
@@ -228,6 +242,11 @@ fn field_reached(s: &Session, r: &std::sync::Arc<StepResult>, id: &str, set: Opt
         without_value,
         frames_without_field: 0,
         averaged: from_stresses(field) && r.grid().is_none(),
+        surface: layers.as_ref().and_then(|layers| {
+            let i = r.nodes().binary_search(&node).ok()?;
+            layers.iter().find(|(_, v)| v.get(i) == Some(&value)).and_then(|(name, _)| *name)
+        }),
+        mode: None,
     };
     for k in 0..frames(r) {
         fieldcraft_model::progress::check()?;
@@ -310,10 +329,42 @@ fn reached(s: &Session, r: &std::sync::Arc<StepResult>, requirement: &DesignRequ
         (LimitedQuantity::Field { field, set, take }, _) => return field_reached(s, r, field, set.as_deref(), *take),
         (LimitedQuantity::Reaction { set, part, about }, _) => return reaction_reached(s, r, set, *part, about.unwrap_or_default(), toward),
         (LimitedQuantity::Frequency { mode }, Kind::Frequency(f)) => mode_value(*mode, &|m| m.frequency, &f.modes),
+        (LimitedQuantity::FrequencyDistance { from }, Kind::Frequency(f)) => distance(s, r.step(), requirement, *from, &f.modes),
         (LimitedQuantity::Buckling { mode }, Kind::Buckling(b)) => mode_value(*mode, &|m| m.eigenvalue, &b.modes),
-        (LimitedQuantity::Frequency { .. }, _) => Err("the step gives no natural frequencies".into()),
+        (LimitedQuantity::Frequency { .. } | LimitedQuantity::FrequencyDistance { .. }, _) => Err("the step gives no natural frequencies".into()),
         (LimitedQuantity::Buckling { .. }, _) => Err("the step gives no buckling factors".into()),
     })
+}
+
+/// How far the natural frequency nearest to `from` is from it. Modes the step did not look for may be
+/// nearer than those it found, so an answer that would pass is one only when the step's modes reach
+/// past `from` by at least that distance, on the side they can be missing.
+fn distance(s: &Session, step: &str, requirement: &DesignRequirement, from: f64, modes: &[fieldcraft_solver::analysis::Mode]) -> Evaluated {
+    let nearest = modes.iter().enumerate().map(|(k, m)| (k + 1, (m.frequency - from).abs())).filter(|(_, d)| d.is_finite());
+    let Some((mode, value)) = nearest.min_by(|a, b| a.1.total_cmp(&b.1)) else { return Err("the step has no modes".into()) };
+    let found = Reached { value, mode: Some(mode), ..Reached::default() };
+    if requirement.assess(value).is_none_or(|a| !a.met) {
+        return Ok(found);
+    }
+    let (asked, low, high) = match s.model.step(step).map(|x| &x.procedure) {
+        Some(Procedure::Frequency { modes, min_hz, max_hz }) => (*modes as usize, *min_hz, *max_hz),
+        _ => (modes.len(), None, None),
+    };
+    // Every mode up to here was found: up to the highest one, or up to the end of the range
+    // when it held fewer modes than were asked for.
+    let highest = modes.iter().map(|m| m.frequency).fold(0.0, f64::max);
+    let known = match high {
+        Some(high) if modes.len() < asked => high,
+        _ => highest,
+    };
+    let needed = requirement.factor * requirement.limit;
+    if known < from + needed || low.is_some_and(|low| low > (from - needed).max(0.0)) {
+        return Err(
+            "the step's modes do not cover the range around this frequency, so a nearer one may be missing: ask for more modes or a wider range"
+                .into(),
+        );
+    }
+    Ok(found)
 }
 
 /// The solve's own warnings.
@@ -330,7 +381,7 @@ fn warnings(r: &StepResult) -> &[String] {
 
 /// How a stress was read. The order matters: opposite stresses in neighbouring elements cancel in the
 /// average, so the von Mises stress of the average can lie well below the elements' own.
-const AVERAGED: &str = "the stress tensors of the elements at a node are averaged first, across materials too, and the value is taken from the average; an element's own stress can be higher";
+const AVERAGED: &str = "the stress tensors of the elements at a node are averaged first, across materials too (of shells each surface by itself), and the value is taken from the average; an element's own stress can be higher";
 
 /// Whether a field is taken from the nodal average of the elements' stresses.
 fn from_stresses(field: Field) -> bool {
@@ -409,6 +460,12 @@ fn row(s: &Session, name: &str, r: &DesignRequirement, step: &str) -> Result<Val
             }
             if let Some(k) = x.frame {
                 out["frame"] = json!(k);
+            }
+            if let Some(surface) = x.surface {
+                out["surface"] = json!(surface);
+            }
+            if let Some(mode) = x.mode {
+                out["mode"] = json!(mode);
             }
         }
     }

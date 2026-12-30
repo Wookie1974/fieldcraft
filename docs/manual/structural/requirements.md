@@ -35,6 +35,7 @@ FieldCraft compares numbers with the limits you give. It ships no limits and doe
 | `quantity` | `field`: a `results.contour` id, `take` `max` or `min`, `set` | every node | The largest or smallest nodal value |
 | | `reaction`: `set`, `part` (`force`, `fx`, `fy`, `fz`, `moment`, `mx`, `my`, `mz`), `about` | the origin | The support reaction summed over the set, with the moments of beam and shell nodes. A set no support acts on is not evaluated; supports at reference points and springs to the ground are not counted |
 | | `frequency` or `buckling`: `mode` | | The natural frequency or the load factor of a mode, from 1 |
+| | `frequency_distance`: `from` | | How far the nearest natural frequency is from `from`, on either side: a machine's running speed, say. Takes a lower limit |
 | `bound` | `max`, `min` | required | The value is at most, or at least, the limit |
 | `limit` | number | required | In the display unit of the quantity, or with its own |
 | `factor` | number above 0 | 1 | Makes the requirement harder. None for a temperature |
@@ -76,6 +77,10 @@ its ratio would depend on the unit's zero.
   change the answer. Two elements at +100 and −100 MPa give 0 at their shared nodes, while each has
   a von Mises stress of 100 MPa. Such a row carries `averaged`. A check against the elements' own
   stresses is not covered yet; a set that ends at a material interface still reads the average on it.
+- Of a shell both surfaces are read, each averaged over the shells of its sheet, and the row names the
+  `surface` that governs.
+- A distance from a frequency is not evaluated when the step's modes end before the range around that
+  frequency does, or start inside it: a mode that was not looked for could be nearer.
 - A peak at a singular corner grows with every finer mesh. Give the requirement a set that leaves
   such places out.
 - A set that a requirement uses cannot be deleted. A deleted step can: the requirement stays and is

@@ -345,6 +345,7 @@ pub static ALL: &[CommandSpec] = &[
     results::SURFACE,
     results::STREAMLINES,
     results::REACTIONS,
+    results::REACTION_STEPS,
     fluid_measure::MEASURE,
     fluid_forces::FORCES,
     results::EXPORT_CSV,

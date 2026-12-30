@@ -246,6 +246,76 @@ fn a_stress_says_that_it_is_averaged() {
     assert_eq!(row_of(&r, "Moved", "Pull")["averaged"], Value::Null);
 }
 
+/// 30 MPa of pull and 60 of bending: one surface of the strip carries 90 MPa, the other −30, and a
+/// limit holds for both, whichever way the strip is bent and its normals point. A limit of 80 MPa is
+/// never met. The smallest XX stress is the other surface's, and the least safety factor 235/90.
+#[test]
+fn a_shells_limit_holds_for_both_surfaces() {
+    for (moment, turned, surface) in [
+        (100.0, vec![], Some("top")),
+        (-100.0, vec![], Some("bottom")),
+        (100.0, vec![1, 2, 3, 4], Some("bottom")),
+        (-100.0, vec![1, 2, 3, 4], Some("top")),
+        (-100.0, vec![2], None),
+    ] {
+        let mut s = crate::cmd::fatigue::tests::bent_strip(moment, &turned, json!({"type": "constant_amplitude", "max": 1, "min": -1}), "none");
+        let field = |f: &str, take: &str| json!({"type": "field", "field": f, "take": take});
+        need(&mut s, json!({"name": "Stress", "quantity": field("von_mises", "max"), "bound": "max", "limit": "80 MPa"}));
+        need(&mut s, json!({"name": "Yield", "quantity": field("safety_factor", "min"), "bound": "min", "limit": 2.5}));
+        need(&mut s, json!({"name": "Pressed", "quantity": field("stress_xx", "min"), "bound": "min", "limit": "-40 MPa"}));
+        s.execute("solve.static", &json!({"step": "Load"})).unwrap();
+        let r = evaluate(&mut s);
+        let what = format!("moment {moment}, turned {turned:?}: {r}");
+        for (name, value, met) in [("Stress", 90.0, false), ("Yield", 235.0 / 90.0, true), ("Pressed", -30.0, true)] {
+            let row = row_of(&r, name, "Load");
+            assert!((row["value"].as_f64().unwrap() - value).abs() < 1e-6 * value.abs(), "{name}, {what}");
+            assert_eq!(row["status"], if met { "met" } else { "not_met" }, "{name}, {what}");
+        }
+        assert!(surface.is_none_or(|side| row_of(&r, "Stress", "Load")["surface"] == side), "{what}");
+    }
+}
+
+/// How far the modes stay from a driving frequency, on either side; a mode the step did not look for
+/// could be nearer, so a step whose modes end too early gives no answer.
+#[test]
+fn natural_frequencies_stay_away_from_a_driving_one() {
+    let mut s = Session::default();
+    cantilever(&mut s);
+    let solve = |s: &mut Session| -> Vec<f64> {
+        let r = s.execute("solve.frequency", &json!({"step": "Modes"})).unwrap();
+        r["modes"].as_array().unwrap().iter().map(|m| m["frequency"].as_f64().unwrap()).collect()
+    };
+    let f = solve(&mut s);
+    let (first, last) = (f[0], f[3]);
+    let away = |name: &str, from: f64, limit: f64| json!({"name": name, "quantity": {"type": "frequency_distance", "from": from}, "bound": "min", "limit": limit});
+    need(&mut s, away("Below", first * 0.8, first * 0.1));
+    need(&mut s, away("Above", first * 1.02, first * 0.05));
+    need(&mut s, away("Beyond", last * 2.0, last * 0.1));
+    need(&mut s, away("Edge", last * 1.01, last * 0.1));
+    let r = evaluate(&mut s);
+    let below = row_of(&r, "Below", "Modes");
+    assert!(
+        below["status"] == "met"
+            && (below["value"].as_f64().unwrap() - first * 0.2).abs() < 1e-6 * first
+            && (below["margin"].as_f64().unwrap() - 1.0).abs() < 1e-6,
+        "{below}"
+    );
+    let above = row_of(&r, "Above", "Modes");
+    assert!(above["status"] == "not_met" && (above["value"].as_f64().unwrap() - 0.02 * first).abs() < 1e-6 * first, "{above}");
+    // Nothing is known above the last mode found, but one that is too near is too near.
+    assert_eq!(row_of(&r, "Beyond", "Modes")["status"], "not_evaluated", "{r}");
+    assert_eq!(row_of(&r, "Edge", "Modes")["status"], "not_met", "{r}");
+
+    // A range that starts above the lowest modes hides them.
+    let range = |min: f64, max: f64| json!({"name": "Modes", "procedure": {"type": "frequency", "modes": 4, "min_hz": min, "max_hz": max}, "boundary_conditions": ["clamp"]});
+    s.execute("model.step.edit", &range(first * 0.75, last * 0.99)).unwrap();
+    solve(&mut s);
+    assert_eq!(row_of(&evaluate(&mut s), "Below", "Modes")["reason"].as_str().map(|r| r.contains("wider range")), Some(true));
+    s.execute("model.step.edit", &range(first * 0.65, last * 0.99)).unwrap();
+    solve(&mut s);
+    assert_eq!(row_of(&evaluate(&mut s), "Below", "Modes")["status"], "met");
+}
+
 #[test]
 fn hostile_params_never_panic() {
     let mut s = Session::default();

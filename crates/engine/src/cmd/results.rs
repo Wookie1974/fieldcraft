@@ -71,6 +71,16 @@ pub const REACTIONS: CommandSpec = CommandSpec {
     run: reactions,
 };
 
+pub const REACTION_STEPS: CommandSpec = CommandSpec {
+    id: "results.reactions.steps",
+    label: "Reactions of Every Step",
+    params: r#"{"steps"?: ["Lift", "Stop"] (default every solved static step), "sets"?: ["foot_a", "foot_b"] (default the sets the steps' boundary conditions hold), "about"?: [0, 0, 0]} — the reactions of several load cases in one table. `rows`: per step and set the `force` and `moment` as results.reactions gives them. `extremes`: per set the smallest and largest of each part (`fx`, `fy`, `fz`, `mx`, `my`, `mz`) and the largest `force` and `moment` magnitude, each with the `step` that gives it: what an anchor or a foundation is designed for. Of equal values the first step is named. A step that is stale, was solved on a grid or needs a solve is left out by default, with a warning, and refused when named. Supports at a reference point and springs to the ground belong to no set: a warning names the steps that have them"#,
+    form: Some(super::forms::REACTION_STEPS),
+    kind: CommandKind::Session,
+    requires: &[Requirement::Result, Requirement::StressResult],
+    run: reaction_steps,
+};
+
 pub const EXPORT_VTU: CommandSpec = CommandSpec {
     id: "results.export.vtu",
     label: "Export VTU",
@@ -971,6 +981,116 @@ fn reactions(s: &mut Session, p: &Value) -> Result<Value> {
         _ => out["applied"] = json!(r.applied_total),
     }
     Ok(out)
+}
+
+/// Most rows [`reaction_steps`] lists.
+const MAX_REACTION_ROWS: usize = 100_000;
+
+/// [`reactions`] of several steps: a row per step and set, and what each set reaches over them.
+fn reaction_steps(s: &mut Session, p: &Value) -> Result<Value> {
+    let named: Vec<String> = opt::<Option<Vec<String>>>(p, "steps")?.flatten().unwrap_or_default();
+    let mut warnings = Vec::new();
+    let steps: Vec<String> = if named.is_empty() {
+        let of = |s: &Session| s.model.steps().iter().map(|x| x.name.clone()).collect::<Vec<_>>();
+        let mut out = Vec::new();
+        for step in of(s) {
+            match s.latest_result(&step) {
+                Some((r, current)) if matches!(r.kind(), Kind::Static(_)) => {
+                    if current {
+                        out.push(step);
+                    } else {
+                        warnings.push(format!("step `{step}` is left out: the model changed since it was solved"));
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    } else {
+        for step in &named {
+            match s.latest_result(step) {
+                None => return Err(EngineError::Params(format!("step `{step}` is not solved"))),
+                Some((_, false)) => return Err(EngineError::Params(format!("the model changed since step `{step}` was solved: solve it again"))),
+                Some((r, true)) if !matches!(r.kind(), Kind::Static(_)) => {
+                    return Err(EngineError::Params(format!("step `{step}` is not a static step solved on a mesh")));
+                }
+                Some(_) => {}
+            }
+        }
+        named
+    };
+    if steps.is_empty() {
+        return Err(EngineError::Params("no static step has a current result".into()));
+    }
+    // One list of sets for every step, so that a case where a set carries nothing still has its row.
+    let sets = if p.get("sets").and_then(Value::as_array).is_some_and(|a| !a.is_empty()) {
+        reaction_sets(s, &steps[0], p)?
+    } else {
+        let mut all = std::collections::BTreeSet::new();
+        for step in &steps {
+            all.extend(reaction_sets(s, step, &json!({}))?);
+        }
+        all.into_iter().collect()
+    };
+    if sets.len().saturating_mul(steps.len()) > MAX_REACTION_ROWS {
+        return Err(EngineError::Params(format!("more than {MAX_REACTION_ROWS} rows: name fewer `steps` or `sets`")));
+    }
+    const PARTS: [(&str, &str, usize); 6] =
+        [("fx", "force", 0), ("fy", "force", 1), ("fz", "force", 2), ("mx", "moment", 0), ("my", "moment", 1), ("mz", "moment", 2)];
+    let mut rows = Vec::new();
+    let mut elsewhere = Vec::new();
+    let mut extremes: std::collections::BTreeMap<String, serde_json::Map<String, Value>> = std::collections::BTreeMap::new();
+    for step in &steps {
+        fieldcraft_model::progress::check()?;
+        let mut params = json!({"step": step, "sets": sets});
+        if let Some(about) = p.get("about").filter(|a| !a.is_null()) {
+            params["about"] = about.clone();
+        }
+        let r = if sets.is_empty() { json!({}) } else { reactions(s, &params)? };
+        if ["reference_points", "ground"].iter().any(|k| r[*k].as_array().is_some_and(|a| !a.is_empty())) {
+            elsewhere.push(format!("`{step}`"));
+        }
+        for row in r["sets"].as_array().into_iter().flatten() {
+            let Some(set) = row["set"].as_str() else { continue };
+            let vector = |key: &str| -> [f64; 3] { serde_json::from_value(row[key].clone()).unwrap_or([f64::NAN; 3]) };
+            let reached = extremes.entry(set.to_string()).or_default();
+            let mut note = |key: &str, end: &str, v: f64, better: fn(f64, f64) -> bool| {
+                let slot = reached.entry(key.to_string()).or_insert_with(|| json!({}));
+                if v.is_finite() && slot[end]["value"].as_f64().is_none_or(|best| better(v, best)) {
+                    slot[end] = json!({"value": v, "step": step});
+                }
+            };
+            for (key, of, k) in PARTS {
+                let v = vector(of).get(k).copied().unwrap_or(f64::NAN);
+                note(key, "min", v, |a, b| a < b);
+                note(key, "max", v, |a, b| a > b);
+            }
+            for key in ["force", "moment"] {
+                note(key, "max", crate::results::magnitude(vector(key)), |a, b| a > b);
+            }
+            rows.push(json!({"step": step, "set": set, "force": row["force"], "moment": row["moment"]}));
+        }
+    }
+    if sets.is_empty() {
+        warnings.push("the steps hold no set: name the `sets` to sum over".into());
+    }
+    if !elsewhere.is_empty() {
+        warnings.push(format!(
+            "{} also held at reference points or by springs to the ground, which belong to no set and are not in this table (results.reactions lists them): {}",
+            if elsewhere.len() == 1 { "one step is" } else { "some steps are" },
+            elsewhere.join(", ")
+        ));
+    }
+    let extremes: Vec<Value> = sets
+        .iter()
+        .filter_map(|name| {
+            let mut row = extremes.remove(name)?;
+            row.insert("set".into(), json!(name));
+            Some(Value::Object(row))
+        })
+        .collect();
+    let about = p.get("about").filter(|a| !a.is_null()).cloned().unwrap_or(json!([0.0, 0.0, 0.0]));
+    Ok(json!({"about": about, "steps": steps, "rows": rows, "extremes": extremes, "warnings": warnings}))
 }
 
 /// [`reactions`] of a grid solve, which keeps the force of every supported face and no
@@ -2139,6 +2259,51 @@ mod tests {
 
     fn temp_csv(tag: &str) -> String {
         std::env::temp_dir().join(format!("fieldcraft-csv-{tag}-{}.csv", std::process::id())).to_string_lossy().into_owned()
+    }
+
+    /// The cantilever pushed down with 1 N, up with 2 N and along with 3 N: the root's force in every
+    /// step, the least and the most of each part and the step that gives it, in the display units.
+    #[test]
+    fn reactions_of_every_step_in_one_table() {
+        let mut s = Session::default();
+        crate::cmd::solve::tests::cantilever(&mut s);
+        for (name, v) in [("up", [0, 0, 2]), ("along", [3, 0, 0])] {
+            s.execute("model.load.create", &json!({"name": name, "type": "force", "target": {"set": "tip"}, "vector": v})).unwrap();
+            s.execute(
+                "model.step.create",
+                &json!({"name": name, "procedure": {"type": "static"}, "boundary_conditions": ["clamp"], "loads": [name]}),
+            )
+            .unwrap();
+        }
+        assert!(s.execute("results.reactions.steps", &json!({})).is_err());
+        for step in ["Bend", "up"] {
+            s.execute("solve.static", &json!({"step": step})).unwrap();
+        }
+        // An unsolved step is left out, and refused when named.
+        assert_eq!(s.execute("results.reactions.steps", &json!({})).unwrap()["steps"], json!(["Bend", "up"]));
+        assert!(s.execute("results.reactions.steps", &json!({"steps": ["along"]})).is_err());
+        s.execute("solve.static", &json!({"step": "along"})).unwrap();
+        let r = s.execute("results.reactions.steps", &json!({"sets": ["root"]})).unwrap();
+        assert_eq!(r["rows"].as_array().unwrap().len(), 3, "{r}");
+        let e = &r["extremes"][0];
+        let is =
+            |v: &Value, want: f64, step: &str| assert!((v["value"].as_f64().unwrap() - want).abs() < 1e-9 && v["step"] == step, "{want} {step}: {r}");
+        is(&e["fz"]["min"], -2.0, "up");
+        is(&e["fz"]["max"], 1.0, "Bend");
+        is(&e["fx"]["min"], -3.0, "along");
+        is(&e["force"]["max"], 3.0, "along");
+        // The same row as the step's own.
+        let own = s.execute("results.reactions", &json!({"step": "up", "sets": ["root"], "about": [1, 2, 3]})).unwrap();
+        let all = s.execute("results.reactions.steps", &json!({"sets": ["root"], "about": [1, 2, 3]})).unwrap();
+        assert_eq!((&own["sets"][0]["force"], &own["sets"][0]["moment"]), (&all["rows"][1]["force"], &all["rows"][1]["moment"]));
+        assert_eq!((&own["about"], &all["about"]), (&json!([1.0, 2.0, 3.0]), &json!([1.0, 2.0, 3.0])));
+        // A changed model leaves nothing to compare.
+        s.execute("model.load.edit", &json!({"name": "up", "type": "force", "target": {"set": "tip"}, "vector": [0, 0, 4]})).unwrap();
+        let r = s.execute("results.reactions.steps", &json!({})).unwrap();
+        assert!(r["steps"] == json!(["Bend", "along"]) && r["warnings"][0].as_str().unwrap().contains("`up`"), "{r}");
+        for bad in [json!({"steps": ["up"]}), json!({"steps": ["Modes"]}), json!({"steps": 3}), json!({"sets": ["nope"]}), json!({"about": [1]})] {
+            assert!(s.execute("results.reactions.steps", &bad).is_err(), "{bad}");
+        }
     }
 
     /// `results.export.csv` writes what results.reactions and solve.probe reply, bit for bit
