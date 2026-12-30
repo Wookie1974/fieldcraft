@@ -51,7 +51,6 @@ What slowed a user down or could mislead, the most important first:
 
 Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not offered yet.
 
-<<<<<<< worked-examples/gaps.md
 **From the bolted joint (nonlinear)**, the most important first. The [hanger](job-bolt/README.md) could not be done on develop at all.
 
 | | Gap | Covered by |
@@ -61,7 +60,7 @@ Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not
 | 3 | Tighten a bolt to a force. Today: cool the shank with a made-up expansion and correct until the force fits | #882, PR 1736 (from another contributor, not tried) |
 | 4 | A step says nothing when a tightening load was left out, when a joint has slipped, or when parts pass through each other | #2274 |
 | 5 | The largest stress shown lies above what the material can carry (1,207 MPa at a yield stress of 900) | PR 2225 |
-=======
+
 From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in hex?"): 12 of 20 all hex with our open PRs, 10 on develop.
 
 | | Gap | Covered by |
@@ -70,7 +69,6 @@ From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in 
 | 2 | A detail round the one direction does too: a filleted solid shaft at order 2 (no 15-node wedge), countersunk holes (2 of 20) | #2265 (filed); the message now says the way round (PR 2219, second commit) |
 | 3 | A keyed shaft and a spoked pulley fail on develop (the pulley after 21 minutes) | PR 2092 |
 | 4 | No body is mixed hex and tets: a part is all one or the other | no issue |
->>>>>>> /tmp/claude-1000/gt.md
 
 From the channel job (shells):
 
