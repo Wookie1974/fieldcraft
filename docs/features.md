@@ -6,7 +6,7 @@ Every entry is a toolbar button. **Ready** entries run their command; **coming s
 shown greyed with the roadmap milestone that brings them (ROADMAP.md). Scripts, the command line,
 the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 
-136 ready, 46 coming soon.
+137 ready, 46 coming soon.
 
 ## Geometry
 
@@ -73,7 +73,8 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Improve | Layers — Boundary padding and layers through thin walls | coming soon (M6) |  |
 | Edit | Node — Add a node | ready | `mesh.node.add`, `mesh.node.remove` |
 | Edit | Straight Member — Mesh a straight member between two nodes | ready | `mesh.member.create`, `mesh.member.array`, `mesh.member.subdivide`, `mesh.member.extrude` |
-| Edit | Element — Add an element on existing nodes | ready | `mesh.element.add`, `mesh.element.remove`, `mesh.clear` |
+| Edit | Clear Mesh — Remove the meshes of chosen bodies (their elements and the nodes only they use), to mesh them again or leave them out; sets that named them are reported | ready | `mesh.clear` |
+| Edit | Element — Add an element on existing nodes | ready | `mesh.element.add`, `mesh.element.remove` |
 | Edit | Mirror Mesh — Mirror a body's mesh across a plane, joined on the plane (mesh half a symmetric part) | ready | `mesh.mirror` |
 | Edit | Merge Nodes — Merge coincident nodes, keeping sets, loads and boundary conditions on the survivors; check for duplicates and cracks, renumber | ready | `mesh.node.merge`, `mesh.renumber` |
 | Edit | Remesh Region — Remesh a region in place; split and collapse elements | coming soon (M6) |  |
