@@ -261,6 +261,68 @@ impl Model {
         self.analyze().1
     }
 
+    /// Each material strains from its own stress-free temperature, so two that differ strain against
+    /// each other at any one temperature, room temperature too: the first two such materials that one
+    /// step warms, if any. Where every node starts at a given temperature, in the steps that take one,
+    /// that takes the materials' place.
+    fn reference_temperatures(&self, resolved: &Resolved, shown: &crate::units::DisplaySystem) -> Option<String> {
+        let started = self
+            .nodes
+            .keys()
+            .all(|n| self.initial_fields.values().any(|f| matches!(f, crate::InitialField::Temperature { values, .. } if values.contains_key(n))));
+        self.steps.iter().find_map(|s| {
+            // What the step strains with its temperatures: shells and beams never, trusses not in
+            // explicit dynamics.
+            let explicit = matches!(s.procedure, Procedure::ExplicitDynamic(_));
+            let heats = || {
+                s.boundary_conditions.iter().any(|b| self.boundary_conditions.get(b).is_some_and(BoundaryCondition::is_thermal))
+                    || s.loads.iter().any(|l| self.loads.get(l).is_some_and(Load::is_thermal))
+            };
+            let whole = match s.procedure {
+                Procedure::CoupledTemperatureDisplacement {} => true,
+                Procedure::NonlinearStatic(_) => heats(),
+                Procedure::Static {} | Procedure::Buckle { .. } | Procedure::ExplicitDynamic(_) => false,
+                _ => return None,
+            };
+            if started && crate::initial::acts_in(&s.procedure) {
+                return None;
+            }
+            let warmed: BTreeSet<u32> = s
+                .loads
+                .iter()
+                .filter_map(|l| self.loads.get(l).and_then(crate::loads::NodalTemperature::of)?.ok())
+                .flat_map(|(target, _)| resolved.target_nodes(target).iter().copied())
+                .collect();
+            if !whole && warmed.is_empty() {
+                return None;
+            }
+            let strained = |section: &crate::Section| {
+                (section.kind.is_continuum() || (!explicit && matches!(section.kind, SectionKind::Rod { .. })))
+                    && resolved.sets.get(&section.set).is_some_and(|r| {
+                        let mut elements = r.elements.iter().filter_map(|e| self.elements.get(e));
+                        if whole { elements.next().is_some() } else { elements.any(|e| e.nodes.iter().any(|n| warmed.contains(n))) }
+                    })
+            };
+            let materials: BTreeSet<&str> = self.sections.values().filter(|x| strained(x)).map(|x| x.material.as_str()).collect();
+            let expands = |t: &crate::Thermal| t.expansion.is_some_and(|a| a.axes().iter().any(|v| *v != 0.0));
+            let mut free = materials
+                .into_iter()
+                .filter_map(|m| self.materials.get(m).and_then(|x| x.thermal).filter(expands).map(|t| (m, t.reference_temperature)));
+            let first = free.next()?;
+            let differs = |a: f64, b: f64| (a - b).abs() > 1e-9 * a.abs().max(b.abs()); // unit-factors: round-off of a temperature
+            let other = free.find(|(_, t)| differs(*t, first.1))?;
+            let named = |(m, t): (&str, f64)| {
+                let t = crate::units::Quantity::Temperature.format(t, shown).unwrap_or_else(|_| format!("{} K", crate::units::format_number(t)));
+                format!("`{m}` ({t})")
+            };
+            Some(format!(
+                "{} and {} have different reference temperatures, so they strain against each other even when the whole part is at one temperature. Give them the same one, unless they were joined free of stress at different temperatures (left out it is 0 °C; the material library sets 20 °C)",
+                named(first),
+                named(other)
+            ))
+        })
+    }
+
     /// The static steps (static, nonlinear static, buckling) that activate none of the model's
     /// boundary conditions and loads although it has some: such a step holds and loads nothing,
     /// so it cannot be solved. A frequency step may be free-free; a dynamic one may fly free.
@@ -646,6 +708,7 @@ impl Model {
                 }
             }
         }
+        d.warning_if("materials", self.reference_temperatures(&resolved, &shown));
 
         // Initial fields: one value per node, at nodes the mesh has.
         if let Err(e) = self.initial_state() {
