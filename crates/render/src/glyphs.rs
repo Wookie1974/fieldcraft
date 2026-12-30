@@ -384,6 +384,42 @@ pub struct Glyphs {
 }
 
 /// Every element of a long list, strided down to about [`MAX_SCAN`] of them.
+/// The faces of `main` that `secondary` lies on: a main face is kept when some secondary face is
+/// within the two faces' sizes of it (centre to centre, each size the farthest corner from its
+/// centre). Without secondary faces, all of `main`.
+fn beside(model: &Model, main: Vec<(Face, Vec3)>, secondary: &[(Face, Vec3)]) -> Vec<(Face, Vec3)> {
+    let size = |f: &Face, c: Vec3| f.corners.iter().take(f.count).filter_map(|&n| xyz(model, n)).map(|p| p.dist(c)).fold(0.0_f64, f64::max);
+    let others: Vec<(Vec3, f64)> = secondary.iter().map(|(f, c)| (*c, size(f, *c))).collect();
+    let Some(widest) = others.iter().map(|o| o.1).reduce(f64::max).filter(|w| w.is_finite() && *w > 0.0) else { return main };
+    // A grid of the secondary centres, cells as wide as the widest secondary face, so each main
+    // face looks at the cells around it only.
+    let cell = 2.0 * widest;
+    let key = |p: Vec3| [(p.x / cell).floor() as i64, (p.y / cell).floor() as i64, (p.z / cell).floor() as i64];
+    let mut grid: std::collections::BTreeMap<[i64; 3], Vec<usize>> = std::collections::BTreeMap::new();
+    for (i, (c, _)) in others.iter().enumerate() {
+        grid.entry(key(*c)).or_default().push(i);
+    }
+    main.into_iter()
+        .filter(|(f, c)| {
+            let r = size(f, *c);
+            let near = |(o, ro): &(Vec3, f64)| o.dist(*c) <= r + ro;
+            let reach = ((r + widest) / cell).ceil();
+            // A main face far wider than the secondary's: look at every secondary face instead.
+            if !(reach.is_finite() && (2.0 * reach + 1.0).powi(3) < others.len() as f64) {
+                return others.iter().any(near);
+            }
+            let reach = reach as i64;
+            let k = key(*c);
+            (-reach..=reach).any(|dx| {
+                (-reach..=reach).any(|dy| {
+                    (-reach..=reach)
+                        .any(|dz| grid.get(&[k[0] + dx, k[1] + dy, k[2] + dz]).is_some_and(|ids| ids.iter().filter_map(|&i| others.get(i)).any(near)))
+                })
+            })
+        })
+        .collect()
+}
+
 fn scan<T>(items: &[T]) -> impl Iterator<Item = &T> {
     items.iter().step_by(items.len().div_ceil(MAX_SCAN).max(1))
 }
@@ -829,13 +865,24 @@ impl Builder<'_> {
             };
             (Definition::Contact, name, sets)
         });
-        let ties = model.ties().iter().map(|(name, t)| (Definition::Tie, name, vec![t.main.clone(), t.secondary.clone()]));
-        for (def, name, sets) in contacts.chain(ties).collect::<Vec<_>>() {
+        for (def, name, sets) in contacts.collect::<Vec<_>>() {
             let owner = self.owner(def, name);
             for set in sets {
                 let (faces, total) = self.faces(&set);
                 self.group(owner, Shape::Surface, Vec::new(), faces, total, 2.5);
             }
+        }
+        // A tie's main surface is often a whole face that the secondary meets in part (a tube on a
+        // plate): its squares go only where the secondary surface lies, which is where it ties.
+        for (name, t) in model.ties().iter().map(|(n, t)| (n.clone(), t.clone())).collect::<Vec<_>>() {
+            let owner = self.owner(Definition::Tie, &name);
+            let (secondary, secondary_total) = self.faces(&t.secondary);
+            let (main, main_total) = self.faces(&t.main);
+            let found = main.len();
+            let main = beside(model, main, &secondary);
+            let total = (main_total * main.len()).checked_div(found).unwrap_or(0);
+            self.group(owner, Shape::Surface, Vec::new(), main, total, 2.5);
+            self.group(owner, Shape::Surface, Vec::new(), secondary, secondary_total, 2.5);
         }
     }
 
@@ -1876,6 +1923,22 @@ mod tests {
         let pointing = (end - back).normalized().unwrap();
         let want = Vec3::X.cross(end - c).normalized().unwrap();
         assert!(pointing.dist(want) < 1e-9, "{pointing:?} vs {want:?}");
+    }
+
+    /// A tie's main surface shows its squares only where the secondary surface lies on it: here
+    /// beside the first element's top, not along the whole bar.
+    #[test]
+    fn a_tie_marks_its_main_surface_where_the_secondary_lies() {
+        let mut m = bar(4);
+        let top = |e: u32| ElementFace { element: e, face: 2 };
+        m.add_set("bar_top", Set { faces: (1..=4).map(top).collect(), ..Set::default() }).unwrap();
+        m.add_set("patch", Set { faces: vec![top(1)], ..Set::default() }).unwrap();
+        m.add_tie("glue", fieldcraft_model::Tie::new("bar_top", "patch")).unwrap();
+        let s = drawn(&Glyphs::from_model(&m), &m, GlyphShow::ALL);
+        // A square on the patch, and on the main faces of the first two elements (the second is
+        // within the two faces' sizes); none on the third and fourth.
+        assert_eq!(s.lines.len(), 3 * 4, "{:?}", s.lines.iter().map(|l| l.a).collect::<Vec<_>>());
+        assert!(s.lines.iter().all(|l| l.a.x <= 2.0 + 1e-9 && l.b.x <= 2.0 + 1e-9));
     }
 
     #[test]
