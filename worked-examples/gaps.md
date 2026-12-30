@@ -56,6 +56,8 @@ What slowed a user down or could mislead, the most important first:
 | 4 | Save Image draws a contour without its colour scale | #935, PR 1675 |
 | 5 | A tie's symbols cover its whole main face, not the part the other body touches | no issue |
 | 6 | Find Bonds finds touching parts, but bonds work only in the grid solve; for a mesh, Partitioned Mesh ties or merges the parts itself | no issue |
+| 7 | A small gap or overlap between two parts that should touch cannot be closed in FieldCraft; the parts go back to CAD. Tet Mesh bridges such a gap or overlap without a word at some element sizes and not at others | Fit Bodies prototype on the fork branch `claude/cleanup-census` (round 38); the silent bridging has no issue yet |
+| 8 | A duplicate body (the same part twice in the file) solves without a word, the part counted twice | #1656 finds it (as an overlap the size of the part) |
 
 Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not offered yet.
 

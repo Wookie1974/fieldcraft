@@ -95,16 +95,42 @@ connected to nothing that is held, makes the solve stop with "the stiffness is s
 | Clip floating 1 mm inside a housing | "body `Clip` (18 elements) is not connected to any active boundary condition … or leave it out of the analysis: mesh.clear {"bodies":["Clip"]}, then take it out of the sets that name it" | #1656 |
 | Bolts with washers, a flange pair, a shaft in its hub, a bracket on a plate | nothing: every part joins and the reactions balance | today |
 
+**A second census** (round 38, twelve assemblies taken through STEP, meshed with **Tet Mesh**, the plate held, a push on top):
+
+| Assembly | Develop today | With our open work | Fixed in FieldCraft? |
+|---|---|---|---|
+| Block exactly on a plate (the control) | meshes, solves | the same | nothing to fix |
+| Block 0.2 mm into the plate | nothing said; at 4 mm elements the mesher snaps the faces together, at 3 mm the solve is refused ("singular") | Check Geometry: interference, 240 mm³ | **Fit Bodies** cuts the overlap out of the block: −240 mm³ |
+| Block 0.1 mm above the plate | the same as above | **not found** (the check misses it: #2028) | **Fit Bodies** moves the block's bottom down 0.1 mm: +120 mm³ |
+| The plate in the file twice | nothing said, and it **solves**: the plate counts twice | interference, 60,000 mm³ (the whole plate) | **Leave Out** the copy (Fit Bodies refuses and says so) |
+| Bolt loose in its hole, washer 0.05 mm off the plate | the solve stops with a node number | the model check names the washer and the bolt | Fit Bodies closes the washer's gap (+8 mm³); the bolt needs contact or a tie |
+| Block with 0.5 mm fillets | 4 short edges, 2 sliver faces | the same | Absorb Faces; #1903's remove for fillets |
+| Three letters engraved 0.3 mm deep | 57 findings, unnamed | **Find Small Details**: three engravings | **Remove Details** fills them |
+| 0.05 mm sliver step on the block's side | 2 short edges, a small face | a step | Absorb Faces |
+| Dowel pin modelled inside the block | the solve stops with a node number | interference 565 mm³ (the whole pin); the pin is named as loose | Fit Bodies cuts the hole into the block; then tie the pin |
+| 0.5 mm speck floating beside the parts | the solve stops with a node number | the model check names `Speck` | **Leave Out** |
+| Shaft 0.02 mm larger than its bore | nothing said | interference 12.6 mm³ | Fit Bodies opens the bore; for a press fit that matters, contact with interference (#1780, from another contributor) |
+| One block into the plate, one above | nothing said | the overlap found, the gap not | Fit Bodies on each |
+
 **What to do.**
 - **An overlap** that is a press fit: model the parts at their nominal size only if the fit does not matter for your
   answer; otherwise take the overlap out of one part and use contact.
-- **A gap** that should be closed (a weld): close it in the CAD, or accept the tie and say so in the report. A gap that
+- **A gap or an overlap that should not be there** (a modelling slip): **Fit Bodies** (fork prototype, Geometry › *Clean up*;
+  `geometry.bodies.fit {"body": "Block", "to": "Base"}`) makes the first part touch the second on the B-rep: the faces
+  facing the other part across a small gap are moved onto it, an overlap is cut out. Tick *Preview only* first: the
+  reply names each face, its gap and the volume change, and changes nothing. Undo takes it back. On the plate and block,
+  held at the plate's ends and pushed on top (tet10 at three element sizes), the fitted models move at the block's top
+  within 0.2 % of the block that touches from the start, and their stresses away from the joint differ from it by no
+  more than the control's own scatter between the three meshes (2 to 5 %).
+- **A gap** that should be closed (a weld): close it in the CAD, with Fit Bodies, or accept the tie and say so in the report. A gap that
   should stay open: take those faces out of the tie (**Edit Tie**) and add contact.
 - **A loose part**: tie it, hold it, or leave it out. To leave it out, clear its mesh (**Clear Mesh**: type it in *Search commands*, Ctrl+K, and pick the body; with PR 2236 it is a button in the Mesh tab's *Edit* group),
   then take it out of every set that names it (**Edit Set**, or the set's row in the Browser). If it was alone in a set, delete the set and its section. Then the check
   is clean and the solve runs. (On #1516 we have proposed one action, *Leave Out of Analysis*, that does all of this in one step.)
 
-**FieldCraft today:** without #1656 and #2050 none of these is said before the solve: an overlap and a gap mesh and
+**FieldCraft today:** **Tet Mesh** joins bodies whose faces lie within twice its tessellation tolerance (a thousandth of
+the bodies' size), so whether a 0.1 mm gap or a 0.2 mm overlap is bridged depends on the element size, and when it is,
+nothing is said (no issue yet). Without #1656 and #2050 none of these is said before the solve: an overlap and a gap mesh and
 solve silently, and a loose part stops the solve with a node number. A 0.025 mm press fit also read as 0.11 mm until
 #2050's latest change.
 
