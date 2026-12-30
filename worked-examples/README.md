@@ -19,6 +19,11 @@ them first, and go through them at the end of each example. The bolted bracket a
 details, find overlaps, gaps and loose parts, choose bricks, tetrahedra or shells, the element order, fillets and holes,
 and the mesh quality. With the parts and numbers from our meshing rounds.
 
+## A two-day course
+
+[FieldCraft in two days](course/README.md): eight sessions for engineers who are new to the program. What each teaches, one exercise, the number that must come out, and one result that looks finished and is wrong.
+It uses the examples on this page, and marks what works only with our open pull requests.
+
 ## Ten whole jobs
 
 [Welded lifting bracket](job-bracket/README.md): one job as a client would get it. Three load cases, strength, deflection
@@ -68,6 +73,7 @@ with our open PRs it does. With five results that look finished but are not.
   says how to make the file, what to click and which values to find.
   Any other script saves its model too: run it with `SAVE=name.fieldcraft`. A script that solves several
   models keeps the last one.
+- **To read a value, click the point in the solved picture.** The form *Probe* does the same for typed coordinates, but its answer can be squeezed to one line by the *Results* panel.
 - `steps.json` in a folder is the same model as a script: `fieldcraft-cli run steps.json --results`.
   `steps.py` turns it into the numbered steps.
 

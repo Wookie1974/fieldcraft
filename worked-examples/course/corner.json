@@ -1,0 +1,259 @@
+[
+ {
+  "command": "model.units",
+  "params": {
+   "system": "mm-t-s-N-MPa"
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Bracket",
+   "kind": "quad8",
+   "corners": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     40,
+     0,
+     0
+    ],
+    [
+     40,
+     40,
+     0
+    ],
+    [
+     0,
+     40,
+     0
+    ]
+   ],
+   "divisions": [
+    2,
+    2
+   ]
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Bracket",
+   "kind": "quad8",
+   "corners": [
+    [
+     40,
+     0,
+     0
+    ],
+    [
+     100,
+     0,
+     0
+    ],
+    [
+     100,
+     40,
+     0
+    ],
+    [
+     40,
+     40,
+     0
+    ]
+   ],
+   "divisions": [
+    3,
+    2
+   ],
+   "edges": [
+    {
+     "corners": [
+      2,
+      3
+     ],
+     "name": "arm"
+    }
+   ]
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Bracket",
+   "kind": "quad8",
+   "corners": [
+    [
+     0,
+     40,
+     0
+    ],
+    [
+     40,
+     40,
+     0
+    ],
+    [
+     40,
+     100,
+     0
+    ],
+    [
+     0,
+     100,
+     0
+    ]
+   ],
+   "divisions": [
+    2,
+    3
+   ],
+   "edges": [
+    {
+     "corners": [
+      3,
+      4
+     ],
+     "name": "top"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "all",
+   "geometry": [
+    {
+     "body": "Bracket"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "top",
+   "geometry": [
+    {
+     "body": "Bracket",
+     "edge": "top"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "arm",
+   "geometry": [
+    {
+     "body": "Bracket",
+     "edge": "arm"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.material.create",
+  "params": {
+   "name": "Steel",
+   "elastic": {
+    "type": "isotropic",
+    "young": 210000,
+    "poisson": 0.3
+   }
+  }
+ },
+ {
+  "command": "model.section.create",
+  "params": {
+   "name": "sheet",
+   "set": "all",
+   "material": "Steel",
+   "kind": {
+    "type": "plane_stress",
+    "thickness": 10
+   }
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "fix",
+   "type": "fixed",
+   "target": {
+    "set": "top"
+   }
+  }
+ },
+ {
+  "command": "model.load.create",
+  "params": {
+   "name": "push",
+   "type": "traction",
+   "set": "arm",
+   "vector": [
+    0,
+    -2.5,
+    0
+   ]
+  }
+ },
+ {
+  "command": "model.step.create",
+  "params": {
+   "name": "Push",
+   "procedure": {
+    "type": "static"
+   },
+   "boundary_conditions": [
+    "fix"
+   ],
+   "loads": [
+    "push"
+   ]
+  }
+ },
+ {
+  "command": "solve.static",
+  "params": {
+   "step": "Push"
+  }
+ },
+ {
+  "command": "results.reactions",
+  "params": {
+   "step": "Push",
+   "sets": [
+    "top"
+   ]
+  }
+ },
+ {
+  "command": "solve.probe",
+  "params": {
+   "step": "Push",
+   "at": [
+    [
+     40,
+     40,
+     0
+    ],
+    [
+     30,
+     40,
+     0
+    ],
+    [
+     100,
+     0,
+     0
+    ]
+   ]
+  }
+ }
+]

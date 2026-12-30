@@ -102,7 +102,7 @@ The most important first.
 | | What happens | Covered by |
 |---|---|---|
 | 1 | **Small details of a STEP file cannot be removed.** Propose Defeaturing finds nothing without a feature tree; only Absorb Faces (for meshing only) helps | #1903, our drafts PR 1914, 1933, 1936, 1949 |
-| 2 | **A finer brick mesh is refused by the solver's memory limit**: the 2.5 mm mesh needs 1.45 billion factor entries, 3.6 times the default. Both meshes here were solved with *Max factor entries* raised to 1.2 billion, under Advanced, which a user does not know to look for | #883, #411; the meshing guide's size section |
+| 2 | **A finer brick mesh is refused by the solver's memory limit**: the 2.5 mm mesh needs 1.45 billion factor entries, 3.6 times the default. The 5 mm mesh solves with the default (108 million); for the 3.5 mm mesh *Max factor entries* was raised to 1.2 billion, under Advanced, which a user does not know to look for | #883, #411; the meshing guide's size section |
 | 3 | **Absorb Faces from the check says "run geometry.check first"** after a check at a finer size that found nothing. The check *was* run; it just found nothing to absorb | no issue |
 | 4 | **The report picture has no colour scale**: Save Image draws the contour without its legend | #935, PR 1675 |
 | 5 | **The tie's symbols cover the whole top of the plate**, not the 900 mm² the tube stands on. It looks as if the whole plate were glued to something | no issue |
