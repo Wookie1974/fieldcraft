@@ -3761,6 +3761,12 @@ pub const CUTS_SUGGEST: &[Field] = &[
 pub const CUTS_ACCEPT: &[Field] = &[references("datums", "Datum planes", C::DatumPlane)
     .help("The planes to cut by, in turn; every datum plane named Cut-<n> when empty.")
     .hint("every Cut-<n> datum plane")];
+pub const HEX_WALL: &[Field] = &[
+    reference("body", "Body", C::Body).help("The thin-walled body; the design's only body when empty.").hint("the design's only body"),
+    num("size", "Size", D::Length).help("Element size along the wall; the global size when empty.").hint("the global size"),
+    int("layers", "Layers through the wall", 1, 64).help("Elements through the wall's thickness.").def("2"),
+    int("order", "Order", 1, 2).help("1: linear hex8. 2: quadratic hex20, every edge's middle node on its face.").def("1").hint("1: hex8, 2: hex20"),
+];
 pub const FACES_MERGE: &[Field] = &[
     NAME,
     face_rows("faces", "Faces")

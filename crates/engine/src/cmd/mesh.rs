@@ -1218,7 +1218,7 @@ fn element_selection(p: &Value) -> Result<Option<Vec<u32>>> {
     }
 }
 
-fn quality_report(s: &mut Session, p: &Value) -> Result<Value> {
+pub(super) fn quality_report(s: &mut Session, p: &Value) -> Result<Value> {
     let bins = bins_param(p)?;
     let selection = element_selection(p)?;
     let r: QualityReport = quality::quality_report(&s.model, selection.as_deref(), bins)?;
