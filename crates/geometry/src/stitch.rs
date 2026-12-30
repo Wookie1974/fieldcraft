@@ -7,8 +7,10 @@
 //! gaps when they are under a tolerance:
 //! 1. **Vertices.** Points on open edges closer than the tolerance become one point (the first in
 //!    index order), and triangles that collapse go.
-//! 2. **T-junctions.** A point on an open edge that lies within the tolerance of the inside of
-//!    another open edge splits that edge's triangle in two through it.
+//! 2. **T-junctions.** A point that lies within the tolerance of the inside of an open edge
+//!    splits that edge's triangle in two through it: a point of another open edge, or a point
+//!    inside an edge that two faces already share (where a third face meets them along its own,
+//!    coarser edge: a midsurface's rib on its plate).
 //!
 //! Only open edges are touched, so a surface without gaps is unchanged; tags stay with the
 //! triangles (a split triangle's two halves keep its tag). The result is deterministic: no
@@ -142,10 +144,15 @@ pub fn stitch(mesh: &SurfaceMesh, tolerance: f64) -> Result<(SurfaceMesh, Stitch
     let mut k = keep.iter();
     out.tri_face.retain(|_| k.next().copied().unwrap_or(false));
     report.removed = before - out.triangles.len();
-    // 2. T-junctions: an open point on the inside of another open edge splits its triangle.
+    // 2. T-junctions: a point on the inside of an open edge splits its triangle. The points are
+    // every surface point: an open edge can run along an edge two other faces share, whose inner
+    // points are on no open edge.
     for _ in 0..MAX_PASSES {
         let open = open_edges(&out.triangles);
-        let mut points: Vec<u32> = open.iter().flat_map(|((a, b), _, _)| [*a, *b]).collect();
+        if open.is_empty() {
+            break;
+        }
+        let mut points: Vec<u32> = out.triangles.iter().flatten().copied().collect();
         points.sort_unstable();
         points.dedup();
         // The open points in a grid with cells as large as the open edges are long on average
@@ -281,6 +288,32 @@ mod tests {
         assert_eq!((r.open_after, r.split), (0, 1), "{r:?}");
         assert_eq!(m.tri_face.iter().filter(|&&f| f == 1).count(), 3, "the top's triangle split in two");
         assert!((m.enclosed_volume() - 1.0).abs() < 1e-12);
+    }
+
+    /// A rib on a plate whose two halves share their edge in two pieces, the rib's own edge in one
+    /// (#2193): the rib's edge is split at the shared edge's middle point, so all three faces
+    /// share both pieces.
+    #[test]
+    fn an_open_edge_along_a_shared_edge_is_split_at_its_points() {
+        let mut m = SurfaceMesh::default();
+        // 0, 1, 2: the junction's ends and middle; 3, 4 one half's far side, 5, 6 the other's, 7, 8 the rib's top.
+        m.positions = vec![
+            [1., 0., 0.],
+            [1., 0., 1.],
+            [1., 0., 0.5],
+            [0., 0., 0.],
+            [0., 0., 1.],
+            [2., 0., 0.],
+            [2., 0., 1.],
+            [1., 1., 0.],
+            [1., 1., 1.],
+        ];
+        m.triangles = vec![[3, 0, 2], [3, 2, 4], [4, 2, 1], [0, 5, 2], [2, 5, 6], [2, 6, 1], [0, 1, 8], [0, 8, 7]];
+        m.tri_face = vec![0, 0, 0, 1, 1, 1, 2, 2];
+        let (out, r) = stitch(&m, 1e-6).unwrap();
+        assert_eq!(r.split, 1, "{r:?}");
+        let three = |a: u32, b: u32| out.triangles.iter().filter(|t| (0..3).any(|k| [t[k], t[(k + 1) % 3]] == [a, b] || [t[k], t[(k + 1) % 3]] == [b, a])).count();
+        assert_eq!((three(0, 2), three(2, 1)), (3, 3), "{:?}", out.triangles);
     }
 
     #[test]

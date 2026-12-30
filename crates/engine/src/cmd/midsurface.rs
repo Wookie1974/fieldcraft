@@ -1046,6 +1046,24 @@ mod shell_round {
                         let hi = [0, 1, 2].map(|k| pts.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max));
                         eprintln!("  sheet face {}: {lo:.2?} .. {hi:.2?}", face.name);
                     }
+                    let (st, rep) = fieldcraft_geometry::stitch::stitch(&mesh, 0.05).unwrap();
+                    let mut sides: std::collections::BTreeMap<(u32, u32), usize> = std::collections::BTreeMap::new();
+                    for t in &st.triangles {
+                        for k in 0..3 {
+                            let (a, b) = (t[k], t[(k + 1) % 3]);
+                            *sides.entry((a.min(b), a.max(b))).or_default() += 1;
+                        }
+                    }
+                    let mut hist: std::collections::BTreeMap<usize, usize> = std::collections::BTreeMap::new();
+                    for c in sides.values() {
+                        *hist.entry(*c).or_default() += 1;
+                    }
+                    eprintln!("  weld {} stitch {rep:?}; triangles per edge {hist:?}", mesh.weld_distance);
+                    for (i, q) in mesh.positions.iter().enumerate() {
+                        if (q[0] - 51.5).abs() < 0.1 && (q[1] - 1.5).abs() < 0.1 && q[2].abs() < 0.1 {
+                            eprintln!("    point {i}: {q:?}");
+                        }
+                    }
                     let open: Vec<String> = mesh.edges.iter().zip(&mesh.edge_faces).filter(|(_, f)| f.len() == 1).map(|(e, f)| format!("{}:{:.1?}-{:.1?}", f[0], e.first().unwrap(), e.last().unwrap())).collect();
                     eprintln!("  open edges: {open:?}");
                 }
