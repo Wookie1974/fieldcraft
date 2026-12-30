@@ -261,7 +261,7 @@ A nonlinear step that ends without an error has found a balance. That is all it 
 | 5 | **Is the stress possible?** Past yield, read the plastic strain. The stress shown at the nodes is extrapolated | largest plastic strain; compare the stress with the material's curve | 305 MPa in a steel that cannot carry more than 250 |
 | 6 | **Why did it stop?** "Did not converge" can be the true answer: the part cannot carry more | compare the load factor with a limit load by hand | A beam past its plastic limit ended with "100 increments reached the step's cap" |
 
-**And check the large displacements switch.** With small displacements the hanger was right up to 1.5 mm and 13 % too weak at 6 mm.
+**And check the large displacements switch, by solving both ways.** Do not guess what it changes. The hanger is 13 % too weak at 6 mm, and we first blamed the small displacements. Solved with large ones it gave the same load.
 
 **Before the first run:** compare the volume or the mass of each part with a hand calculation. A wrongly joined node in our own script showed up only there.
 

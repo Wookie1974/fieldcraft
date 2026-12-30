@@ -56,7 +56,7 @@ Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not
 | | Gap | Covered by |
 |---|---|---|
 | 1 | Contact with friction stops at load 0 in a tightened joint: 0 of 8 single bolt models solve on develop, 8 of 8 with our PRs | #2018, #2151, #2168; PRs 2140, 2153, 2169, 2183 |
-| 2 | Friction with large displacements still stops, below 1 % of the tightening. So a joint cannot be followed until it opens far | #2168, no solution yet |
+| 2 | Friction with large displacements stops early, even for one block pressed on another. PR 2169 now cures that simple case. A joint with several surfaces still stops while it is tightened | #2168: cause known, the cure is a choice for the maintainers; PR 2169 |
 | 3 | Tighten a bolt to a force. Today: cool the shank with a made-up expansion and correct until the force fits | #882, PR 1736 (from another contributor, not tried) |
 | 4 | A step says nothing when a tightening load was left out, when a joint has slipped, or when parts pass through each other | #2274 |
 | 5 | The largest stress shown lies above what the material can carry (1,207 MPa at a yield stress of 900) | PR 2225 |

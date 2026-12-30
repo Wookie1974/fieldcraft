@@ -71,7 +71,8 @@ would rise by 12 %.
 | 6 | 145 | 126 | 156 |
 
 - **Up to 1.5 mm the model is within 5 %**, with the finer mesh within 7 %. There the flange is already bending plastically.
-- **After that it is too low, by 13 % at 6 mm.** The model was solved with small displacements. A flange that opens far also starts to stretch like a rope, and that is left out. The error is on the safe side.
+- **After that it is too low, by 13 % at 6 mm, and we do not know why.** The error is on the safe side. The first version of this report blamed the small displacements it was solved with. That was wrong:
+  an experimental build that can solve it with large displacements gives 126 kN at 6 mm too (106 or 107 at 1 mm, 120 or 121 at 3 mm).
 - **The bolt force grows although nobody pulls the bolt.** The flange works like a lever and pries on it: 156 kN in the bolt for 63 kN of outside load. That is why the bolt must be checked with its own force.
 - **A mesh one and a half times finer** lowers the load by 2 to 3 % (103 kN at 1 mm, 119 at 4 mm). The bolt was not refined.
 - The load was read from the contact forces. At 1 mm it was compared with the reactions at the web: the same, 105.46 kN.
@@ -94,10 +95,10 @@ It slips from the edges inwards, long before the joint as a whole gives way. A p
 | Single bolt, friction 0.3 and 0.8 | **0 of 8**, stops at load 0 | 8 of 8 |
 | Hanger, no friction, large displacements | yes, if the two flanges have different meshes | the same |
 | Hanger, friction, small displacements | **no**, stops at load 0 | yes |
-| Hanger, friction, large displacements | no | **no**, stops below 1 % of the tightening |
+| Hanger, friction, large displacements | no | **no**, stops below 1 % of the tightening; only our experimental build solves it, see issue #2168 |
 | Tightening a bolt to a force | no such load | no such load; PR 1736 from another contributor adds one, not tried here |
 
-So **on develop this job cannot be done**: without friction there is no slip load. With our pull requests it can, but not up to large movements.
+So **on develop this job cannot be done**: without friction there is no slip load. With our pull requests it can, with small displacements.
 
 **How we tightened the bolts:** by cooling the shank. A real coefficient of expansion would need cooling below absolute zero, which FieldCraft rightly refuses, so we typed in one ten times too large. The bolt force has to be
 read from the contact under the head and the temperature corrected until it is 110 kN.
@@ -133,7 +134,7 @@ From [Before you trust a result](../trust/README.md), with the five for nonlinea
 4. **Sharp corner:** the weld toe is one, so no stress is read there; the load curve does not depend on it.
 5. **All the load there:** load factor 1 in every step used.
 6. **Material curve:** ends at a plastic strain of 0.23, the largest here is 0.11.
-7. **Movement:** the flange opens by more than half its thickness from 5 mm on, so the last rows need large displacements, which did not solve. Said above.
+7. **Movement:** the flange opens by more than half its thickness from 5 mm on, so the last rows had to be checked with large displacements. An experimental build did that: the same load within 2 %. See step 2.
 
 ## Run it
 
