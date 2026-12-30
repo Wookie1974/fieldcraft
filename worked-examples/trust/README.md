@@ -9,7 +9,7 @@ line tool: `FC=target/ci/fieldcraft-cli python3 checks.py`, or `python3 checks.p
 
 **The short version, for the wall:**
 
-1. Does anything bend? Then use quadratic elements, or incompatible modes.
+1. Does anything bend? Then use quadratic elements, or incompatible modes. **Is any part of rubber, or its Poisson's ratio above 0.45? Then turn on *Hybrid* in its section,** with hex20 or tet10.
 2. More layers do not repair a poor element.
 3. Halve the element size once. Does the number you need still change?
 4. Do the reactions add up to the load you meant?
@@ -50,6 +50,18 @@ The stresses are too low as well, so the part looks safer than it is. The shape 
 
 **Incompatible modes have limits.** They help little when the elements are strongly skewed, and rubber squeezed
 by more than about 20 % can stop the solve. Use quadratic elements there.
+
+**Rubber, seals, anything that keeps its volume.** Near a Poisson's ratio of 0.5 ordinary elements cannot give way, and nothing is said. Turn on *Hybrid* under *Formulation* in the Section form; hex8, hex20, tet10, quad4, quad8 and tri6 take it. A rubber pad
+50 × 50 × 10 mm between two plates, E = 3 MPa, Poisson's ratio 0.4999, pressed by 0.1 mm:
+
+| Elements | Force |
+|---|---|
+| hex8, as it starts | **14,238 N** |
+| hex8 with incompatible modes | 414 N |
+| hex20 | 400 N |
+| hex8 hybrid / hex20 hybrid / tet10 hybrid | 397 / 361 / 331 N |
+
+Look at the stress, not at the movement: at 0.49 the movement of a thick pipe is 4 % off and its hoop stress three times too high. #2303 asks for a warning.
 
 **FieldCraft today:** no warning. #2202 (hex8, quad4) and #2214 (tet4) make a linear static step say how much is
 lost at least, and #2202 a frequency step as well. #2210 asks whether the better elements should be the default.
