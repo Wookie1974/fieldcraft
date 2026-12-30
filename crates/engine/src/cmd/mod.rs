@@ -1,6 +1,8 @@
 //! The command registry. Each area has its own module; [`ALL`] lists every command.
 
 mod auto_hex;
+#[cfg(test)]
+mod auto_study;
 mod block;
 pub(crate) mod bond_find;
 mod cells;
