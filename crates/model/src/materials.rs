@@ -693,7 +693,21 @@ pub enum SnCurve {
     /// Points of amplitude against cycles, cycles rising and amplitudes falling, joined by
     /// straight lines on log-log axes.
     Table { points: Vec<SnPoint> },
+    /// A fatigue class, as standards for welds and structures give it: the stress **range** Δσ a
+    /// detail stands 2 million times and the slope m of N = 2·10⁶ (Δσ_C / Δσ)^m (A. F. Hobbacher,
+    /// *Recommendations for Fatigue Design of Welded Joints and Components*, 2nd ed., Springer 2016,
+    /// chapter 3). Read at the amplitude Δσ/2. A range at or below that of `knee_cycles` does no
+    /// damage (the constant amplitude fatigue limit), unless the data has an endurance limit.
+    Class {
+        range_at_2e6: f64,
+        slope: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        knee_cycles: Option<f64>,
+    },
 }
+
+/// The cycles a fatigue class is named at.
+pub const CLASS_CYCLES: f64 = 2e6;
 
 /// Stress-life (S-N) fatigue data of a material, for the fatigue post-processing of linear static
 /// results (`model.fatigue.set`): the curve and its endurance limit only. The strengths the
@@ -715,6 +729,8 @@ pub struct Fatigue {
 impl Fatigue {
     /// The most points a tabulated curve holds.
     pub const MAX_POINTS: usize = 64;
+    /// The steepest slope of a class.
+    pub const MAX_SLOPE: f64 = 100.0;
     /// The longest life a table point may give, in cycles.
     pub const MAX_CYCLES: f64 = 1e30;
 
@@ -725,7 +741,31 @@ impl Fatigue {
         match &self.curve {
             SnCurve::Basquin { coefficient, .. } => *coefficient,
             SnCurve::Table { points } => points.first().map_or(f64::NAN, |p| p.amplitude),
+            // At half a cycle, as Basquin's.
+            SnCurve::Class { range_at_2e6, slope, .. } => 0.5 * range_at_2e6 * libm::pow(CLASS_CYCLES / 0.5, 1.0 / slope),
         }
+    }
+
+    /// The amplitude at and below which the life is infinite: the endurance limit, or the amplitude
+    /// at a class's knee.
+    pub fn limit(&self) -> Option<f64> {
+        self.endurance_limit.or(match self.curve {
+            SnCurve::Class { range_at_2e6, slope, knee_cycles: Some(knee) } => Some(0.5 * range_at_2e6 * libm::pow(CLASS_CYCLES / knee, 1.0 / slope)),
+            _ => None,
+        })
+    }
+
+    /// The data of a part `factor` times as strong: every stress of the curve and the endurance limit
+    /// times it, the cycles unchanged.
+    pub fn scaled(&self, factor: f64) -> Fatigue {
+        let mut out = self.clone();
+        match &mut out.curve {
+            SnCurve::Basquin { coefficient, .. } => *coefficient *= factor,
+            SnCurve::Table { points } => points.iter_mut().for_each(|p| p.amplitude *= factor),
+            SnCurve::Class { range_at_2e6, .. } => *range_at_2e6 *= factor,
+        }
+        out.endurance_limit = out.endurance_limit.map(|e| e * factor);
+        out
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -736,6 +776,17 @@ impl Fatigue {
                     return Err(Error::Invalid(format!(
                         "the fatigue strength exponent b must be between -1 and 0 (metals are about -0.05 to -0.15), got {exponent}"
                     )));
+                }
+            }
+            SnCurve::Class { range_at_2e6, slope, knee_cycles } => {
+                positive("the stress range at 2 million cycles", *range_at_2e6)?;
+                if !(*slope > 1.0 && *slope <= Self::MAX_SLOPE) {
+                    return Err(Error::Invalid(format!("the slope m must be above 1 and at most {} (welds: 3), got {slope}", Self::MAX_SLOPE)));
+                }
+                if let Some(knee) = knee_cycles
+                    && !(1.0..=Self::MAX_CYCLES).contains(knee)
+                {
+                    return Err(Error::Invalid(format!("the knee must be from 1 to {:e} cycles, got {knee}", Self::MAX_CYCLES)));
                 }
             }
             SnCurve::Table { points } => {

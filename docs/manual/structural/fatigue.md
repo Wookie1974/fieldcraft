@@ -52,6 +52,7 @@ specimens of the material survive for N cycles.
 |---|---|---|---|
 | `curve` | `{"type": "basquin", "coefficient": σf′, "exponent": b}` | — | σa = σf′ (2N)^b, N in cycles (2N reversals); σf′ above 0, −1 < b < 0 |
 | | `{"type": "table", "points": [{"cycles", "amplitude"}, …]}` | — | 2 to 64 points, cycles rising from 0.5 and amplitudes falling, joined by straight lines on log-log axes |
+| | `{"type": "class", "range_at_2e6", "slope", "knee_cycles"?}` | — | a fatigue class as standards give it, by the stress **range** Δσ: N = 2·10⁶ (class / Δσ)^slope, slope above 1. A range at or below that of `knee_cycles` does no damage, which holds where all cycles are alike: a `history` refuses a class with a knee. Without it the line goes on with the same slope, on the safe side |
 | `endurance_limit` | stress above 0, below the curve's amplitude at its short-life end (Basquin: σf′, at one reversal; table: the first point) and, for a table, not above its last point (that would cut off part of the curve: refused) | none | the fully reversed amplitude at and below which the life is infinite; the safety factor is against it |
 
 The strengths are not fatigue data (`ultimate_strength` or `yield_strength` in it is refused):
@@ -78,6 +79,8 @@ S = A N^b converts by σf′ = A / 2^b, with the same b.
 | `mean_stress` | `none`, `goodman`, `gerber`, `soderberg`, `swt` | — | the mean stress correction ([Mean stress](#mean-stress)) |
 | `stress_factor` | above 0, at most 100 | 1 | multiplies the whole stress history, amplitude and mean, before the curve and the strengths (the ultimate-strength check and the `above_yield` flag) are read |
 
+| `part` | `{"factors"?: [{"name", "value", "source"?}], "notch"?: {"stress_concentration", "sensitivity"}, "partial_factor"?: 1}` | as the specimens | how the part's fatigue strength differs from the curve's specimens |
+
 Load factors are at most 10⁹ in magnitude. The method and the correction have no default: they
 are the engineer's choice.
 
@@ -89,6 +92,36 @@ concentration, surface and size factors). It is one number for both uses, so cho
 one you mean: a fatigue notch factor is usually applied to the amplitude and, for a notch that
 does not yield, to the mean too, and a surface factor is applied to the strength. A notch the mesh
 resolves already has its stress concentration in the solved stress: do not count it twice.
+
+**The strength of the part** (`part`) is the other half: what makes the part weaker or stronger than the
+specimens of the curve. The curve and the endurance limit are multiplied by
+
+    k = f₁ · f₂ · … · K_t / (1 + q (K_t − 1)) / γ
+
+with the `factors` f (surface, size, reliability…), the notch sensitivity q of a notch the mesh resolves
+(fatigue feels K_f = 1 + q (K_t − 1) of a peak K_t; Peterson 1959) and the partial safety factor γ. The
+stresses, the mean and the static strengths are not touched, which is the difference from
+`stress_factor`: with Goodman, 1/n = σa/(k S_e) + σm/S_u.
+
+- The values are yours, each with its source. FieldCraft works out none: textbooks and standards differ, and
+  so do editions of the same textbook.
+- The factors apply to the whole curve. Textbooks often let the surface and size factors fade out towards
+  short lives, so lives below about 10⁵ cycles come out shorter here than there.
+- A fatigue class has its detail's notch in it, so `notch` is refused with one.
+- The notch sensitivity is applied at every node. Away from the notch it overstates the strength: read
+  the notch alone with `set`. The reply warns of it.
+
+For a class with a partial factor, a load that comes and goes is `{"type": "stress_ratio", "ratio": 0}` with
+`"mean_stress": "none"`, since a class for welds holds for every mean stress:
+
+```json
+{"command": "model.material.fatigue", "params": {"name": "Steel", "fatigue": {"curve":
+  {"type": "class", "range_at_2e6": "80 MPa", "slope": 3, "knee_cycles": 5e6}}}},
+{"command": "model.fatigue.set", "params": {"step": "Lift", "loading": {"type": "stress_ratio", "ratio": 0},
+  "measure": "max_abs_principal", "mean_stress": "none", "part": {"partial_factor": 1.35}}}
+```
+
+A class for a nominal stress belongs to a stress read away from the weld, not to the peak at its toe or root.
 
 ### `results.fatigue`
 
@@ -368,6 +401,8 @@ them: they assess the load as the assessment gives it, not the illustrative defo
 - T. Matsuishi, T. Endo. *Fatigue of metals subjected to varying stress.* Japan Society of Mechanical Engineers, Fukuoka, 1968.
 - S. D. Downing, D. F. Socie. *Simple rainflow counting algorithms.* Int. J. Fatigue 4(1):31–40, 1982.
 - ASTM E1049-85 (reapproved 2017). *Standard Practices for Cycle Counting in Fatigue Analysis.* ASTM International.
+- A. F. Hobbacher. *Recommendations for Fatigue Design of Welded Joints and Components*, 2nd ed. Springer, 2016.
+- R. E. Peterson. *Notch sensitivity*, in G. Sines, J. L. Waisman (eds.), *Metal Fatigue*. McGraw-Hill, 1959.
 - N. E. Dowling. *Mechanical Behavior of Materials*, 4th ed. Pearson, 2013 (chapter 9).
 - R. I. Stephens, A. Fatemi, R. R. Stephens, H. O. Fuchs. *Metal Fatigue in Engineering*, 2nd ed. Wiley, 2001.
 - J. A. Bannantine, J. J. Comer, J. L. Handrock. *Fundamentals of Metal Fatigue Analysis.* Prentice Hall, 1990 (chapters 2 and 5).

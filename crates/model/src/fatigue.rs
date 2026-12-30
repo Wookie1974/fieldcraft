@@ -205,6 +205,85 @@ pub struct FatigueAssessment {
     /// does not yield, to the mean too). 1 (the default) leaves the stresses as solved.
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub stress_factor: f64,
+    /// How the part's fatigue strength differs from the curve's specimens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Part>,
+}
+
+/// One factor on the fatigue strength, with where it comes from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartFactor {
+    pub name: String,
+    pub value: f64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
+}
+
+/// A notch whose stress the mesh resolves. Fatigue feels less than the peak stress: the fatigue notch
+/// factor is K_f = 1 + q (K_t − 1), with the notch sensitivity q from 0 to 1 (R. E. Peterson,
+/// *Notch sensitivity*, in G. Sines, J. L. Waisman (eds.), *Metal Fatigue*, McGraw-Hill 1959).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Notch {
+    /// K_t: the peak stress over the nominal stress.
+    pub stress_concentration: f64,
+    pub sensitivity: f64,
+}
+
+impl Notch {
+    /// K_t / K_f, at least 1: what the solved peak stress overstates.
+    pub fn support(&self) -> f64 {
+        self.stress_concentration / (1.0 + self.sensitivity * (self.stress_concentration - 1.0))
+    }
+}
+
+/// How a part's fatigue strength differs from that of the specimens its material's curve was
+/// measured on: factors for surface, size, reliability and the like, and the partial safety factor
+/// the strength is divided by. Together they scale the curve and the endurance limit; the stresses, the
+/// mean and the static strengths stay as they are.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub factors: Vec<PartFactor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notch: Option<Notch>,
+    /// γ, 1 or more.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub partial_factor: f64,
+}
+
+impl Part {
+    /// The most factors listed.
+    pub const MAX_FACTORS: usize = 16;
+    /// The largest factor, partial factor and stress concentration taken.
+    pub const MAX_VALUE: f64 = 100.0;
+
+    /// The fatigue strength of the part over that of the specimens.
+    pub fn strength(&self) -> f64 {
+        self.factors.iter().map(|f| f.value).product::<f64>() * self.notch.map_or(1.0, |n| n.support()) / self.partial_factor
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        let within = |what: &str, v: f64, from: f64, to: f64| {
+            if v >= from && v <= to { Ok(()) } else { Err(Error::Invalid(format!("{what} must be from {from} to {to}, got {v}"))) }
+        };
+        if self.factors.len() > Self::MAX_FACTORS {
+            return Err(Error::Invalid(format!("{} factors; at most {} are supported", self.factors.len(), Self::MAX_FACTORS)));
+        }
+        for f in &self.factors {
+            if f.name.trim().is_empty() {
+                return Err(Error::Invalid("a factor on the fatigue strength needs a name, such as `surface`".into()));
+            }
+            within(&format!("the factor `{}`", f.name), f.value, 1.0 / Self::MAX_VALUE, Self::MAX_VALUE)?;
+        }
+        if let Some(n) = self.notch {
+            within("the stress concentration factor", n.stress_concentration, 1.0, Self::MAX_VALUE)?;
+            within("the notch sensitivity", n.sensitivity, 0.0, 1.0)?;
+        }
+        within("the partial factor", self.partial_factor, 1.0, Self::MAX_VALUE)
+    }
 }
 
 impl FatigueAssessment {
@@ -217,7 +296,7 @@ impl FatigueAssessment {
         if self.stress_factor > Self::MAX_STRESS_FACTOR {
             return Err(Error::Invalid(format!("the stress factor {} is above {}", self.stress_factor, Self::MAX_STRESS_FACTOR)));
         }
-        Ok(())
+        self.part.iter().try_for_each(Part::validate)
     }
 }
 
@@ -319,6 +398,32 @@ mod tests {
         for c in [MeanStress::Uncorrected, MeanStress::Goodman, MeanStress::Gerber, MeanStress::Soderberg, MeanStress::Swt] {
             assert_eq!(serde_json::to_value(c).unwrap(), json!(c.id()));
             assert_eq!(serde_json::from_value::<MeanStress>(json!(c.id())).unwrap(), c);
+        }
+    }
+
+    /// Shigley-type factors, a notch and a partial factor multiply: 0.8 · 0.9 · K_t/K_f / 1.25 with
+    /// K_f = 1 + 0.5 (2 − 1) = 1.5. Full sensitivity leaves the peak as it is, none the nominal stress.
+    #[test]
+    fn a_parts_strength_is_the_product_of_its_factors() {
+        let part = |v: serde_json::Value| serde_json::from_value::<Part>(v).unwrap();
+        let p = part(json!({"factors": [{"name": "surface", "value": 0.8, "source": "book"}, {"name": "size", "value": 0.9}],
+            "notch": {"stress_concentration": 2, "sensitivity": 0.5}, "partial_factor": 1.25}));
+        p.validate().unwrap();
+        assert!((p.strength() - 0.8 * 0.9 * (2.0 / 1.5) / 1.25).abs() < 1e-15);
+        assert_eq!(part(json!({})).strength(), 1.0);
+        for (q, support) in [(1.0, 1.0), (0.0, 3.0)] {
+            assert_eq!(Notch { stress_concentration: 3.0, sensitivity: q }.support(), support);
+        }
+        for bad in [
+            json!({"partial_factor": 0.9}),
+            json!({"factors": [{"name": " ", "value": 1}]}),
+            json!({"factors": [{"name": "size", "value": 0}]}),
+            json!({"factors": [{"name": "size", "value": 1e9}]}),
+            json!({"notch": {"stress_concentration": 0.5, "sensitivity": 1}}),
+            json!({"notch": {"stress_concentration": 2, "sensitivity": 1.1}}),
+            json!({"factors": vec![json!({"name": "size", "value": 1}); Part::MAX_FACTORS + 1]}),
+        ] {
+            assert!(part(bad.clone()).validate().is_err(), "{bad}");
         }
     }
 

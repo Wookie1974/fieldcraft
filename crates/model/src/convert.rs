@@ -165,6 +165,7 @@ impl Quantities for Material {
             // The exponent and the cycle counts are dimensionless.
             match curve {
                 SnCurve::Basquin { coefficient, exponent: _ } => f(Q::Pressure, coefficient),
+                SnCurve::Class { range_at_2e6, slope: _, knee_cycles: _ } => f(Q::Pressure, range_at_2e6),
                 SnCurve::Table { points } => {
                     for SnPoint { cycles: _, amplitude } in points {
                         f(Q::Pressure, amplitude);

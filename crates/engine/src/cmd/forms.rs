@@ -379,6 +379,21 @@ const FATIGUE: Field = group(
                     .help("2 to 64 points, cycles rising and amplitudes falling, joined by straight lines on log-log axes.")
                     .req()],
                 ),
+                variant(
+                    "class",
+                    "Fatigue class",
+                    &[
+                        above_zero("range_at_2e6", "Range at 2e6 cycles", D::Stress)
+                            .help("The stress range the detail stands 2 million times: the number of its class. A range is top minus bottom, twice the amplitude. From your standard; its partial factor goes into the fatigue loading.")
+                            .req(),
+                        above("slope", "Slope m", D::None, 1.0, fieldcraft_model::Fatigue::MAX_SLOPE)
+                            .help("N = 2e6 (class / range)^m. Often 3 for a welded joint.")
+                            .req(),
+                        positive("knee_cycles", "Knee cycles", D::None)
+                            .help("The cycles of the constant amplitude limit: a range at or below the curve's there does no damage. Often 5e6 or 1e7. Leave it empty for loads that vary.")
+                            .hint("none: the line goes on"),
+                    ],
+                ),
             ],
         )
         .help("The stress amplitude a smooth specimen survives for N fully reversed cycles.")
@@ -558,6 +573,44 @@ pub const FATIGUE_SET: &[Field] = &[
     above("stress_factor", "Stress factor", D::None, 0.0, 100.0)
         .help("Multiplies the whole stress history, amplitude and mean alike (the result is linear in the load): a stress concentration the mesh does not hold, or 1/k for a surface or size factor k. One number for both; a fatigue notch factor is usually applied to the amplitude and, where the notch does not yield, the mean too. 1 leaves the stresses as solved.")
         .def("1"),
+    group(
+        "part",
+        "Strength of the part",
+        &[
+            rows_up_to(
+                "factors",
+                "Factors",
+                &[
+                    text("name", "Name").help("What it is for: surface, size, reliability, temperature…").req(),
+                    range("value", "Factor", D::None, 1.0 / fieldcraft_model::fatigue::Part::MAX_VALUE, fieldcraft_model::fatigue::Part::MAX_VALUE)
+                        .help("Below 1 weakens the part against the specimens of the curve.")
+                        .req(),
+                    text("source", "Source").help("Where the value comes from, repeated in the model. Editions of the same textbook differ."),
+                ],
+                fieldcraft_model::fatigue::Part::MAX_FACTORS,
+            )
+            .help("Multiplied together. FieldCraft works out none of them: they depend on your standard or textbook."),
+            group(
+                "notch",
+                "Notch",
+                &[
+                    range("stress_concentration", "Stress concentration Kt", D::None, 1.0, fieldcraft_model::fatigue::Part::MAX_VALUE)
+                        .help("The peak stress in the notch over the nominal stress. The mesh already holds the peak: this says only how much of it is a peak.")
+                        .req(),
+                    range("sensitivity", "Notch sensitivity q", D::None, 0.0, 1.0)
+                        .help("0: fatigue feels the nominal stress only. 1: the full peak. Kf = 1 + q (Kt − 1).")
+                        .req(),
+                ],
+            )
+            .help("For a small radius the mesh resolves. It is applied at every node, so read the notch alone with a set.")
+            .hint("full peak stress"),
+            range("partial_factor", "Partial safety factor", D::None, 1.0, fieldcraft_model::fatigue::Part::MAX_VALUE)
+                .help("The fatigue strength is divided by it, as standards ask (γMf).")
+                .def("1"),
+        ],
+    )
+    .help("How the part's fatigue strength differs from the specimens of the curve. It scales the curve and the endurance limit, not the stresses or the static strengths.")
+    .hint("as strong as the specimens"),
 ];
 pub const FATIGUE_DELETE: &[Field] = &[reference("step", "Step", C::Step).help("The step whose fatigue assessment is removed.").req()];
 pub const MATERIAL_DAMAGE: &[Field] = &[

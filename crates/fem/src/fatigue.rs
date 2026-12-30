@@ -241,7 +241,7 @@ fn log_ratio(x: f64, y: f64) -> f64 {
 /// `amplitude` (≥ 0).
 pub fn life(f: &Fatigue, amplitude: f64) -> Life {
     let infinite = Life { cycles: f64::INFINITY, static_failure: false, extrapolated: false };
-    if !(amplitude > 0.0) || f.endurance_limit.is_some_and(|e| amplitude <= e) {
+    if !(amplitude > 0.0) || f.limit().is_some_and(|e| amplitude <= e) {
         return infinite;
     }
     if amplitude == f64::INFINITY {
@@ -249,6 +249,9 @@ pub fn life(f: &Fatigue, amplitude: f64) -> Life {
     }
     let (cycles, extrapolated) = match &f.curve {
         SnCurve::Basquin { coefficient, exponent } => (0.5 * libm::pow(amplitude / coefficient, 1.0 / exponent), false),
+        SnCurve::Class { range_at_2e6, slope, .. } => {
+            (fieldcraft_model::materials::CLASS_CYCLES * libm::pow(0.5 * range_at_2e6 / amplitude, *slope), false)
+        }
         SnCurve::Table { points } => {
             // The segment holding the amplitude, else the end segment beyond it.
             let mut segments = points.windows(2).filter_map(|w| if let [a, b] = w { Some((a, b)) } else { None });
@@ -327,7 +330,7 @@ pub fn equivalent_amplitude(f: &Properties, correction: MeanStress, amplitude: f
 /// cycle with no amplitude and no tensile mean; `None` without an endurance limit.
 pub fn safety_factor(f: &Properties, correction: MeanStress, amplitude: f64, mean: f64) -> Result<Option<f64>> {
     check(f, correction).map_err(Error::Invalid)?;
-    let Some(se) = f.fatigue.endurance_limit else { return Ok(None) };
+    let Some(se) = f.fatigue.limit() else { return Ok(None) };
     let plain = if amplitude > 0.0 { se / amplitude } else { f64::INFINITY };
     if correction == MeanStress::Swt {
         let product = (amplitude + mean) * amplitude;
@@ -423,7 +426,7 @@ pub fn assess(
     let mut out = Point {
         damage: 0.0,
         life: f64::INFINITY,
-        safety_factor: f.fatigue.endurance_limit.map(|_| f64::INFINITY),
+        safety_factor: f.fatigue.limit().map(|_| f64::INFINITY),
         strength_factor: None,
         amplitude: 0.0,
         mean: 0.0,
@@ -483,6 +486,29 @@ pub fn assess(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Class 80 with slope 3: 2 million cycles at a range of 80, 592,593 at 120, 250,000 at 160 (the
+    /// lives of the issue on weld toes, N = 2e6 (80/range)^3), read at half the range. Its knee at 5
+    /// million cycles is at the range 80 (2/5)^(1/3) = 58.94: no damage there and below. A partial
+    /// factor scales both, and a class is Basquin's relation in other words.
+    #[test]
+    fn a_class_is_read_by_the_range() {
+        let class = |knee_cycles| Fatigue { curve: SnCurve::Class { range_at_2e6: 80.0, slope: 3.0, knee_cycles }, endurance_limit: None };
+        for (range, n) in [(80.0, 2e6), (120.0, 2e6 * 8.0 / 27.0), (160.0, 2.5e5), (50.0, 2e6 * 4.096)] {
+            let l = life(&class(None), 0.5 * range).cycles;
+            assert!((l - n).abs() < 1e-9 * n, "{range}: {l}");
+        }
+        let knee = 80.0 * 0.4f64.powf(1.0 / 3.0);
+        assert!((class(Some(5e6)).limit().unwrap() - 0.5 * knee).abs() < 1e-12);
+        assert_eq!(life(&class(Some(5e6)), 0.4999 * knee).cycles, f64::INFINITY);
+        assert!((life(&class(Some(5e6)), 0.5001 * knee).cycles - 5e6).abs() < 1e4);
+        let weaker = class(Some(5e6)).scaled(1.0 / 1.35);
+        assert!((weaker.limit().unwrap() - 0.5 * knee / 1.35).abs() < 1e-12);
+        assert!((life(&weaker, 40.0).cycles - 2e6 / 1.35f64.powi(3)).abs() < 1e-3);
+        let basquin = Fatigue { curve: SnCurve::Basquin { coefficient: 40.0 * 4e6f64.powf(1.0 / 3.0), exponent: -1.0 / 3.0 }, endurance_limit: None };
+        assert!((life(&basquin, 70.0).cycles / life(&class(None), 70.0).cycles - 1.0).abs() < 1e-12);
+        assert!((basquin.top() - class(None).top()).abs() < 1e-9);
+    }
     use fieldcraft_model::SnPoint;
 
     /// Illustrative strengths in MPa: S_y = 600, S_u = 800.

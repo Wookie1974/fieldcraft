@@ -892,3 +892,74 @@ fn the_overlay_stations_do_not_serialise_the_fatigue_inputs() {
     assess(&mut s, json!({"type": "stress_ratio", "ratio": -1, "scale": 0.5}), "none");
     assert!(plot.displayed_point(&s, 0, "Pull", pick, 0.0).is_none());
 }
+
+/// A class and the part's factors through the commands, on the bar at 200 MPa: from zero, so a
+/// range of 200 and an amplitude of 100. Class 250 / 1.25 = 200 lives 2 million cycles, in either unit
+/// system; the endurance limit of a curve is as weak as the part; the static check and the mean are not
+/// scaled.
+#[test]
+fn a_class_and_the_parts_factors_reach_the_reply() {
+    let mut s = Session::default();
+    bar(&mut s);
+    s.execute(
+        "model.material.fatigue",
+        &json!({"name": "Steel", "fatigue": {"curve": {"type": "class", "range_at_2e6": 250, "slope": 3, "knee_cycles": 5e6}}}),
+    )
+    .unwrap();
+    let assessment = json!({"step": "Pull", "loading": {"type": "stress_ratio", "ratio": 0}, "measure": "max_abs_principal", "mean_stress": "none", "part": {"partial_factor": 1.25}});
+    s.execute("model.fatigue.set", &assessment).unwrap();
+    let r = s.execute("results.fatigue", &json!({"step": "Pull"})).unwrap();
+    let get = |r: &Value, key: &str| r["min_life"][key].as_f64().unwrap();
+    assert!(
+        close(get(&r, "life"), 2e6, 1e-6) && close(get(&r, "stress_range"), 200.0, 1e-6) && close(get(&r, "stress_amplitude"), 100.0, 1e-6),
+        "{r}"
+    );
+    assert!(close(r["endurance_limits"]["Steel"].as_f64().unwrap(), 0.5 * 200.0 * 0.4f64.powf(1.0 / 3.0), 1e-9), "{r}");
+    assert!(close(r["part_strength"].as_f64().unwrap(), 0.8, 1e-12));
+    s.execute("model.units", &json!({"system": "m-kg-s-N-Pa"})).unwrap();
+    let r = s.execute("results.fatigue", &json!({"step": "Pull"})).unwrap();
+    assert!(close(get(&r, "life"), 2e6, 1e-6) && close(get(&r, "stress_range"), 2e8, 1e-6), "{r}");
+    s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+
+    // Goodman with the endurance limit 300 · 0.8 · (2/1.5) = 320: 1/n = 100/320 + 100/500.
+    s.execute("model.material.strength", &json!({"name": "Steel", "yield": 400, "ultimate": 500})).unwrap();
+    s.execute("solve.static", &json!({"step": "Pull"})).unwrap();
+    s.execute(
+        "model.material.fatigue",
+        &json!({"name": "Steel", "fatigue": {"curve": {"type": "basquin", "coefficient": SIGMA_F, "exponent": B}, "endurance_limit": 300}}),
+    )
+    .unwrap();
+    let mut a = assessment.clone();
+    a["mean_stress"] = json!("goodman");
+    a["part"] = json!({"factors": [{"name": "surface", "value": 0.8, "source": "test"}], "notch": {"stress_concentration": 2, "sensitivity": 0.5}});
+    s.execute("model.fatigue.set", &a).unwrap();
+    let r = s.execute("results.fatigue", &json!({"step": "Pull"})).unwrap();
+    assert!(close(r["min_safety_factor"]["value"].as_f64().unwrap(), 1.0 / (100.0 / 320.0 + 100.0 / 500.0), 1e-6), "{r}");
+    assert!(r["warnings"].to_string().contains("notch sensitivity"), "{r}");
+    a["part"] = json!({"partial_factor": 0.5});
+    assert!(s.execute("model.fatigue.set", &a).is_err());
+}
+
+/// What a class cannot say: its knee stands for cycles that are all alike, and its detail's notch is in it.
+#[test]
+fn a_class_refuses_a_history_below_its_knee_and_a_second_notch() {
+    let mut s = Session::default();
+    bar(&mut s);
+    let class =
+        |knee: Option<f64>| json!({"name": "Steel", "fatigue": {"curve": {"type": "class", "range_at_2e6": 250, "slope": 3, "knee_cycles": knee}}});
+    let set = |loading: Value, part: Value| json!({"step": "Pull", "loading": loading, "measure": "max_abs_principal", "mean_stress": "none", "part": part});
+    let history = json!({"type": "history", "factors": [0, 1, 0, 0.5]});
+    let once = json!({"type": "stress_ratio", "ratio": 0});
+    let said = |s: &mut Session| s.execute("results.fatigue", &json!({"step": "Pull"})).map_err(|e| e.to_string());
+    s.execute("model.material.fatigue", &class(Some(5e6))).unwrap();
+    s.execute("model.fatigue.set", &set(history.clone(), json!({}))).unwrap();
+    assert!(said(&mut s).unwrap_err().contains("for cycles that are all alike"));
+    s.execute("model.fatigue.set", &set(once, json!({"notch": {"stress_concentration": 2, "sensitivity": 0.5}}))).unwrap();
+    assert!(said(&mut s).unwrap_err().contains("count it twice"));
+    // Without the knee every cycle does damage: 200 and 100 MPa of range.
+    s.execute("model.material.fatigue", &class(None)).unwrap();
+    s.execute("model.fatigue.set", &set(history, json!({}))).unwrap();
+    let damage = (200f64 / 250.0).powi(3) / 2e6 + (100f64 / 250.0).powi(3) / 2e6;
+    let r = said(&mut s).unwrap();
+    assert!(close(r["min_life"]["damage"].as_f64().unwrap(), damage, 1e-6), "{r}");
+}

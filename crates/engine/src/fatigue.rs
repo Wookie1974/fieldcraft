@@ -64,6 +64,8 @@ pub struct Evaluation {
     /// Every material in use has an ultimate strength, so the peak stress was checked against it
     /// everywhere; otherwise (some or none) the warnings say where no static check was made.
     pub static_check: bool,
+    /// Each material's endurance limit in the part, where it has one.
+    pub limits: BTreeMap<String, f64>,
     /// What the user should know about where the method may not apply.
     pub warnings: Vec<String>,
 }
@@ -193,18 +195,33 @@ fn section_materials(model: &Model) -> Result<BTreeSet<&str>> {
     Ok(used)
 }
 
-/// Each material in `used` with its S-N data and strengths, refused where `mean_stress` needs a
-/// strength it lacks.
-fn material_data<'a>(model: &'a Model, used: &BTreeSet<&'a str>, mean_stress: fieldcraft_model::MeanStress) -> Result<BTreeMap<&'a str, Properties>> {
+/// Each material in `used` with its S-N data, as strong as the part, and its strengths; refused where the
+/// mean stress correction of `a` needs a strength it lacks.
+fn material_data<'a>(model: &'a Model, used: &BTreeSet<&'a str>, a: &FatigueAssessment) -> Result<BTreeMap<&'a str, Properties>> {
+    let factor = a.part.as_ref().map_or(1.0, fieldcraft_model::fatigue::Part::strength);
     let data: BTreeMap<&str, Properties> = used
         .iter()
         .filter_map(|name| {
             let m = model.material(name)?;
-            Some((*name, Properties { fatigue: m.fatigue.clone()?, strength: m.strength }))
+            Some((*name, Properties { fatigue: m.fatigue.as_ref()?.scaled(factor), strength: m.strength }))
         })
         .collect();
     for (name, f) in &data {
-        method::check(f, mean_stress).map_err(|e| EngineError::Params(format!("material `{name}`: {e}: give it with model.material.strength")))?;
+        if let fieldcraft_model::SnCurve::Class { knee_cycles, .. } = f.fatigue.curve {
+            // Below the knee nothing breaks only where every cycle is alike. Once larger cycles have started a crack the
+            // small ones count, and standards go on below the knee with a flatter line.
+            if knee_cycles.is_some() && a.loading.constant().is_none() {
+                return Err(EngineError::Params(format!(
+                    "material `{name}`: the knee of a fatigue class is for cycles that are all alike; under a history the smaller ones do damage too. Leave out `knee_cycles`, which goes on with the same slope and is on the safe side"
+                )));
+            }
+            if a.part.as_ref().is_some_and(|p| p.notch.is_some()) {
+                return Err(EngineError::Params(format!(
+                    "material `{name}`: a fatigue class has the notch of its detail in it already, so `notch` would count it twice: leave it out"
+                )));
+            }
+        }
+        method::check(f, a.mean_stress).map_err(|e| EngineError::Params(format!("material `{name}`: {e}: give it with model.material.strength")))?;
     }
     Ok(data)
 }
@@ -222,8 +239,8 @@ pub fn availability(model: &Model, r: &StepResult) -> Result<Availability> {
     if used.is_empty() {
         return Err(EngineError::Params(NO_DATA.into()));
     }
-    let data = material_data(model, &used, a.mean_stress)?;
-    let endurance = data.values().any(|f| f.fatigue.endurance_limit.is_some());
+    let data = material_data(model, &used, a)?;
+    let endurance = data.values().any(|f| f.fatigue.limit().is_some());
     Ok(Availability { once: matches!(a.loading, Loading::History { counting: Counting::Once, .. }), endurance })
 }
 
@@ -242,7 +259,7 @@ pub(crate) fn evaluate_within(model: &Model, r: &StepResult, only: Option<&[usiz
         return Err(EngineError::Params(NO_DATA.into()));
     }
     // Each material's S-N data with its own strengths (`strength`).
-    let data = material_data(model, &used, a.mean_stress)?;
+    let data = material_data(model, &used, a)?;
     for (name, f) in &data {
         if f.ultimate().is_none() {
             warnings.push(format!(
@@ -250,6 +267,10 @@ pub(crate) fn evaluate_within(model: &Model, r: &StepResult, only: Option<&[usiz
             ));
         }
     }
+    if a.part.as_ref().is_some_and(|p| p.notch.is_some_and(|n| n.support() > 1.0)) {
+        warnings.push("the notch sensitivity is applied at every node assessed: away from the notch the strength is overstated, so read the notch alone, with `set`".into());
+    }
+    let limits = data.iter().filter_map(|(name, f)| Some((name.to_string(), f.fatigue.limit()?))).collect();
     let static_check = data.values().all(|f| f.ultimate().is_some());
     let cycles = cycles(&a.loading);
     let wanted: Vec<usize> = match only {
@@ -323,9 +344,9 @@ pub(crate) fn evaluate_within(model: &Model, r: &StepResult, only: Option<&[usiz
         }
         *slot = worst;
     }
-    let endurance = data.values().any(|f| f.fatigue.endurance_limit.is_some());
+    let endurance = data.values().any(|f| f.fatigue.limit().is_some());
     let once = matches!(a.loading, Loading::History { counting: Counting::Once, .. });
-    Ok(Evaluation { nodes, constant: a.loading.constant().is_some(), cycles, endurance, once, static_check, warnings })
+    Ok(Evaluation { nodes, constant: a.loading.constant().is_some(), cycles, endurance, once, static_check, limits, warnings })
 }
 
 /// Why a history counted once has no life field.
