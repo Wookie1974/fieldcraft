@@ -28,6 +28,8 @@ mod linearize;
 pub(crate) mod mesh;
 mod step;
 mod wall;
+#[cfg(test)]
+mod wall_study;
 
 pub use datum::edit_params as datum_edit_params;
 pub use datum::preview as datum_preview;
