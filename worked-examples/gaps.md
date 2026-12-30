@@ -88,7 +88,7 @@ Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not
 | 3 | A hot wall that grows together with its bolts has to be typed in line by line | no issue |
 | 4 | *Save Image* draws all load and support arrows over the picture | no issue |
 
-From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in hex?"): 12 of 20 all hex with our open PRs, 10 on develop, 13 with our wedge15 prototype on top, 18 with *Auto Hex* over all our prototypes (fork `claude/hex-auto`).
+From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in hex?"): 12 of 20 all hex with our open PRs, 10 on develop, 13 with our wedge15 prototype on top, 18 with *Auto Hex* over all our prototypes (fork `claude/hex-auto`; on assemblies it ties touching bodies, or names them when asked to leave them loose).
 
 | | Gap | Covered by |
 |---|---|---|

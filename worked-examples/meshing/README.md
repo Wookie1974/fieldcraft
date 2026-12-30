@@ -289,9 +289,24 @@ cuts, 1 through the wall); the table above has the route for each part. Two exam
   round face along z: a slab of a round bar is curved across the hole and no plane makes it sweep (it needs a block
   layout round the hole); through the wall: it is not a wall of even thickness".
 
-**Watch for:** on the L and T brackets the suggested cuts give bricks whose pieces are tied (glued by constraints), not
-one mesh; the cuts through the fillets' axes (JSwetz's PR 2074 makes those automatically) give one mesh. Bodies are
-meshed one by one, so two touching bodies are not joined by *Auto Hex* (use *Partitioned Mesh* for assemblies).
+**Assemblies.** *Auto Hex* meshes all bodies in one structured run first, so touching bodies are joined as *Partitioned
+Mesh* joins them (merged where their meshes match, tied where they don't). A body it then meshes on its own (by cuts or
+through the wall) is tied again to every body it touches. The reply lists each tie. With *Touching bodies: Leave them
+loose* (`"join": "none"`) nothing is tied, and every touching pair is named in the warnings with the ways to connect it
+(*Tie*, *Find Contacts*, or *Partitioned Mesh*), so a loose part never goes unnoticed. Shared nodes across every
+interface are PR 1441's work, not this prototype's.
+
+**Checked against earlier results:**
+
+| Job | What *Auto Hex* did | Away from the joints | Earlier result |
+|---|---|---|---|
+| Post on a base plate (job-post, from STEP) | plate and cap swept, post extruded, cap and post merged, plate and post tied | σzz 41.31 / 33.18 / 25.04 / 16.91 MPa at z = 50 / 100 / 150 / 200 mm; top 0.3150 mm | 41.25 / 33.17 / 25.04 / 16.91 MPa, 0.3153 mm (hand 41.30 / 33.17 / 25.04 / 16.91) |
+| Welded lifting bracket (job-bracket), rebuilt in SolidCraft as plate + arm | both extruded, tied at the weld | tip 1.1746 mm (25 mm), 1.1776 mm (12.5 mm); top flange within 0.1 % of beam theory from 200 mm out, 0.9 % low at 100 mm | 1.174 / 1.177 mm (hex20 blocks) |
+
+**Tied pieces inside one part.** On the L and T brackets the suggested cuts give pieces that are tied, not one mesh. On
+the L bracket the stress along the foot's top face, across both tied cuts, is within 0.13 MPa (0.3 %) of a fine tet10
+mesh: the ties do not disturb it. The cuts through the fillets' axes (JSwetz's PR 2074 makes those automatically) give
+one mesh.
 
 ### Thin walls: pipes, elbows, tees and nozzles
 
