@@ -98,6 +98,9 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use fieldcraft_engine::catalogue::{self, Tab, Workspace};
+
+/// Shell sections from a midsurface, one per wall thickness: a midsurface model's Section stage.
+const MIDSURFACE_SECTIONS: &str = "model.section.midsurface";
 use fieldcraft_engine::{EngineError, Session};
 use fieldcraft_model::DisplaySystem;
 use fieldcraft_render::glyphs::{self, Definition, Drawn, Glyphs};
@@ -1249,6 +1252,11 @@ impl ModelApp {
                 } else {
                     self.set_status(line.clone(), false);
                 }
+                // Why the card's next step is a suggestion of the reply's own (Midsurface for a thin part).
+                let line = match v.pointer("/suggest/reason").and_then(Value::as_str) {
+                    Some(reason) => format!("{line}. {reason}"),
+                    None => line,
+                };
                 self.record(id, label, line, tone, study::Follow::after(id, v, changed));
             }
             Err(e) => {
@@ -4541,6 +4549,20 @@ impl ModelApp {
                     s.place = format!("{} › {}", quad.tab.label(), quad.label);
                 }
             }
+            // And its sets and sections are the midsurface's, one of each per wall thickness, in one
+            // step.
+            if self.session.design_is_surfaces()
+                && !self.session.model.midsurfaces().is_empty()
+                && let Some(from) = catalogue::find(MIDSURFACE_SECTIONS)
+            {
+                use fieldcraft_engine::progress::{Stage, Status};
+                let sections_done = stages.iter().any(|s| s.stage == Stage::Section && s.status == Status::Done);
+                for s in stages.iter_mut().filter(|s| s.stage == Stage::Section || (s.stage == Stage::Sets && !sections_done)) {
+                    s.command = from.id;
+                    s.label = from.label;
+                    s.place = format!("{} › {}", from.tab.label(), from.label);
+                }
+            }
             self.setup = (Some(key), std::sync::Arc::new(stages));
         }
         self.setup.1.clone()
@@ -5658,6 +5680,13 @@ mod tests {
         assert_eq!(mesh_stage(&mut app), study::QUAD_SURFACE);
         app.start(study::QUAD_SURFACE).unwrap();
         assert_eq!(app.dialog.as_ref().map(|d| d.command), Some("mesh.shell"));
+        app.close_dialog();
+        let section_stage = |app: &mut ModelApp| {
+            app.setup_stages().iter().find(|s| s.stage == fieldcraft_engine::progress::Stage::Section).map(|s| s.command).unwrap()
+        };
+        assert_eq!(section_stage(&mut app), MIDSURFACE_SECTIONS);
+        let sets_stage = app.setup_stages().iter().find(|s| s.stage == fieldcraft_engine::progress::Stage::Sets).map(|s| s.command);
+        assert_eq!(sets_stage, Some(MIDSURFACE_SECTIONS), "its sets are made with the sections");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

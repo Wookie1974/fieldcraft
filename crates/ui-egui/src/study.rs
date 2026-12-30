@@ -67,6 +67,9 @@ impl Follow {
             Follow::Remesh
         } else if command == MERGE_CHECK && found("coincident") {
             Follow::MergeNodes
+        } else if command == OPEN && v.pointer("/suggest/command").and_then(Value::as_str) == Some(MIDSURFACE) {
+            // A thin-walled part just opened: Midsurface, as the reply suggests (the card says why).
+            Follow::Tool(MIDSURFACE)
         } else if let Some((_, tool)) = MADE_FOR.iter().find(|(made, _)| changed && *made == command) {
             Follow::Tool(tool)
         } else if changed && DATUM_INPUTS.contains(&command) {
@@ -84,6 +87,8 @@ const MERGE_CHECK: &str = "mesh.check.duplicates";
 const MERGE: &str = "mesh.node.merge";
 /// A midsurface, and the surface mesh its surfaces are made for: the catalogue's quad entry.
 const MIDSURFACE: &str = "geometry.midsurface";
+/// Opening a design, whose reply may suggest Midsurface for a thin-walled part.
+const OPEN: &str = "geometry.open";
 pub(crate) const QUAD_SURFACE: &str = "mesh.shell.quad";
 /// What a command makes, and the tool (a catalogue entry) it is made for.
 const MADE_FOR: [(&str, &str); 2] = [(MIDSURFACE, QUAD_SURFACE), ("geometry.datum", "geometry.partition")];
@@ -522,6 +527,9 @@ mod tests {
         let cracked = json!({"counts": {"coincident": 20, "cracks": 36, "duplicate_elements": 0, "free_edges": 0}});
         assert_eq!(Follow::after(MERGE_CHECK, &cracked, false), Follow::Remesh, "cracks are remeshed, not merged");
         assert_eq!(Follow::after(MIDSURFACE, &json!({}), true), Follow::Tool(QUAD_SURFACE));
+        let thin = json!({"suggest": {"command": MIDSURFACE, "body": "Part", "reason": "Part is mostly thin walls"}});
+        assert_eq!(Follow::after(OPEN, &thin, true), Follow::Tool(MIDSURFACE));
+        assert_eq!(Follow::after(OPEN, &json!({}), true), Follow::Stage, "a chunky part goes on to the next stage");
         assert!(fieldcraft_engine::catalogue::find(QUAD_SURFACE).is_some_and(|c| c.command() == Some("mesh.shell")));
         // A datum plane is made to partition by; an axis or a point to make other datums.
         app.run("geometry.datum", json!({"name": "Mid", "by": {"type": "offset", "plane": "yz", "offset": 15}})).unwrap();

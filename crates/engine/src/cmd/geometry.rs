@@ -183,6 +183,12 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
     }
     s.design = Some(Arc::new(design));
     s.sources.design = Some(source);
+    // A thin-walled part: Midsurface (and shells) suggested, with why; never for an assembly,
+    // a chunky part or a model that has a midsurface.
+    let mut out = out;
+    if let Some(thin) = super::shell_sections::thin_walled(s) {
+        out["suggest"] = json!({"command": "geometry.midsurface", "body": thin.body, "reason": super::shell_sections::thin_reason(s, &thin)});
+    }
     Ok(out)
 }
 

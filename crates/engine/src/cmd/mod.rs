@@ -26,6 +26,7 @@ mod instances;
 mod line_mesh;
 mod linearize;
 pub(crate) mod mesh;
+pub(crate) mod shell_sections;
 mod step;
 
 pub use datum::edit_params as datum_edit_params;
@@ -149,6 +150,7 @@ pub static ALL: &[CommandSpec] = &[
     midsurface::MIDSURFACE,
     midsurface::MIDSURFACE_DELETE,
     midsurface::MIDSURFACE_PROPOSE,
+    shell_sections::SECTIONS,
     stitch::STITCH,
     stitch::STITCH_DELETE,
     mesh::NODE_ADD,

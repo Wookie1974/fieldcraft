@@ -98,6 +98,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Materials | Add Library Material — Add a material from the built-in library of standard steels and alloys | ready | `model.material.library.add`, `model.material.library.list` |
 | Materials | Calibrate — Fit material constants to test data | coming soon (M17) |  |
 | Sections | Section — Solid, shell (shell thickness), beam, rod, 2D (plane stress, plane strain, axisymmetric) or axisymmetric shell section assigned to a set, with its element formulation | ready | `model.section.create`, `model.section.edit`, `model.section.delete`, `model.beam.orientation`, `model.beam.orientation.clear` |
+| Sections | Midsurface Sections — A set and a shell section for each wall thickness a midsurface measured, in one step; tapered and varying walls named | ready | `model.section.midsurface` |
 | Sections | Composite — Composite layups and continuum shells | coming soon (M8) |  |
 | Sections | Section Properties — A beam section's area, second moments, principal axes, torsion constant, shear centre and warping constant, computed from its outline | ready | `model.section.compute` |
 | Sections | Orientation — Material orientations | coming soon (M8) |  |
