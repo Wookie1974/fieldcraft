@@ -27,7 +27,7 @@ mesh convergence (rule 3), and this guide does not repeat them.
 against that size: short edges, small and sliver faces, faces of two bodies that come close, and (with #1656)
 bodies that overlap.
 
-**Where.** Geometry tab, **Check**. Type the *Element size*: the form leaves it empty and then checks against a twentieth of the part. The findings are marked in red in the picture.
+**Where.** Geometry tab, **Check**. Type the *Element size*: the form leaves it empty and then checks against a twentieth of the part (with PR 2236 the empty field says *diagonal/20*). The findings are marked in red in the picture.
 
 **Example.** Four parts after import, each checked at its element size:
 
@@ -100,9 +100,9 @@ connected to nothing that is held, makes the solve stop with "the stiffness is s
   answer; otherwise take the overlap out of one part and use contact.
 - **A gap** that should be closed (a weld): close it in the CAD, or accept the tie and say so in the report. A gap that
   should stay open: take those faces out of the tie (**Edit Tie**) and add contact.
-- **A loose part**: tie it, hold it, or leave it out. To leave it out, clear its mesh (**Clear Mesh**: type it in *Search commands*, Ctrl+K, and pick the body),
+- **A loose part**: tie it, hold it, or leave it out. To leave it out, clear its mesh (**Clear Mesh**: type it in *Search commands*, Ctrl+K, and pick the body; with PR 2236 it is a button in the Mesh tab's *Edit* group),
   then take it out of every set that names it (**Edit Set**, or the set's row in the Browser). If it was alone in a set, delete the set and its section. Then the check
-  is clean and the solve runs.
+  is clean and the solve runs. (On #1516 we have proposed one action, *Leave Out of Analysis*, that does all of this in one step.)
 
 **FieldCraft today:** without #1656 and #2050 none of these is said before the solve: an overlap and a gap mesh and
 solve silently, and a loose part stops the solve with a node number. A 0.025 mm press fit also read as 0.11 mm until
@@ -114,7 +114,7 @@ solve silently, and a loose part stops the solve with a node number. A 0.025 mm 
 none does; quadratic tetrahedra (tet10) are as accurate, with more unknowns. Use shells for walls thin against their
 span, from **Midsurface**.
 
-**Where.** **Partitioned Mesh** (Mesh tab, *Partiti…*) with *Auto (hex, else tet)* tries bricks on every body and falls back to tetrahedra, saying why.
+**Where.** **Partitioned Mesh** (Mesh tab, *Partiti…* on a narrow window; whole with PR 2236) with *Auto (hex, else tet)* tries bricks on every body and falls back to tetrahedra, saying why.
 **Midsurface** (Geometry tab), then **Surface Mesh** (Mesh tab, *Quad*), for shells.
 
 **Example, bricks.** Six everyday parts, *Auto* at 3 to 4 mm:
@@ -190,7 +190,7 @@ curved faces by themselves (numbers and three options there).
 **Rule.** After meshing, read the **worst** element (the smallest scaled Jacobian, 1 is a perfect element), not the
 average. For a stress you will use, the elements where it sits matter most.
 
-**Where.** Mesh tab, **Quality**. Its panel shows the smallest, mean and largest scaled Jacobian and a histogram, and offers *Relax around worst element*. "All valid" only means no element is turned inside out: the block's 0.045 is "valid".
+**Where.** Mesh tab, **Quality**. Its panel shows the smallest, mean and largest scaled Jacobian and a histogram, and offers *Relax around worst element*. "All valid" only means no element is turned inside out: the block's 0.045 is "valid". With PR 2233, Quality also counts the elements below 0.2 (the limit *Mark Bad Elements* uses) in a red *Poor* row, says where the worst one is, and turns its card yellow: the block reads "1,355 below 0.2", worst near (30.2, 30.6, 20.0) mm, on the step.
 
 **What the numbers mean**, from the parts above:
 - **0.5 and up:** good. Extruded and revolved bricks are usually here (the flanged pipe 0.54, the pulley with #2092 0.50).
