@@ -68,7 +68,7 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 36 | Water pressure with the level part-way up an element | 0 instead of 50 N, 1,076 instead of 1,250 | a mesh line at the water level | PR 1934 | **gone** | ● |
 | 37 | Rolled I sections without their root radius | area and bending 3 to 5 % low, torsion 19 to 29 % | table values as a general section | #2005, PR 2010 | still there (draft PR 2010) | ● |
 | 38 | A stiffener drawn as a beam under a plate, without its offset | bends 3 to 4 times too far | draw it in shells | #2259 | still there | ● |
-| 39 | S355 from the library | strength 510 MPa, the corrected standard says 490 | use 490 | PR 2004 | **gone** | ● |
+| 39 | S355 from the library | strength 510 MPa; the corrected design standard says 490, the steel standard 470 | 490, or 470 where the National Annex asks for it | PR 2004 | **gone** | ● |
 | | **Fatigue** | | | | | |
 | 40 | The life in a sharp corner | 5.2 million cycles, then 0.13 with a finer mesh | nominal or hot-spot stress | PR 2234 | **warned** | ● |
 | 41 | Loads that do not go up and down together, such as a turning shaft with steady torque | the wrong place is named | by hand | #1723, PR 1893 | still there | ○ |
