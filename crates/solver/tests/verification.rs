@@ -317,6 +317,171 @@ fn the_stiffness_estimate_never_fails_a_solve() {
     solve(full()).unwrap();
 }
 
+fn turned([x, y, z]: [f64; 3]) -> [f64; 3] {
+    [0.6 * x - 0.8 * z, y, 0.8 * x + 0.6 * z]
+}
+
+/// A load of the tetrahedral bar below.
+#[derive(Debug, Clone, Copy)]
+enum Push {
+    /// A force shared by the corner nodes of the end.
+    Corners([f64; 3]),
+    /// A traction on the end.
+    End([f64; 3]),
+    /// A pressure on the top.
+    Top(f64),
+    /// A force per volume.
+    Body([f64; 3]),
+    /// A spin about an axis along Y through (−1000, 0, 0) at 0.1 per time unit: nearly 10 per unit
+    /// mass along X on the bar.
+    Spin,
+}
+
+/// A bar 10 × 1 × 1 in tetrahedra, linear or quadratic, turned in space; the result and the work of
+/// its loads.
+fn tet_bar(kind: ElementKind, n: [usize; 3], nu: f64, push: Push, hold: impl Fn(&mut Grid)) -> (StaticResult, f64) {
+    let mut g = grid(n, kind, |q| turned([10.0 * q[0], q[1], q[2]]));
+    g.define(iso(1000.0, nu), Some(1.0), full(), Procedure::Static {});
+    hold(&mut g);
+    let whole = |p: f64, n: usize| near((p * n as f64).round(), p * n as f64);
+    g.node_set("corners", |q| near(q[0], 1.0) && whole(q[1], n[1]) && whole(q[2], n[2]));
+    g.face_set("end", |q| near(q[0], 1.0));
+    g.face_set("top", |q| near(q[2], 1.0));
+    g.load(
+        "push",
+        match push {
+            Push::Corners(vector) => {
+                Load::Force { target: Target::Set("corners".into()), vector, distribution: fieldcraft_model::Distribution::Total }
+            }
+            Push::End(vector) => Load::Traction { set: "end".into(), vector },
+            Push::Top(magnitude) => Load::Pressure { set: "top".into(), magnitude },
+            Push::Body(vector) => Load::BodyForce { set: "all".into(), vector },
+            Push::Spin => Load::Centrifugal { angular_velocity: 0.1, point: [-1000.0, 0.0, 0.0], axis: [0.0, 1.0, 0.0], set: None },
+        },
+    );
+    let r = static_solve(&g);
+    let u = |label: &u32| r.displacement[at(&r, *label)];
+    let along = |v: [f64; 3], u: [f64; 3]| (0..3).map(|k| v[k] * u[k]).sum::<f64>();
+    // ∫ u over a flat triangle is its area times the mean of the corners (linear) or of the
+    // mid-side nodes (quadratic); over a tetrahedron the weights are 1/4, or −1/20 and 1/5.
+    let quadratic = kind == ElementKind::Tet10;
+    let faces = |name: &str, v: [f64; 3], area: f64| -> f64 {
+        let faces = g.model.set(name).unwrap().faces.clone();
+        let each = area / faces.len() as f64;
+        faces
+            .iter()
+            .map(|f| {
+                let nodes = g.model.face_nodes(*f).unwrap();
+                nodes.iter().skip(if quadratic { 3 } else { 0 }).take(3).map(|l| along(v, u(l))).sum::<f64>() * each / 3.0
+            })
+            .sum()
+    };
+    let work = match push {
+        Push::Corners(f) => {
+            let end = &g.model.set("corners").unwrap().nodes;
+            end.iter().map(|l| along(f, u(l))).sum::<f64>() / end.len() as f64
+        }
+        Push::End(t) => faces("end", t, 1.0),
+        Push::Top(p) => faces("top", turned([0.0, 0.0, -p]), 10.0),
+        Push::Body(b) => {
+            let elements = g.model.elements();
+            let volume = |e: &fieldcraft_model::Element| {
+                let p: Vec<[f64; 3]> = e.nodes.iter().take(4).map(|n| g.model.node(*n).unwrap().xyz).collect();
+                let d = |i: usize| [0, 1, 2].map(|k| p[i][k] - p[0][k]);
+                let (a, b, c) = (d(1), d(2), d(3));
+                (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])).abs() / 6.0
+            };
+            elements
+                .values()
+                .map(|e| {
+                    let weight = |i: usize| {
+                        if !quadratic {
+                            0.25
+                        } else if i < 4 {
+                            -0.05
+                        } else {
+                            0.2
+                        }
+                    };
+                    volume(e) * e.nodes.iter().enumerate().map(|(i, l)| weight(i) * along(b, u(l))).sum::<f64>()
+                })
+                .sum()
+        }
+        Push::Spin => f64::NAN,
+    };
+    (r, work)
+}
+
+#[test]
+fn linear_tetrahedra_that_lose_deflection_never_overstate_it() {
+    let (across, sideways) = (turned([0.0, 0.0, 1.0]), [0.3, 0.8, 0.5]);
+    let root = |g: &mut Grid| g.fixed("root", |q| near(q[0], 0.0));
+    // Supports whose edges must not bulge: a plane in no axis direction, and an end that turns
+    // rigidly about a reference point.
+    let sliding = |g: &mut Grid| {
+        root(g);
+        g.symmetry("base", Symmetry::Normal(turned([0.0, 0.0, 1.0])), |q| near(q[2], 0.0));
+    };
+    let gripped = |g: &mut Grid| {
+        root(g);
+        g.couple("Grip", turned([10.0, 0.5, 0.5]), fieldcraft_model::CouplingKind::Kinematic, &[1, 2, 3, 4, 5, 6], |q| near(q[0], 1.0));
+    };
+    // The least share of the real loss named: on the plane the edges lying in it count for
+    // nothing, and under the pressure those on top.
+    type Case<'a> = (&'a str, &'a dyn Fn(&mut Grid), Push, f64);
+    let cases: [Case<'_>; 8] = [
+        ("root", &root, Push::Corners(across), 0.75),
+        ("root, askew", &root, Push::Corners(sideways), 0.7),
+        ("on a plane", &sliding, Push::Corners(sideways), 0.15),
+        ("gripped", &gripped, Push::Corners(across), 0.6),
+        ("traction", &root, Push::End(across), 0.6),
+        ("pressure", &root, Push::Top(1.0), 0.1),
+        ("weight", &root, Push::Body(across), 0.7),
+        ("weight, askew, on a plane", &sliding, Push::Body(sideways), 0.15),
+    ];
+    for (name, hold, push, least) in cases {
+        for (n, nu) in [([5, 1, 1], 0.3), ([10, 2, 2], 0.3), ([10, 2, 2], 0.499)] {
+            let (linear, w) = tet_bar(ElementKind::Tet4, n, nu, push, hold);
+            let (_, w_quadratic) = tet_bar(ElementKind::Tet10, n, nu, push, hold);
+            let named = too_stiff(&linear).unwrap_or(0.0);
+            let lost = 100.0 * (w_quadratic / w - 1.0);
+            eprintln!("tet4 {name} {n:?} ν {nu}: at least {named} % named, {lost:.1} % lost");
+            assert!(named < lost + 0.5, "{name} {n:?}: {named} against {lost}");
+            // Near incompressibility the bubbles alone cannot follow, and the bound is only low.
+            assert!(nu > 0.4 || named > least * lost, "{name} {n:?}: {named} against {lost}");
+        }
+    }
+    // Quadratic elements say nothing.
+    assert_eq!(too_stiff(&tet_bar(ElementKind::Tet10, [10, 2, 2], 0.3, Push::Corners(across), root).0), None);
+    // Spinning about a far axis is nearly a uniform body force, 10 per volume along X.
+    let spin = too_stiff(&tet_bar(ElementKind::Tet4, [10, 2, 2], 0.3, Push::Spin, root).0).unwrap();
+    let body = too_stiff(&tet_bar(ElementKind::Tet4, [10, 2, 2], 0.3, Push::Body([10.0, 0.0, 0.0]), root).0).unwrap();
+    assert!((spin - body).abs() < 0.03 * body, "{spin} against {body}");
+}
+
+/// Uniform tension is exact in linear tetrahedra, however few, under every way of loading it that
+/// keeps it uniform: nothing is said.
+#[test]
+fn tetrahedra_in_uniform_tension_are_not_blamed() {
+    for (n, size) in [([1, 1, 1], [1.0, 1.0, 1.0]), ([2, 1, 3], [1.0, 1.0, 1.0]), ([5, 1, 1], [10.0, 1.0, 1.0])] {
+        for nu in [0.0, 0.3] {
+            for push in [Load::Traction { set: "end".into(), vector: turned([1.0, 0.0, 0.0]) }, Load::Pressure { set: "end".into(), magnitude: -1.0 }]
+            {
+                let mut g = grid(n, ElementKind::Tet4, |q| turned([0, 1, 2].map(|k| size[k] * q[k])));
+                g.define(iso(1000.0, nu), None, full(), Procedure::Static {});
+                g.symmetry("root", Symmetry::Normal(turned([1.0, 0.0, 0.0])), |q| near(q[0], 0.0));
+                g.symmetry("base", Symmetry::Normal(turned([0.0, 0.0, 1.0])), |q| near(q[2], 0.0));
+                g.symmetry("side", Symmetry::Y, |q| near(q[1], 0.0));
+                g.face_set("end", |q| near(q[0], 1.0));
+                g.load("pull", push);
+                let r = static_solve(&g);
+                assert_eq!(too_stiff(&r), None, "{n:?} ν {nu}: {:?}", r.warnings);
+                assert!(r.von_mises.iter().all(|v| (v - 1.0).abs() < 1e-9), "{:?}", r.von_mises);
+            }
+        }
+    }
+}
+
 /// Lamé's thick cylinder under internal pressure, plane strain (u_z = 0 on both ends), quarter
 /// model: σ_r = A − B/r², σ_θ = A + B/r², A = p a²/(b² − a²), B = p a² b²/(b² − a²),
 /// u_r = (1 + ν)/E ((1 − 2ν) A r + B / r).
