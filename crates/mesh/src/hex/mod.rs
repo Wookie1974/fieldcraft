@@ -201,7 +201,8 @@ pub enum SweepElements {
     #[default]
     HexDominant,
     /// An all-quadrilateral section: hexahedra only, every section curve's count even. Hex20
-    /// meshes always take it (there is no 15-node wedge).
+    /// meshes always take it (their only wedges are the wedge15 a revolution closes into on its
+    /// axis).
     HexOnly,
 }
 
@@ -1097,11 +1098,6 @@ fn finish(cells: &Cells, raw: Raw, method: HexMethod) -> Result<HexMesh> {
     if !cells.of.is_empty() && cells.of.len() != count {
         return Err(Error::Failed("a cell is needed for every element".into()));
     }
-    if opts.quadratic && !others.is_empty() {
-        return Err(Error::Unsupported(
-            "order 2 needs hexahedra only: there is no 15-node wedge; mesh with \"elements\": \"hex_only\" or order 1".into(),
-        ));
-    }
     fieldcraft_model::check_coordinates(nodes.as_flattened())?;
     let at = |nodes: &[P], i: u32| nodes.get(i as usize).copied().ok_or_else(|| Error::Failed(format!("node {i} out of range")));
     // Every element, the hexahedra first, with its kind.
@@ -1180,21 +1176,28 @@ fn finish(cells: &Cells, raw: Raw, method: HexMethod) -> Result<HexMesh> {
     }
     let kind = if opts.quadratic { ElementKind::Hex20 } else { ElementKind::Hex8 };
     let mut connectivity: Vec<u32> = Vec::with_capacity(hexes.len() * kind.node_count() + others.iter().map(|o| o.1.len()).sum::<usize>());
-    if opts.quadratic {
-        let mids = mid_edge_nodes(cells, &mut nodes, &hexes, &skin, &edge_mids)?;
-        for (h, m) in hexes.iter().zip(&mids) {
-            connectivity.extend_from_slice(h);
-            connectivity.extend_from_slice(m);
+    let kinds: Vec<ElementKind> = if opts.quadratic {
+        // Every element takes its quadratic kind: hex20, and wedge15, pyramid13 or tet10 for the
+        // elements that close a revolution on its axis.
+        let quadratic: Vec<ElementKind> = elems.iter().map(|&(k, _)| quadratic_kind(k)).collect::<Result<_>>()?;
+        let mids = mid_edge_nodes(cells, &mut nodes, &elems, &quadratic, &skin, &edge_mids)?;
+        for ((&(_, ids), q), m) in elems.iter().zip(&quadratic).zip(&mids) {
+            connectivity.extend_from_slice(ids);
+            let mut placed = vec![0u32; q.node_count() - q.corner_count()];
+            for (e, &id) in q.edges().iter().zip(m) {
+                if let Some(slot) = e.get(2).and_then(|&p| p.checked_sub(q.corner_count())).and_then(|p| placed.get_mut(p)) {
+                    *slot = id;
+                }
+            }
+            connectivity.extend_from_slice(&placed);
         }
+        quadratic.into_iter().skip(hexes.len()).collect()
     } else {
-        for h in &hexes {
-            connectivity.extend_from_slice(h);
+        for &(_, ids) in &elems {
+            connectivity.extend_from_slice(ids);
         }
-    }
-    for (_, ids) in &others {
-        connectivity.extend_from_slice(ids);
-    }
-    let kinds: Vec<ElementKind> = others.iter().map(|o| o.0).collect();
+        others.iter().map(|o| o.0).collect()
+    };
     let surface_volume: f64 = cells.ctxs.iter().map(|c| c.brep.surface.volume()).sum();
     let slack = 2.0 * fidelity + crate::quality::VOLUME_TOLERANCE * surface_volume.abs();
     let mut measured = measure_mesh(&nodes, &connectivity, kind, &kinds, &boundary, surface_volume, slack).map_err(|e| match e {
@@ -1312,12 +1315,35 @@ fn measure_mesh(
     Ok(Measured { scores, gate })
 }
 
-/// `∫ x n_x dA` over a tri3, quad4 or quad8 face (outward normal): its contribution to the
+/// `∫ x n_x dA` over a tri3, tri6, quad4 or quad8 face (outward normal): its contribution to the
 /// enclosed volume. A flat triangle's is its centroid's `x` times its area vector's `x`; the
-/// 3 × 3 Gauss rule integrates a quadrilateral's exactly (degree at most 5 per direction).
+/// 3 × 3 Gauss rule integrates a quadrilateral's exactly (degree at most 5 per direction), and
+/// the 6-point degree-4 triangle rule a tri6's (`x` quadratic times the area vector's `x`,
+/// quadratic: degree 4), the rule of Strang and Fix (1973), table 4.1, as given by
+/// Dunavant (1985), "High degree efficient symmetrical Gaussian quadrature rules for the
+/// triangle", IJNME 21.
 pub(crate) fn face_flux(face: &[P]) -> f64 {
     if let [a, b, c] = *face {
         return (a[0] + b[0] + c[0]) / 3.0 * 0.5 * cross(sub(b, a), sub(c, a))[0];
+    }
+    if face.len() == 6 {
+        // (barycentric a, weight) for the points (a, a, 1 - 2a) and their permutations; the
+        // weights sum to one over the reference triangle's area 1/2.
+        const T: [(f64, f64); 2] = [(0.445_948_490_915_965, 0.223_381_589_678_011), (0.091_576_213_509_771, 0.109_951_743_655_322)];
+        let mut sum = 0.0;
+        for (a, w) in T {
+            for (r, s) in [(a, a), (1.0 - 2.0 * a, a), (a, 1.0 - 2.0 * a)] {
+                let [n, dr, ds] = tri6_shape(r, s);
+                let (mut x, mut xr, mut xs) = ([0.0; 3], [0.0; 3], [0.0; 3]);
+                for (k, p) in face.iter().enumerate() {
+                    x = add(x, scale(*p, n[k]));
+                    xr = add(xr, scale(*p, dr[k]));
+                    xs = add(xs, scale(*p, ds[k]));
+                }
+                sum += 0.5 * w * x[0] * cross(xr, xs)[0];
+            }
+        }
+        return sum;
     }
     const G: [(f64, f64); 3] = [(-0.774_596_669_241_483_4, 5.0 / 9.0), (0.0, 8.0 / 9.0), (0.774_596_669_241_483_4, 5.0 / 9.0)];
     let mut sum = 0.0;
@@ -1334,6 +1360,17 @@ pub(crate) fn face_flux(face: &[P]) -> f64 {
         }
     }
     sum
+}
+
+/// Shape functions and their `r`, `s` derivatives of tri6 at `(r, s)` (corners at (0, 0), (1, 0),
+/// (0, 1), then the mid-points of the edges 0-1, 1-2, 2-0).
+fn tri6_shape(r: f64, s: f64) -> [[f64; 6]; 3] {
+    let t = 1.0 - r - s;
+    [
+        [t * (2.0 * t - 1.0), r * (2.0 * r - 1.0), s * (2.0 * s - 1.0), 4.0 * r * t, 4.0 * r * s, 4.0 * s * t],
+        [1.0 - 4.0 * t, 4.0 * r - 1.0, 0.0, 4.0 * (t - r), 4.0 * s, -4.0 * s],
+        [1.0 - 4.0 * t, 0.0, 4.0 * s - 1.0, -4.0 * r, 4.0 * r, 4.0 * (t - s)],
+    ]
 }
 
 /// Shape functions and their `r`, `s` derivatives of quad4 (the first four entries) or quad8 at
@@ -1456,38 +1493,51 @@ fn project_alternating(faces: &[(&Ctx, usize)], tol: f64, p: P) -> P {
     x
 }
 
-/// Mid-edge nodes of every hexahedron (Hex20 order: positions 8..20), shared between elements
-/// (of any cell), each at its edge's place in `edge_mids` or its middle; boundary edges then get
-/// theirs on the B-rep faces of the boundary quads around them.
+/// The quadratic kind of a linear element the structured methods make.
+fn quadratic_kind(kind: ElementKind) -> Result<ElementKind> {
+    Ok(match kind {
+        ElementKind::Hex8 => ElementKind::Hex20,
+        ElementKind::Wedge6 => ElementKind::Wedge15,
+        ElementKind::Pyramid5 => ElementKind::Pyramid13,
+        ElementKind::Tet4 => ElementKind::Tet10,
+        other => return Err(Error::Unsupported(format!("order 2 of {} elements", other.name()))),
+    })
+}
+
+/// Mid-edge nodes of every element, in the order of its quadratic kind's `edges()` (`quadratic`,
+/// one per element), shared between elements (of any cell), each at its edge's place in
+/// `edge_mids` or its middle; boundary edges then get theirs on the B-rep faces of the boundary
+/// faces around them.
 fn mid_edge_nodes(
     cells: &Cells,
     nodes: &mut Vec<P>,
-    hexes: &[[u32; 8]],
+    elems: &[(ElementKind, &[u32])],
+    quadratic: &[ElementKind],
     skin: &[Skin],
     edge_mids: &HashMap<(u32, u32), P>,
-) -> Result<Vec<[u32; 12]>> {
+) -> Result<Vec<Vec<u32>>> {
     // B-rep faces (cell, face) at each boundary edge.
     let mut edge_faces: HashMap<(u32, u32), Vec<(usize, usize)>> = HashMap::new();
     for b in skin {
-        let Some(h) = hexes.get(b.element as usize) else { continue };
-        let c = hex_face(b.face as usize - 1).map(|i| h.get(i).copied().unwrap_or(0));
-        for k in 0..4 {
-            let (a, z) = (c[k], c[(k + 1) % 4]);
+        let Some(&(kind, ids)) = elems.get(b.element as usize) else { continue };
+        let c: Vec<u32> =
+            kind.faces().get(b.face as usize - 1).map(|f| f.iter().map(|&i| ids.get(i).copied().unwrap_or(0)).collect()).unwrap_or_default();
+        for k in 0..c.len() {
+            let (a, z) = (c[k], c[(k + 1) % c.len()]);
             let list = edge_faces.entry((a.min(z), a.max(z))).or_default();
             if !list.contains(&(b.cell, b.brep)) {
                 list.push((b.cell, b.brep));
             }
         }
     }
-    let edges = ElementKind::Hex20.edges();
     let tol = cells.ctxs.iter().map(|c| c.tol).fold(f64::INFINITY, f64::min);
     let mut mid: HashMap<(u32, u32), u32> = HashMap::new();
-    let mut out = Vec::with_capacity(hexes.len());
-    for h in hexes {
-        let mut m = [0u32; 12];
-        for (k, e) in edges.iter().enumerate() {
+    let mut out = Vec::with_capacity(elems.len());
+    for (&(_, h), q) in elems.iter().zip(quadratic) {
+        let mut m = Vec::with_capacity(q.edges().len());
+        for e in q.edges() {
             let (Some(&i), Some(&j)) = (e.first().and_then(|&x| h.get(x)), e.get(1).and_then(|&x| h.get(x))) else {
-                return Err(Error::Failed("hex20 edge table".into()));
+                return Err(Error::Failed(format!("{} edge table", q.name())));
             };
             let key = (i.min(j), i.max(j));
             let id = match mid.get(&key) {
@@ -1508,9 +1558,7 @@ fn mid_edge_nodes(
                     id
                 }
             };
-            if let Some(slot) = m.get_mut(k) {
-                *slot = id;
-            }
+            m.push(id);
         }
         out.push(m);
     }
