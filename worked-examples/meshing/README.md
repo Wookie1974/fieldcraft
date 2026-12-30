@@ -343,6 +343,47 @@ read from our build server.
 
 ---
 
+## Shells or bricks for thin parts?
+
+**Rule.** Take shells when the walls are thin (a wall at least ten times as wide as it is thick), of one thickness each,
+and meet at clean T or L junctions: channels, box sections, hats, Z sections, ribbed panels, tubes, open boxes. Take
+bricks (*Auto Hex*, or *Wall Hex Mesh* for pipes and nozzles) when the thickness changes inside a wall, when you need
+the stress at a fillet, a weld toe or a junction, or when the shell route below stops.
+
+**Measured:** 14 thin-walled parts, each made in SolidCraft and taken through STEP, then *Midsurface* (no settings),
+*Surface Mesh* quad4 and one shell section per thickness *Midsurface* lists. FieldCraft develop 816c2382; our open
+shell PRs on top change nothing here. The script is `shell_census` on our fork branch `claude/shell-census`.
+
+| Part | Result | What happened |
+|---|---|---|
+| Sheet-metal angle with a bend | **one connected mesh**, 2 mm | a "slots" warning along the bend that turns out harmless (the mesh is one piece) |
+| The same with a hole in each leg | stops: a quadrilateral turned over | fixed by our open PR 1563 |
+| Channel | **one connected mesh**, 3 mm | |
+| Box section | **one connected mesh**, 3 mm | |
+| Hat section | **one connected mesh**, 2 mm | |
+| Z section | **one connected mesh**, 3 mm | |
+| Ribbed panel (plate 4, ribs 3) | **one connected mesh**, 4 and 3 mm | how stiff the rib foot is: our PR 2200 |
+| Stiffened plate (plate 5, T stiffeners 4) | **wrong without a warning**: the 5 mm plate is left out | #2280; give *Max thickness* 5.5 and it is built; our fork branch `claude/midsurface-thick-wall` warns |
+| Tank with flat ends and a nozzle | stops in *Midsurface* (SolidCraft's offset of the round wall) | not ours |
+| Stepped plate (4 and 6 mm) | **two loose pieces**: the two thicknesses' midsurfaces are 1 mm apart at the step | a solve says a part is not connected; *Midsurface* is a maintainer's code, noted |
+| Plate with six holes | stops: a quadrilateral turned over | fixed by our open PR 1563 |
+| Tapered plate (3 to 5 mm) | **one connected mesh**, one section at the mean 4 mm | a warning says it is drafted; the thickness does not vary in the model |
+| Round tube | **one connected mesh**, 3 mm | |
+| Open box | **one connected mesh**, 3 mm | |
+
+**Checked:** the channel as a 200 mm cantilever under 1 kN. On both faces, the shell stresses at mid-length are within
+1 % of beam theory and of the same part in hex20 bricks: −15.69 against −15.51 MPa at the web's bottom face. Away from
+the loaded end, the deflection is within 2 % of beam theory with shear (0.1232 against 0.1206 mm). Right at the loaded
+end, the shell's tip moves 35 % more than the bricks' tip, because a force shared over the few nodes of a shell edge
+bends the thin web locally. Put the load on a stiff part or a coupling, or read the deflection away from the end.
+
+**What this means for you:**
+- **Read the *Midsurface* reply's `uncovered` list** (or, with our fork, its warning). A wall left out vanishes from
+  the model without an error.
+- **A change of thickness inside one part** gives sheets that do not meet. Mesh such a part in bricks, or split it at
+  the step and tie the pieces.
+- **A tapered wall gets one mean thickness.** Use bricks if the taper matters.
+
 ## How big can my model be?
 
 **Rule.** On a 32 GB machine, meshing and the picture are not the limit; the solve is. A chunky solid part solves

@@ -116,3 +116,15 @@ From the channel job (shells):
 | 4 | **Silently wrong:** Reaction Sums leaves out the moments held shell nodes carry (0.4 % here) | #1955, our PR 1956 |
 | 5 | A midsurface warns of a "boss or pocket" where a welded part stands on the plate | no issue |
 | 6 | Shell thicknesses are typed into sections by hand, although the midsurface reply lists them | no issue |
+
+From the shell census (14 thin-walled parts, `meshing/README.md`, "Shells or bricks for thin parts?"): 9 reach one connected quad mesh with the right thickness.
+
+| | Gap | Covered by |
+|---|---|---|
+| 1 | Midsurface silently leaves out a wall thicker than its default limit (a stiffened plate's base plate) | #2280 (filed); warning on our fork `claude/midsurface-thick-wall` |
+| 2 | A quadrilateral turns over on plates with holes (2 of 14) | our open PR 1563 |
+| 3 | A change of thickness inside a part leaves its sheets 1 mm apart, two loose pieces | no issue; Midsurface is jyviko's code |
+| 4 | Midsurface stops on a tank's round wall with a nozzle (SolidCraft's offset) | not filed |
+| 5 | A tapered wall gets one mean thickness | Midsurface warns; no varying thickness in shell sections |
+| 6 | A force on a shell edge's nodes bends thin walls locally at the load | use a coupling; no issue |
+
