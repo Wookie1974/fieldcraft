@@ -731,7 +731,14 @@ fn diagnostics(app: &ModelApp, ui: &mut egui::Ui, v: &Value, acts: &mut Vec<Act>
         let (status, tip) = if error { (kit::CheckStatus::Error, "Error: blocks solving") } else { (kit::CheckStatus::Warning, "Warning") };
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
             let def = subject_definition(app, subject);
-            if let Some((kind, name)) = &def {
+            // A piece of the mesh the check names (a part nothing holds): select and frame it.
+            let elements: Vec<u32> =
+                d["elements"].as_array().into_iter().flatten().filter_map(|l| l.as_u64()?.try_into().ok()).take(MAX_SELECT).collect();
+            if !elements.is_empty() {
+                if kit::button(ui, "Show", kit::Button::Small).backing_on_hover_text("Select and frame these elements in the viewport").clicked() {
+                    acts.push(Act::Elements(elements));
+                }
+            } else if let Some((kind, name)) = &def {
                 if kit::button(ui, "Show", kit::Button::Small).backing_on_hover_text(format!("Select {subject} to see and edit it")).clicked() {
                     acts.push(Act::Select(*kind, name.clone()));
                 }
@@ -1929,6 +1936,22 @@ mod tests {
             deck_read_notice(&serde_json::json!({"history_imported": false})),
             "Model data only. Analysis history was not imported; review unread keywords and warnings before solving."
         );
+    }
+
+    /// A diagnostic that names mesh elements (a part nothing holds) offers Show beside it.
+    #[test]
+    fn a_loose_part_in_the_check_can_be_shown() {
+        let mut app = ModelApp::new(fieldcraft_engine::Session::default());
+        let value = json!({"ready": false, "errors": 1, "warnings": 0, "diagnostics": [
+            {"severity": "error", "subject": "step `Load`", "message": "a piece of body `Bracket/Mid` (2 elements, elements 7 to 8) shares no node with the rest of its mesh", "elements": [7, 8]}
+        ]});
+        app.reply = Some(Reply { command: "model.check".into(), label: "Check Model".into(), params: json!({}), value, can_rerun: true });
+        let t = Tokens::get(false);
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| show(&mut app, ui, &t));
+        let texts = crate::components::test_support::texts(&out.shapes.iter().map(|c| c.shape.clone()).collect::<Vec<_>>());
+        out.textures_delta.clear();
+        assert!(texts.iter().any(|x| x == "Show"), "{texts:?}");
     }
 
     #[test]

@@ -36,7 +36,14 @@ pub struct Diagnostic {
     /// The item it is about, such as ``section `web` `` or `model`.
     pub subject: String,
     pub message: String,
+    /// The mesh elements it is about, when it names a piece of the mesh rather than a definition
+    /// (a part nothing holds): a window selects and frames them. At most [`MAX_DIAGNOSTIC_ELEMENTS`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub elements: Vec<u32>,
 }
+
+/// Elements a [`Diagnostic`] lists at most.
+pub const MAX_DIAGNOSTIC_ELEMENTS: usize = 100_000;
 
 impl std::fmt::Display for Diagnostic {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -241,11 +248,11 @@ struct Diagnostics(Vec<Diagnostic>);
 
 impl Diagnostics {
     fn error(&mut self, subject: impl Into<String>, message: impl Into<String>) {
-        self.0.push(Diagnostic { severity: Severity::Error, subject: subject.into(), message: message.into() });
+        self.0.push(Diagnostic { severity: Severity::Error, subject: subject.into(), message: message.into(), elements: Vec::new() });
     }
 
     fn warning(&mut self, subject: impl Into<String>, message: impl Into<String>) {
-        self.0.push(Diagnostic { severity: Severity::Warning, subject: subject.into(), message: message.into() });
+        self.0.push(Diagnostic { severity: Severity::Warning, subject: subject.into(), message: message.into(), elements: Vec::new() });
     }
 
     /// A warning when a magnitude check found one.
@@ -1090,10 +1097,11 @@ impl Model {
                 d.warning(&subject, "no boundary condition is active, so the model is free to move as a rigid body");
             } else if matches!(s.procedure, Procedure::Static {} | Procedure::NonlinearStatic(_) | Procedure::Buckle { .. }) {
                 // Parts nothing holds make the stiffness singular in static, nonlinear static and
-                // buckling steps; frequency steps allow free rigid-body modes.
+                // buckling steps; frequency steps allow free rigid-body modes. Each names the part's
+                // elements so a window can show them.
                 let cp = parts.get_or_init(|| self.connected_parts(&resolved, &fluid_cells));
-                for warning in self.unheld_parts(cp, &resolved, s) {
-                    d.warning(&subject, warning);
+                for (message, elements) in self.unheld_parts(cp, &resolved, s) {
+                    d.0.push(Diagnostic { severity: Severity::Warning, subject: subject.clone(), message, elements });
                 }
             }
         }
@@ -1882,7 +1890,8 @@ impl Model {
             } else {
                 format!("elements {}", first_labels(&elems))
             };
-            parts.push(ConnectedPart { label, elements: elems.len(), bodies: owned });
+            let labels = elems.iter().take(MAX_DIAGNOSTIC_ELEMENTS).copied().collect();
+            parts.push(ConnectedPart { label, elements: elems.len(), labels, bodies: owned });
         }
         ConnectedParts { parts, node_part, everything_touches }
     }
@@ -1890,7 +1899,7 @@ impl Model {
     /// The warnings for the parts that nothing active in `step` holds: no structural boundary
     /// condition (directional supports included), grounded spring or grounded connector on any of
     /// their nodes. At most [`LISTED`], then how many more.
-    fn unheld_parts(&self, cp: &ConnectedParts, resolved: &Resolved, step: &crate::Step) -> Vec<String> {
+    fn unheld_parts(&self, cp: &ConnectedParts, resolved: &Resolved, step: &crate::Step) -> Vec<(String, Vec<u32>)> {
         if cp.everything_touches {
             return Vec::new();
         }
@@ -1923,16 +1932,31 @@ impl Model {
             return Vec::new();
         }
         let free: Vec<&ConnectedPart> = cp.parts.iter().enumerate().filter(|(i, _)| !held.contains(i)).map(|(_, p)| p).collect();
-        let mut out: Vec<String> = free
+        let mut out: Vec<(String, Vec<u32>)> = free
             .iter()
             .take(LISTED)
             .map(|part| {
                 let noun = if part.elements == 1 { "element" } else { "elements" };
-                // A loose body of an imported assembly (a clip, a label plate) is often best left
-                // out: say how.
                 // Only bodies wholly in this part: clearing one that another part also has would
                 // take that part's mesh too.
                 let shared = |b: &String| cp.parts.iter().any(|q| !std::ptr::eq(q, *part) && q.bodies.contains(b));
+                // A piece of a body that the rest of its mesh does not reach (a midsurface wall left
+                // unjoined): its body's name alone would read as the whole body.
+                if !part.bodies.is_empty() && part.bodies.iter().all(shared) {
+                    let names: Vec<String> = part.bodies.iter().map(|b| format!("`{b}`")).collect();
+                    let range = format!("{} {}", if part.elements == 1 { "element" } else { "elements" }, first_labels(&part.labels));
+                    return (
+                        format!(
+                            "a piece of {} {} ({} {noun}, {range}) shares no node with the rest of its mesh and nothing holds it, so it can move as a rigid body and the stiffness is singular. Where it should meet the rest, its surfaces were not joined (Surface Mesh warns of slots there): join them (merge coincident nodes, or build the midsurface so its walls meet), hold it, or leave that wall out (geometry.midsurface `walls`)",
+                            if part.bodies.len() == 1 { "body" } else { "bodies" },
+                            names.join(", "),
+                            part.elements
+                        ),
+                        part.labels.clone(),
+                    );
+                }
+                // A loose body of an imported assembly (a clip, a label plate) is often best left
+                // out: say how.
                 let leave_out = if part.bodies.is_empty() || part.bodies.iter().any(shared) {
                     String::new()
                 } else {
@@ -1942,14 +1966,17 @@ impl Model {
                         ", or leave it out of the analysis: mesh.clear {params}, then take it out of the sets that name it (a set it alone made up goes, with the section on it)"
                     )
                 };
-                format!(
-                    "{} ({} {noun}) is not connected to any active boundary condition: no shared node, tie, coupling, contact, spring or connector links it to a held part, so it can move as a rigid body and the stiffness is singular (tie it, hold it, or merge coincident nodes{leave_out})",
-                    part.label, part.elements
+                (
+                    format!(
+                        "{} ({} {noun}) is not connected to any active boundary condition: no shared node, tie, coupling, contact, spring or connector links it to a held part, so it can move as a rigid body and the stiffness is singular (tie it, hold it, or merge coincident nodes{leave_out})",
+                        part.label, part.elements
+                    ),
+                    part.labels.clone(),
                 )
             })
             .collect();
         if free.len() > LISTED {
-            out.push(format!("{} more parts are not connected to any active boundary condition", free.len() - LISTED));
+            out.push((format!("{} more parts are not connected to any active boundary condition", free.len() - LISTED), Vec::new()));
         }
         out
     }
@@ -1966,6 +1993,8 @@ impl Model {
 struct ConnectedPart {
     label: String,
     elements: usize,
+    /// Its element labels, in order (at most [`MAX_DIAGNOSTIC_ELEMENTS`]).
+    labels: Vec<u32>,
     /// The design bodies its elements were meshed from (empty for elements of no body).
     bodies: Vec<String>,
 }
@@ -2253,8 +2282,18 @@ mod disconnected_part_tests {
         let one = split.geometry_tag(&GeometryRef::body("Bracket").unwrap()).unwrap();
         split.tag_element(1, one).unwrap();
         split.tag_element(2, one).unwrap();
-        let w = disconnected_warnings(&split);
-        assert!(w.len() == 1 && w[0].contains("body `Bracket`") && !w[0].contains("mesh.clear"), "{w:?}");
+        // It is a piece of that body: said so, its elements listed for a window to show, and the
+        // advice is about joining it, not clearing the body.
+        let pieces: Vec<Diagnostic> = split.check().into_iter().filter(|d| d.message.contains("a piece of body")).collect();
+        assert_eq!(pieces.len(), 1, "{pieces:?}");
+        let piece = &pieces[0];
+        assert!(piece.severity == Severity::Warning && piece.elements == vec![2], "{piece:?}");
+        assert!(piece.message.starts_with("a piece of body `Bracket` (1 element, element 2) shares no node with the rest of its mesh"), "{piece:?}");
+        assert!(!piece.message.contains("mesh.clear") && piece.message.contains("geometry.midsurface `walls`"), "{piece:?}");
+        assert!(disconnected_warnings(&split).is_empty(), "named once");
+        // A loose whole body lists its elements too.
+        let loose = tagged.check().into_iter().find(|d| d.message.contains("body `Pin`")).unwrap();
+        assert_eq!(loose.elements, vec![2]);
 
         // Tie connects part_b to part_a.
         let mut tied = two_part_model(Procedure::Static {});

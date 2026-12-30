@@ -101,6 +101,13 @@ fn units(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn check(s: &mut Session, _: &Value) -> Result<Value> {
     let mut diagnostics = s.model.check();
+    // A part of the mesh that nothing holds (the model names its elements) makes a static or
+    // buckling step's stiffness singular, so the solve will fail: Check Model counts it as an
+    // error and does not call the model ready. The model keeps it a warning, so a deck of such a
+    // part can still be written for another program.
+    for d in diagnostics.iter_mut().filter(|d| d.severity == Severity::Warning && !d.elements.is_empty()) {
+        d.severity = Severity::Error;
+    }
     if let Some(design) = s.design.as_deref() {
         let surfaces: BTreeSet<_> = s.surfaces.iter().map(|surface| surface.name.as_str()).collect();
         for (set, definition) in s.model.sets() {
@@ -117,6 +124,7 @@ fn check(s: &mut Session, _: &Value) -> Result<Value> {
                         severity: Severity::Error,
                         subject: format!("set `{set}`"),
                         message: format!("the open CAD design no longer has partition cell `{body}`. Update the set"),
+                        elements: Vec::new(),
                     });
                 }
             }
@@ -128,11 +136,12 @@ fn check(s: &mut Session, _: &Value) -> Result<Value> {
                 message: format!(
                     "{n} elements mesh a body the open design no longer has (its partitions changed since it was meshed); mesh.clear removes them"
                 ),
+                elements: Vec::new(),
             });
         }
     }
     if let Some(why) = s.mesh_outdated() {
-        diagnostics.push(Diagnostic { severity: Severity::Warning, subject: "mesh".into(), message: why });
+        diagnostics.push(Diagnostic { severity: Severity::Warning, subject: "mesh".into(), message: why, elements: Vec::new() });
     }
     diagnostics.sort_by_key(|d| d.severity);
     let errors = diagnostics.iter().filter(|d| d.severity == Severity::Error).count();
@@ -182,7 +191,7 @@ mod temperature_tests {
     }
 
     #[test]
-    fn check_warns_on_disconnected_part_and_clears_when_tied() {
+    fn check_refuses_a_disconnected_part_and_clears_when_tied() {
         let mut s = Session::default();
         s.run_script(&json!([
             {"command": "mesh.node.add", "params": {"label": 1, "xyz": [0, 0, 0]}},
@@ -216,7 +225,14 @@ mod temperature_tests {
         .unwrap();
         let r = s.execute("model.check", &json!({})).unwrap();
         let diags = r["diagnostics"].as_array().unwrap();
-        assert!(diags.iter().any(|d| d["severity"] == "warning" && d["message"].as_str().unwrap_or("").contains("set `part_b`")), "{r}");
+        // An error that lists the loose part's elements: not ready, and the window can show it.
+        assert!(
+            diags
+                .iter()
+                .any(|d| d["severity"] == "error" && d["message"].as_str().unwrap_or("").contains("set `part_b`") && d["elements"] == json!([2])),
+            "{r}"
+        );
+        assert_eq!(r["ready"], false, "{r}");
         s.execute("interaction.tie", &json!({"name": "Join", "main": "fa", "secondary": "fb"})).unwrap();
         let after = s.execute("model.check", &json!({})).unwrap();
         let diags = after["diagnostics"].as_array().unwrap();
