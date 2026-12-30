@@ -75,6 +75,11 @@ pub fn shown_length(s: &crate::Session, mm: f64) -> String {
     shown(s.units(), geometry(), Quantity::Length, mm)
 }
 
+/// A volume of the geometry (mm³) as a message to the user of `s` shows it.
+pub fn shown_volume(s: &crate::Session, mm3: f64) -> String {
+    shown(s.units(), geometry(), Quantity::Volume, mm3)
+}
+
 /// An area of the geometry (mm²) as a message to the user of `s` shows it.
 pub fn shown_area(s: &crate::Session, mm2: f64) -> String {
     shown(s.units(), geometry(), Quantity::Area, mm2)

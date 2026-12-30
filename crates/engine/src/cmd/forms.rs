@@ -3815,6 +3815,12 @@ pub const MIDSURFACE: &[Field] = &[
     flag("review", "Walls to decide too").help("Without a list of walls: also build the ones Propose Midsurface says need a decision."),
 ];
 pub const MIDSURFACE_DELETE: &[Field] = existing!("Midsurface", C::Midsurface);
+pub const FIT_BODIES: &[Field] = &[
+    reference("body", "Body", C::Body).help("The part that changes: its faces move, or the overlap is cut out of it.").req(),
+    reference("to", "To", C::Body).help("The part it should touch; it stays as it is.").req(),
+    above_zero("max_gap", "Largest gap", D::Length).help("The widest gap closed.").hint("what Check Geometry calls near faces"),
+    flag("preview", "Preview only").help("Say what would change, without changing it."),
+];
 pub const MIDSURFACE_PROPOSE: &[Field] = &[
     reference("body", "Body", C::Body).help("The solid whose walls to list.").req(),
     above_zero("max_thickness", "Largest thickness", D::Length).help("The thickest wall looked for.").hint("what takes in every clear wall"),

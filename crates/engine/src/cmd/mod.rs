@@ -3,6 +3,8 @@
 mod block;
 pub(crate) mod bond_find;
 mod cells;
+#[cfg(test)]
+mod cleanup_census;
 mod contact;
 mod cyclic;
 pub(crate) mod datum;
@@ -17,11 +19,10 @@ mod em_results;
 mod extrude;
 mod fatigue;
 pub(crate) mod file;
+mod fit;
 pub(crate) mod forms;
 mod geometry;
 mod hex;
-#[cfg(test)]
-mod cleanup_census;
 mod image;
 mod implicit_dynamic;
 mod initial;
@@ -154,6 +155,7 @@ pub static ALL: &[CommandSpec] = &[
     midsurface::MIDSURFACE,
     midsurface::MIDSURFACE_DELETE,
     midsurface::MIDSURFACE_PROPOSE,
+    fit::FIT,
     stitch::STITCH,
     stitch::STITCH_DELETE,
     mesh::NODE_ADD,

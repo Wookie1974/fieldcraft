@@ -398,6 +398,14 @@ pub static CATALOGUE: &[Capability] = &[
         "Close an imported surface's gaps under a tolerance: open points welded, T-junctions split",
         &["geometry.stitch.delete"],
     ),
+    ready(
+        "geometry.bodies.fit",
+        "Fit Bodies",
+        Geometry,
+        "Clean up",
+        "Make two parts that should touch touch: a small gap closed by moving the facing face, an overlap cut out, with the volume change said and a preview (fork prototype)",
+    )
+    .short("Fit"),
     // Propose lists the walls first, the clear ones and those to decide.
     Capability {
         more: &["geometry.midsurface.propose"],

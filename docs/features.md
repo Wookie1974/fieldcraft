@@ -6,7 +6,7 @@ Every entry is a toolbar button. **Ready** entries run their command; **coming s
 shown greyed with the roadmap milestone that brings them (ROADMAP.md). Scripts, the command line,
 the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 
-136 ready, 46 coming soon.
+139 ready, 46 coming soon.
 
 ## Geometry
 
@@ -15,18 +15,20 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Import | Open Design — Open a SolidCraft design or CAD file (STEP, IGES, FreeCAD, Rhino) with named faces and placed bodies | ready | `geometry.open` |
 | Import | Triangle Mesh — Read a triangle surface (3MF, STL, OBJ, PLY, glTF) | ready | `geometry.import.mesh` |
 | Inspect | Bodies — List the open design's bodies, volumes and named faces, edges and vertices | ready | `geometry.bodies`, `geometry.centre`, `geometry.features` |
-| Inspect | Check Geometry — Short edges, small and sliver faces and near faces against the element size, located | ready | `geometry.check` |
+| Inspect | Check Geometry — Short edges, small and sliver faces and near faces against the element size, and bodies whose solids overlap, located | ready | `geometry.check` |
 | Inspect | Check Surface — Weld, closed, manifold, orientation and self-intersection checks; feature edges | ready | `mesh.surface.check` |
 | Inspect | Tessellate — Tessellate a body into a face-tagged boundary surface | ready | `geometry.tessellate` |
 | Reference | Datum Plane — A datum plane: principal plane and offset, three points or datum points, point and normal, normal to an axis | ready | `geometry.datum`, (`geometry.datum.edit`), (`geometry.datum.delete`), (`geometry.datum.suppress`) |
 | Reference | Datum Axis — A datum axis: principal axis, two points or datum points, point and direction | ready | `geometry.datum.axis`, (`geometry.datum.axis.edit`) |
 | Reference | Datum Point — A datum point: coordinates, a mesh vertex, along an edge, a face's centre, an axis through a plane | ready | `geometry.datum.point`, (`geometry.datum.point.edit`) |
 | Reference | Partition — Cut bodies into cells by a datum plane; the two faces of each cut are paired by name | ready | `geometry.partition`, (`geometry.partition.delete`), (`geometry.partition.suppress`) |
-| Clean up | Merge Faces — Mesh adjacent faces as one (virtual topology): a fillet in pieces, a face split by an imprint; the B-rep is unchanged | ready | `geometry.faces.merge`, (`geometry.faces.merge.delete`) |
+| Clean up | Merge Faces — Mesh adjacent faces as one (virtual topology): a fillet in pieces, a face split by an imprint; the B-rep is unchanged | ready | `geometry.faces.merge`, (`geometry.faces.merge.same_surface`), (`geometry.faces.merge.delete`) |
 | Clean up | Absorb Faces — Absorb tiny and sliver faces into a neighbour for meshing, one picked or every one Check Geometry found | ready | `geometry.face.absorb` |
+| Clean up | Collapse Edges — Take short edges between smoothly meeting faces out of the mesh: the two faces mesh as one, one picked or every one Check Geometry found | ready | `geometry.edge.collapse` |
 | Clean up | Split Face — Split a face along a datum plane for meshing only: two faces on its surface, the cut an edge between them | ready | `geometry.face.split`, (`geometry.face.split.delete`) |
-| Clean up | Defeature — Take small holes, fillets, chamfers and bosses out for meshing, from a proposal list with each one on or off | ready | `geometry.defeature`, `geometry.defeature.propose`, (`geometry.defeature.delete`) |
+| Clean up | Defeature — Take small holes, fillets, chamfers and bosses out for meshing, from a proposal list with each one on or off | ready | `geometry.defeature`, `geometry.defeature.propose`, `geometry.defeature.recognise`, (`geometry.defeature.delete`) |
 | Clean up | Stitch — Close an imported surface's gaps under a tolerance: open points welded, T-junctions split | ready | `geometry.stitch`, (`geometry.stitch.delete`) |
+| Clean up | Fit Bodies — Make two parts that should touch touch: a small gap closed by moving the facing face, an overlap cut out, with the volume change said and a preview (fork prototype) | ready | `geometry.bodies.fit` |
 | Clean up | Midsurface — Turn a thin-walled solid into surfaces halfway through its walls for shell meshes, each with its thickness | ready | `geometry.midsurface`, `geometry.midsurface.propose`, (`geometry.midsurface.delete`) |
 | Parts | Instances — Part instances placed from SolidCraft occurrences | ready | `assembly.instance`, (`assembly.instance.rename`) |
 | Parts | Set from Instance — A named geometry set holding the bodies of one part instance, or of every instance of a component | ready | `assembly.instance.set` |
@@ -73,7 +75,8 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Improve | Layers — Boundary padding and layers through thin walls | coming soon (M6) |  |
 | Edit | Node — Add a node | ready | `mesh.node.add`, `mesh.node.remove` |
 | Edit | Straight Member — Mesh a straight member between two nodes | ready | `mesh.member.create`, `mesh.member.array`, `mesh.member.subdivide`, `mesh.member.extrude` |
-| Edit | Element — Add an element on existing nodes | ready | `mesh.element.add`, `mesh.element.remove`, `mesh.clear`, `model.body.leave_out` |
+| Edit | Clear Mesh — Remove the meshes of chosen bodies (their elements and the nodes only they use), to mesh them again or leave them out; sets that named them are reported | ready | `mesh.clear` |
+| Edit | Element — Add an element on existing nodes | ready | `mesh.element.add`, `mesh.element.remove`, `model.body.leave_out` |
 | Edit | Mirror Mesh — Mirror a body's mesh across a plane, joined on the plane (mesh half a symmetric part) | ready | `mesh.mirror` |
 | Edit | Merge Nodes — Merge coincident nodes, keeping sets, loads and boundary conditions on the survivors; check for duplicates and cracks, renumber | ready | `mesh.node.merge`, `mesh.renumber` |
 | Edit | Remesh Region — Remesh a region in place; split and collapse elements | coming soon (M6) |  |

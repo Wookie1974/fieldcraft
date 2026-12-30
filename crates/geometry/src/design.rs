@@ -417,6 +417,80 @@ impl Design {
         self.with_face_groups_deleted(body, &[faces.to_vec()])
     }
 
+    /// Fork prototype (round 38, fitting bodies): `body` with `tool`'s volume cut out of it
+    /// (SolidCraft's Combine, cut, the tool kept), as a new feature after the design's own: an
+    /// overlap between two parts taken off the first. `Err(why)` when the rebuild fails or loses
+    /// a body.
+    pub fn with_overlap_cut(&self, body: &str, tool: &str) -> Result<std::result::Result<Design, String>> {
+        let history = self.history.as_deref().ok_or_else(|| crate::Error::Invalid("the design has no feature timeline".into()))?;
+        if self.source_body(tool).is_none() {
+            return Err(crate::Error::Invalid(format!("no body `{tool}`")));
+        }
+        let mut doc = history.doc.clone();
+        let kind = solidcraft_doc::FeatureKind::Combine {
+            target: solidcraft_doc::BodyName::from(body.to_string()),
+            tools: vec![solidcraft_doc::BodyName::from(tool.to_string())],
+            tool_features: Vec::new(),
+            operation: solidcraft_doc::Operation::Cut,
+            keep_tools: true,
+            offset: None,
+            offset_edges: Default::default(),
+            offset_faces: Vec::new(),
+            offset_radius: None,
+            placement: Vec::new(),
+        };
+        if let Err(e) = doc.add_feature(kind, Some("Fit")) {
+            return Ok(Err(e.to_string()));
+        }
+        self.rebuilt_keeping(&doc, body)
+    }
+
+    /// Fork prototype (round 38, fitting bodies): `body`'s planar `faces` each moved along its
+    /// outward normal by its distance (a length in the design's units; SolidCraft's Offset Face,
+    /// one feature per face), as new features after the design's own: a gap to another part
+    /// closed. Each face is picked at the centre of one of its triangles.
+    pub fn with_faces_offset(&self, body: &str, faces: &[(String, f64)]) -> Result<std::result::Result<Design, String>> {
+        let history = self.history.as_deref().ok_or_else(|| crate::Error::Invalid("the design has no feature timeline".into()))?;
+        let shape = self.source_body(body).ok_or_else(|| crate::Error::Invalid(format!("no body `{body}`")))?;
+        let mesh = shape.tessellate(PICK_CHORD * shape.size()?)?;
+        let names = shape.faces();
+        let mut doc = history.doc.clone();
+        for (face, distance) in faces {
+            let Some(index) = names.iter().position(|n| &n.name == face) else { return Ok(Err(format!("no face `{face}` on `{body}`"))) };
+            let Some(t) = mesh.triangles.iter().zip(&mesh.tri_face).find(|(_, g)| **g as usize == index).map(|(t, _)| t) else {
+                return Ok(Err(format!("face `{face}` has no triangles")));
+            };
+            let p = |i: u32| mesh.positions.get(i as usize).copied().unwrap_or([0.0; 3]);
+            let c = [0, 1, 2].map(|k| (p(t[0])[k] + p(t[1])[k] + p(t[2])[k]) / 3.0);
+            let kind = solidcraft_doc::FeatureKind::OffsetFace {
+                faces: vec![solidcraft_doc::FacePick::from(solidcore_record::Vec3::new(c[0], c[1], c[2]))],
+                distance: solidcraft_doc::Expr::new(format!("{distance} mm")),
+                body: Some(solidcraft_doc::BodyName::from(body.to_string())),
+            };
+            if let Err(e) = doc.add_feature(kind, Some("Fit")) {
+                return Ok(Err(e.to_string()));
+            }
+        }
+        self.rebuilt_keeping(&doc, body)
+    }
+
+    /// The design `doc` builds, as long as it builds as before (no new error) and keeps `body`.
+    fn rebuilt_keeping(&self, doc: &solidcraft_doc::Document, body: &str) -> Result<std::result::Result<Design, String>> {
+        let naming = if doc.features.iter().any(|f| matches!(f.kind, solidcraft_doc::FeatureKind::Import { .. })) {
+            BodyNames::Exchange
+        } else {
+            BodyNames::Design
+        };
+        let design = rebuild_with_body_names(doc, naming)?;
+        if let Some(e) = design.errors.iter().find(|e| !self.errors.iter().any(|b| b.feature == e.feature)) {
+            return Ok(Err(format!("{} no longer builds: {}", e.feature, e.message)));
+        }
+        if design.source.iter().all(|b| b.name != body) {
+            return Ok(Err(format!("body `{body}` would be gone")));
+        }
+        Ok(Ok(design))
+    }
+
     /// As [`Design::with_faces_deleted`], one Delete Face feature per group in order (SolidCraft
     /// takes separate details off one by one where one selection of them all is refused). Every
     /// pick is taken on this design's own faces.
