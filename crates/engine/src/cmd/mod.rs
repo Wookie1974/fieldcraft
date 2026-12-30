@@ -4,6 +4,7 @@ mod block;
 pub(crate) mod bond_find;
 mod cells;
 mod contact;
+mod cuts;
 mod cyclic;
 pub(crate) mod datum;
 pub(crate) mod deck;
@@ -21,6 +22,8 @@ mod geometry;
 mod hex;
 #[cfg(test)]
 mod hex_census;
+#[cfg(test)]
+mod hex_cuts;
 mod image;
 mod implicit_dynamic;
 mod initial;
@@ -134,6 +137,8 @@ pub static ALL: &[CommandSpec] = &[
     spacemouse_driver::STATUS,
     image::SAVE,
     datum::PARTITION,
+    cuts::SUGGEST,
+    cuts::ACCEPT,
     datum::DATUM_SUPPRESS,
     datum::PARTITION_SUPPRESS,
     datum::PARTITION_DELETE,

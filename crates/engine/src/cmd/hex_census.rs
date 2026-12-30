@@ -41,7 +41,7 @@ fn profile(points: &[[f64; 2]], depth: f64) -> Vec<Value> {
 }
 
 /// The parts: (name, what it stands for, SolidCraft script, element size in mm).
-fn parts() -> Vec<(&'static str, &'static str, Vec<Value>, f64)> {
+pub(super) fn parts() -> Vec<(&'static str, &'static str, Vec<Value>, f64)> {
     let mut out = Vec::new();
     // 1 L bracket, a fillet in the inside corner, a hole in each leg.
     let mut v = profile(&[[0.0, 0.0], [60.0, 0.0], [60.0, 8.0], [8.0, 8.0], [8.0, 50.0], [0.0, 50.0]], 40.0);
@@ -55,21 +55,35 @@ fn parts() -> Vec<(&'static str, &'static str, Vec<Value>, f64)> {
     v.push(json!({"command": "solid.fillet", "params": {"edges": [[0, 0, 20]], "radius": 10}}));
     out.push(("bracket-filleted", "bracket with fillets", v, 3.0));
     // 3 Flange with hub and six bolt holes.
-    let mut v = vec![cyl([0.0, 0.0, 0.0], 50.0, 12.0, "Z", "", Some("Part")), cyl([0.0, 0.0, 12.0], 25.0, 25.0, "Z", "join", None), cyl([0.0, 0.0, -1.0], 15.0, 40.0, "Z", "cut", None)];
+    let mut v = vec![
+        cyl([0.0, 0.0, 0.0], 50.0, 12.0, "Z", "", Some("Part")),
+        cyl([0.0, 0.0, 12.0], 25.0, 25.0, "Z", "join", None),
+        cyl([0.0, 0.0, -1.0], 15.0, 40.0, "Z", "cut", None),
+    ];
     for k in 0..6 {
         let a = std::f64::consts::PI / 3.0 * f64::from(k);
         v.push(cyl([38.0 * a.cos(), 38.0 * a.sin(), -1.0], 5.0, 14.0, "Z", "cut", None));
     }
     out.push(("flange-hub", "flange", v, 3.0));
     // 4 Flanged pipe end.
-    let mut v = vec![cyl([0.0, 0.0, 0.0], 40.0, 8.0, "Z", "", Some("Part")), cyl([0.0, 0.0, 8.0], 20.0, 92.0, "Z", "join", None), cyl([0.0, 0.0, -1.0], 16.0, 102.0, "Z", "cut", None)];
+    let mut v = vec![
+        cyl([0.0, 0.0, 0.0], 40.0, 8.0, "Z", "", Some("Part")),
+        cyl([0.0, 0.0, 8.0], 20.0, 92.0, "Z", "join", None),
+        cyl([0.0, 0.0, -1.0], 16.0, 102.0, "Z", "cut", None),
+    ];
     for k in 0..4 {
         let a = std::f64::consts::FRAC_PI_2 * f64::from(k) + std::f64::consts::FRAC_PI_4;
         v.push(cyl([30.0 * a.cos(), 30.0 * a.sin(), -1.0], 3.5, 10.0, "Z", "cut", None));
     }
     out.push(("flanged-pipe", "flange", v, 4.0));
     // 5 Stepped shaft.
-    let shaft = || vec![cyl([0.0, 0.0, 0.0], 10.0, 40.0, "Z", "", Some("Part")), cyl([0.0, 0.0, 40.0], 15.0, 40.0, "Z", "join", None), cyl([0.0, 0.0, 80.0], 10.0, 30.0, "Z", "join", None)];
+    let shaft = || {
+        vec![
+            cyl([0.0, 0.0, 0.0], 10.0, 40.0, "Z", "", Some("Part")),
+            cyl([0.0, 0.0, 40.0], 15.0, 40.0, "Z", "join", None),
+            cyl([0.0, 0.0, 80.0], 10.0, 30.0, "Z", "join", None),
+        ]
+    };
     out.push(("shaft-stepped", "stepped shaft", shaft(), 3.0));
     // 6 Stepped shaft with a keyway.
     let mut v = shaft();
@@ -118,7 +132,11 @@ fn parts() -> Vec<(&'static str, &'static str, Vec<Value>, f64)> {
     ];
     out.push(("pipe-tee", "pipe tee", v, 4.0));
     // 13 Clevis: a fork with a pin hole across the slot.
-    let v = vec![bx([0.0, 0.0, 0.0], 50.0, 30.0, 30.0, None), bx([20.0, -1.0, 10.0], 31.0, 32.0, 10.0, Some("cut")), cyl([38.0, 15.0, -1.0], 5.0, 32.0, "Z", "cut", None)];
+    let v = vec![
+        bx([0.0, 0.0, 0.0], 50.0, 30.0, 30.0, None),
+        bx([20.0, -1.0, 10.0], 31.0, 32.0, 10.0, Some("cut")),
+        cyl([38.0, 15.0, -1.0], 5.0, 32.0, "Z", "cut", None),
+    ];
     out.push(("clevis", "clevis", v, 2.5));
     // 14 Plate with two countersunk holes (a chamfered rim) and two blind holes.
     let mut v = vec![bx([0.0, 0.0, 0.0], 100.0, 60.0, 10.0, None)];
@@ -148,10 +166,20 @@ fn parts() -> Vec<(&'static str, &'static str, Vec<Value>, f64)> {
     v.push(cyl([26.0, 35.0, 20.0], 4.0, 8.0, "X", "cut", None));
     out.push(("t-bracket", "bracket", v, 2.0));
     // 18 Lever with crossing holes.
-    let v = vec![bx([0.0, 0.0, 0.0], 120.0, 20.0, 12.0, None), cyl([10.0, 10.0, -1.0], 4.0, 14.0, "Z", "cut", None), cyl([110.0, 10.0, -1.0], 4.0, 14.0, "Z", "cut", None), cyl([60.0, -1.0, 6.0], 3.0, 22.0, "Y", "cut", None)];
+    let v = vec![
+        bx([0.0, 0.0, 0.0], 120.0, 20.0, 12.0, None),
+        cyl([10.0, 10.0, -1.0], 4.0, 14.0, "Z", "cut", None),
+        cyl([110.0, 10.0, -1.0], 4.0, 14.0, "Z", "cut", None),
+        cyl([60.0, -1.0, 6.0], 3.0, 22.0, "Y", "cut", None),
+    ];
     out.push(("lever-cross-holes", "lever", v, 3.0));
     // 19 Spoked pulley.
-    let mut v = vec![cyl([0.0, 0.0, 0.0], 50.0, 12.0, "Z", "", Some("Part")), cyl([0.0, 0.0, -1.0], 44.0, 14.0, "Z", "cut", None), cyl([0.0, 0.0, 0.0], 12.0, 12.0, "Z", "join", None), cyl([0.0, 0.0, -1.0], 6.0, 14.0, "Z", "cut", None)];
+    let mut v = vec![
+        cyl([0.0, 0.0, 0.0], 50.0, 12.0, "Z", "", Some("Part")),
+        cyl([0.0, 0.0, -1.0], 44.0, 14.0, "Z", "cut", None),
+        cyl([0.0, 0.0, 0.0], 12.0, 12.0, "Z", "join", None),
+        cyl([0.0, 0.0, -1.0], 6.0, 14.0, "Z", "cut", None),
+    ];
     for (x, y, l, w) in [(11.0, -3.0, 34.0, 6.0), (-45.0, -3.0, 34.0, 6.0), (-3.0, 11.0, 6.0, 34.0), (-3.0, -45.0, 6.0, 34.0)] {
         v.push(bx([x, y, 3.0], l, w, 6.0, Some("join")));
     }
