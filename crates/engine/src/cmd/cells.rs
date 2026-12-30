@@ -87,6 +87,80 @@ enum Meshed {
     Tet,
 }
 
+/// The edges two hex cells meshed alone share (end to end, each lying on the other) whose
+/// division counts came out different, each as a seed held exactly to one of the counts (the
+/// largest with `largest`, else the smallest): `None` when every shared edge agrees. A shared
+/// count is only a goal that a cell's cross-section may change (to keep opposite sides equal, or
+/// round a hole) while a cell that takes the edge along its sweep keeps it. A cell's count on an
+/// edge is the number of its element corners on the edge's polyline (within `tolerance`), less one.
+fn agreed_seeds(cells: &[(&Input, &HexMesh)], tolerance: f64, largest: bool) -> Option<Vec<fieldcraft_mesh::seeds::EdgeSeed>> {
+    let inputs: Vec<&Input> = cells.iter().map(|c| c.0).collect();
+    let corners: Vec<Option<Vec<[f64; 3]>>> = cells
+        .iter()
+        .map(|(_, mesh)| {
+            let mut ids: Vec<u32> = (0..mesh.element_count())
+                .filter_map(|e| mesh.element(e).map(|n| &n[..mesh.element_kind(e).corner_count().min(n.len())]))
+                .flatten()
+                .copied()
+                .collect();
+            ids.sort_unstable();
+            ids.dedup();
+            Some(ids.iter().filter_map(|&i| mesh.nodes.get(i as usize).copied()).collect())
+        })
+        .collect();
+    let d2 = |a: [f64; 3], b: [f64; 3]| (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2);
+    let on = |p: [f64; 3], line: &[[f64; 3]]| {
+        line.windows(2).any(|w| {
+            let (a, b) = (w[0], w[1]);
+            let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+            let len2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+            let t = if len2 > 0.0 { ((ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / len2).clamp(0.0, 1.0) } else { 0.0 };
+            d2(p, [a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2]]) <= tolerance * tolerance
+        })
+    };
+    let count =
+        |cell: usize, line: &[[f64; 3]]| corners.get(cell).cloned().flatten().map(|c| c.iter().filter(|&&p| on(p, line)).count().saturating_sub(1));
+    let mut out = Vec::new();
+    let mut done: Vec<Vec<[f64; 3]>> = Vec::new();
+    for (a, input) in inputs.iter().enumerate() {
+        for line in &input.mesh.edges {
+            let (Some(&s0), Some(&s1)) = (line.first(), line.last()) else { continue };
+            if done.iter().any(|l| {
+                l.first().is_some_and(|&f| d2(f, s0) <= tolerance * tolerance || d2(f, s1) <= tolerance * tolerance)
+                    && l.last().is_some_and(|&e| d2(e, s0) <= tolerance * tolerance || d2(e, s1) <= tolerance * tolerance)
+            }) {
+                continue;
+            }
+            // The other cells with the same edge.
+            let mut counts: Vec<usize> = count(a, line).into_iter().collect();
+            for (b, other) in inputs.iter().enumerate().filter(|(b, _)| *b != a) {
+                let same = other.mesh.edges.iter().any(|o| {
+                    let (Some(&o0), Some(&o1)) = (o.first(), o.last()) else { return false };
+                    let ends = (d2(o0, s0) <= tolerance * tolerance && d2(o1, s1) <= tolerance * tolerance)
+                        || (d2(o0, s1) <= tolerance * tolerance && d2(o1, s0) <= tolerance * tolerance);
+                    ends && o.iter().all(|&p| on(p, line)) && line.iter().all(|&p| on(p, o))
+                });
+                if same && let Some(n) = count(b, line) {
+                    counts.push(n);
+                }
+            }
+            done.push(line.clone());
+            let lo = counts.iter().copied().min().unwrap_or(0);
+            let hi = counts.iter().copied().max().unwrap_or(0);
+            if counts.len() < 2 || lo == hi || lo == 0 {
+                continue;
+            }
+            let n = if largest { hi } else { lo };
+            out.push(fieldcraft_mesh::hex::shared_seed(format!("{}: an edge its neighbours divide alike", input.name), line.clone(), tolerance, n));
+            if let Some(s) = out.last_mut() {
+                s.constraint = fieldcraft_model::SeedConstraint::Exact;
+            }
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 /// How a tet cell joins the hex cells across its partitions.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Transition {
@@ -226,52 +300,83 @@ fn cells(s: &mut Session, p: &Value) -> Result<Value> {
         .collect::<Result<_>>()?;
     let mut hex_seeds = seeds.clone();
     let mut shared_note = None;
+    let mut shared: Vec<fieldcraft_mesh::seeds::EdgeSeed> = Vec::new();
     if alone.len() > 1 {
         match super::hex::shared_seeds(tolerance, &alone, size, &sizing) {
-            Ok(extra) => hex_seeds.extend(extra),
+            Ok(extra) => shared = extra,
             Err(e) if e.is_cancelled() => return Err(e),
             Err(e) => shared_note = Some(format!("the touching cells' edges keep their own division counts: assigning them together failed ({e})")),
         }
     }
-    let mut meshed: Vec<(Meshed, Value)> = Vec::with_capacity(shapes.len());
-    for (i, shape) in shapes.iter().enumerate() {
-        if joint.get(i).copied().flatten().is_some() {
-            continue;
-        }
-        fieldcraft_model::progress::stage(&format!("Cells: meshing {}", shape.name), Some(shapes.len() as f64), "cells");
-        fieldcraft_model::progress::count(i as f64);
-        fieldcraft_model::progress::check()?;
-        let method = method_of(&shape.name);
-        let input = || Ok::<_, EngineError>(Input { seeds: hex_seeds.clone(), ..super::hex::shape_input(shape, Some(tolerance))? });
-        let hex = |m: HexMethod| -> Result<(Input, HexMesh)> {
-            let b = input()?;
-            let mesh = hex_body(&hex_params, &b, m, quadratic, size, &sizing)?;
-            Ok((b, mesh))
-        };
-        let (cell, mut info) = match method {
-            Method::Hex(m) => {
-                let (b, mesh) = hex(m)?;
-                let info = json!({"method": mesh.report.method.name()});
-                (Meshed::Hex(Box::new((b, mesh))), info)
+    hex_seeds.extend(shared.iter().cloned());
+    let mesh_alone = |hex_seeds: &[fieldcraft_mesh::seeds::EdgeSeed]| -> Result<Vec<(Meshed, Value)>> {
+        let mut meshed: Vec<(Meshed, Value)> = Vec::with_capacity(shapes.len());
+        for (i, shape) in shapes.iter().enumerate() {
+            if joint.get(i).copied().flatten().is_some() {
+                continue;
             }
-            Method::Tet => (Meshed::Tet, json!({"method": "tet"})),
-            Method::Auto => match hex(HexMethod::Auto) {
-                Ok((b, mesh)) => {
+            fieldcraft_model::progress::stage(&format!("Cells: meshing {}", shape.name), Some(shapes.len() as f64), "cells");
+            fieldcraft_model::progress::count(i as f64);
+            fieldcraft_model::progress::check()?;
+            let method = method_of(&shape.name);
+            let input = || Ok::<_, EngineError>(Input { seeds: hex_seeds.to_vec(), ..super::hex::shape_input(shape, Some(tolerance))? });
+            let hex = |m: HexMethod| -> Result<(Input, HexMesh)> {
+                let b = input()?;
+                let mesh = hex_body(&hex_params, &b, m, quadratic, size, &sizing)?;
+                Ok((b, mesh))
+            };
+            let (cell, mut info) = match method {
+                Method::Hex(m) => {
+                    let (b, mesh) = hex(m)?;
                     let info = json!({"method": mesh.report.method.name()});
                     (Meshed::Hex(Box::new((b, mesh))), info)
                 }
-                // A cancelled job stops; any other failure falls back to tet.
-                Err(e) if e.is_cancelled() => return Err(e),
-                Err(e) => (Meshed::Tet, json!({"method": "tet", "why": e.shown(crate::units::geometry(), &display).to_string()})),
-            },
-        };
-        if let Some(o) = info.as_object_mut() {
-            o.insert("body".into(), json!(shape.name));
-            if let Some(why) = not_together.get(&i) {
-                o.insert("not_swept_together".into(), json!(why));
+                Method::Tet => (Meshed::Tet, json!({"method": "tet"})),
+                Method::Auto => match hex(HexMethod::Auto) {
+                    Ok((b, mesh)) => {
+                        let info = json!({"method": mesh.report.method.name()});
+                        (Meshed::Hex(Box::new((b, mesh))), info)
+                    }
+                    // A cancelled job stops; any other failure falls back to tet.
+                    Err(e) if e.is_cancelled() => return Err(e),
+                    Err(e) => (Meshed::Tet, json!({"method": "tet", "why": e.shown(crate::units::geometry(), &display).to_string()})),
+                },
+            };
+            if let Some(o) = info.as_object_mut() {
+                o.insert("body".into(), json!(shape.name));
+                if let Some(why) = not_together.get(&i) {
+                    o.insert("not_swept_together".into(), json!(why));
+                }
             }
+            meshed.push((cell, info));
         }
-        meshed.push((cell, info));
+        Ok(meshed)
+    };
+    let mut meshed = mesh_alone(&hex_seeds)?;
+    // A shared count is a goal, which a cell's cross-section may change (to keep opposite sides
+    // equal, or round a hole); a cell that takes the edge along its sweep keeps it. Where the
+    // cells came out with different counts on one shared edge, mesh them again once with the
+    // count the changing cell chose, held exactly, and keep that only when every hex cell still
+    // meshes in hex.
+    for largest in [true, false] {
+        let cells: Vec<(&Input, &HexMesh)> = meshed
+            .iter()
+            .filter_map(|(m, _)| match m {
+                Meshed::Hex(h) => Some((&h.0, &h.1)),
+                Meshed::Tet => None,
+            })
+            .collect();
+        let Some(agreed) = agreed_seeds(&cells, tolerance, largest) else { break };
+        let mut again = hex_seeds.clone();
+        again.extend(agreed);
+        match mesh_alone(&again) {
+            Ok(m) if m.iter().zip(&meshed).all(|(a, b)| matches!(a.0, Meshed::Hex(_)) || matches!(b.0, Meshed::Tet)) => {
+                meshed = m;
+                break;
+            }
+            Err(e) if e.is_cancelled() => return Err(e),
+            _ => {}
+        }
     }
 
     // Replace the cells' meshes (replace.rs), each after the labels before it; other bodies
@@ -1031,6 +1136,43 @@ mod tests {
         let merged = r["interfaces"].as_array().unwrap().iter().filter(|i| i["joined"] == "merged").count();
         assert_eq!(merged, 5, "{r}");
         heat_balances(&h);
+    }
+
+    /// A bar with holes along z near its ends and one along y in the middle, cut either side of
+    /// the cross hole: the end pieces extrude along z, the middle one along y, so a cut's edges
+    /// along z are layers on one side and a cross-section's curves on the other, which rounded
+    /// their counts apart (5 against 4) and left the pieces tied. Meshed again with the counts
+    /// agreed, every cut merges node for node.
+    #[test]
+    fn pieces_swept_different_ways_agree_their_counts_and_merge() {
+        let script = json!([
+            {"command": "solid.box", "params": {"corner": [0.0, 0.0, 0.0], "length": 120.0, "width": 20.0, "height": 12.0, "body_name": "Part"}},
+            {"command": "solid.cylinder", "params": {"base": [10.0, 10.0, -1.0], "radius": 4.0, "height": 14.0, "axis": "Z", "operation": "cut", "targets": ["Part"]}},
+            {"command": "solid.cylinder", "params": {"base": [110.0, 10.0, -1.0], "radius": 4.0, "height": 14.0, "axis": "Z", "operation": "cut", "targets": ["Part"]}},
+            {"command": "solid.cylinder", "params": {"base": [60.0, -1.0, 6.0], "radius": 3.0, "height": 22.0, "axis": "Y", "operation": "cut", "targets": ["Part"]}}
+        ]);
+        let (_d, mut s) = super::super::datum::tests::scripted(script);
+        for (i, x) in [54.0, 66.0].into_iter().enumerate() {
+            s.execute("geometry.datum", &json!({"name": format!("C{i}"), "by": {"type": "offset", "plane": "yz", "offset": x}})).unwrap();
+            s.execute("geometry.partition", &json!({"name": format!("P{i}"), "datum": format!("C{i}")})).unwrap();
+        }
+        let r = s.execute("mesh.cells", &json!({"default": "hex", "size": 3.0})).unwrap();
+        let cells = r["cells"].as_array().unwrap();
+        assert!(cells.len() == 3 && cells.iter().all(|c| c["kind"] == "hex8"), "{r}");
+        let joined: Vec<&Value> = r["interfaces"].as_array().unwrap().iter().map(|i| &i["joined"]).collect();
+        assert!(joined.len() == 2 && joined.iter().all(|j| *j == "merged"), "{joined:?}");
+        // No node of one piece lies on another's: the cut x = 54 holds each place once.
+        let on: Vec<[i64; 2]> = s
+            .model
+            .nodes()
+            .values()
+            .filter(|n| (n.xyz[0] - 0.054).abs() < 1e-9)
+            .map(|n| [(n.xyz[1] * 1e7).round() as i64, (n.xyz[2] * 1e7).round() as i64])
+            .collect();
+        let mut places = on.clone();
+        places.sort_unstable();
+        places.dedup();
+        assert_eq!(places.len(), on.len());
     }
 
     /// Cells cut from one box by planes, one of them (`y = 10`) cutting only the cell left of
