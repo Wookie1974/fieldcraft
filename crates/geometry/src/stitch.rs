@@ -10,6 +10,13 @@
 //! 2. **T-junctions.** A point on an open edge that lies within the tolerance of the inside of
 //!    another open edge splits that edge's triangle in two through it.
 //!
+//! [`join_sheets`] does the T-junction step alone, without merging points, for one surface whose
+//! sheets meet three at an edge: a midsurface's rib between two plate strips, which come with only
+//! two of them sharing the edge. An open edge is split at the points of another face's triangles
+//! within the tolerance of its inside (the shared edge's inner points are on no open edge), so the
+//! third sheet shares every piece of it; points of the open edge's own face are left out, so a
+//! sheet's own small holes and slots stay as they are.
+//!
 //! Only open edges are touched, so a surface without gaps is unchanged; tags stay with the
 //! triangles (a split triangle's two halves keep its tag). The result is deterministic: no
 //! hash-order iteration (a grid in a `BTreeMap`, points in index order).
@@ -28,6 +35,20 @@ pub const MAX_VERTICES: usize = 20_000_000;
 const MAX_CELL_VISITS: usize = 200_000_000;
 /// Most passes splitting T-junctions (each split can open another).
 const MAX_PASSES: usize = 16;
+/// Most passes [`join_sheets`] takes: one per junction point along a coarse edge at worst.
+const MAX_JOIN_PASSES: usize = 100_000;
+
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
 
 /// What [`stitch`] did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -217,6 +238,120 @@ pub fn stitch(mesh: &SurfaceMesh, tolerance: f64) -> Result<(SurfaceMesh, Stitch
     Ok((out, report))
 }
 
+/// The T-junctions of one surface's sheets (see the module docs): every open edge split at the
+/// points of other faces' triangles within `tolerance` (mm) of its inside, nothing merged.
+pub fn join_sheets(mesh: &SurfaceMesh, tolerance: f64) -> Result<(SurfaceMesh, StitchReport)> {
+    if !(tolerance > 0.0 && tolerance.is_finite()) {
+        return Err(Error::Invalid("the stitch tolerance must be a finite, positive length".into()));
+    }
+    if mesh.positions.len() > MAX_VERTICES {
+        return Err(Error::Invalid(format!("a surface stitched has at most {MAX_VERTICES} vertices")));
+    }
+    let n = u32::try_from(mesh.positions.len()).map_err(|_| Error::Invalid("too many vertices".into()))?;
+    if mesh.triangles.iter().flatten().any(|&v| v >= n) || mesh.tri_face.len() != mesh.triangles.len() {
+        return Err(Error::Invalid("the surface has a triangle with a vertex out of range, or triangles without tags".into()));
+    }
+    let mut out = mesh.clone();
+    let mut report = StitchReport { open_before: open_edges(&out.triangles).len(), ..StitchReport::default() };
+    // Each pass splits a triangle once, so a coarse edge along many junction points takes as many
+    // passes; bounded by the points there are, and an error past the bound, never a partial join.
+    let passes = mesh.positions.len().saturating_add(1).min(MAX_JOIN_PASSES);
+    let mut done = false;
+    for _ in 0..passes {
+        let open = open_edges(&out.triangles);
+        if open.is_empty() {
+            done = true;
+            break;
+        }
+        // Each point with the faces of the triangles it is a corner of.
+        let mut faces_at: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        for (tri, &tag) in out.triangles.iter().zip(&out.tri_face) {
+            for &v in tri {
+                let f = faces_at.entry(v).or_default();
+                if !f.contains(&tag) {
+                    f.push(tag);
+                }
+            }
+        }
+        let lengths: f64 =
+            open.iter().filter_map(|((a, b), _, _)| Some(dist2(*out.positions.get(*a as usize)?, *out.positions.get(*b as usize)?).sqrt())).sum();
+        let cell = (lengths / open.len().max(1) as f64).max(tolerance);
+        let key = |p: [f64; 3]| p.map(|c| (c / cell).floor() as i64);
+        let mut grid: BTreeMap<[i64; 3], Vec<u32>> = BTreeMap::new();
+        for &v in faces_at.keys() {
+            if let Some(&p) = out.positions.get(v as usize) {
+                grid.entry(key(p)).or_default().push(v);
+            }
+        }
+        let mut visits = 0usize;
+        let mut splits: BTreeMap<usize, (usize, u32)> = BTreeMap::new();
+        for ((a, b), t, side) in &open {
+            let (Some(&pa), Some(&pb), Some(&tag)) = (out.positions.get(*a as usize), out.positions.get(*b as usize), out.tri_face.get(*t)) else {
+                continue;
+            };
+            // The triangle's third corner: each half the split makes must keep its normal's side.
+            let Some(&pc) = out.triangles.get(*t).and_then(|tri| tri.get((side + 2) % 3)).and_then(|&c| out.positions.get(c as usize)) else {
+                continue;
+            };
+            let normal = cross(sub(pb, pa), sub(pc, pa));
+            let ab = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]];
+            let l2 = dist2(pa, pb);
+            if !(l2 > 0.0) {
+                continue;
+            }
+            let lo = key([0, 1, 2].map(|k| pa[k].min(pb[k]) - tolerance));
+            let hi = key([0, 1, 2].map(|k| pa[k].max(pb[k]) + tolerance));
+            let span = (0..3).map(|k| usize::try_from(hi[k] - lo[k] + 1).unwrap_or(usize::MAX)).fold(1usize, usize::saturating_mul);
+            visits = visits.saturating_add(span);
+            if visits > MAX_CELL_VISITS {
+                return Err(Error::Invalid(format!("the open edges are too many or too uneven to stitch ({} open edges)", open.len())));
+            }
+            let near = (lo[0]..=hi[0])
+                .flat_map(|x| (lo[1]..=hi[1]).flat_map(move |y| (lo[2]..=hi[2]).map(move |z| [x, y, z])))
+                .flat_map(|c| grid.get(&c).into_iter().flatten().copied());
+            let mut best: Option<(f64, u32)> = None;
+            for v in near {
+                // Another sheet's point: never one of this face's own (its third corner, a hole's rim).
+                if faces_at.get(&v).is_none_or(|f| f.contains(&tag)) {
+                    continue;
+                }
+                let Some(&p) = out.positions.get(v as usize) else { continue };
+                let s = ((p[0] - pa[0]) * ab[0] + (p[1] - pa[1]) * ab[1] + (p[2] - pa[2]) * ab[2]) / l2;
+                if !(s > INSIDE && s < 1.0 - INSIDE) {
+                    continue;
+                }
+                let q = [pa[0] + s * ab[0], pa[1] + s * ab[1], pa[2] + s * ab[2]];
+                let keeps = |x: [f64; 3], y: [f64; 3]| dot(cross(sub(y, x), sub(pc, x)), normal) > 0.0;
+                if dist2(p, q) <= tolerance * tolerance && keeps(pa, p) && keeps(p, pb) && best.is_none_or(|(bs, _)| s < bs) {
+                    best = Some((s, v));
+                }
+            }
+            if let Some((_, v)) = best {
+                splits.entry(*t).or_insert((*side, v));
+            }
+        }
+        if splits.is_empty() {
+            done = true;
+            break;
+        }
+        for (t, (side, v)) in splits {
+            let (Some(&tri), Some(&tag)) = (out.triangles.get(t), out.tri_face.get(t)) else { continue };
+            let (a, b, c) = (tri[side], tri[(side + 1) % 3], tri[(side + 2) % 3]);
+            if let Some(slot) = out.triangles.get_mut(t) {
+                *slot = [a, v, c];
+            }
+            out.triangles.push([v, b, c]);
+            out.tri_face.push(tag);
+            report.split += 1;
+        }
+    }
+    if !done {
+        return Err(Error::Invalid(format!("joining the sheets needs more than {passes} passes of T-junction splits")));
+    }
+    report.open_after = open_edges(&out.triangles).len();
+    Ok((out, report))
+}
+
 #[doc(hidden)]
 /// The unit cube's surface, each face with its own four corners (a triangle soup by face),
 /// tagged by face; the top face (+z) raised by `lift` and, with `t_junction`, its +x side
@@ -283,11 +418,87 @@ mod tests {
         assert!((m.enclosed_volume() - 1.0).abs() < 1e-12);
     }
 
+    /// A rib on a plate whose two halves share their edge in two pieces, the rib's own edge in one
+    /// (#2193): the rib's edge is split at the shared edge's middle point, so all three faces
+    /// share both pieces.
+    #[test]
+    fn an_open_edge_along_a_shared_edge_is_split_at_its_points() {
+        // 0, 1, 2: the junction's ends and middle; 3, 4 one half's far side, 5, 6 the other's, 7, 8 the rib's top.
+        let m = SurfaceMesh {
+            positions: vec![
+                [1., 0., 0.],
+                [1., 0., 1.],
+                [1., 0., 0.5],
+                [0., 0., 0.],
+                [0., 0., 1.],
+                [2., 0., 0.],
+                [2., 0., 1.],
+                [1., 1., 0.],
+                [1., 1., 1.],
+            ],
+            triangles: vec![[3, 0, 2], [3, 2, 4], [4, 2, 1], [0, 5, 2], [2, 5, 6], [2, 6, 1], [0, 1, 8], [0, 8, 7]],
+            tri_face: vec![0, 0, 0, 1, 1, 1, 2, 2],
+            ..SurfaceMesh::default()
+        };
+        let (out, r) = join_sheets(&m, 1e-6).unwrap();
+        assert_eq!(r.split, 1, "{r:?}");
+        let three = |a: u32, b: u32| {
+            out.triangles.iter().filter(|t| (0..3).any(|k| [t[k], t[(k + 1) % 3]] == [a, b] || [t[k], t[(k + 1) % 3]] == [b, a])).count()
+        };
+        assert_eq!((three(0, 2), three(2, 1)), (3, 3), "{:?}", out.triangles);
+    }
+
+    /// A sheet's own points never split its open edges: a triangle whose third corner lies within
+    /// the tolerance of its open side, or a small hole's rim, are left as they are.
+    #[test]
+    fn a_sheets_own_points_do_not_split_it() {
+        let m = SurfaceMesh {
+            positions: vec![[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0.5, 0.4, 0.]],
+            triangles: vec![[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]],
+            tri_face: vec![0, 0, 0, 0],
+            ..SurfaceMesh::default()
+        };
+        let (out, r) = join_sheets(&m, 0.41).unwrap();
+        assert_eq!((r.split, out.triangles.len()), (0, 4), "{r:?}");
+    }
+
+    /// A point beyond a thin triangle's far corner would turn both halves over: not taken. And a
+    /// coarse edge along many junction points is split at every one of them in one call.
+    #[test]
+    fn a_split_never_turns_a_triangle_over_and_takes_every_point() {
+        let thin = SurfaceMesh {
+            positions: vec![[0., 0., 0.], [10., 0., 0.], [5., 0.05, 0.], [5., 0.09, 0.], [5., 0.09, 1.], [6., 0.09, 1.]],
+            triangles: vec![[0, 1, 2], [3, 4, 5]],
+            tri_face: vec![0, 1],
+            ..SurfaceMesh::default()
+        };
+        let (out, r) = join_sheets(&thin, 0.1).unwrap();
+        assert_eq!((r.split, out.triangles.len()), (0, 2), "{r:?}");
+        // Two strips sharing an edge in 20 pieces, a rib along it in one.
+        let n = 20u32;
+        let mut positions: Vec<[f64; 3]> = (0..=n).map(|k| [f64::from(k), 0., 0.]).collect();
+        let (left, right, top) = (positions.len() as u32, positions.len() as u32 + 1, positions.len() as u32 + 2);
+        positions.extend([[0., -1., 0.], [0., 1., 0.], [0., 0., 1.], [f64::from(n), 0., 1.]]);
+        let mut triangles = Vec::new();
+        let mut tri_face = Vec::new();
+        for k in 0..n {
+            triangles.push([left, k + 1, k]);
+            triangles.push([right, k, k + 1]);
+            tri_face.extend([0, 1]);
+        }
+        triangles.extend([[0, n, top + 1], [0, top + 1, top]]);
+        tri_face.extend([2, 2]);
+        let m = SurfaceMesh { positions, triangles, tri_face, ..SurfaceMesh::default() };
+        let (_, r) = join_sheets(&m, 1e-6).unwrap();
+        assert_eq!(r.split, (n - 1) as usize, "{r:?}");
+    }
+
     #[test]
     fn hostile_input_is_an_error() {
         let c = test_cube(0.0, false);
         for t in [0.0, -1.0, f64::NAN, f64::INFINITY] {
             assert!(stitch(&c, t).is_err());
+            assert!(join_sheets(&c, t).is_err());
         }
         let mut bad = c.clone();
         bad.triangles.push([0, 1, 999]);
