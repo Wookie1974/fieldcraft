@@ -2,7 +2,9 @@
 
 Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**. Checked on develop 816c2382, the newest version on 30 December 2026. AI-assisted.
 
-**51 cases on today's version.** We merged our 63 open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **15 are gone there, 17 give a warning, and 19 stay.** The 19 wait for an answer from the maintainers, for one of our drafts, or for another contributor's pull request.
+**57 cases on today's version.** We merged our 63 open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: 15 are gone there, 17 give a warning, and 19 stay.** The 19 wait for an answer from the maintainers, for one of our drafts, or for another contributor's pull request.
+
+**Six cases are new since then,** numbers 52 to 57, found late on 30 December. Four of them are warned about by the newest commit of PR 2279, which is not in the test version yet. So in all 15 gone, 21 warned, 21 still there. The numbers of the older cases stay as they were, because the course points to them.
 
 The most likely ones for a structural engineer come first. In most of them the solver is right and the message is missing. [Before you trust a result](README.md) has the habits that catch nearly all of them.
 
@@ -15,7 +17,7 @@ The most likely ones for a structural engineer come first. In most of them the s
 5. Look at the moved shape at scale 1.
 6. Fill in every temperature and every unit.
 
-**Checked:** ● run again today (40 of them) · ○ measured on this same version on 28 to 30 December, not run again · ◌ from an older version or read in the code, not run again.
+**Checked:** ● run again today (46 of them) · ○ measured on this same version on 28 to 30 December, not run again · ◌ from an older version or read in the code, not run again.
 
 ## Very likely: ordinary static jobs
 
@@ -30,6 +32,9 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 7 | The moment at the clamp of a beam or a shell is missing from the reactions | 0 instead of 16,667 N mm | take it from the element at the clamp | PR 1956 | **gone** | ● |
 | 8 | A part that stands on springs shows no reaction at all | 0 of 1,000 N, and a warning about something else | force = stiffness × movement | PR 1995 | **gone** | ● |
 | 9 | A force typed in *per node* depends on the mesh | 21,000 N instead of 1,000 | *Total*, and look at the reactions | PR 2279 warns | **warned** | ● |
+| 53 | The weight of a machine modelled as a point mass is left out when gravity acts on a picked body | 0.77 N instead of 10.58 | compare the reactions with the total weight. Gravity without a set takes the point masses, but the load form asks for a set (PR 2107); so put the machine's weight on as a force | PR 2279 warns | **warned**² | ● |
+| 54 | A spring put under a face counts once per node | 1,000 N/mm became 21,000 on one mesh and 65,000 on the next | put it on a reference point coupled to the face | PR 2279 warns | **warned**² | ● |
+| 55 | A mass put on a face counts once per node | first frequency 309 or 178 Hz instead of about 1,100 | the same | PR 2279 warns | **warned**² | ● |
 | 10 | A slender part above its buckling load looks fine in a linear step | a strut at three times its buckling load: 55 MPa, 0.1 mm | always run a buckling step for thin parts | #2203; PR 2160 for the nonlinear step | still there | ● |
 | 11 | A buckling load from a coarse mesh is too high | 5.4 times the load instead of 3.1, with two elements in each half wave of a tank | four or more per half wave, then a finer mesh | PR 2279 warns | **warned** | ● |
 | 12 | A linear step for a part that visibly bends | 399 mm shown, 241 exact | nonlinear step | #2203 | still there | ● |
@@ -60,6 +65,9 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 29 | A part strained past the end of its material curve | 6 times past it, still a normal result | compare the plastic strain with the curve | PR 2225 | **warned** | ● |
 | 30 | A shrink fit with linear elements of different size loses its overlap | force 63 %, or 0 | the same divisions on both, or order 2 | #1939, PR 1943 | still there (draft PR 1943) | ● |
 | 31 | A tie that ends in the middle of the other part's element passes the force, not the moment | 2.4 of 100 N mm arrive; only a warning about loose nodes | let mesh lines end where the tie ends | #1843 | still there | ● |
+| 56 | Both sides of a contact are the same face, picked twice by mistake | every stress 0, reaction 0, and the solve finishes | look at both surfaces in the picture; reaction | PR 2279 warns | **warned**² | ● |
+| | **Rubber** | | | | | |
+| 52 | Rubber, or any Poisson's ratio near 0.5, in ordinary elements | a rubber pad 40 times too stiff; at 0.49 the movement is 4 % off and the stress three times too high | *Hybrid* in the section, with tet10 or hex20 | #2303 | still there | ● |
 | | **Shells, beams, tanks** | | | | | |
 | 32 | A ribbed plate made into shells: the ribs hang on a few nodes | 46 % too soft | count the junction edges in the reply; mesh in solids | #2193, PR 2200 | **gone**¹ | ○ |
 | 33 | A stiffened plate made into shells loses its thickest wall, here the base plate, when no largest thickness is given | 55 % of the part missing | compare the area with the drawing; type *max thickness* | PR 2281 | **warned**¹ | ○ |
@@ -87,8 +95,11 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 49 | The largest plastic strain names an element as a node | right value, wrong place | read it as an element | PR 1948 | **gone** | ● |
 | 50 | Files for LS-DYNA: a metal goes on hardening past its table | that solver then shows more stress | add a flat last point | PR 1945 | **gone** | ● |
 | 51 | Files for Nastran: the pressure on a pyramid does not name its face | two faces look alike | avoid pyramids at loaded faces | PR 1953 | **gone** | ● |
+| 57 | A picture saved after the model was changed shows the old result with the new load arrows | whatever was changed | solve again before *Save Image*. Tables refuse in this state | #2304 | still there | ● |
 
 ¹ shown by the pull request's own tests in the merged version, not by a model of this page.
+
+² with the newest commit of PR 2279 on its own; it is not in the test version yet.
 
 ## Taken off the list
 
@@ -101,7 +112,7 @@ Calculation times, refused models and forms that are hard to read are not here; 
 
 ## Run it again
 
-Set `FC` to the command line tool. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
+Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
 yield, both faces of a shell, the sharp corner, the load per node, the large movement, the reference temperature and the material curve. The `traps.py` of the [bolt](../job-bolt/README.md) and [truck](../job-truck/README.md)
 jobs, and `job.py traps` of the [hot arm](../job-hot-arm/README.md) and the [tank](../job-tank/README.md) have the rest of the ● rows; the strength of S355 was read in the program's own data file.
 When a pull request is merged, run its row again and take it off.

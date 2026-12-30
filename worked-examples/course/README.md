@@ -133,7 +133,7 @@ second does not solve. A contact exercise that works today is the [pin in a hole
 **Trap 40.** *Fatigue life* gives 2.8 million, 1.7 million, 0.9 million lifts with three meshes. All three pass or fail for the wrong reason: the part cracks at the root of a weld that is not in the model. *Merged version: it says that the
 place is a sharp corner. It still knows nothing of the weld.*
 
-**Last half hour:** read [the 51 silent errors](../trust/silent.md) together. Everybody marks the three most likely in their own work.
+**Last half hour:** read [the 57 silent errors](../trust/silent.md) together. Everybody marks the three most likely in their own work.
 
 ---
 
