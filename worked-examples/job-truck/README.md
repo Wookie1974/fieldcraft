@@ -78,7 +78,7 @@ The table uses the first mode by hand times the stress under weight, which is a 
 
 ## Results that look right but are not
 
-`traps.py` runs them. The program warns about none.
+`traps.py` runs them. On develop the program warns about none; our PR 2100 now warns about the first two and shows the input in g.
 
 | | Stress shown | Right |
 |---|---|---|
