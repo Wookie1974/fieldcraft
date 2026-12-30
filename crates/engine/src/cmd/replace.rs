@@ -124,6 +124,125 @@ fn clear_meshes(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(cleared.report(s, json!({"nodes": nodes, "elements": elements})))
 }
 
+pub const LEAVE_OUT: crate::CommandSpec = crate::CommandSpec {
+    id: "model.body.leave_out",
+    label: "Leave Out",
+    params: r#"{"bodies": ["Clip"]} — leaves bodies out of the analysis in one step: clears their meshes (as mesh.clear), takes them out of the sets that name them by geometry and drops the labels that went with the mesh, and removes a set left empty together with the sections on it. A set left empty that a load, boundary condition, step, contact or other definition still uses is kept as it was and listed in `kept` with its users, for the user to decide. Reports `replaced`, `sets_changed`, `sets_removed`, `sections_removed` and `kept`; undo brings everything back"#,
+    form: Some(super::forms::LEAVE_OUT),
+    kind: crate::CommandKind::Model,
+    requires: &[crate::requirement::Requirement::Mesh],
+    run: leave_out,
+};
+
+/// Whether geometry of body `body` belongs to one of `bodies`: the body itself or one of its cells.
+fn of_bodies(body: &str, bodies: &[String]) -> bool {
+    bodies.iter().any(|b| body == b || body.strip_prefix(b.as_str()).is_some_and(|rest| rest.starts_with('/')))
+}
+
+fn leave_out(s: &mut Session, p: &Value) -> Result<Value> {
+    let bodies: Vec<String> = super::req(p, "bodies")?;
+    if bodies.is_empty() {
+        return Err(EngineError::param("bodies", crate::schema::ProblemKind::Required));
+    }
+    // The meshed bodies these name: a body itself, or the cells it was partitioned into.
+    let meshed: Vec<String> = s
+        .model
+        .classification()
+        .entities()
+        .iter()
+        .filter(|g| matches!(g.entity, fieldcraft_model::geometry::Entity::Body) && of_bodies(&g.body, &bodies))
+        .map(|g| g.body.clone())
+        .filter(|b| !s.model.body_elements(b).is_empty())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    if meshed.is_empty() {
+        return Err(EngineError::Params(format!(
+            "no mesh on {}",
+            bodies.iter().map(|b| format!("`{}`", b.chars().take(64).collect::<String>())).collect::<Vec<_>>().join(", ")
+        )));
+    }
+    // The clear marks the sets that listed its labels stale; dropping those labels below makes
+    // them right again, so each keeps the mark it had before.
+    let before: BTreeMap<String, Option<String>> = s.model.sets().iter().map(|(n, x)| (n.clone(), x.stale.clone())).collect();
+    let mut cleared = clear(&mut s.model, meshed.iter().map(String::as_str));
+    cleared.stale_sets.clear();
+    // Take the bodies out of every set: their geometry, and the labels that left with the mesh.
+    let (mut changed, mut emptied) = (Vec::new(), Vec::new());
+    let names: Vec<String> = s.model.sets().keys().cloned().collect();
+    for name in names {
+        let Some(old) = s.model.set(&name).cloned() else { continue };
+        let mut set = old.clone();
+        set.stale = before.get(&name).cloned().flatten();
+        set.geometry.retain(|g| !of_bodies(&g.body, &bodies));
+        let (nodes, elements) = (s.model.nodes(), s.model.elements());
+        set.nodes.retain(|n| nodes.contains_key(n));
+        set.elements.retain(|e| elements.contains_key(e));
+        set.faces.retain(|f| elements.contains_key(&f.element));
+        set.edges.retain(|e| elements.contains_key(&e.element));
+        if (fieldcraft_model::Set { stale: old.stale.clone(), ..set.clone() }) == old {
+            // Its members are as they were; only the mark the clear gave it goes back.
+            if set.stale != old.stale {
+                s.model.replace_set(&name, set)?;
+            }
+            continue;
+        }
+        if set.is_empty() {
+            emptied.push(name);
+        } else {
+            s.model.replace_set(&name, set)?;
+            changed.push(name);
+        }
+    }
+    // A set left empty goes with the sections on it; one anything else uses stays for the user.
+    let (mut sets_removed, mut sections_removed, mut kept) = (Vec::new(), Vec::new(), Vec::new());
+    for name in emptied {
+        let sections: Vec<String> = s.model.sections().iter().filter(|(_, x)| x.set == name).map(|(n, _)| n.clone()).collect();
+        let others: Vec<String> = s.model.set_users(&name).into_iter().filter(|u| !u.starts_with("section `")).collect();
+        if !others.is_empty() {
+            kept.push(json!({"set": name, "users": others}));
+            continue;
+        }
+        for section in &sections {
+            s.model.remove_section(section)?;
+        }
+        s.model.remove_set(&name)?;
+        sections_removed.extend(sections);
+        sets_removed.push(name);
+    }
+    let mut summary = format!("Left out {}: {} elements cleared", bodies.join(", "), cleared.bodies.iter().map(|(_, e, _)| e).sum::<usize>());
+    if !changed.is_empty() {
+        summary.push_str(&format!("; taken out of {}", changed.join(", ")));
+    }
+    if !sets_removed.is_empty() {
+        summary.push_str(&format!("; removed set {}", sets_removed.join(", ")));
+    }
+    if !sections_removed.is_empty() {
+        summary.push_str(&format!(" and section {}", sections_removed.join(", ")));
+    }
+    let mut reply = json!({
+        "summary": summary,
+        "sets_changed": changed,
+        "sets_removed": sets_removed,
+        "sections_removed": sections_removed,
+        "kept": kept,
+    });
+    if let (Some(o), false) = (reply.as_object_mut(), kept.is_empty()) {
+        let w: Vec<String> = kept
+            .iter()
+            .map(|k| {
+                format!(
+                    "set `{}` would be empty but {} still uses it; it is kept as it was",
+                    k["set"].as_str().unwrap_or_default(),
+                    k["users"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")
+                )
+            })
+            .collect();
+        o.insert("warnings".into(), json!(w));
+    }
+    Ok(cleared.report(s, reply))
+}
+
 /// The meshed bodies the open design no longer has because its partitions changed (#385): cells
 /// of a partition that is gone (`Base/a/b`), or a body partitions now cut (`Base`), each with
 /// its element count. Other bodies the design lacks (mirror images, imported surfaces, blocks)
@@ -355,6 +474,38 @@ mod tests {
         let mut s = Session::default();
         s.execute("geometry.open", &json!({"path": path})).unwrap();
         (dir, s)
+    }
+
+    /// Leave Out in one step: the mesh goes, a shared set loses the body, a set it alone made up
+    /// goes with its section, one a load uses stays (with a warning), and undo brings it all back.
+    #[test]
+    fn leave_out_clears_the_mesh_and_tidies_the_sets() {
+        let (_dir, mut s) = two_boxes();
+        s.execute("mesh.hex.generate", &json!({"size": 5})).unwrap();
+        s.execute("model.material.create", &json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})).unwrap();
+        s.execute("model.set.create", &json!({"name": "all", "geometry": [{"body": "Box.1"}, {"body": "Box.2"}]})).unwrap();
+        s.execute("model.set.create", &json!({"name": "two", "geometry": [{"body": "Box.2"}]})).unwrap();
+        s.execute("model.section.create", &json!({"name": "S1", "set": "all", "material": "Steel", "kind": {"type": "solid"}})).unwrap();
+        s.execute("model.section.create", &json!({"name": "S2", "set": "two", "material": "Steel", "kind": {"type": "solid"}})).unwrap();
+        let one = s.model.body_elements("Box.1").len();
+        let r = s.execute("model.body.leave_out", &json!({"bodies": ["Box.2"]})).unwrap();
+        assert!(s.model.body_elements("Box.2").is_empty() && s.model.body_elements("Box.1").len() == one, "{r}");
+        assert_eq!(s.model.set("all").map(|x| x.geometry.len()), Some(1), "{r}");
+        assert!(s.model.set("two").is_none() && !s.model.sections().contains_key("S2"), "{r}");
+        assert!(s.model.sections().contains_key("S1"));
+        assert_eq!(r["sets_changed"], json!(["all"]), "{r}");
+        assert_eq!(r["sets_removed"], json!(["two"]), "{r}");
+        assert_eq!(r["sections_removed"], json!(["S2"]), "{r}");
+        assert!(r["summary"].as_str().unwrap().starts_with("Left out Box.2: "), "{r}");
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert!(s.model.set("two").is_some() && s.model.sections().contains_key("S2") && !s.model.body_elements("Box.2").is_empty());
+        // A set a load uses stays as it was, and the reply says why.
+        s.execute("model.load.create", &json!({"name": "p", "target": {"set": "two"}, "type": "force", "vector": [0, 0, -1]})).unwrap();
+        let r = s.execute("model.body.leave_out", &json!({"bodies": ["Box.2"]})).unwrap();
+        assert!(s.model.set("two").is_some_and(|x| x.geometry.len() == 1), "{r}");
+        assert_eq!(r["kept"][0]["set"], "two", "{r}");
+        assert!(r["warnings"].as_array().unwrap().iter().any(|w| w.as_str().unwrap().contains("load `p`")), "{r}");
+        assert!(s.execute("model.body.leave_out", &json!({"bodies": ["Box.2"]})).is_err(), "nothing left to leave out");
     }
 
     /// A surface mesh over a body's volume mesh asks in those words; over a surface mesh, as any

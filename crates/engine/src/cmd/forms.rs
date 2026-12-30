@@ -2913,6 +2913,10 @@ pub const CLEAR_MESH: &[Field] = &[references("bodies", "Bodies", C::Body)
     .help("The bodies whose meshes go. When none is ticked: the meshes of bodies the open design no longer has because its partitions changed (model.check lists them).")
     .hint("the bodies partitions removed")];
 
+pub const LEAVE_OUT: &[Field] = &[references("bodies", "Bodies", C::Body)
+    .help("The bodies to leave out of the analysis: their meshes go, the sets lose them, and a set left empty goes with its section.")
+    .req()];
+
 const MIRROR_DATUM: Field = reference("", "Datum plane", C::DatumPlane).help("A datum plane of the model.");
 const MIRROR_POINT_NORMAL: &[Field] = &[
     xyz("point", "Point", D::Length).help("A point on the plane.").req(),
