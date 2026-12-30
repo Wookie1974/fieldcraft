@@ -38,7 +38,7 @@ without root fillets (`shell.py`).
 The frame without its haunches, in about ten minutes. Lengths are in mm, forces in N. After step 2
 the view is still empty: nodes show once members join them.
 
-1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
+1. Tools tab, **More**, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Mesh workspace, Mesh tab, **Add Node**, 5 times:
    - Label **1**; Position (0, 0, 0)
    - Label **2**; Position (0, 6000, 0)

@@ -28,7 +28,7 @@ temperature is enough.
 A quarter of the plate in plane stress. Lengths in inches, stresses in psi, temperatures in °F. In
 step 3 click the face or the edge in the view instead of typing.
 
-1. Tools tab, File menu, **Units**: Unit system **in, lbf·s²/in, s, lbf, psi, °F**
+1. Tools tab, **More**, **Units**: Unit system **in, lbf·s²/in, s, lbf, psi, °F**
 2. Mesh tab, Volume menu, **Mesh Block**: Body **Plate**; Element **quad8**; Corners (0, 0, 0), (18, 0, 0), (18, 12, 0), (0, 12, 0); Divisions (36, 24); Curved and named edges: corners 4 to 1 named left; corners 1 to 2 named bottom
 3. Geometry tab, **Set**, 3 times:
    - Name **plate**; click the face

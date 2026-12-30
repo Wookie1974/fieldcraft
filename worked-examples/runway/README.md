@@ -31,7 +31,7 @@ fillets (`solid.py`). Each wheel presses on 17 × 17 mm.
 
 The beam model only. Lengths in mm, forces in N.
 
-1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
+1. Tools tab, **More**, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Mesh workspace, Mesh tab, **Add Node**, 3 times:
    - Label **1**; Position (0, 0, 0)
    - Label **2**; Position (3000, 0, 0)

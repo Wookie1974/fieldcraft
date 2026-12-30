@@ -82,15 +82,17 @@ with our open PRs it does. With five results that look finished but are not.
 
 Each line names the tab, the button and the fields. Fields that are not named stay as they are. The app opens in the *Mesh* workspace; the large button at the top left changes to *Model* and *Results*.
 
-- **Buttons.** Some words are cut short (*Straight Memb…*), and some buttons sit in the menu under their group's name (*Volume*, *Edit*, *File*). If you cannot find one, press Ctrl+K and type its name.
+- **Buttons.** Some words are cut short (*Straight Memb…*), and some buttons sit in the menu under their group's name (*Volume*, *Edit*). If you cannot find one, press Ctrl+K and type its name.
 - **Picking.** Click with the left button; hold Shift to add to what is picked. A drag with the middle button turns the model, F brings all of it into the picture, and the balls and rings of the axis cross look along an axis. *Set* starts with **Faces**: for a body, an edge or a corner choose
   **Bodies**, **Edges** or **Vertices** first. A face or edge of a *Mesh Block* can be picked only if it was given a name there.
+  The form starts with what was picked last: look at the grey box, it has to say what you have just clicked (*1 edge*, *1 body*).
 - **Mesh Block.** Press **Add point** once for every corner and keep the order given. The boxes are so narrow that they show the unit instead of what you typed (#2111 cures it), so read each number aloud while you type. *Face names* and *Curved and named edges* open with their tick box; the second needs
   **+ Add** for each edge. Two-dimensional elements have *(2D)* behind their name.
 - **Material** opens the library. **Custom** gives the empty form, and **+ Add behaviour** adds *Thermal* or *Plasticity* to it.
+- **Supports and loads:** if the form shows *Target* empty, choose **Set** there first; then the field *Set* appears.
 - **Lists** can be longer than they look: scroll in them.
-- **To read a value** of a solid or shell, click the point in the solved picture. The largest value of what the picture shows stands in its legend; *Contours* in the *Results* panel changes it, for example to **Displacement magnitude**. Beams do not answer to a click. The form *Probe* takes typed
-  coordinates or node numbers, but its answer can be squeezed to one line by the *Results* panel.
+- **To read a value** of a solid or shell, click the point in the solved picture. The largest value of what the picture shows stands in its legend; *Contours* in the *Results* panel changes it, for example to **Displacement magnitude**. Beams do not answer to a click. The form *Probe* takes a set, typed
+  coordinates or node numbers (**Labels**); its answer opens at the top right, with narrow columns.
 
 | Example | Source | Models | Result |
 |---|---|---|---|

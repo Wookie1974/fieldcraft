@@ -33,7 +33,7 @@ six. The moment about the group's centre balances to eleven digits.
 The rigid plate on springs, the case of the hand calculation. P is 1000 N, so forces read directly
 as shares of P in thousandths. Lengths in mm (1 in = 25.4 mm).
 
-1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
+1. Tools tab, **More**, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Mesh workspace, Mesh tab, **Add Node**, 7 times:
    - Label **1**; Position (-76.2, -76.2, 0)
    - Label **2**; Position (-76.2, 0, 0)
@@ -59,13 +59,13 @@ as shares of P in thousandths. Lengths in mm (1 in = 25.4 mm).
 5. Model workspace, Materials tab, **Material**, **Custom**: Name **Rigid**; Elasticity: Type **Isotropic**; Young's modulus **2e+13**; Poisson's ratio **0.3**
 6. Materials tab, **Section**: Name **arms**; Region **arms**; Material **Rigid**; Kind: Type **Beam**; Profile: Type **Rectangle**; Width **100**; Height **100**; Orientation (0, 0, 1)
 7. Interactions tab, **Spring**, 2 times:
-   - Name **kx**; Type **Spring**; Stiffness **200000**; Set **bolts**; DOF **1**
-   - Name **ky**; Type **Spring**; Stiffness **200000**; Set **bolts**; DOF **2**
+   - Name **kx**; Type **Spring**; First end **Set**, **bolts**; Direction **DOF**, **1**; Stiffness **200000**
+   - Name **ky**; Type **Spring**; First end **Set**, **bolts**; Direction **DOF**, **2**; Stiffness **200000**
 8. Loads & BCs tab, **Support**: Name **plane**; Type **Displacement**; Set **bolts**; Values (empty, empty, 0, 0, 0, empty)
 9. Loads & BCs tab, **Load**: Name **P**; Type **Force**; Set **hook**; Force (600, -800, 0)
 10. Steps tab, **Step**: Name **Pull**; Procedure: Type **Static, linear**; Boundary conditions plane; Loads P
 11. Steps tab, **Solve**. It runs at once
-12. Evaluate tab, **Probe**: Step **Pull**; Nodes, Ids: 1-6
+12. Evaluate tab, **Probe**: Step **Pull**; Set **bolts**
 
 **What to read.** Each bolt's force is its displacement times the spring stiffness: √(u_x² + u_y²) ×
 200000 N/mm. Node 6 moves by 0.005305 mm, so its bolt carries 1061 N, 1.061 P as in the paper. The

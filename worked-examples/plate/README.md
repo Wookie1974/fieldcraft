@@ -32,7 +32,7 @@ not be modelled as a beam.
 
 The plate and its stiffener as five blocks of solids that share their faces. Lengths in mm, stresses in MPa.
 
-1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
+1. Tools tab, **More**, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Mesh tab, Volume menu, **Mesh Block**, 5 times:
    - Body **Plate**; Element **hex20**; Corners (0, 0, -5), (2000, 0, -5), (2000, 495, -5), (0, 495, -5), (0, 0, 5), (2000, 0, 5), (2000, 495, 5), (0, 495, 5); Divisions (30, 8, 1); Face names: Face 6 (4-1-5-8) **x0**; Face 4 (2-3-7-6) **x1**; Curved and named edges: corners 1 to 4, named rim; corners 2 to 3, named rim; corners 1 to 2, named rim; Corner names: Corner 1 **A**; Corner 2 **B**
    - Body **Plate**; Element **hex20**; Corners (0, 495, -5), (2000, 495, -5), (2000, 505, -5), (0, 505, -5), (0, 495, 5), (2000, 495, 5), (2000, 505, 5), (0, 505, 5); Divisions (30, 1, 1); Face names: Face 6 (4-1-5-8) **x0**; Face 4 (2-3-7-6) **x1**; Curved and named edges: corners 1 to 4, named rim; corners 2 to 3, named rim

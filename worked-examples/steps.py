@@ -18,7 +18,7 @@ def alt(s,v):
             if t is not None and isinstance(v,dict) and t!=v.get('type'): continue
             r.append(a); r+=alt(a,v)
     return r
-WORDS={'beam2':'Beam','static':'Static, linear','i':'I section','x':'X','y':'Y'}
+WORDS={'beam2':'Beam','static':'Static, linear','nonlinear_static':'Static, nonlinear','i':'I section','x':'X','y':'Y'}
 def num(v):
     if not isinstance(v,(int,float)) or isinstance(v,bool): return WORDS.get(v,str(v))
     if v==int(v) and abs(v)>=1000: return '{:,}'.format(int(v)).replace(',','') if abs(v)<1e10 else '%g'%v
@@ -55,7 +55,7 @@ import re
 MM,IN='**mm, t, s, N, MPa, °C**. The app starts with it','**in, lbf·s²/in, s, lbf, psi, °F**'
 def words(s):
     """the names in the app where they are not those of the command"""
-    s=s.replace('Tools tab, **Units**: Unit system **mm-t-s-N-MPa**','Tools tab, File menu, **Units**: Unit system '+MM).replace('Tools tab, **Units**: Unit system **in-lbf-s-psi**','Tools tab, File menu, **Units**: Unit system '+IN)
+    s=s.replace('Tools tab, **Units**: Unit system **mm-t-s-N-MPa**','Tools tab, **More**, **Units**: Unit system '+MM).replace('Tools tab, **Units**: Unit system **in-lbf-s-psi**','Tools tab, **More**, **Units**: Unit system '+IN)
     s=s.replace('Materials tab, **Material**','Materials tab, **Material**, **Custom**').replace('Type **I section**','Type **I-beam**').replace('Edit group, **Merge**:','Edit menu, **Merge Nodes**:').replace('Distribution **total**','Distribution **Total**')
     s=re.sub(r'(; )(Thermal|Plasticity): ',r'\1**+ Add behaviour**, \2: ',s)
     return re.sub(r'Steps tab, \*\*Solve\*\*: Step \*\*\w+\*\*$','Steps tab, **Solve**. It runs at once',s)

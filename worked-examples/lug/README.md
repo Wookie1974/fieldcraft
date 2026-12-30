@@ -45,7 +45,7 @@ was nearly solved. Issue #2064, fixed by pull request #2065.
 One case: the steel-like plate, five hole diameters wide. Half of it, in plane stress, 1 mm thick, with
 a hole of 1 mm. Lengths in mm, stresses in MPa. Ten blocks; the last four are the pin.
 
-1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
+1. Tools tab, **More**, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Mesh tab, Volume menu, **Mesh Block**, 10 times:
    - Body **Plate**; Element **quad4**; Corners (0.5, 0, 0), (2.5, 0, 0), (2.5, 2.5, 0), (0.3, 0.4, 0); Divisions (20, 30); Bias (12, 1); Curved and named edges: corners 4 to 1, arc about (0, 0, 0), named hole; corners 1 to 2, named mid
    - Body **Plate**; Element **quad4**; Corners (0.3, 0.4, 0), (2.5, 2.5, 0), (0, 2.5, 0), (0, 0.5, 0); Divisions (20, 30); Bias (12, 1); Curved and named edges: corners 4 to 1, arc about (0, 0, 0), named hole
@@ -63,7 +63,7 @@ a hole of 1 mm. Lengths in mm, stresses in MPa. Ten blocks; the last four are th
 4. Mesh workspace, Mesh tab, Edit menu, **Merge Nodes**: Set **pin**
 5. Geometry tab, **Set**, 5 times:
    - Name **hole**; click the four arcs of the hole, on the plate
-   - Name **rim**; click the four outer arcs of the pin
+   - Name **rim**: the four outer arcs of the pin. They cannot be clicked, see *Picking hole and rim* below
    - Name **core**; click the four inner arcs of the pin
    - Name **end**; click the edge at x = -10
    - Name **line**; click every edge on y = 0, of the plate and of the pin
@@ -78,7 +78,7 @@ a hole of 1 mm. Lengths in mm, stresses in MPa. Ten blocks; the last four are th
    - Name **half**; Type **Displacement**; Set **line**; Values (empty, 0, empty, empty, empty, empty)
    - Name **axle**; Type **Displacement**; Set **core**; Values (0, 0, empty, empty, empty, empty)
    - Name **pull**; Type **Displacement**; Set **end**; Values (-0.01, empty, empty, empty, empty, empty)
-10. Steps tab, **Step**: Name **Pull**; Procedure: Type **Nonlinear static**; Nonlinear geometry **off**; Initial increment **1**; Iterations per increment **60**; Boundary conditions half, axle, pull
+10. Steps tab, **Step**: Name **Pull**; Procedure: Type **Static, nonlinear**; Nonlinear geometry **off**; Initial increment **1**; Iterations per increment **60**; Boundary conditions half, axle, pull
 11. Steps tab, **Solve**. It runs at once
 12. Results workspace, Evaluate tab, **Reactions**: Step **Pull**; Sets end
 13. Evaluate tab, **Probe**: Step **Pull**; Set **hole**
@@ -97,4 +97,7 @@ plate where they touch. Step 4 then joins the four parts of the pin to each othe
 (0.3, 0.4) lie on the circle of radius 0.5 exactly; rounded ones are refused (#2184). The solve needs
 more than the usual 16 iterations, so the step allows 60.
 
-**Picking hole and rim:** they lie on top of each other. Hide the other body in the browser first.
+**Picking hole and rim:** they lie on top of each other, and a click always finds the hole. So the rim has to be typed: press Ctrl+K and paste
+`model.set.create {"name": "rim", "geometry": [{"body": "Pin", "edge": "rim"}]}`
+
+**If all stresses are 0,** the set *rim* is the hole's edge as well. The contact is then between the hole and itself, the plate slides off the pin, and the program says nothing.

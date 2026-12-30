@@ -145,7 +145,7 @@ Read [How to read the steps](../README.md#how-to-read-the-steps) first.
 
 A steel bar, 200 × 20 × 20 mm, held at one end, 1,000 N down at the other. **By hand first:** F L³ / 3 E I plus shear = 0.960 mm, and F L / W = 150 MPa at the held end.
 
-1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
+1. Tools tab, **More**, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Mesh tab, Volume menu, **Mesh Block**: Body **Bar**; Element **hex8**; Corners (0, 0, 0), (200, 0, 0), (200, 20, 0), (0, 20, 0), (0, 0, 20), (200, 0, 20), (200, 20, 20), (0, 20, 20); Divisions (20, 2, 2); Face names: Face 6 (4-1-5-8) **root**; Face 4 (2-3-7-6) **tip**
 3. Geometry tab, **Set**, 3 times:
    - Name **all**; click the body **Bar**
@@ -186,11 +186,14 @@ Then put it back to **Total**, change the force to (0, 0, −500) and ask what t
 
 An L-shaped sheet, 100 × 100 mm, legs 40 mm wide, 10 mm thick, held at the top, 1,000 N down on the end of the arm. The inner corner at (40, 40) is sharp. Three blocks that grow together.
 
-1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
+1. Tools tab, **More**, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Mesh tab, Volume menu, **Mesh Block**, 3 times:
    - Body **Bracket**; Element **quad8**; Corners (0, 0, 0), (40, 0, 0), (40, 40, 0), (0, 40, 0); Divisions (2, 2)
    - Body **Bracket**; Element **quad8**; Corners (40, 0, 0), (100, 0, 0), (100, 40, 0), (40, 40, 0); Divisions (3, 2); Curved and named edges: corners 2 to 3, named arm
    - Body **Bracket**; Element **quad8**; Corners (0, 40, 0), (40, 40, 0), (40, 100, 0), (0, 100, 0); Divisions (2, 3); Curved and named edges: corners 3 to 4, named top
+
+   With the pointer over the view press F, or part of the sheet stays outside the picture
+
 3. Geometry tab, **Set**, 3 times:
    - Name **all**; click the body **Bracket**
    - Name **top**; click the top edge, at y = 100
@@ -222,7 +225,7 @@ An L-shaped sheet, 100 × 100 mm, legs 40 mm wide, 10 mm thick, held at the top,
 A square tube 50 × 50 × 5 mm on a plate, with a cap, from a STEP file. 2,000 N push sideways on the cap. **By hand first:** at a height z the stress is F (304 − z) / 12,300 mm³, so 33.2 MPa at z = 100, and 49 MPa at the foot. The top moves 0.301 mm if the
 foot is rigid, 0.313 with the give of the plate.
 
-1. Tools tab, File menu, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
+1. Tools tab, **More**, **Units**: Unit system **mm, t, s, N, MPa, °C**. The app starts with it
 2. Geometry tab, **Open**: Design **post.step**. Three bodies: Plate, Post, Cap
 3. Geometry tab, **Check**: Element size **8**. It marks 8 short edges and 8 sliver faces: the chamfer of the plate and the round of the cap
 4. Geometry tab, **Absorb**: **From check**. The 8 slivers now belong to their neighbours, for the mesh only
@@ -273,21 +276,29 @@ learned the most.
 
 ## How each exercise was tried
 
-All on the version of 30 December, on a server without a screen. **Clicks:** a script presses the buttons by the words on them, types into the fields and picks on the model, in the app's own window code, in a window of 1500 × 940 points. **Forms:** a script opens each form, fills it in and sends
-it. **Nobody has done them with a hand on the mouse yet.** The first trainee should have someone beside them.
+All on the version of 30 December, on a server without a screen. **Clicks:** a script presses the buttons by the words on them, types into the fields and picks on the model, in the app's own window code, in a window of 1500 × 940 points. **Nobody has done them with a hand on the mouse yet.** The first trainee should have someone beside them.
 
 | Exercise | Tried | Result |
 |---|---|---|
 | Runway beam | clicks | 4.000 mm |
 | The bar | clicks | 0.8364 mm, 118.1 MPa with hex8 |
-| Heated plate | clicks | the temperature load cannot be created in the form; with the pasted line it can. 11,869 psi at the short edge |
-| The corner, the post | forms | as in the tables |
-| Bolted bracket, stiffened plate, panel, pin in a hole | forms | as in their pages |
+| Bolted bracket | clicks | node 6 moves (0.003667, −0.003833) mm, so 1.061 P |
+| The corner | clicks | 34.79 MPa, reaction 1,000 N |
+| Heated plate | clicks, one line typed | the temperature load cannot be created in the form; with the pasted line it can. 11,869 psi at the short edge |
+| The post | clicks, the file opened by a typed line | 105.4 MPa, reaction −2,000 N, moment −608,048 N mm |
+| Stiffened plate | clicks | 173.54 |
+| Panel | clicks | 22,355 lbf; **19,081 when *Nonlinear geometry* is left on** |
+| Pin in a hole | clicks, one line typed | −91.62 N |
+| The whole job | clicks in the solved file (coarsest mesh) | 1.186 mm in all directions together, 60,584 N, buckling factor 26.28 |
+| Portal frame, for going on alone | clicks | 113.5 kN sideways |
 | The other meshes and elements in the tables | command line | as in the tables |
-| The whole job | model solved on the command line, not opened in the app | |
 
 **What the clicks found that the forms did not:** the *Units* button sits in a menu, and the systems have other names than in the text; *Material* opens the library and not an empty form; an I profile is called *I-beam*; a beam made of nodes is not in the picture until one asks for it; a click on a beam
-shows no values; *Solve* asks nothing; and a face can only be picked if it got a name in *Mesh Block*. All step lists now say so.
+shows no values; *Solve* asks nothing; a face can only be picked if it got a name in *Mesh Block*; a nonlinear step is called *Static, nonlinear*;
+new blocks can lie outside the picture; and where two edges lie on each other, a click finds only one of them. All step lists now say so.
+
+**A trap for the trainer to know:** *New Set* starts with what was picked last. If a click misses, the set quietly holds the thing before, for example the whole body instead of an edge. The form says what it holds: *1 edge*, *1 body*. In the pin in a hole this gives a contact between the hole
+and itself, and a finished solve with every stress 0.
 
 ## What works only in the merged version
 
