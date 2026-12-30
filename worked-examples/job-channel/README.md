@@ -39,7 +39,7 @@ S235 steel. The end plate is held over its whole face. 500 N acts downwards at t
 | 2 | Propose Midsurface | 9 walls: 7 clear (end plate 5 mm, three sides 3 mm, two bends, the cap 3 mm), 2 "to decide": the cap's corners over the bends. |
 | 3 | Midsurface | Done, with two warnings. The end plate "was filled over 390 mm² of openings that do not go straight through (a boss or pocket stands there)": that is where the channel stands, and filling it is right (gap 5). "A joint with the round wall … was not made: … not joined yet": the bends do not reach the end plate or the cap. |
 | 4 | Surface Mesh, quad4 | **On develop it fails at 4 and 5 mm** ("a quadrilateral shell element turned over"), at the plate's bolt holes and at a lightening hole. **At 3 mm it meshes, but covers three of the four bolt holes with flat quads, with no error** (gap 1). It works at 2 mm. With PR 1563 it works at 4, 3 and 2 mm with every hole open. |
-| 5 | Section ×2 (3 and 5 mm), Fixed support on the plate, Force on the free end, Check Model, Solve | Check Model: ready, no issues. **The solve: "the stiffness is singular at node 1181".** The cap is a separate piece: its midsurface spans only the inside of the U, 1.5 mm short of the sides, and nothing joins it (gap 2). Ties work between solids only, so it cannot be tied either (gap 3). **Workaround:** Midsurface again with the walls listed and the cap left out, and the force put on the channel's end. |
+| 5 | Section ×2 (3 and 5 mm), Fixed support on the plate, Force on the free end, Check Model, Solve | Check Model on develop: ready, no issues. **The solve: "the stiffness is singular at node 1181".** With our fork branch `claude/free-piece-check` (on PR 1656), Check Model says the model is not ready: "a piece of body `Bracket/Mid` (346 elements, elements 3499, …) shares no node with the rest of its mesh and nothing holds it, so … the stiffness is singular. Where it should meet the rest, its surfaces were not joined …: join them …, hold it, or leave that wall out (geometry.midsurface `walls`)", with *Show* selecting the cap. The cap is a separate piece: its midsurface spans only the inside of the U, 1.5 mm short of the sides, and nothing joins it (gap 2). Ties work between solids only, so it cannot be tied either (gap 3). **Workaround:** Midsurface again with the walls listed and the cap left out, and the force put on the channel's end. |
 | 6 | Solve | Runs. The channel's sheets are joined to the end plate node for node. |
 
 ## The model and the hand check
@@ -63,8 +63,8 @@ with the two straight sides as the shear area. Stress at the top edge σ = F (40
   mesh shows the same 1.3 % to 2 % (below).
 - **The moment** that *Reaction Sums* reports is 0.4 % below 500 N × 402.5 mm. **That readout is wrong, not the
   solve:** it leaves out the moments the held shell nodes carry themselves (their rotations are held). Added from the
-  nodes' own reaction moments (−828 N mm on the tri3 mesh), the sum is 201,250 N mm, exactly the applied moment. Our
-  PR 1956 fixes the readout (#1955).
+  nodes' own reaction moments (−828 N mm on the tri3 mesh), the sum is 201,250 N mm, exactly the applied moment. With
+  our PR 1956 (#1955), *Reaction Sums* itself gives 201,250 N mm on the tri3 mesh.
 
 **The solid mesh, as a consistency check:** the same STEP file, Partitioned Mesh *Auto* at 2 mm. It falls back to
 tetrahedra, because the end plate and holes fit no brick method: 210,445 tet10, **1,100,586 unknowns**, *Max factor entries*
@@ -93,7 +93,7 @@ The most important first.
 | | What happens | Covered by |
 |---|---|---|
 | 1 | **On develop the quad mesh covers bolt holes with flat elements and says nothing** (whole part at 3 mm). At 4 and 5 mm it fails, and a plain plate with four such holes fails at every size tried | our PR 1563 fixes all three (evidence posted there) |
-| 2 | **The end cap's midsurface stops 1.5 mm short of the sides and is joined to nothing.** Check Model says the model is ready, and the solve then fails on a singular stiffness. The midsurface's own warnings ("not joined yet") and the mesh's "slots" warning name curves like `mid:F1:face:16&F1:face:8~10`, which a user cannot find | no issue; a free piece inside one body may or may not be caught by our PR 1656 (untested here) |
+| 2 | **The end cap's midsurface stops 1.5 mm short of the sides and is joined to nothing.** Check Model says the model is ready, and the solve then fails on a singular stiffness. The midsurface's own warnings ("not joined yet") and the mesh's "slots" warning name curves like `mid:F1:face:16&F1:face:8~10`, which a user cannot find | **At the source:** SolidCraft does not extend a sheet whose outline has arcs (solidcraft#38546, PR 38640) or join a flat wall to a quarter-round bend (filed as solidcraft#44676 with a small model). **In FieldCraft:** our fork branch `claude/free-piece-check`, on PR 1656, names the loose piece, shows it and keeps Check Model from saying "ready" |
 | 3 | **Shells cannot be tied:** ties bond solid faces only, so the loose cap could not be fixed by a tie | #1722 (a shell edge to a solid face) |
 | 4 | **The fine solid mesh is refused** at the solver's default memory limit (1.1 million unknowns) | #883, #411; the meshing guide's size section |
 | 5 | **The end plate's midsurface warns of a "boss or pocket"** where the channel stands on it. The fill is right, and the words send a user looking for a feature that is not there | no issue |

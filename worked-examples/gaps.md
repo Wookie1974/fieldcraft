@@ -56,7 +56,7 @@ From the channel job (shells):
 | | Gap | Covered by |
 |---|---|---|
 | 1 | **Silently wrong on develop:** the quad shell mesh covers bolt holes with flat elements and says nothing; at other sizes it fails, and a plain plate with four holes fails at every size | our PR 1563 |
-| 2 | A midsurface end cap stops short of the walls it closes and is joined to nothing; Check Model says ready, the solve fails as singular. The warnings name curves a user cannot find | no issue |
+| 2 | A midsurface end cap stops short of the walls it closes and is joined to nothing; Check Model says ready, the solve fails as singular. The warnings name curves a user cannot find | solidcraft#44676 (filed) and #38546 / PR 38640 at the source; Check Model naming and showing the loose piece: fork branch `claude/free-piece-check` on PR 1656 |
 | 3 | Shells cannot be tied, so a loose piece cannot be joined by hand | #1722 (shell edge to solid face) |
 | 4 | **Silently wrong:** Reaction Sums leaves out the moments held shell nodes carry (0.4 % here) | #1955, our PR 1956 |
 | 5 | A midsurface warns of a "boss or pocket" where a welded part stands on the plate | no issue |
