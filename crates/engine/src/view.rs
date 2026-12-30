@@ -675,7 +675,8 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
     // A result with nothing to draw (a grid solve's result on a hidden body) leaves the model.
     let plot = s.results_view.as_ref().and_then(|v| s.latest_result(&v.step).map(|(r, _)| (v, r))).filter(|(_, r)| r.drawn_in(s));
     // Over a results plot, the symbols of what its step used.
-    let glyphs = s.glyphs(&base, plot.map(|(v, _)| v.step.as_str()));
+    let names: Vec<&str> = bodies.iter().map(String::as_str).collect();
+    let glyphs = s.glyphs(&base, plot.map(|(v, _)| v.step.as_str()), &names);
     let anchors = |display, extent| glyphs.anchor_bounds(display, Show::DEFAULT.glyphs(), extent);
     let Some((view, result)) = plot else {
         let mut scene = model_scene(s, &base, p);
@@ -1419,7 +1420,7 @@ mod tests {
         let direct = |s: &Session| super::aim(s, &explicit, Camera::default(), 1.6).unwrap();
         let clean_direct = direct(&s);
         let clean_symbols = super::scene(&s, &Palette::LIGHT).0.lines;
-        let clean_unit = s.glyphs(&display(&s).0, None).model_unit();
+        let clean_unit = s.glyphs(&display(&s).0, None, &[]).model_unit();
         // Older planar meshes could save the triangulator's super-triangle as unused nodes.
         for (label, xyz) in [(4, [-195., -95., 0.]), (5, [205., -95., 0.]), (6, [5., 205., 0.])] {
             s.model.set_node(label, xyz).unwrap();
@@ -1435,7 +1436,7 @@ mod tests {
         let legacy_direct = direct(&s);
         assert_eq!((legacy_direct.target, legacy_direct.distance), (clean_direct.target, clean_direct.distance));
         assert_eq!(super::scene(&s, &Palette::LIGHT).0.lines, clean_symbols);
-        assert_eq!(s.glyphs(&display(&s).0, None).model_unit(), clean_unit);
+        assert_eq!(s.glyphs(&display(&s).0, None, &[]).model_unit(), clean_unit);
         let plane = section_plane(&s, Some(Section { axis: 1, at: None }), &display(&s).0, Vec3::Y).unwrap();
         assert_eq!(plane.origin.y, 5.0);
         s.execute("view.section", &json!({"plane": "y"})).unwrap();

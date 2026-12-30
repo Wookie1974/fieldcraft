@@ -2000,7 +2000,8 @@ impl ModelApp {
             (d.meshed, d.colors) = fieldcraft_engine::view::body_context(&self.session, &names);
             let was_empty = self.display.1.bounds.is_empty();
             self.display = (Some(self.revision), d);
-            self.glyphs = self.session.glyphs(&self.display.1, None);
+            let names: Vec<&str> = self.pick.names.iter().map(|n| n.name.as_str()).collect();
+            self.glyphs = self.session.glyphs(&self.display.1, None, &names);
             if was_empty && !self.display.1.bounds.is_empty() {
                 self.reframe = framing::Reframe::merge(self.reframe, framing::Reframe::Fit);
             }
@@ -2850,7 +2851,7 @@ impl ModelApp {
         if let Some(plot) = self.plot.1.as_ref().filter(|_| self.ui.result_symbols) {
             let key = (self.revision, plot.view.step.clone());
             if self.step_glyphs.0.as_ref() != Some(&key) {
-                self.step_glyphs = (Some(key), self.session.glyphs(&self.display.1, Some(&plot.view.step)));
+                self.step_glyphs = (Some(key), self.session.glyphs(&self.display.1, Some(&plot.view.step), &[]));
             }
         }
     }
@@ -5038,6 +5039,9 @@ fn takes_picks_as_region(command: &str, text: &str, set: &str) -> bool {
     // Only the field the command takes its set from: a pressure's stale `target` is not its region.
     selection::region(command, &params) == Some(set)
 }
+
+#[cfg(test)]
+mod setup_symbols_study;
 
 #[cfg(test)]
 mod tests {
