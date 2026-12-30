@@ -19,6 +19,9 @@ line tool: `FC=target/ci/fieldcraft-cli python3 checks.py`, or `python3 checks.p
 8. Is the stress past yield, or can you see the part bend without magnifying it? Then a linear step is
    not enough.
 
+**And for a nonlinear step, six more** ([below](#nonlinear-steps-six-more-questions)): is all the load there, are the bolts still tight, does anything pass through, does the joint still hold, is the stress possible, and
+why did it stop?
+
 ---
 
 ## 1. Choose elements that can bend
@@ -242,6 +245,27 @@ At load 3 the linear step moves the end down by the whole length of the strip.
 
 **FieldCraft today:** no warning. If the material has plasticity, a linear step says that it uses the elastic constants only,
 whether or not anything yields. #2203 proposes both warnings. Past the end of a material curve there is no warning either; #2225 adds one.
+
+---
+
+## Nonlinear steps: six more questions
+
+A nonlinear step that ends without an error has found a balance. That is all it says. The numbers are from the [hanger on two bolts](../job-bolt/README.md); `traps.py` there shows the first four and the last.
+
+| | Ask | Where to look | What we saw |
+|---|---|---|---|
+| 1 | **Is all the load there?** | load factor of the last increment, and the reactions | A load path that ended at 0.4: complete, with 4,000 N of the 10,000 entered |
+| 2 | **Are the bolts still tight?** A step keeps only the loads it lists itself | the contact force under the bolt head, in every step | The second step did not list the tightening. The plates stood open |
+| 3 | **Does anything pass through?** Contact acts only where you defined it | the moved shape at scale 1, from the side | One part 3 mm inside the other, reaction 0 |
+| 4 | **Does the joint still hold?** | slipping nodes against closed nodes of each contact | All 40 nodes slipped, and the step ended normally: the bolts carried the rest by bending |
+| 5 | **Is the stress possible?** Past yield, read the plastic strain. The stress shown at the nodes is extrapolated | largest plastic strain; compare the stress with the material's curve | 305 MPa in a steel that cannot carry more than 250 |
+| 6 | **Why did it stop?** "Did not converge" can be the true answer: the part cannot carry more | compare the load factor with a limit load by hand | A beam past its plastic limit ended with "100 increments reached the step's cap" |
+
+**And check the large displacements switch.** With small displacements the hanger was right up to 1.5 mm and 13 % too weak at 6 mm.
+
+**Before the first run:** compare the volume or the mass of each part with a hand calculation. A wrongly joined node in our own script showed up only there.
+
+**FieldCraft today:** it says nothing on 1 to 5. #2225 adds a warning for 5. #2274 asks about 2, 3 and 4.
 
 ---
 

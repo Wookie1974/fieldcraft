@@ -1,15 +1,15 @@
 # How close is FieldCraft to professional use?
 
-Five whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
+Six whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
 [stepped shaft](job-shaft/README.md), a [steel platform](job-platform/README.md) in beams and shells, a [post on a base plate](job-post/README.md) taken from a STEP assembly of
-three parts through cleanup, connection and a brick mesh, and a [sheet-metal channel](job-channel/README.md) taken from a STEP solid
-to a quad shell mesh. December 2026, FieldCraft develop 816c2382.
+three parts through cleanup, connection and a brick mesh, a [sheet-metal channel](job-channel/README.md) taken from a STEP solid
+to a quad shell mesh, and a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields. December 2026, FieldCraft develop 816c2382.
 
 **What can be signed today:** deflections, support forces, natural frequencies, stresses away from corners, and peak stresses in
 real fillets on a fine mesh. In the solid parts they agree with the hand calculation or published tables within about 2 %; in the
 platform, a structure of thin plates, stresses within 8 %, sway and buckling within about 11 %, with the reasons known.
 
-**What cannot be signed from the program alone:** a weld, a fatigue life, and a frame drawn with beams. The bracket, the shaft and the platform
+**What cannot be signed from the program alone:** a weld, a fatigue life, a frame drawn with beams, and a joint that holds by friction (on develop it does not solve). The bracket, the shaft and the platform
 were each decided by a number worked out beside it.
 
 The gaps, the most important first:
@@ -51,6 +51,17 @@ What slowed a user down or could mislead, the most important first:
 
 Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not offered yet.
 
+<<<<<<< worked-examples/gaps.md
+**From the bolted joint (nonlinear)**, the most important first. The [hanger](job-bolt/README.md) could not be done on develop at all.
+
+| | Gap | Covered by |
+|---|---|---|
+| 1 | Contact with friction stops at load 0 in a tightened joint: 0 of 8 single bolt models solve on develop, 8 of 8 with our PRs | #2018, #2151, #2168; PRs 2140, 2153, 2169, 2183 |
+| 2 | Friction with large displacements still stops, below 1 % of the tightening. So a joint cannot be followed until it opens far | #2168, no solution yet |
+| 3 | Tighten a bolt to a force. Today: cool the shank with a made-up expansion and correct until the force fits | #882, PR 1736 (from another contributor, not tried) |
+| 4 | A step says nothing when a tightening load was left out, when a joint has slipped, or when parts pass through each other | #2274 |
+| 5 | The largest stress shown lies above what the material can carry (1,207 MPa at a yield stress of 900) | PR 2225 |
+=======
 From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in hex?"): 12 of 20 all hex with our open PRs, 10 on develop.
 
 | | Gap | Covered by |
@@ -59,6 +70,7 @@ From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in 
 | 2 | A detail round the one direction does too: a filleted solid shaft at order 2 (no 15-node wedge), countersunk holes (2 of 20) | #2265 (filed); the message now says the way round (PR 2219, second commit) |
 | 3 | A keyed shaft and a spoked pulley fail on develop (the pulley after 21 minutes) | PR 2092 |
 | 4 | No body is mixed hex and tets: a part is all one or the other | no issue |
+>>>>>>> /tmp/claude-1000/gt.md
 
 From the channel job (shells):
 
