@@ -200,7 +200,7 @@ pub const SURFACE_CHECK: CommandSpec = CommandSpec {
 pub const TET_GENERATE: CommandSpec = CommandSpec {
     id: "mesh.tet.generate",
     label: "Generate Tet Mesh",
-    params: r#"{"body": "Body1" or "bodies": ["Body1", "Body2"] (optional, mutually exclusive, each body once, only design bodies with a B-rep), "meshing"?: {"type": "automatic"} (default, optional named interfaces), {"type": "independent"} or {"type": "together", "interfaces": [{"name": "Joint", "a": {"body":"A","face":"F1"}, "b": {"body":"B","face":"F2"}}]}. Automatic and independent modes mesh every body unless a selection is given. Automatic mode uses one size and tolerance for several bodies from their joint bounding box. It tries to freeze one triangulation on touching faces and merge matching nodes. The reply lists shared and refused pairs under `shared`, joined, nonconforming or separated faces under `interfaces`, and warnings for unmatched meshes. Independent mode sizes each body separately and never joins nodes. Together mode regenerates only the paired bodies as distinct linear Tet4 regions. Leave the selection empty to infer it from the pairs, or list exactly the participating bodies. Each pair requires full matching planar faces on opposite material sides. The finer body target and local sizes control the shared surface. Together mode fails without changing the model if any required triangle or node cannot be shared. Its tetrahedron limit covers both temporary recovery cells and the combined output, subject to the session cap. Both joining modes accept the same named pairs and create a geometry set for both sides only when every pair under that name matches in full. Automatic mode reports unmatched pairs as warnings. All modes accept "tolerance": 0.05 (chordal tolerance of the tessellation, a length, default 1e-3 of the applicable bounding-box diagonal), "weld": 1e-9 (fraction of the bounding-box diagonal, 0 or 1e-15..=1e-3), "weld_distance": length (default the surface's own: twice the kernel linear tolerance for a design body; the larger of this and weld times the diagonal is used), "feature_angle": 45 (degrees), optional "size": length (target edge length; default the global size (mesh.size.global), else a twentieth of the bounding-box diagonal), "order": "linear" | "quadratic" (tet4 or tet10; quadratic mid-edge nodes lie on the B-rep faces), "quality": true (false: the raw constrained Delaunay tetrahedralization), "quality_target": 40 (degrees: tetrahedra whose smallest dihedral-angle sine is at least sin of this are left alone by improvement, 5..=60), "curvature_angle": 22.5 (degrees per element along curved boundary, 0 for none, at most 90), "grading": 0.3 (largest size change per unit length, 0.05..=2; default the model's growth rate, mesh.size.growth), "max_passes": 200 (improvement passes, 0..=200: a bound on the work; improvement ends by itself after three passes that raise neither the worst quality at all nor a thresholded mean by 1e-4), "max_points": 1000000 (1..=20000000), "max_steiner": 50000 (0..=10000000), "max_tets": 5000000 (1..=50000000) — the constrained Delaunay tetrahedralization of the welded boundary (every boundary triangle a union of tet faces), refined to the size field with its boundary vertices on the B-rep faces, smoothed and improved (Delaunay refinement, ODT smoothing, Klingner–Shewchuk improvement), with a quality report. Replaces the mesh of each body it meshes (its elements and the nodes only they use; other bodies' meshes stay; the reply's `replaced`, `stale_sets` and `results_cleared` say what went), adds the elements and their nodes (labels after the largest existing ones), tags the elements with the body and each boundary element face with its geometry face, and fails, changing nothing, if a surface is invalid or a mesh does not pass the validity gate. An open-edge failure suggests mesh.surface.check and an explicit weld_distance or weld only for a confirmed small seam: keep it below features to preserve; the default does not cover every boolean retry displacement, and welding does not repair inconsistent face orientation. Edge seeds (mesh.seed.edge) divide their edges at the seeded nodes, and the size field grades from them; size controls (mesh.size.set) refine it, graded at the model's growth rate (mesh.size.growth) unless `grading` is given. Reports the totals and, under `bodies`, each body's counts, size, quality report (its `unsnapped` counts the boundary nodes left off their exact face or curve, where moving one would spoil an element, `snap_gap` is the furthest of them, `exact_fallbacks` counts the projections onto a free-form face's exact surface (a spline's, from the geometry kernel) that found no point near the face and kept the tessellation's, and `exact_faces_missing` the free-form faces with no exact surface, left whole on their tessellation) and `seeds` (per seeded edge, the mesh edges along it)"#,
+    params: r#"{"body": "Body1" or "bodies": ["Body1", "Body2"] (optional, mutually exclusive, each body once, only design bodies with a B-rep), "meshing"?: {"type": "automatic"} (default, optional named interfaces), {"type": "independent"} or {"type": "together", "interfaces": [{"name": "Joint", "a": {"body":"A","face":"F1"}, "b": {"body":"B","face":"F2"}}]}. Automatic and independent modes mesh every body unless a selection is given. Automatic mode uses one size and tolerance for several bodies from their joint bounding box. It tries to freeze one triangulation on touching faces and merge matching nodes. The reply lists shared and refused pairs under `shared`, joined, nonconforming or separated faces under `interfaces` (a joined pair whose faces really stand apart, or reach into each other, on their exact surfaces past twice the kernel's tolerance has `gap` or `overlap`, the largest distance, and a warning: the join closed it as if they touched), and warnings for unmatched meshes. Independent mode sizes each body separately and never joins nodes. Together mode regenerates only the paired bodies as distinct linear Tet4 regions. Leave the selection empty to infer it from the pairs, or list exactly the participating bodies. Each pair requires full matching planar faces on opposite material sides. The finer body target and local sizes control the shared surface. Together mode fails without changing the model if any required triangle or node cannot be shared. Its tetrahedron limit covers both temporary recovery cells and the combined output, subject to the session cap. Both joining modes accept the same named pairs and create a geometry set for both sides only when every pair under that name matches in full. Automatic mode reports unmatched pairs as warnings. All modes accept "tolerance": 0.05 (chordal tolerance of the tessellation, a length, default 1e-3 of the applicable bounding-box diagonal), "weld": 1e-9 (fraction of the bounding-box diagonal, 0 or 1e-15..=1e-3), "weld_distance": length (default the surface's own: twice the kernel linear tolerance for a design body; the larger of this and weld times the diagonal is used), "feature_angle": 45 (degrees), optional "size": length (target edge length; default the global size (mesh.size.global), else a twentieth of the bounding-box diagonal), "order": "linear" | "quadratic" (tet4 or tet10; quadratic mid-edge nodes lie on the B-rep faces), "quality": true (false: the raw constrained Delaunay tetrahedralization), "quality_target": 40 (degrees: tetrahedra whose smallest dihedral-angle sine is at least sin of this are left alone by improvement, 5..=60), "curvature_angle": 22.5 (degrees per element along curved boundary, 0 for none, at most 90), "grading": 0.3 (largest size change per unit length, 0.05..=2; default the model's growth rate, mesh.size.growth), "max_passes": 200 (improvement passes, 0..=200: a bound on the work; improvement ends by itself after three passes that raise neither the worst quality at all nor a thresholded mean by 1e-4), "max_points": 1000000 (1..=20000000), "max_steiner": 50000 (0..=10000000), "max_tets": 5000000 (1..=50000000) — the constrained Delaunay tetrahedralization of the welded boundary (every boundary triangle a union of tet faces), refined to the size field with its boundary vertices on the B-rep faces, smoothed and improved (Delaunay refinement, ODT smoothing, Klingner–Shewchuk improvement), with a quality report. Replaces the mesh of each body it meshes (its elements and the nodes only they use; other bodies' meshes stay; the reply's `replaced`, `stale_sets` and `results_cleared` say what went), adds the elements and their nodes (labels after the largest existing ones), tags the elements with the body and each boundary element face with its geometry face, and fails, changing nothing, if a surface is invalid or a mesh does not pass the validity gate. An open-edge failure suggests mesh.surface.check and an explicit weld_distance or weld only for a confirmed small seam: keep it below features to preserve; the default does not cover every boolean retry displacement, and welding does not repair inconsistent face orientation. Edge seeds (mesh.seed.edge) divide their edges at the seeded nodes, and the size field grades from them; size controls (mesh.size.set) refine it, graded at the model's growth rate (mesh.size.growth) unless `grading` is given. Reports the totals and, under `bodies`, each body's counts, size, quality report (its `unsnapped` counts the boundary nodes left off their exact face or curve, where moving one would spoil an element, `snap_gap` is the furthest of them, `exact_fallbacks` counts the projections onto a free-form face's exact surface (a spline's, from the geometry kernel) that found no point near the face and kept the tessellation's, and `exact_faces_missing` the free-form faces with no exact surface, left whole on their tessellation) and `seeds` (per seeded edge, the mesh edges along it)"#,
     form: Some(super::forms::TET),
     kind: CommandKind::Model,
     requires: &[Requirement::Design],
@@ -514,6 +514,32 @@ fn tet_generate(s: &mut Session, p: &Value) -> Result<Value> {
             .sum::<usize>();
     if let Some((interfaces, warnings)) = &mut joined {
         tet_join::name_interfaces(&mut s.model, &mode, interfaces, warnings)?;
+        // Faces joined as touching that stand apart, or reach into each other, on the exact
+        // geometry: the merge closes the gap (or counts the overlap twice) without a word, and
+        // whether faces that far apart are joined at all depends on the element size.
+        for i in interfaces.iter_mut().filter(|i| i["joined"] == "merged") {
+            let text = |v: &Value| v.as_str().map(str::to_string);
+            let (Some(a), Some(b), Some(fa), Some(fb)) = (text(&i["bodies"][0]), text(&i["bodies"][1]), text(&i["faces"][0]), text(&i["faces"][1]))
+            else {
+                continue;
+            };
+            let (a, b, fa, fb) = (a.as_str(), b.as_str(), fa.as_str(), fb.as_str());
+            let Some((gap, overlap)) = joined_apart(s, (a, fa), (b, fb))? else { continue };
+            if gap > 0.0 {
+                i["gap"] = json!(gap);
+                warnings.push(format!(
+                    "`{a}` and `{b}` were joined across a gap of up to {} (faces `{fa}` and `{fb}`): the mesh closes it as if they touched, and at another element size they may stay apart; close the gap in the geometry if they should touch, or mesh them apart (\"meshing\": {{\"type\": \"independent\"}}) and add contact if they should not",
+                    crate::units::shown_length(s, gap)
+                ));
+            }
+            if overlap > 0.0 {
+                i["overlap"] = json!(overlap);
+                warnings.push(format!(
+                    "`{a}` and `{b}` were joined where they overlap by up to {} (faces `{fa}` and `{fb}`): the overlap counts twice, and at another element size they may not be joined; take the overlap out of one of them in the geometry",
+                    crate::units::shown_length(s, overlap)
+                ));
+            }
+        }
     }
     let sum = |f: fn(&BodyTets) -> f64| meshed.iter().map(f).sum::<f64>();
     let count = |f: fn(&BodyTets) -> usize| meshed.iter().map(f).sum::<usize>();
@@ -539,6 +565,57 @@ fn tet_generate(s: &mut Session, p: &Value) -> Result<Value> {
         reply["shared"] = json!({"faces": shared.pairs, "refused": shared.refused});
     }
     Ok(cleared.report(s, reply))
+}
+
+/// How far the faces `fa` of body `a` and `fb` of body `b`, joined as touching, really stand apart
+/// (a gap) or reach into each other (an overlap), in mm, on their exact surfaces: the smaller
+/// face's tessellation points, each from its foot on its own surface to the other surface, the
+/// sign by its triangle's outward normal; past the tessellation's weld distance (twice the
+/// kernel's tolerance: within it faces touch). `None` where a face has no closed-form surface.
+fn joined_apart(s: &Session, a: (&str, &str), b: (&str, &str)) -> Result<Option<(f64, f64)>> {
+    let Some(design) = s.design.as_deref() else { return Ok(None) };
+    let face_of = |(body, face): (&str, &str)| -> Result<Option<(fieldcraft_geometry::SurfaceMesh, u32, AnalyticSurface, f64)>> {
+        let Some(shape) = design.body(body) else { return Ok(None) };
+        let Some(index) = shape.faces().iter().position(|f| f.name == face) else { return Ok(None) };
+        let Some(Some(surface)) = analytic_surfaces(shape).into_iter().nth(index) else { return Ok(None) };
+        let mesh = shape.tessellate(fieldcraft_mesh::DEFAULT_RELATIVE_TOLERANCE * shape.size()?)?;
+        let area: f64 = mesh
+            .triangles
+            .iter()
+            .zip(&mesh.tri_face)
+            .filter(|(_, g)| **g as usize == index)
+            .map(|(t, _)| {
+                let p = |k: usize| mesh.positions.get(t[k] as usize).copied().unwrap_or([0.0; 3]);
+                let (u, v) = ([0, 1, 2].map(|j| p(1)[j] - p(0)[j]), [0, 1, 2].map(|j| p(2)[j] - p(0)[j]));
+                0.5 * libm::hypot(libm::hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2]), u[0] * v[1] - u[1] * v[0])
+            })
+            .sum();
+        Ok(Some((mesh, index as u32, surface, area)))
+    };
+    let (Some(fa), Some(fb)) = (face_of(a)?, face_of(b)?) else { return Ok(None) };
+    // From the smaller face onto the larger one, which covers it.
+    let (from, onto) = if fa.3 <= fb.3 { (&fa, &fb) } else { (&fb, &fa) };
+    let skin = from.0.weld_distance.max(onto.0.weld_distance);
+    let (mut gap, mut overlap) = (0.0f64, 0.0f64);
+    for (t, g) in from.0.triangles.iter().zip(&from.0.tri_face) {
+        if *g != from.1 {
+            continue;
+        }
+        let p = |k: usize| from.0.positions.get(t[k] as usize).copied().unwrap_or([0.0; 3]);
+        let (u, v) = ([0, 1, 2].map(|j| p(1)[j] - p(0)[j]), [0, 1, 2].map(|j| p(2)[j] - p(0)[j]));
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        for k in 0..3 {
+            let Some(q) = from.2.project(p(k)) else { continue };
+            let Some(r) = onto.2.project(q) else { continue };
+            let d = [r[0] - q[0], r[1] - q[1], r[2] - q[2]];
+            let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            if len <= skin {
+                continue;
+            }
+            if d[0] * n[0] + d[1] * n[1] + d[2] * n[2] > 0.0 { gap = gap.max(len) } else { overlap = overlap.max(len) }
+        }
+    }
+    Ok(Some((gap, overlap)))
 }
 
 /// Add one body's elements after the model's largest labels, tagging them with the body and each
@@ -2478,6 +2555,41 @@ END-ISO-10303-21;
         assert!((one["bodies"][0]["size"].as_f64().unwrap() - alone).abs() < 1e-9 * alone, "{one}");
         let e = s.execute("mesh.tet.generate", &json!({"max_tets": 1})).unwrap_err().to_string();
         assert!(e.starts_with("body `Box"), "{e}");
+    }
+
+    /// A block 0.1 mm above a plate, or 0.2 mm into it, is joined to it at a 4 mm element size (the
+    /// faces lie within twice the tessellation tolerance, a thousandth of the size of the pair):
+    /// the reply says how far apart the joined faces really were, and warns; the block standing
+    /// exactly on the plate joins with nothing said.
+    #[test]
+    fn faces_joined_across_a_gap_or_an_overlap_are_said() {
+        let pair = |z: f64| {
+            json!([
+                {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 100, "width": 60, "height": 10, "body_name": "Base"}},
+                {"command": "solid.box", "params": {"corner": [40, 0, z], "length": 20, "width": 60, "height": 40, "body_name": "Block"}},
+            ])
+        };
+        let merged = |r: &serde_json::Value| r["interfaces"].as_array().unwrap().iter().find(|i| i["joined"] == "merged").cloned();
+        let (_d, _s, r) = tet_meshed(pair(10.0), 4.0);
+        let i = merged(&r).unwrap_or_else(|| panic!("{r}"));
+        assert!(i["gap"].is_null() && i["overlap"].is_null() && r["warnings"] == json!([]), "{r}");
+        let (_d, _s, r) = tet_meshed(pair(10.1), 4.0);
+        let i = merged(&r).unwrap_or_else(|| panic!("the 0.1 mm gap is joined at 4 mm: {r}"));
+        assert!((i["gap"].as_f64().unwrap() - 0.1).abs() < 1e-6, "{r}");
+        assert!(r["warnings"].to_string().contains("joined across a gap of up to 0.1"), "{r}");
+        let (_d, _s, r) = tet_meshed(pair(9.8), 4.0);
+        let i = merged(&r).unwrap_or_else(|| panic!("the 0.2 mm overlap is joined at 4 mm: {r}"));
+        assert!((i["overlap"].as_f64().unwrap() - 0.2).abs() < 1e-6, "{r}");
+        assert!(r["warnings"].to_string().contains("where they overlap by up to 0.2"), "{r}");
+        // In a model shown in metres, the lengths are in metres too.
+        let bytes = fieldcraft_geometry::script_design(&json!({"commands": pair(10.1)}).to_string()).unwrap();
+        let (_d, path) = crate::tests::design_file(&bytes);
+        let mut s = Session::default();
+        s.execute("model.units", &json!({"system": "SI"})).unwrap();
+        s.execute("geometry.open", &json!({"path": path})).unwrap();
+        let r = s.execute("mesh.tet.generate", &json!({"size": 0.004})).unwrap();
+        let i = merged(&r).unwrap_or_else(|| panic!("{r}"));
+        assert!((i["gap"].as_f64().unwrap() - 1e-4).abs() < 1e-9, "{r}");
     }
 
     /// Tet-mesh every body of the design `commands` builds at `size`; the reply, and the session.
