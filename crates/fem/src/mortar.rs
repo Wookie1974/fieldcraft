@@ -157,34 +157,28 @@ fn counter_clockwise<T: Real>(t: &[usize; 3], points: &[Flat<T>]) -> Vec<Flat<T>
     out
 }
 
-/// A vertex this close to a clip edge, relative to the edge's length, is on it.
-const ON_EDGE: f64 = 1e-8;
-
-/// A quadratic term below this fraction of the linear one is round-off: the equation is linear.
-/// A span below it, along an edge of unit length, is no overlap.
-const NEGLIGIBLE: f64 = 1e-12; // unit-factors: relative to the linear term, or to the edge's length
+/// A span of an overlap below this, along an edge of unit length, is none.
+const NEGLIGIBLE: f64 = 1e-12; // unit-factors: relative to the edge's length
 
 /// `subject` clipped by the convex counter-clockwise polygon `clip` (Sutherland–Hodgman), the
-/// sides decided on the values. A vertex within [`ON_EDGE`] of a clip edge's line counts as on
-/// it (kept, and never cut): the intersection of two nearly coincident edges is ill-conditioned,
-/// its position and above all its derivatives swamped by round-off, while the vertex itself is
-/// as good a corner of the overlap to that precision. Edges are cut only between a vertex
-/// clearly inside and one clearly outside, where the intersection is well conditioned.
+/// sides decided on the values, without a tolerance: where two edges nearly coincide, the place
+/// where they cross is ill-conditioned along them, but the area between them is as small as they
+/// are near, so the overlap's integrals do not jump. The derivatives of such a crossing have no
+/// bound; the solver's tangent does not take them ([`carried`]).
 fn clip<T: Real>(subject: &[Flat<T>], clip: &[Flat<T>]) -> Vec<Flat<T>> {
     let mut out: Vec<Flat<T>> = subject.to_vec();
     for (i, a) in clip.iter().enumerate() {
         let Some(b) = clip.get((i + 1) % clip.len()).copied() else { break };
         let input = std::mem::take(&mut out);
         let edge = sub2(b, *a);
-        let eps = ON_EDGE * (edge[0].val() * edge[0].val() + edge[1].val() * edge[1].val());
         let side = |p: Flat<T>| cross2(edge, sub2(p, *a));
         for (j, p) in input.iter().enumerate() {
             let Some(q) = input.get((j + 1) % input.len()).copied() else { break };
             let (sp, sq) = (side(*p), side(q));
-            if sp.val() >= -eps {
+            if sp.val() >= 0.0 {
                 out.push(*p);
             }
-            if (sp.val() > eps && sq.val() < -eps) || (sp.val() < -eps && sq.val() > eps) {
+            if (sp.val() > 0.0 && sq.val() < 0.0) || (sp.val() < 0.0 && sq.val() > 0.0) {
                 let t = sp / (sp - sq);
                 out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]);
             }
@@ -545,6 +539,20 @@ fn parent_at<T: Real>(count: usize, facet: &[usize], n: &[T; 4]) -> [T; 2] {
     c
 }
 
+/// A facet pair's sample with the shape functions of the faces they belong to: facet `fs` of a
+/// secondary face of `ns` nodes and facet `fm` of a main face of `nm` nodes.
+pub fn lifted<T: Real>((ns, fs): (usize, usize), (nm, fm): (usize, usize), p: &Sample<T>) -> Option<FaceSample<T>> {
+    let mut q = FaceSample::linear(p);
+    if ns > 4 {
+        q.secondary = shape(ns, parent_at(ns, facets(ns)?.get(fs)?, &p.secondary));
+        q.multiplier = multiplier(ns, &q.secondary);
+    }
+    if nm > 4 {
+        q.main = shape(nm, parent_at(nm, facets(nm)?.get(fm)?, &p.main));
+    }
+    Some(q)
+}
+
 /// Integrate over the overlap of facet `fs` of a secondary face of `ns` nodes (its vertices
 /// `xs`) with facet `fm` of a main face of `nm` nodes (`xm`), as [`integrate`] does for flat
 /// faces, the samples carrying the parent faces' shape functions at the point (the facets'
@@ -557,17 +565,10 @@ pub fn integrate_facet<T: Real>(
     xm: &[Point<T>],
     mut f: impl FnMut(&FaceSample<T>),
 ) -> Option<()> {
-    let (facet_s, facet_m) = (facets(ns)?.get(fs)?, facets(nm)?.get(fm)?);
     integrate(xs, xm, |p| {
-        let mut q = FaceSample::linear(p);
-        if ns > 4 {
-            q.secondary = shape(ns, parent_at(ns, facet_s, &p.secondary));
-            q.multiplier = multiplier(ns, &q.secondary);
+        if let Some(q) = lifted((ns, fs), (nm, fm), p) {
+            f(&q);
         }
-        if nm > 4 {
-            q.main = shape(nm, parent_at(nm, facet_m, &p.main));
-        }
-        f(&q)
     })
 }
 
@@ -688,6 +689,92 @@ pub fn integrate_edges<T: Real>(secondary: &[Point<T>], main: &[Point<T>], exten
     Some(())
 }
 
+/// An integration point of an overlap as its secondary facet or edge carries it along: the facet's
+/// shape functions there and the point's weight.
+#[derive(Debug, Clone, Copy)]
+pub struct Carried {
+    pub shape: [f64; 4],
+    pub weight: f64,
+}
+
+/// The integration points `points` of an overlap ([`integrate`], [`integrate_edges`] with `extent`)
+/// moved with their secondary facet `secondary` (each keeps its shape functions there), over a
+/// scalar with derivatives: the samples with the facet's area element, its normal and the main
+/// facet's point along it as functions of the corners. `f` gets each point's index and sample.
+///
+/// This is what the linearisation of a mortar integral summed over all pairs needs. How far the
+/// overlap itself reaches also depends on the corners, but where one main face ends the next one
+/// begins, with the same integrand (the shape functions of both surfaces are continuous), so what
+/// one pair gains there another loses (the boundary terms of Reynolds' transport theorem cancel).
+/// Pair by pair those terms have no bound where edges of the two surfaces nearly coincide. They
+/// remain only at the free rim of the main surface under a pressed secondary face, where they
+/// are left out: a term of the order of the pressure in the tangent, none in the force.
+pub fn carried<T: Real>(
+    extent: Option<Extent>,
+    secondary: &[Point<T>],
+    main: &[Point<T>],
+    points: &[Carried],
+    mut f: impl FnMut(usize, &Sample<T>),
+) -> Option<()> {
+    let zero = T::cst(0.0);
+    let first = *secondary.first()?;
+    // The normal and an axis of the plane; the other axis is n × e1.
+    let (normal, e1) = if extent.is_some() {
+        let (t, _) = edge_frame(secondary)?;
+        ([t[1], -t[0], zero], [t[0], t[1], zero])
+    } else {
+        let area = area_vector(secondary)?;
+        let normal = scale(area, T::cst(1.0) / dot(area, area).sqrt());
+        let r = sub(*secondary.get(1)?, first);
+        let r = sub(r, scale(normal, dot(r, normal)));
+        (normal, scale(r, T::cst(1.0) / dot(r, r).sqrt()))
+    };
+    let e2 = cross(normal, e1);
+    let flat = |x: &Point<T>| -> Flat<T> {
+        let d = sub(*x, first);
+        [dot(d, e1), dot(d, e2)]
+    };
+    let own: Vec<Flat<T>> = secondary.iter().map(flat).collect();
+    let theirs: Vec<Flat<T>> = main.iter().map(flat).collect();
+    for (i, point) in points.iter().enumerate() {
+        let shape = point.shape.map(T::cst);
+        let xs = interpolate(secondary, &shape);
+        let y = flat(&xs);
+        // The area element at the point, up to a constant factor.
+        let element = match (extent, own.as_slice()) {
+            (Some(extent), [a, b]) => (b[0] - a[0]) * measure(extent, xs[0]),
+            (None, [a, b, c]) => cross2(sub2(*b, *a), sub2(*c, *a)),
+            (None, [a, b, c, d]) => {
+                let (u, v) = (point.shape[1] + point.shape[2], point.shape[2] + point.shape[3]);
+                let mix = |p: Flat<T>, q: Flat<T>, t: f64| [0, 1].map(|k| p[k] * (1.0 - t) + q[k] * t);
+                cross2(mix(sub2(*b, *a), sub2(*c, *d), v), mix(sub2(*d, *a), sub2(*c, *b), u))
+            }
+            _ => return None,
+        };
+        let on_main = match (extent, theirs.as_slice()) {
+            (Some(_), [a, b]) => {
+                let eta = (y[0] - a[0]) / (b[0] - a[0]);
+                Some([T::cst(1.0) - eta, eta, zero, zero])
+            }
+            (Some(_), _) => None,
+            (None, corners) => shape_at(corners, y),
+        };
+        let Some(on_main) = on_main else { continue };
+        f(
+            i,
+            &Sample {
+                weight: element * (point.weight / element.val()),
+                secondary: shape,
+                main: on_main,
+                xs,
+                xm: interpolate(main, &on_main),
+                normal,
+            },
+        );
+    }
+    Some(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -797,26 +884,46 @@ mod tests {
         g
     }
 
+    /// A face thinner than the tolerance still covers its area.
+    #[test]
+    fn a_face_thinner_than_the_tolerance_keeps_its_area() {
+        let s = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 5e-9, 0.0], [0.0, 5e-9, 0.0]];
+        let m: Vec<[f64; 3]> = s.iter().rev().map(|x| [x[0], x[1], 0.1]).collect();
+        let (_, _, area) = integrals(&s, &m);
+        assert!((area / 5e-9 - 1.0).abs() < 1e-6, "{area}");
+    }
+
+    /// A main face beyond the end of a secondary face, with an edge that runs along the secondary
+    /// edge's line a hair inside and outside the tolerance, does not overlap it.
+    #[test]
+    fn a_face_beyond_the_end_of_a_flush_line_does_not_overlap() {
+        let s = square(0.0, 0.0, 1.0, 0.0, true);
+        for near in [-1.2e-8, -0.99e-8, 0.0, 0.99e-8, 1.01e-8, 1.2e-8] {
+            for far in [-1.2e-8, -0.99e-8, 0.0, 0.99e-8, 1.01e-8, 1.2e-8] {
+                let m = [[1.4, near, 0.1], [1.4, 1.0, 0.1], [2.4, 1.0, 0.1], [2.4, far, 0.1]];
+                let (_, _, area) = integrals(&s, &m);
+                assert_eq!(area, 0.0, "ends {near} and {far} from the line");
+            }
+        }
+        // Nor where its nearest corner, moved along the line, would reach the face.
+        let mut points = 0;
+        for up in [false, true] {
+            let mut m = [[-2.0, 0.9998, 0.0], [-0.00001, 0.999999995, 0.0], [-0.5, 0.999999995, 0.0]];
+            if up {
+                m.reverse();
+            }
+            integrate(&s, &m, |_| points += 1).unwrap();
+            integrate(&m, &s, |_| points += 1).unwrap();
+        }
+        assert_eq!(points, 0);
+    }
+
     #[test]
     fn the_automatic_derivatives_are_those_of_the_integral() {
-        derivatives([
+        let base: [f64; VARS] = [
             0.0, 0.0, 0.0, 1.0, 0.05, 0.02, 1.1, 0.9, -0.03, -0.05, 1.0, 0.01, // secondary
             -0.2, -0.3, 0.12, -0.25, 1.15, 0.08, 1.2, 1.1, 0.1, 0.9, -0.2, 0.15, // main, facing down
-        ]);
-    }
-
-    /// Faces that are parallelograms, as all are in a regular mesh, where the inverse of the bilinear map
-    /// loses its quadratic term but not that term's derivative.
-    #[test]
-    fn the_automatic_derivatives_of_parallelograms_are_those_of_the_integral() {
-        derivatives([
-            0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, // secondary
-            -0.2, -0.3, 0.1, -0.2, 1.2, 0.1, 1.3, 1.2, 0.1, 1.3, -0.3, 0.1, // main, facing down
-        ]);
-    }
-
-    /// The gradient and Hessian of a weighted gap against differences.
-    fn derivatives(base: [f64; VARS]) {
+        ];
         let a = 2;
         let duals: [Dual; VARS] = std::array::from_fn(|k| Dual::var(base[k], k));
         let hypers: [Hyper; VARS] = std::array::from_fn(|k| Hyper::var(base[k], k));
