@@ -79,6 +79,18 @@ Ux (radial), Uy (axial) and Rz.
 | `hybrid` | `true`, `false` | `false` | mixed displacement–pressure: solid, plane strain and axisymmetric sections only; isotropic materials only |
 | `beam_theory` | `timoshenko`, `euler_bernoulli` | `timoshenko` | beam sections only; Euler–Bernoulli is the shear-rigid Hermite cubic element without rotary inertia in bending (beam2 only: the check refuses it on beam3) |
 
+First-order elements with full integration (`hex8`, `quad4`) are too stiff in bending, even with
+several through the thickness when they are long for their height: with elements one thickness
+long and four through it, a cantilever keeps about 70 % of its deflection. Turn on
+`incompatible_modes`, or use `hex20` or `quad8`.
+
+A linear static step warns when a lower bound on the error, found from the solution's own energy, is
+over 5 %. The bound is on the lost deflection under loads and on the excess reactions under prescribed
+motion; with both, the warning gives no number. A frequency step warns when a lower bound on the error
+of its lowest frequency that is not a rigid motion is over 5 % (without a lower frequency limit or a
+shift). No warning does not prove the mesh fine enough: the real error can be larger than the bound, static steps with temperatures or initial stresses are not checked, and `tet4`, `tri3` and
+`wedge6`, which lose as much or more, are not covered yet.
+
 ### Discrete elements
 
 | Command | Fields | Meaning |
