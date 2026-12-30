@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 use crate::ModelApp;
-use crate::results::{Plot, components, count, number, number_in, with_unit};
+use crate::results::{Plot, components, count, legend_number, number, number_in, with_unit};
 use crate::shell::LegendAnchor;
 use crate::theme::Tokens;
 use fieldcraft_render::contour::min_max;
@@ -203,7 +203,7 @@ fn extreme_lines(plot: &Plot) -> Option<[(String, u32); 2]> {
         }
         None => format!("at node {node}"),
     };
-    let line = |what: &str, (node, v): (u32, f64)| (format!("{what} {} {}", with_unit(number_in(v, scale), unit.as_deref()), at(node)), node);
+    let line = |what: &str, (node, v): (u32, f64)| (format!("{what} {} {}", with_unit(legend_number(v, scale), unit.as_deref()), at(node)), node);
     Some([line("Max", l.max), line("Min", l.min)])
 }
 
@@ -267,7 +267,7 @@ fn legend_layout(plot: &Plot, painter: &egui::Painter, view: Rect, rect: Rect, a
     }
     if let Some(l) = plot.contour.as_ref().filter(|_| plot.view.range_min.is_some() || plot.view.range_max.is_some()) {
         let scale = l.max.1.abs().max(l.min.1.abs());
-        lines.push((format!("Legend clamped to {} … {}", number_in(l.bands.min, scale), number_in(l.bands.max, scale)), t.warm));
+        lines.push((format!("Legend clamped to {} … {}", legend_number(l.bands.min, scale), legend_number(l.bands.max, scale)), t.warm));
     }
     if let Some((lo, hi)) = plot.contour.as_ref().and_then(|l| l.wall) {
         let scale = lo.abs().max(hi.abs());
@@ -347,7 +347,7 @@ fn legend(plot: &Plot, painter: &egui::Painter, layout: Legend, t: &Tokens) -> V
     let value_w = (0..=l.bands.count)
         .map(|k| l.bands.level(k))
         .chain([highest])
-        .map(|v| painter.layout_no_wrap(number_in(v, scale), font.clone(), t.overlay_text).size().x)
+        .map(|v| painter.layout_no_wrap(legend_number(v, scale), font.clone(), t.overlay_text).size().x)
         .fold(0.0_f32, f32::max);
     // The under band is the bottom row; the rows above it are the bands in order.
     let under = l.bands.under_band();
@@ -364,14 +364,20 @@ fn legend(plot: &Plot, painter: &egui::Painter, layout: Legend, t: &Tokens) -> V
         painter.rect_filled(r, 0.0, Color32::from_rgb(c.0, c.1, c.2));
         if top_row {
             let top = if l.bands.is_over(k) { l.max.1 } else { l.bands.level(k + 1) };
-            painter.text(pos2(r.right() + 6.0 + value_w, r.top()), Align2::RIGHT_CENTER, number_in(top, scale), font.clone(), t.overlay_text);
+            painter.text(pos2(r.right() + 6.0 + value_w, r.top()), Align2::RIGHT_CENTER, legend_number(top, scale), font.clone(), t.overlay_text);
         }
         // Keep both end values and leave a readable gap between the remaining tick labels.
         // The selected contour bands and their colours never change when the window shrinks.
         let bottom_row = row == 0;
         if bottom_row || (r.bottom() - last_label >= SWATCH.y && swatch_bottom - r.bottom() >= SWATCH.y) {
             let level = if l.bands.is_under(k) { l.min.1 } else { l.bands.level(k) };
-            painter.text(pos2(r.right() + 6.0 + value_w, r.bottom()), Align2::RIGHT_CENTER, number_in(level, scale), font.clone(), t.overlay_text);
+            painter.text(
+                pos2(r.right() + 6.0 + value_w, r.bottom()),
+                Align2::RIGHT_CENTER,
+                legend_number(level, scale),
+                font.clone(),
+                t.overlay_text,
+            );
             last_label = r.bottom();
         }
         y = r.bottom();
@@ -457,7 +463,7 @@ fn markers(app: &ModelApp, plot: &Plot, painter: &egui::Painter, rect: Rect, leg
             continue;
         }
         painter.circle(at, 5.0, color, Stroke::new(2.0, t.overlay_text));
-        let text = format!("{what} {}", with_unit(number_in(v, scale), unit.as_deref()));
+        let text = format!("{what} {}", with_unit(legend_number(v, scale), unit.as_deref()));
         placed.extend(label_beside(painter, at, text, rect, legend, &placed, t));
     }
     placed
