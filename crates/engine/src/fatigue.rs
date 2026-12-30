@@ -364,6 +364,29 @@ pub(crate) fn evaluate_within(model: &Model, r: &StepResult, only: Option<&[usiz
     Ok(Evaluation { nodes, constant: a.loading.constant().is_some(), cycles, endurance, once, static_check, warnings })
 }
 
+/// How far the stress measure in a sharp corner must be above that everywhere else for the corner to
+/// decide the life: the 5 % of engineering accuracy (O. C. Zienkiewicz, J. Z. Zhu, *A simple error
+/// estimator and adaptive procedure for practical engineering analysis*, Int. J. Numer. Methods Eng.
+/// 24:337–357, 1987).
+const CORNER_DECIDES: f64 = 1.05;
+
+/// Whether the shortest life, at the node `worst` of `e`, is read in a sharp inner corner
+/// ([`fieldcraft_model::corners`]) and only there: some node of its material away from every such
+/// corner is assessed, and the stress measure at `worst` is clearly above that at all of those.
+pub fn decided_by_a_corner(model: &Model, e: &Evaluation, worst: (u32, &NodeFatigue)) -> bool {
+    let corners = model.sharp_corners();
+    if !corners.near.contains(&worst.0) {
+        return false;
+    }
+    // The nodes of its material, whichever material governs them.
+    let sections = model.sections().values().filter(|section| section.material == worst.1.material);
+    let elements = sections.filter_map(|section| model.resolve_set(&section.set).ok()).flat_map(|set| set.elements);
+    let alike: BTreeSet<u32> = elements.filter_map(|e| model.element(e)).flat_map(|e| e.nodes.iter().copied()).collect();
+    let away = e.nodes.iter().filter(|(label, _)| alike.contains(label) && !corners.near.contains(label));
+    let most = away.filter_map(|(_, n)| n.as_ref()).map(|n| n.reference.abs()).reduce(f64::max);
+    most.is_some_and(|most| worst.1.reference.abs() > CORNER_DECIDES * most)
+}
+
 /// Why a history counted once has no life field.
 pub const ONCE_HAS_NO_LIFE: &str = "a history counted once has damage (fatigue_damage) but no life: its ranges left at the end are counted as half cycles, so 1/damage is not a number of repeats of the history; use counting `repeated` for a life in blocks";
 
