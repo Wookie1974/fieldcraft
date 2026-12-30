@@ -2259,9 +2259,17 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
         contacts,
         warnings,
     )?;
-    let strains = result.elements.iter().flat_map(|e| e.plastic_strain.iter().map(|v| (e.label, *v)));
-    let past = fieldcraft_model::hardening::past_curves(model, &resolved, strains);
-    let warnings = result.warnings.iter().cloned().chain(past).collect();
+    let strains = || result.elements.iter().flat_map(|e| e.plastic_strain.iter().map(|v| (e.label, *v)));
+    let past = fieldcraft_model::hardening::past_curves(model, &resolved, strains());
+    let largest = result
+        .nodes
+        .iter()
+        .copied()
+        .zip(result.von_mises.iter().copied())
+        .filter(|(_, v)| v.is_finite())
+        .reduce(|a, b| if b.1 > a.1 { b } else { a });
+    let above = largest.and_then(|largest| fieldcraft_model::hardening::above_curve(model, &resolved, largest, strains()));
+    let warnings = result.warnings.iter().cloned().chain(past).chain(above).collect();
     Ok(StaticResult { table_ranges, warnings, ..result })
 }
 
