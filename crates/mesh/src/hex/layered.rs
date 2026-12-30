@@ -368,21 +368,6 @@ fn classify(ctx: &Ctx, frame: &Frame, tol: f64, heights: &mut Vec<f64>) -> Resul
     for f in &brep.faces {
         roles.push(role(brep, f, frame, tol).map_err(Error::Unsupported)?);
     }
-    // A revolved region touching the axis closes its elements there into wedges (pyramids and
-    // tetrahedra from a section's triangles); hex20 cannot, having no 15-node wedge.
-    if frame.periodic()
-        && ctx.opts.quadratic
-        && let Some(p) = brep.surface.points().iter().find(|&&p| frame.coords(p).0[1] <= tol)
-    {
-        return Err(Error::Measured(
-            crate::Kind::Unsupported,
-            crate::message![
-                "the body reaches the axis of revolution (at ",
-                crate::message::point(*p),
-                "): its elements close there into wedges, and there is no 15-node wedge for order 2; mesh with order 1"
-            ],
-        ));
-    }
     for (e, edge) in brep.edges.iter().enumerate() {
         let pts: Vec<(Q, f64)> = edge.points.iter().map(|&v| frame.coords(brep.point(v))).collect();
         let Some(&(q0, _)) = pts.first() else { continue };
@@ -879,7 +864,8 @@ pub(crate) fn layout(ctxs: &[Ctx], prepared: &Prepared, refine: u32) -> Result<L
         ia.var(goal * fine, min);
     }
     let schemes = section::schemes(arr, used, &mut ia);
-    // All quadrilaterals for a hex-only mesh, and for hex20 (there is no 15-node wedge).
+    // All quadrilaterals for a hex-only mesh, and for hex20 (its swept triangles would need
+    // 15-node wedges throughout; only a revolution's axis closes into them).
     let all_quad = ctx.opts.elements == super::SweepElements::HexOnly || ctx.opts.quadratic;
     if all_quad {
         section::even_curves(arr, used, &mut ia);
@@ -1178,21 +1164,25 @@ pub(crate) fn mesh(ctxs: &[Ctx], prepared: &Prepared, refine: u32) -> Result<(Ra
                 for j in s..s + n {
                     let b = q.map(|v| node(v, j, &mut nodes));
                     let t = q.map(|v| node(v, j + 1, &mut nodes));
-                    match closing_quad(axis, b, t) {
-                        Closing::Hex(h) => {
-                            // A section edge along a curve keeps its middle on the curve in every
-                            // layer, so a quadratic column follows the curve.
-                            for k in 0..4 {
-                                let (v, w) = (q[k], q[(k + 1) % 4]);
-                                let Some(&(m, curve)) = mids.get(&(v.min(w), v.max(w))) else { continue };
-                                let surface = wall.get(curve);
-                                for (ids, layer) in [(&b, j), (&t, j + 1)] {
-                                    let (x, y) = (ids[k], ids[(k + 1) % 4]);
-                                    let layer = if frame.periodic() { layer % total_layers.max(1) } else { layer };
-                                    let p = frame.point(m, heights.get(layer).copied().unwrap_or(0.0));
-                                    edge_mids.insert((x.min(y), x.max(y)), surface.and_then(|s| s.project(ctxs, p)).unwrap_or(p));
-                                }
+                    let closing = closing_quad(axis, b, t);
+                    if !matches!(closing, Closing::Corner(_)) {
+                        // A section edge along a curve keeps its middle on the curve in every
+                        // layer, so a quadratic column (or a wedge closing on the axis) follows
+                        // the curve.
+                        for k in 0..4 {
+                            let (v, w) = (q[k], q[(k + 1) % 4]);
+                            let Some(&(m, curve)) = mids.get(&(v.min(w), v.max(w))) else { continue };
+                            let surface = wall.get(curve);
+                            for (ids, layer) in [(&b, j), (&t, j + 1)] {
+                                let (x, y) = (ids[k], ids[(k + 1) % 4]);
+                                let layer = if frame.periodic() { layer % total_layers.max(1) } else { layer };
+                                let p = frame.point(m, heights.get(layer).copied().unwrap_or(0.0));
+                                edge_mids.insert((x.min(y), x.max(y)), surface.and_then(|s| s.project(ctxs, p)).unwrap_or(p));
                             }
+                        }
+                    }
+                    match closing {
+                        Closing::Hex(h) => {
                             hexes.push(h);
                             cells.push(cell);
                         }
