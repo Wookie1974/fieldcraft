@@ -24,7 +24,7 @@ and the mesh quality. With the parts and numbers from our meshing rounds.
 [FieldCraft in two days](course/README.md): eight sessions for engineers who are new to the program. What each teaches, one exercise, the number that must come out, and one result that looks finished and is wrong.
 It uses the examples on this page, and marks what works only with our open pull requests.
 
-## Ten whole jobs
+## Twelve whole jobs
 
 [Welded lifting bracket](job-bracket/README.md): one job as a client would get it. Three load cases, strength, deflection
 and fatigue to the Eurocodes, a hand calculation beside every number, and what FieldCraft could not do. The strength is
@@ -43,6 +43,9 @@ Strength, sway, frequency and buckling. Strong enough, but it sways too much; an
 [Sheet-metal channel in shells, from a STEP file](job-channel/README.md): from a thin-walled solid to a midsurface, quad
 shells and a solved result, checked by hand and against a fine solid mesh. Two readouts on develop are silently wrong on
 the way; our open PRs fix both.
+
+[Frame under a motor and pump](job-frame/README.md): weight, operation, transport and an emergency stop in all their combinations. Strong enough after a small change, but on four feet it shakes near the running speed,
+and a thicker tube makes that worse. With a list of the nine things that had to be done outside FieldCraft.
 
 [Lifting lug on a shackle pin](job-lug/README.md): contact and yielding, first against a measured pin joint with strain gauges. The lug is strong enough, and still the hole has to be drilled
 smaller. On develop a pin pushed by a force does not solve; with our open pull requests it does.
@@ -63,7 +66,7 @@ with our open PRs it does. With five results that look finished but are not.
 
 [How close is FieldCraft to professional use?](gaps.md) What could be signed, and the ranked list of what is missing.
 
-[Values from design codes that nobody has looked up yet](code-values.md): 24 values in one table, which conclusion hangs on each, and whether 10 or 20 % would change it. For one sitting with the standards on the desk.
+[Values from design codes that nobody has looked up yet](code-values.md): 25 values in one table, which conclusion hangs on each, and whether 10 or 20 % would change it. For one sitting with the standards on the desk.
 
 ## How to use them
 
