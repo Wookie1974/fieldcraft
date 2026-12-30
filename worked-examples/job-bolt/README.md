@@ -95,7 +95,7 @@ It slips from the edges inwards, long before the joint as a whole gives way. A p
 | Single bolt, friction 0.3 and 0.8 | **0 of 8**, stops at load 0 | 8 of 8 |
 | Hanger, no friction, large displacements | yes, if the two flanges have different meshes | the same |
 | Hanger, friction, small displacements | **no**, stops at load 0 | yes |
-| Hanger, friction, large displacements | no | **no**, stops below 1 % of the tightening; only our experimental build solves it, see issue #2168 |
+| Hanger, friction, large displacements | no | **no**, stops below 1 % of the tightening; only our two experimental builds solve it, see issue #2168 |
 | Tightening a bolt to a force | no such load | no such load; PR 1736 from another contributor adds one, not tried here |
 
 So **on develop this job cannot be done**: without friction there is no slip load. With our pull requests it can, with small displacements.
