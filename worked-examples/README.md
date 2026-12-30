@@ -11,6 +11,12 @@ sources are cited, not copied.
 [Eight short checks](trust/README.md), each with a small example, for every model you build: here and at work. Read
 them first, and go through them at the end of each example. The bolted bracket and the heated plate show how.
 
+## From imported CAD to a good mesh
+
+[Seven steps](meshing/README.md) between opening a STEP file and a mesh you can trust: check the import, take out small
+details, find overlaps, gaps and loose parts, choose bricks, tetrahedra or shells, the element order, fillets and holes,
+and the mesh quality. With the parts and numbers from our meshing rounds.
+
 ## A whole job
 
 [Welded lifting bracket](job-bracket/README.md): one job as a client would get it. Three load cases, strength, deflection

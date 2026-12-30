@@ -1,0 +1,204 @@
+# From imported CAD to a good mesh
+
+What to do between *File › Open* on a STEP file and a mesh you can trust: seven steps, each one rule, the parts
+and numbers that show why, and what FieldCraft tells you by itself. The parts are our own, made in SolidCraft and
+taken through STEP, so they arrive as a real import does: without a feature tree. The numbers come from FieldCraft
+develop 816c2382 (December 2026). Where an open pull request changes the answer, the step says which.
+
+Read [Before you trust a result](../trust/README.md) too. It covers the element choice (its rules 1 and 2) and
+mesh convergence (rule 3), and this guide does not repeat them.
+
+**The short version, for the wall:**
+
+1. Run *Check Geometry* first, at the element size you will mesh with.
+2. Small details that do not matter for strength cost elements and spoil them: take them out, and write down how
+   much volume that cost.
+3. Overlaps double material, gaps break the load path, loose parts make the solve singular. Find all three before meshing.
+4. Bricks if one sweep, revolution or block fits; tetrahedra otherwise; shells for thin walls.
+5. Quadratic elements, or hex8 with incompatible modes (trust rule 1).
+6. Put enough elements round every fillet and hole where the stress matters.
+7. Read the mesh quality: the worst element, not the average.
+
+---
+
+## 1. Check the import
+
+**Rule.** Before meshing, run **Check Geometry** with the element size you mean to use. It lists what is small
+against that size: short edges, small and sliver faces, faces of two bodies that come close, and (with #1656)
+bodies that overlap.
+
+**Where.** Mesh workspace, **Check Geometry**. The findings are marked in the picture; click one to go to it.
+
+**Example.** Four parts after import, each checked at its element size:
+
+| Part | Size | Check Geometry finds |
+|---|---|---|
+| Cast housing with 2 and 6 mm rounds, bosses, Ø5 holes | 5 mm | 4 sliver faces |
+| Plate with a 1 mm deep engraving | 4 mm | 17 short edges, 9 sliver faces, 8 small faces |
+| Bracket with a grooved Ø8 hole | 3 mm | 4 short edges, 10 sliver faces, 3 near faces |
+| Block with a 0.05 mm step, a 0.2 mm chamfer, a 0.3 mm round | 3 mm | 6 short edges, 3 sliver faces |
+
+Each finding is a place where the mesher must put small elements, or bad ones.
+
+**What it does not find.** A gap between two bodies, such as a 0.2 mm weld gap: #2028, with fixes by other
+contributors in #2040 and #2148. The mesher then ties across the gap; #2050 makes it say so (step 3).
+
+**FieldCraft today:** works. #2009 makes the findings table readable, #2017 keeps the markers to the Mesh
+workspace, and #1914 stops it from calling a narrow ring's seam a short edge.
+
+## 2. Take out the small details
+
+**Rule.** A round, an engraving or a tiny step far from where you read stress changes the result by little and the
+mesh by a lot. Take it out of the model you mesh, and say in the report what you took out and how much volume it was.
+
+**Example.** The same four parts, meshed with quadratic tetrahedra (tet10) as they came and with their small details
+deleted from the shape:
+
+| Part | As imported | Details deleted | Volume change |
+|---|---|---|---|
+| Cast housing | 108,909 tet10, worst element 0.308 | 45,725 (−58 %), worst 0.360 | +0.56 % (two Ø5 holes filled) |
+| Engraved plate | 11,116, worst 0.337 | 4,274 (−62 %), worst 0.386 | +0.12 % |
+| Bracket, grooved hole | 14,757, worst 0.287 | 11,020 (−25 %), worst 0.364; now all bricks | +0.08 % |
+| Block with slivers and steps | 69,777, **worst 0.045**, 157 s | 11,368 (−84 %), worst 0.386, 2 s; now all bricks | +0.13 % |
+
+The block's 0.05 mm step forced elements so flat (0.045) that its stresses near the step mean nothing. Without the step it
+also meshes in bricks.
+
+| | Engraved plate before | after |
+|---|---|---|
+| What Check Geometry marks | <img src="https://raw.githubusercontent.com/Wookie1974/fieldcraft/study-1903-images/round16/engraved-plate-1-imported-check.png" width="300"> | <img src="https://raw.githubusercontent.com/Wookie1974/fieldcraft/study-1903-images/round16/engraved-plate-3-removed-check.png" width="300"> |
+| The mesh | <img src="https://raw.githubusercontent.com/Wookie1974/fieldcraft/study-1903-images/round16/engraved-plate-2-imported-mesh.png" width="300"> | <img src="https://raw.githubusercontent.com/Wookie1974/fieldcraft/study-1903-images/round16/engraved-plate-4-removed-mesh.png" width="300"> |
+
+**FieldCraft today:**
+- A part made in SolidCraft (with its feature tree): **Defeature** suppresses the features you pick, and the shape is
+  rebuilt without them. This works.
+- An imported part: the released tools only hide faces from the mesher (*Absorb face*, *Merge faces*; #1914, #1933,
+  #1936, #1949 add more). The shape and the mesh barely change: −10 % elements at most on these four parts.
+- Deleting the details from the imported shape, as in the table, is on a fork branch and waits for the maintainer's
+  answer on #1903. Until then, delete them in SolidCraft (*Delete Face*) and import again.
+- When you take out rounds, take a whole chain: a round and the corner blends where it runs into the next one.
+  SolidCraft refuses part of a chain (#1936 proposes them whole).
+
+## 3. Overlaps, gaps and loose parts
+
+**Rule.** In an assembly, look for three things before you solve. Overlapping bodies count the overlap twice, in
+stiffness and in mass. A gap breaks the load path, or the mesher bridges it as if the parts touched. A loose part,
+connected to nothing that is held, makes the solve stop with "the stiffness is singular".
+
+**Example.** Ten small assemblies, each meshed with *Mesh Cells* and solved under their own weight:
+
+| Assembly | What FieldCraft says | With |
+|---|---|---|
+| Pin pressed 0.025 mm into its hole | "Pin and Plate overlap by up to 0.025 mm where they are tied" | #1656 (Check Geometry lists the overlap: 7.9 mm³, 0.33 % of the pin), #2050 (the tie warns) |
+| Block 0.1 mm into a plate | "overlap by up to 0.1 mm" | the same |
+| Block 0.2 mm above a plate; a welded frame with 0.2 mm gaps | "tied across a gap of up to 0.2 mm … take these faces out of tie `tie_Plate` … and add contact" | #2050 |
+| Clip floating 1 mm inside a housing | "body `Clip` (18 elements) is not connected to any active boundary condition … or leave it out of the analysis: mesh.clear {"bodies":["Clip"]}, then take it out of the sets that name it" | #1656 |
+| Bolts with washers, a flange pair, a shaft in its hub, a bracket on a plate | nothing: every part joins and the reactions balance | today |
+
+**What to do.**
+- **An overlap** that is a press fit: model the parts at their nominal size only if the fit does not matter for your
+  answer; otherwise take the overlap out of one part and use contact.
+- **A gap** that should be closed (a weld): close it in the CAD, or accept the tie and say so in the report. A gap that
+  should stay open: take those faces out of the tie (**Edit Tie**) and add contact.
+- **A loose part**: tie it, hold it, or leave it out. To leave it out, clear its mesh (**Clear Mesh** with that body),
+  then take it out of every set that names it. If it was alone in a set, delete the set and its section. Then the check
+  is clean and the solve runs.
+
+**FieldCraft today:** without #1656 and #2050 none of these is said before the solve: an overlap and a gap mesh and
+solve silently, and a loose part stops the solve with a node number. A 0.025 mm press fit also read as 0.11 mm until
+#2050's latest change.
+
+## 4. Bricks, tetrahedra or shells
+
+**Rule.** Use bricks (hexahedra) where one extrusion, sweep, revolution or block fits the part. Use tetrahedra where
+none does; quadratic tetrahedra (tet10) are as accurate, with more unknowns. Use shells for walls thin against their
+span, from **Midsurface**.
+
+**Where.** **Mesh Cells** with *Auto* tries bricks on every body and falls back to tetrahedra, saying why.
+**Midsurface**, then **Shell Mesh**, for shells.
+
+**Example, bricks.** Six everyday parts, *Auto* at 3 to 4 mm:
+
+| Part | Result |
+|---|---|
+| Flanged pipe with bolt holes | bricks (extrusion), 1,778 elements, worst 0.54 |
+| Splined hub | bricks (extrusion), 2,758 elements, worst 0.49 |
+| Spoked pulley | tetrahedra after 252 s today; bricks in 0.5 s with #2092, and a quick refusal with #2226 |
+| Pipe tee | tetrahedra: holes or branches in more than one direction |
+| Lever with crossing holes | tetrahedra: the same |
+| Hollow shaft with a cross hole | tetrahedra: the same |
+
+Parts with features in more than one direction need splitting into blocks (**Partition**) first, by hand today;
+#1265, claimed by another contributor, is to do it automatically. #2219 makes the reason one plain sentence. A stepped shaft
+with a fillet revolves into bricks with #2150; a keyed shaft extrudes with #2092.
+
+**Example, shells.** Four thin parts from STEP, shell (quad4) against a solid (tet10, checked with hex20), deflection
+under gravity:
+
+| Part | Shell | Solid | What to watch |
+|---|---|---|---|
+| Bent sheet bracket with holes, 2 mm | 0.00686 mm | 0.00686 mm | nothing: 100 % quadrilaterals |
+| Box section 60 × 60 × 3 | 0.00081 mm | 0.00081 mm | Midsurface finds no wall until you set *Largest thickness* to 10 mm (solidcraft#44385) |
+| Ribbed cover, two 3 × 15 ribs | 0.00190 mm, then **0.00133 mm** with #2200 | 0.00130 mm | without #2200 the ribs hang on a few nodes: 46 % too soft, no warning |
+| Plate stepping from 4 to 2 mm | does not solve | 0.0429 mm (beam theory 0.0436) | the two sheets are not joined; Shell Mesh warns of a "slot". SolidCraft is working on stepped walls |
+
+**FieldCraft today:** Midsurface does flat and cylindrical walls; round walls meeting round walls (a nozzle on a tank)
+are not joined yet (solidcraft#43892). Read both shell faces (trust rule 7).
+
+## 5. Element order
+
+**Rule.** As trust rules 1 and 2: quadratic elements, or hex8 with incompatible modes. More layers through a thin wall
+do not repair a linear element. A plate 200 × 40 × 4 mm, as a share of beam theory:
+
+| Layers | hex8 | hex8 incompatible | hex20 |
+|---|---|---|---|
+| 1 | 64 % | 98 % | 98 % |
+| 2 | 68 % | 98 % | 98 % |
+| 3 | 69 % | 98 % | |
+
+**FieldCraft today:** the mesher and the Section form start on the linear, fully integrated element. #2202 warns, #2210
+asks for a better default, and #2221 lets incompatible modes work on meshes with a few wedges.
+
+## 6. Fillets and holes
+
+**Rule.** Where you read a stress, the fillet or hole needs elements round it: as a start, a quarter circle in at least
+three to four elements. Check by halving the size there (trust rule 3).
+
+**Where.** **Local Size** on the fillet's faces, before meshing. Tetrahedra refine round curved faces by themselves
+(the curvature angle in the Tet Mesh form); bricks do not yet.
+
+**Example.** A notched bar in tension. The peak stress over the nominal one (Kt):
+
+| Mesh | Kt |
+|---|---|
+| tet10 at the default size | 2.87 to 2.91 at every size tried |
+| hex8, default | 2.67 |
+| hex20, default | 2.80 |
+| hex8 with a 1 mm local size at the notch | 2.877 |
+| hex20 with local sizes | 2.875 |
+
+Bricks at the default size put too few elements round a small fillet and read the peak 3 to 8 % low. With local sizes
+they agree with tet10.
+
+**FieldCraft today:** set the local size by hand for bricks. #2152 asks the maintainer whether bricks should refine round
+curved faces by themselves (numbers and three options there).
+
+## 7. Read the mesh quality
+
+**Rule.** After meshing, read the **worst** element (the smallest scaled Jacobian, 1 is a perfect element), not the
+average. For a stress you will use, the elements where it sits matter most.
+
+**Where.** **Mesh Quality**, or the summary after meshing.
+
+**What the numbers mean**, from the parts above:
+- **0.5 and up:** good. Extruded and revolved bricks are usually here (the flanged pipe 0.54, the pulley with #2092 0.50).
+- **0.3 to 0.5:** normal for tetrahedra round curved faces (the housing 0.31 to 0.36).
+- **Below 0.2:** look at where. The block's 0.045 sat at its 0.05 mm step: take the detail out (step 2). The octree mesher
+  can leave elements of 0.01 (the lever with crossing holes): use tetrahedra there instead.
+
+**FieldCraft today:** the octree mesher says nothing about its poor elements; #2109 makes it warn.
+
+---
+
+**Pull requests named here:** #1656, #1914, #1933, #1936, #1949, #2009, #2017, #2040, #2050, #2092, #2109, #2148, #2150,
+#2152, #2200, #2202, #2210, #2219, #2221, #2226. Some are from other contributors; all are open as of 30 December 2026.
