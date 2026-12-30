@@ -132,6 +132,45 @@ impl Operator for Shifted<'_> {
     }
 }
 
+/// The largest change of a sine wave along one linear element when four of them, or two quadratic
+/// ones, share a half wave, over the largest value at a node: 2 tan(π/8), where the crest falls
+/// midway between two nodes. With more elements it is always less; with three it is always 1,
+/// wherever the nodes lie on the wave.
+const COARSE: f64 = 0.828_427_124_746_190_1;
+
+/// A warning when the mode turns over within an element or two: a mesh that cannot follow the wave
+/// is too stiff, and its load factor too high. Measured on the element edges of solids and shells
+/// (a truss is one straight member however long the wave). A wave to one side only, as between two
+/// clamped ends (1 − cos), is measured from its foot, twice its amplitude: it is found with one
+/// element in a half wave, not with two.
+fn coarse_wave(mode: &Mode, mesh: &Mesh, model: &Model) -> Option<String> {
+    let size = |v: [f64; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    let largest = mode.shape.iter().map(|u| size(*u)).fold(0.0, f64::max);
+    let elements = mesh.elements.iter().map(|e| (e.label, &e.nodes)).chain(mesh.structural.iter().map(|e| (e.label, &e.nodes)));
+    let mut worst = (0.0, 0);
+    for (label, nodes) in elements {
+        let Some(kind) = model.element(label).map(|e| e.kind) else { continue };
+        for edge in kind.edges() {
+            let at = |i: usize| edge.get(i).and_then(|k| nodes.get(*k)).and_then(|n| mode.shape.get(*n));
+            // Each half of a quadratic edge by its mid-side node.
+            let spans: &[[usize; 2]] = if edge.len() > 2 { &[[0, 2], [2, 1]] } else { &[[0, 1]] };
+            for [a, b] in spans {
+                let (Some(a), Some(b)) = (at(*a), at(*b)) else { continue };
+                let change = size(std::array::from_fn(|k| a[k] - b[k]));
+                if change > worst.0 {
+                    worst = (change, label);
+                }
+            }
+        }
+    }
+    (worst.0 > COARSE * largest).then(|| {
+        format!(
+            "the first mode is too short for the mesh: it has fewer than four linear or two quadratic elements in a half wave (element {}), so the load factor can be far too high; refine the mesh there until it stops falling",
+            worst.1
+        )
+    })
+}
+
 /// Solve a buckling step (the step named `step`, or the model's only buckling step).
 pub fn solve_buckle(model: &Model, step: Option<&str>, limits: &Limits) -> Result<BucklingResult> {
     // A job cancelled before it starts stops here, before any setup work.
@@ -295,6 +334,7 @@ pub fn solve_buckle(model: &Model, step: Option<&str>, limits: &Limits) -> Resul
             rotation_effective_mass: [0.0; 3],
         });
     }
+    warnings.extend(out.first().and_then(|first| coarse_wave(first, &mesh, model)));
     if out.len() < count {
         warnings.push(format!("found {} of the {modes} buckling modes asked for", out.len()));
     }
