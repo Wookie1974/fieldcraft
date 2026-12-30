@@ -3743,6 +3743,12 @@ pub const PARTITION: &[Field] = &[
     references("bodies", "Bodies", C::Body).help("The bodies to divide; every body the plane cuts when empty.").hint("every body the plane divides"),
 ];
 pub const PARTITION_DELETE: &[Field] = existing!("Partition", C::Partition);
+pub const HEX_WALL: &[Field] = &[
+    reference("body", "Body", C::Body).help("The thin-walled body; the design's only body when empty.").hint("the design's only body"),
+    num("size", "Size", D::Length).help("Element size along the wall; the global size when empty.").hint("the global size"),
+    int("layers", "Layers through the wall", 1, 64).help("Elements through the wall's thickness.").def("2"),
+    int("order", "Order", 1, 2).help("1: linear hex8. 2: quadratic hex20, every edge's middle node on its face.").def("1").hint("1: hex8, 2: hex20"),
+];
 pub const FACES_MERGE: &[Field] = &[
     NAME,
     face_rows("faces", "Faces")

@@ -46,7 +46,7 @@ const TOLERANCE_OF_SIZE: f64 = 0.05; // a fraction of the element size
 /// joins nothing the mesh could still tell apart.
 const MAX_TOLERANCE_OF_SIZE: f64 = 0.25; // a fraction of the element size
 
-fn shell(s: &mut Session, p: &Value) -> Result<Value> {
+pub(super) fn shell(s: &mut Session, p: &Value) -> Result<Value> {
     let p = &super::sizes::sized(s, p);
     // The method and kind are checked before the design is asked for, so an option that does
     // not apply is refused whatever the session holds.

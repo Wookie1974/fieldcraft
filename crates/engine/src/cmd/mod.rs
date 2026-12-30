@@ -27,6 +27,7 @@ mod line_mesh;
 mod linearize;
 pub(crate) mod mesh;
 mod step;
+mod wall;
 
 pub use datum::edit_params as datum_edit_params;
 pub use datum::preview as datum_preview;
@@ -132,6 +133,7 @@ pub static ALL: &[CommandSpec] = &[
     spacemouse_driver::STATUS,
     image::SAVE,
     datum::PARTITION,
+    wall::WALL,
     datum::DATUM_SUPPRESS,
     datum::PARTITION_SUPPRESS,
     datum::PARTITION_DELETE,
