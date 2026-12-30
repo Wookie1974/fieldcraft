@@ -27,7 +27,7 @@ mesh convergence (rule 3), and this guide does not repeat them.
 against that size: short edges, small and sliver faces, faces of two bodies that come close, and (with #1656)
 bodies that overlap.
 
-**Where.** Mesh workspace, **Check Geometry**. The findings are marked in the picture; click one to go to it.
+**Where.** Geometry tab, **Check**. Type the *Element size*: the form leaves it empty and then checks against a twentieth of the part. The findings are marked in red in the picture.
 
 **Example.** Four parts after import, each checked at its element size:
 
@@ -70,9 +70,9 @@ also meshes in bricks.
 | The mesh | <img src="https://raw.githubusercontent.com/Wookie1974/fieldcraft/study-1903-images/round16/engraved-plate-2-imported-mesh.png" width="300"> | <img src="https://raw.githubusercontent.com/Wookie1974/fieldcraft/study-1903-images/round16/engraved-plate-4-removed-mesh.png" width="300"> |
 
 **FieldCraft today:**
-- A part made in SolidCraft (with its feature tree): **Defeature** suppresses the features you pick, and the shape is
-  rebuilt without them. This works.
-- An imported part: the released tools only hide faces from the mesher (*Absorb face*, *Merge faces*; #1914, #1933,
+- A part made in SolidCraft (with its feature tree): **Defeature** (Geometry tab, *Defea…*) suppresses the features
+  you pick, and the shape is rebuilt without them. This works.
+- An imported part: the released tools only hide faces from the mesher (**Absorb Faces**, **Merge Faces**; #1914, #1933,
   #1936, #1949 add more). The shape and the mesh barely change: −10 % elements at most on these four parts.
 - Deleting the details from the imported shape, as in the table, is on a fork branch and waits for the maintainer's
   answer on #1903. Until then, delete them in SolidCraft (*Delete Face*) and import again.
@@ -85,7 +85,7 @@ also meshes in bricks.
 stiffness and in mass. A gap breaks the load path, or the mesher bridges it as if the parts touched. A loose part,
 connected to nothing that is held, makes the solve stop with "the stiffness is singular".
 
-**Example.** Ten small assemblies, each meshed with *Mesh Cells* and solved under their own weight:
+**Example.** Ten small assemblies, each meshed with **Partitioned Mesh** and solved under their own weight:
 
 | Assembly | What FieldCraft says | With |
 |---|---|---|
@@ -100,8 +100,8 @@ connected to nothing that is held, makes the solve stop with "the stiffness is s
   answer; otherwise take the overlap out of one part and use contact.
 - **A gap** that should be closed (a weld): close it in the CAD, or accept the tie and say so in the report. A gap that
   should stay open: take those faces out of the tie (**Edit Tie**) and add contact.
-- **A loose part**: tie it, hold it, or leave it out. To leave it out, clear its mesh (**Clear Mesh** with that body),
-  then take it out of every set that names it. If it was alone in a set, delete the set and its section. Then the check
+- **A loose part**: tie it, hold it, or leave it out. To leave it out, clear its mesh (**Clear Mesh**: type it in *Search commands*, Ctrl+K, and pick the body),
+  then take it out of every set that names it (**Edit Set**, or the set's row in the Browser). If it was alone in a set, delete the set and its section. Then the check
   is clean and the solve runs.
 
 **FieldCraft today:** without #1656 and #2050 none of these is said before the solve: an overlap and a gap mesh and
@@ -114,8 +114,8 @@ solve silently, and a loose part stops the solve with a node number. A 0.025 mm 
 none does; quadratic tetrahedra (tet10) are as accurate, with more unknowns. Use shells for walls thin against their
 span, from **Midsurface**.
 
-**Where.** **Mesh Cells** with *Auto* tries bricks on every body and falls back to tetrahedra, saying why.
-**Midsurface**, then **Shell Mesh**, for shells.
+**Where.** **Partitioned Mesh** (Mesh tab, *Partiti…*) with *Auto (hex, else tet)* tries bricks on every body and falls back to tetrahedra, saying why.
+**Midsurface** (Geometry tab), then **Surface Mesh** (Mesh tab, *Quad*), for shells.
 
 **Example, bricks.** Six everyday parts, *Auto* at 3 to 4 mm:
 
@@ -140,10 +140,12 @@ under gravity:
 | Bent sheet bracket with holes, 2 mm | 0.00686 mm | 0.00686 mm | nothing: 100 % quadrilaterals |
 | Box section 60 × 60 × 3 | 0.00081 mm | 0.00081 mm | Midsurface finds no wall until you set *Largest thickness* to 10 mm (solidcraft#44385) |
 | Ribbed cover, two 3 × 15 ribs | 0.00190 mm, then **0.00133 mm** with #2200 | 0.00130 mm | without #2200 the ribs hang on a few nodes: 46 % too soft, no warning |
-| Plate stepping from 4 to 2 mm | does not solve | 0.0429 mm (beam theory 0.0436) | the two sheets are not joined; Shell Mesh warns of a "slot". SolidCraft is working on stepped walls |
+| Plate stepping from 4 to 2 mm | does not solve | 0.0429 mm (beam theory 0.0436) | the two sheets are not joined; Surface Mesh warns of a "slot". SolidCraft is working on stepped walls |
 
 **FieldCraft today:** Midsurface does flat and cylindrical walls; round walls meeting round walls (a nozzle on a tank)
 are not joined yet (solidcraft#43892). Read both shell faces (trust rule 7).
+
+**Element order.** The Partitioned Mesh form starts on *Linear*: click *Quadratic* (step 5).
 
 ## 5. Element order
 
@@ -164,7 +166,7 @@ asks for a better default, and #2221 lets incompatible modes work on meshes with
 **Rule.** Where you read a stress, the fillet or hole needs elements round it: as a start, a quarter circle in at least
 three to four elements. Check by halving the size there (trust rule 3).
 
-**Where.** **Local Size** on the fillet's faces, before meshing. Tetrahedra refine round curved faces by themselves
+**Where.** Mesh tab, **Local Size**, on the fillet's faces, before meshing. Tetrahedra refine round curved faces by themselves
 (the curvature angle in the Tet Mesh form); bricks do not yet.
 
 **Example.** A notched bar in tension. The peak stress over the nominal one (Kt):
@@ -188,7 +190,7 @@ curved faces by themselves (numbers and three options there).
 **Rule.** After meshing, read the **worst** element (the smallest scaled Jacobian, 1 is a perfect element), not the
 average. For a stress you will use, the elements where it sits matter most.
 
-**Where.** **Mesh Quality**, or the summary after meshing.
+**Where.** Mesh tab, **Quality**. Its panel shows the smallest, mean and largest scaled Jacobian and a histogram, and offers *Relax around worst element*. "All valid" only means no element is turned inside out: the block's 0.045 is "valid".
 
 **What the numbers mean**, from the parts above:
 - **0.5 and up:** good. Extruded and revolved bricks are usually here (the flanged pipe 0.54, the pulley with #2092 0.50).
