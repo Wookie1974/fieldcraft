@@ -46,8 +46,11 @@ def rule5():
     for n in (1,2,4,8,16):
         blk=lambda c,d,e=():("mesh.block",{"body":"Bracket","kind":"quad8","corners":[[*p,0] for p in c],"divisions":d,"edges":list(e)})
         r=run(base(blk([(0,0),(40,0),(40,40),(0,40)],[2*n,2*n]),blk([(40,0),(100,0),(100,40),(40,40)],[3*n,2*n],[{"corners":[2,3],"name":"arm"}]),blk([(0,40),(40,40),(40,100),(0,100)],[2*n,3*n],[{"corners":[3,4],"name":"top"}]),steel(),region('all',('Bracket','')),region('top',('Bracket','e:top')),region('arm',('Bracket','e:arm')),
-            ("model.section.create",{"name":"s","set":"all","material":"Steel","kind":{"type":"plane_stress","thickness":10}}),("model.boundary_condition.create",{"name":"fix","type":"fixed","target":{"set":"top"}}),("model.load.create",{"name":"T","type":"traction","set":"arm","vector":[0,-2.5,0]}),*solve(['fix'],['T'])))[-1]
-        print('  elements of %5.2f mm: largest stress %3.0f MPa, tip %.4f mm%s'%(20/n,r['max_von_mises']['value'],r['max_displacement']['value'],said(r)))
+            ("model.section.create",{"name":"s","set":"all","material":"Steel","kind":{"type":"plane_stress","thickness":10}}),("model.boundary_condition.create",{"name":"fix","type":"fixed","target":{"set":"top"}}),("model.load.create",{"name":"T","type":"traction","set":"arm","vector":[0,-2.5,0]}),*solve(['fix'],['T']),
+            # the load up and down, with a made-up curve: 300 MPa at 10,000 cycles, 30 MPa at 10 million
+            ("model.material.fatigue",{"name":"Steel","fatigue":{"curve":{"type":"table","points":[{"cycles":1e4,"amplitude":300},{"cycles":1e7,"amplitude":30}]}}}),("model.fatigue.set",{"step":"Step","loading":{"type":"constant_amplitude","max":1,"min":-1},"measure":"max_abs_principal","mean_stress":"none"}),("results.fatigue",{"step":"Step"})))
+        life=r[-1]; r=r[-4]; w=[x for x in life['warnings'] if 'corner' in x]
+        print('  elements of %5.2f mm: largest stress %3.0f MPa, tip %.4f mm, shortest life %.3g cycles%s'%(20/n,r['max_von_mises']['value'],r['max_displacement']['value'],life['min_life']['life'],said(dict(warnings=r['warnings']+w))))
 def rule6():
     for own in (None,20):
         c=lambda z:[[0,0,z],[50,0,z],[50,10,z],[0,10,z],[0,0,z+5],[50,0,z+5],[50,10,z+5],[0,10,z+5]]

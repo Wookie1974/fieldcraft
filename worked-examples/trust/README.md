@@ -148,18 +148,23 @@ the stress a little away from it.
 **Example.** An L-shaped bracket, 100 × 100 × 10 mm with legs 40 mm wide, held at the top, loaded on the arm.
 Quadratic elements. The inner corner is sharp.
 
-| Element size | Largest stress | Deflection of the arm |
-|---|---|---|
-| 20 mm | 35 MPa | 0.0664 mm |
-| 10 mm | 42 MPa | 0.0677 mm |
-| 5 mm | 60 MPa | 0.0683 mm |
-| 2.5 mm | 83 MPa | 0.0685 mm |
-| 1.25 mm | **114 MPa** | 0.0687 mm |
+| Element size | Largest stress | Fatigue life, load up and down | Deflection of the arm |
+|---|---|---|---|
+| 20 mm | 35 MPa | 5.2 million cycles | 0.0664 mm |
+| 10 mm | 42 MPa | 2.4 million | 0.0677 mm |
+| 5 mm | 60 MPa | 0.88 million | 0.0683 mm |
+| 2.5 mm | 83 MPa | 0.33 million | 0.0685 mm |
+| 1.25 mm | **114 MPa** | **0.13 million** | 0.0687 mm |
 
 From 10 mm on, each halving adds about 40 %, and there is no end to it: the exact solution has infinite stress there. The
 deflection is settled all along. So the model is fine, and only that one number is useless.
 
-**FieldCraft today:** no warning. #1698 is meant to recognise this.
+**A fatigue life there is worse.** It is one number that looks like the answer, and it falls to about 40 % with each halving.
+Model the fillet, or give *Fatigue* a set without the corner. A weld needs a rule for welds: the
+[lifting bracket](../job-bracket/README.md) shows one.
+
+**FieldCraft today:** no warning. #1698 is meant to recognise a climbing stress. #2234 makes *Fatigue* say when the
+shortest life is read in a sharp corner.
 
 ## 6. Give every material the same reference temperature
 
