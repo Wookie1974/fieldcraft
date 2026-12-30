@@ -1,0 +1,13 @@
+{"commands": [
+ {"command": "solid.box", "params": {"corner": [-100, -60, -15], "length": 200, "width": 120, "height": 15, "body_name": "Plate"}},
+ {"command": "solid.cylinder", "params": {"base": [80, 45, -16], "axis": "Z", "radius": 6.5, "height": 17, "operation": "cut", "targets": ["Plate"]}},
+ {"command": "solid.cylinder", "params": {"base": [-80, 45, -16], "axis": "Z", "radius": 6.5, "height": 17, "operation": "cut", "targets": ["Plate"]}},
+ {"command": "solid.cylinder", "params": {"base": [80, -45, -16], "axis": "Z", "radius": 6.5, "height": 17, "operation": "cut", "targets": ["Plate"]}},
+ {"command": "solid.cylinder", "params": {"base": [-80, -45, -16], "axis": "Z", "radius": 6.5, "height": 17, "operation": "cut", "targets": ["Plate"]}},
+ {"command": "solid.chamfer", "params": {"edges": [[0, 60, 0], [0, -60, 0], [100, 0, 0], [-100, 0, 0]], "distance": 1}},
+ {"command": "solid.box", "params": {"corner": [-25, -25, 0], "length": 50, "width": 50, "height": 300, "body_name": "Post", "operation": "new_body"}},
+ {"command": "solid.box", "params": {"corner": [-20, -20, 0], "length": 40, "width": 40, "height": 300, "operation": "cut", "targets": ["Post"]}},
+ {"command": "solid.cylinder", "params": {"base": [0, -26, 280], "axis": "Y", "radius": 1.5, "height": 7, "operation": "cut", "targets": ["Post"]}},
+ {"command": "solid.box", "params": {"corner": [-30, -30, 300], "length": 60, "width": 60, "height": 8, "body_name": "Cap", "operation": "new_body"}},
+ {"command": "solid.fillet", "params": {"edges": [[0, 30, 308], [0, -30, 308], [30, 0, 308], [-30, 0, 308]], "radius": 0.5}}
+]}
