@@ -184,3 +184,79 @@ fn results_round() {
         report_tour(&mut app, &dir, "c", "Push", Some("Plate"), "y");
     }
 }
+
+/// A trainee's walk through "From imported CAD to a good mesh" (worked-examples/meshing): every
+/// form the guide names, opened as the app opens it, captured before it runs.
+#[test]
+#[ignore = "fork-only meshing walkthrough"]
+fn meshing_walkthrough() {
+    let Ok(dir) = std::env::var("FC_UX_DIR") else { return };
+    let form = |app: &mut ModelApp, id: &str, params: Value, name: &str| {
+        app.open_form(id, params);
+        shot(app, &dir, name);
+        app.close_dialog();
+    };
+    // One part: the block with a 0.05 mm step, a 0.2 mm chamfer and a 0.3 mm round.
+    let block = step(
+        &dir,
+        "block",
+        json!([
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 60, "width": 40, "height": 20, "body_name": "Block"}},
+            {"command": "solid.box", "params": {"corner": [30, 0, 0], "length": 30, "width": 40, "height": 20.05, "body_name": "Pad"}},
+            {"command": "solid.combine", "params": {"target": "Block", "tools": ["Pad"], "operation": "join"}},
+            {"command": "solid.chamfer", "params": {"edges": [[15, 0, 20]], "distance": 0.2}},
+            {"command": "solid.fillet", "params": {"edges": [[0, 20, 20]], "radius": 0.3}}
+        ]),
+    );
+    let mut app = ModelApp::new(Session::default());
+    let _ = step_run(&mut app, "import", "geometry.open", json!({"path": block}));
+    shot(&mut app, &dir, "m01-imported");
+    form(&mut app, "geometry.check", json!({}), "m02-check-form");
+    let _ = step_run(&mut app, "check", "geometry.check", json!({"size": 3}));
+    shot(&mut app, &dir, "m03-checked");
+    form(&mut app, "geometry.defeature.propose", json!({}), "m04-defeature-form");
+    form(&mut app, "mesh.size.set", json!({}), "m05-local-size-form");
+    form(&mut app, "mesh.cells", json!({}), "m06-mesh-cells-form");
+    let _ = step_run(&mut app, "mesh", "mesh.cells", json!({"default": "auto", "size": 3, "order": 2}));
+    shot(&mut app, &dir, "m07-meshed");
+    form(&mut app, "mesh.quality", json!({}), "m08-quality-form");
+    let _ = step_run(&mut app, "quality", "mesh.quality", json!({}));
+    shot(&mut app, &dir, "m09-quality");
+    form(&mut app, "model.section.create", json!({}), "m10-section-form");
+    // One assembly: a housing with a clip floating inside and a spacer on its floor.
+    let asm = step(
+        &dir,
+        "housing",
+        json!([
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 100, "width": 80, "height": 50, "body_name": "Housing"}},
+            {"command": "solid.shell", "params": {"faces": [[50, 40, 50]], "thickness": 4, "body": "Housing"}},
+            {"command": "solid.box", "params": {"corner": [20, 20, 5], "length": 10, "width": 10, "height": 6, "body_name": "Clip", "operation": "new_body"}},
+            {"command": "solid.box", "params": {"corner": [60, 30, 4], "length": 20, "width": 20, "height": 10, "body_name": "Spacer", "operation": "new_body"}}
+        ]),
+    );
+    let mut app = ModelApp::new(Session::default());
+    let _ = step_run(&mut app, "import", "geometry.open", json!({"path": asm}));
+    shot(&mut app, &dir, "a01-imported");
+    let _ = step_run(&mut app, "check", "geometry.check", json!({"size": 4}));
+    shot(&mut app, &dir, "a02-checked");
+    let _ = step_run(&mut app, "mesh", "mesh.cells", json!({"default": "auto", "size": 4, "order": 2}));
+    shot(&mut app, &dir, "a03-meshed");
+    steel(&mut app);
+    let _ = step_run(&mut app, "set all", "model.set.create", json!({"name": "all", "geometry": [{"body": "Housing"}, {"body": "Clip"}, {"body": "Spacer"}]}));
+    let _ = step_run(&mut app, "section", "model.section.create", json!({"name": "Solid", "set": "all", "material": "Steel", "kind": {"type": "solid"}}));
+    let floor = nodes_where(&app, |p| p[2].abs() < 1e-6);
+    let _ = step_run(&mut app, "set floor", "model.set.create", json!({"name": "floor", "nodes": floor}));
+    let _ = step_run(&mut app, "fix", "model.boundary_condition.create", json!({"name": "Fix", "type": "fixed", "target": {"set": "floor"}}));
+    let _ = step_run(&mut app, "gravity", "model.load.create", json!({"name": "g", "type": "gravity", "acceleration": [0, 0, -9810]}));
+    let _ = step_run(&mut app, "step", "model.step.create", json!({"name": "Weight", "procedure": {"type": "static"}, "boundary_conditions": ["Fix"], "loads": ["g"]}));
+    form(&mut app, "model.check", json!({}), "a04-model-check-form");
+    let _ = step_run(&mut app, "model check", "model.check", json!({}));
+    shot(&mut app, &dir, "a05-model-checked");
+    form(&mut app, "mesh.clear", json!({}), "a06-clear-mesh-form");
+    let _ = step_run(&mut app, "clear clip", "mesh.clear", json!({"bodies": ["Clip"]}));
+    shot(&mut app, &dir, "a07-clip-cleared");
+    form(&mut app, "model.set.edit", json!({"name": "all"}), "a08-set-edit-form");
+    let _ = step_run(&mut app, "edit set", "model.set.edit", json!({"name": "all", "geometry": [{"body": "Housing"}, {"body": "Spacer"}]}));
+    let _ = step_run(&mut app, "solve", "solve.static", json!({}));
+    shot(&mut app, &dir, "a09-solved");
+}
