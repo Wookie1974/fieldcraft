@@ -384,3 +384,166 @@ fn fit_census() {
         println!("FITC mixed after: check {}", c["counts"]);
     }
 }
+
+/// Round 39 client job: a bracket assembly as it might come from a supplier, through STEP, to a
+/// result. Each step timed; what it says.
+#[test]
+#[ignore = "fork-only client job"]
+fn job_messy_bracket() {
+    let z0 = 11.85; // the bracket's foot 0.15 mm into the base
+    let mut script = vec![bx([0.0, 0.0, 0.0], [160.0, 100.0, 12.0], "Base", None)];
+    for (x, y) in [(15.0, 15.0), (145.0, 15.0), (15.0, 85.0), (145.0, 85.0)] {
+        script.push(cyl([x, y, -1.0], 5.5, 14.0, "Z", "Base", Some("cut")));
+    }
+    // A part number engraved 0.3 mm deep.
+    for (x, w) in [(120.0, 1.0), (123.0, 1.0), (126.0, 4.0), (132.0, 1.0)] {
+        script.push(bx([x, 40.0, 11.7], [w, 8.0, 1.0], "Base", Some("cut")));
+    }
+    for name in ["Bracket", "Bracket copy"] {
+        script.push(bx([50.0, 0.0, z0], [60.0, 100.0, 10.0], name, None));
+        script.push(bx([50.0, 0.0, z0], [10.0, 100.0, 80.0], name, Some("join")));
+    }
+    for name in ["Bracket", "Bracket copy"] {
+        script.push(json!({"command": "solid.fillet", "params": {"edges": [[50, 50, z0 + 80.0], [60, 50, z0 + 80.0]], "radius": 0.5, "body": name}}));
+    }
+    // A rib 0.1 mm above the foot, against the upright.
+    script.push(bx([60.0, 46.0, z0 + 10.1], [40.0, 8.0, 39.9], "Rib", None));
+    // A bolt hanging in a hole, its head 0.05 mm above the base; a speck left over.
+    script.push(cyl([15.0, 15.0, -6.0], 5.0, 18.05, "Z", "Bolt", None));
+    script.push(cyl([15.0, 15.0, 12.05], 8.0, 6.0, "Z", "Bolt", Some("join")));
+    script.push(bx([150.0, 95.0, 30.0], [0.4, 0.4, 0.4], "Speck", None));
+    let t0 = std::time::Instant::now();
+    let Ok((_d, mut native)) = std::panic::catch_unwind(|| super::datum::tests::scripted(Value::Array(script))) else {
+        println!("JOB could not build");
+        return;
+    };
+    let dir = crate::tests::TempDir::new();
+    let path = dir.path().join("bracket-assembly.step");
+    native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap_or_default()})).unwrap();
+    let mut s = Session::default();
+    let mut n = 0;
+    let mut step = |s: &mut Session, what: &str, c: &str, p: Value| -> Value {
+        n += 1;
+        let t = std::time::Instant::now();
+        let r = s.execute(c, &p);
+        let secs = t.elapsed().as_secs_f64();
+        let said = match &r {
+            Ok(v) => short(v, 700),
+            Err(e) => format!("REFUSED {e}"),
+        };
+        println!("JOB {n:>2} {what} ({secs:.1} s): {c} {} -> {said}", short(&p, 200));
+        r.unwrap_or(Value::Null)
+    };
+    step(&mut s, "units", "model.units", json!({"system": "mm-t-s-N-MPa"}));
+    step(&mut s, "import", "geometry.open", json!({"path": path.to_str().unwrap_or_default()}));
+    let c = step(&mut s, "check the geometry", "geometry.check", json!({}));
+    println!(
+        "JOB    check counts {} first {}",
+        c["counts"],
+        short(
+            &json!(c["findings"].as_array().map(|f| {
+                f.iter()
+                    .take(6)
+                    .map(|x| {
+                        format!(
+                            "{} {} {} {}",
+                            x["kind"].as_str().unwrap_or(""),
+                            x["body"].as_str().unwrap_or(""),
+                            x["other_body"].as_str().unwrap_or(""),
+                            short(&x["value"], 10)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })),
+            600
+        )
+    );
+    step(&mut s, "fit the bracket to the base", "geometry.bodies.fit", json!({"body": "Bracket", "to": "Base"}));
+    step(&mut s, "fit the rib to the bracket", "geometry.bodies.fit", json!({"body": "Rib", "to": "Bracket"}));
+    step(&mut s, "find small details on the base", "geometry.defeature.details", json!({"body": "Base", "size": 4}));
+    step(&mut s, "remove them", "geometry.defeature.remove", json!({"body": "Base", "size": 4, "details": true}));
+    step(&mut s, "find small details on the bracket", "geometry.defeature.recognise", json!({"body": "Bracket"}));
+    step(
+        &mut s,
+        "remove the small fillets",
+        "geometry.defeature.remove",
+        json!({"body": "Bracket", "size": 4, "details": false, "recognised": true, "below": {"fillet_radius": 1}}),
+    );
+    let c = step(&mut s, "check again", "geometry.check", json!({}));
+    println!("JOB    check counts {}", c["counts"]);
+    step(&mut s, "mesh the parts that carry load", "mesh.cells", json!({"bodies": ["Base", "Bracket", "Rib"], "size": 4, "order": 2}));
+    step(
+        &mut s,
+        "material",
+        "model.material.create",
+        json!({"name": "S355", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}, "density": 7.85e-9}),
+    );
+    step(&mut s, "all parts set", "model.set.create", json!({"name": "parts", "geometry": [{"body": "Base"}, {"body": "Bracket"}, {"body": "Rib"}]}));
+    step(&mut s, "section", "model.section.create", json!({"name": "Solid", "set": "parts", "material": "S355", "kind": {"type": "solid"}}));
+    let k = crate::units::geometry().to_si(fieldcraft_model::units::Quantity::Length, 1.0).unwrap_or(f64::NAN);
+    let at = |s: &Session, f: &dyn Fn([f64; 3]) -> bool| -> Vec<u32> {
+        s.model.nodes().iter().filter(|(_, nd)| f(nd.xyz.map(|v| v / k))).map(|(l, _)| *l).collect()
+    };
+    let bottom = at(&s, &|p| p[2].abs() < 1e-6);
+    let top_z = s.model.nodes().values().map(|nd| nd.xyz[2] / k).fold(f64::MIN, f64::max);
+    let top = at(&s, &|p| (p[2] - top_z).abs() < 1e-6);
+    // The outer face of the upright at the rib's top, where the hand calculation applies.
+    let probe_z = z0 + 10.0 + 40.0 + 10.0;
+    let probe = at(&s, &|p| (p[0] - 50.0).abs() < 1e-6 && (p[1] - 50.0).abs() <= 10.0 && (p[2] - probe_z).abs() <= 2.5);
+    step(&mut s, "base underside set", "model.set.create", json!({"name": "underside", "nodes": bottom}));
+    step(&mut s, "bracket top set", "model.set.create", json!({"name": "top", "nodes": top}));
+    step(&mut s, "probe set", "model.set.create", json!({"name": "probe", "nodes": probe}));
+    step(&mut s, "support", "model.boundary_condition.create", json!({"name": "Bolted", "type": "fixed", "target": {"set": "underside"}}));
+    step(&mut s, "load", "model.load.create", json!({"name": "Pull", "type": "force", "target": {"set": "top"}, "vector": [2000, 0, 0]}));
+    step(
+        &mut s,
+        "step",
+        "model.step.create",
+        json!({"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Bolted"], "loads": ["Pull"]}),
+    );
+    let c = step(&mut s, "check the model", "model.check", json!({}));
+    println!("JOB    model check {}", short(&c["diagnostics"], 900));
+    step(&mut s, "solve", "solve.static", json!({}));
+    let p = step(&mut s, "probe the upright", "solve.probe", json!({"step": "Load", "set": "probe"}));
+    let szz: Vec<f64> = p["nodes"].as_array().into_iter().flatten().filter_map(|nd| nd["stress"][2].as_f64()).collect();
+    println!(
+        "JOB    sigma_zz at the upright's outer face above the rib: mean {:.2} MPa over {} nodes",
+        szz.iter().sum::<f64>() / szz.len().max(1) as f64,
+        szz.len()
+    );
+    // The upright's bending stress up its height, against M c / I (a cantilever 100 wide, 10 thick).
+    for dz in [55.0, 60.0, 65.0, 70.0] {
+        let z = z0 + dz;
+        // Away from the rib (y 46 to 54) and from the free edges.
+        let nodes = at(&s, &|p| (p[0] - 50.0).abs() < 1e-6 && ((p[1] - 22.0).abs() <= 8.0 || (p[1] - 78.0).abs() <= 8.0) && (p[2] - z).abs() <= 2.0);
+        let name = format!("level{dz}");
+        let _ = s.execute("model.set.create", &json!({"name": name, "nodes": nodes}));
+        let r = s.execute("solve.probe", &json!({"step": "Load", "set": name})).unwrap_or_default();
+        // Each node against M c / I at its own height.
+        let ratios: Vec<(f64, f64)> = r["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|nd| {
+                let zn = s.model.node(nd["node"].as_u64()? as u32)?.xyz[2] / k;
+                let hand = 2000.0 * (z0 + 80.0 - zn) * 5.0 / (100.0 * 1000.0 / 12.0);
+                Some((nd["stress"][2].as_f64()?, hand))
+            })
+            .collect();
+        let (fe, hand) = ratios.iter().fold((0.0, 0.0), |(a, b), (x, y)| (a + x, b + y));
+        println!(
+            "JOB    about {dz} mm above the foot's underside: sigma_zz {:.2} MPa, M c / I {:.2} MPa ({} nodes)",
+            fe / ratios.len().max(1) as f64,
+            hand / ratios.len().max(1) as f64,
+            ratios.len()
+        );
+    }
+    step(&mut s, "contour", "results.contour", json!({"step": "Load", "field": "von_mises"}));
+    let pic = dir.path().join("bracket.png");
+    step(&mut s, "picture", "view.image.save", json!({"path": pic.to_str().unwrap_or_default()}));
+    if let Ok(dest) = std::env::var("FC_UX_DIR") {
+        let _ = std::fs::copy(&pic, format!("{dest}/job-messy-bracket.png"));
+        let _ = std::fs::copy(&path, format!("{dest}/bracket-assembly.step"));
+    }
+    println!("JOB total {:.1} s", t0.elapsed().as_secs_f64());
+}
