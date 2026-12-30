@@ -82,16 +82,20 @@ Ux (radial), Uy (axial) and Rz.
 First-order elements with full integration (`hex8`, `quad4`) are too stiff in bending, even with
 several through the thickness when they are long for their height: with elements one thickness
 long and four through it, a cantilever keeps about 70 % of its deflection. Turn on
-`incompatible_modes`, or use `hex20` or `quad8`. In a nearly incompressible material (rubber,
-seals) they are too stiff in every deformation that would change their volume: turn on `hybrid`.
+`incompatible_modes`, or use `hex20` or `quad8`. `tet4` loses more still: use `tet10`. In a nearly
+incompressible material (rubber, seals) they are too stiff in every deformation that would change
+their volume: turn on `hybrid` (`hex8`, `hex20` or `tet10`).
 
 A linear static step warns when a lower bound on the error, found from the solution's own energy, is
 over 5 %. The bound is on the lost deflection under loads and on the excess reactions under prescribed
 motion; with both, the warning gives no number. A frequency step warns when a lower bound on the error
 of its lowest frequency that is not a rigid motion is over 5 %, and a buckling step when one on its lowest
-load factor is (both without a lower frequency limit or a shift). A plate pressed evenly shows nothing
-in its preload and can still buckle at several times its real load in these elements. No warning does not prove the mesh fine enough: the real error can be larger than the bound, static steps with temperatures or initial stresses are not checked, and `tet4`, `tri3` and
-`wedge6`, which lose as much or more, are not covered yet.
+load factor is (both for `hex8` and `quad4` only, without a lower frequency limit or a shift). A plate
+pressed evenly shows nothing in its preload and can still buckle at several times its real load in these
+elements. No warning does not prove the mesh fine enough: the real error can be larger than the bound,
+static steps with temperatures or initial stresses are not checked, and `tri3` and `wedge6`, which lose as
+much or more, are not covered yet, nor is `tet4` in frequency and buckling steps. For a nearly
+incompressible material the number named for `tet4` is far below the real error.
 
 ### Discrete elements
 
