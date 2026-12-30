@@ -266,6 +266,8 @@ fn cantilever_tip_deflection_and_convergence() {
     assert!(im[0] < 0.03 && im[1] < 0.015);
     let tet10 = study(ElementKind::Tet10, full(), &[[10, 2, 2]], "tet10");
     assert!(tet10[0] < 0.02);
+    let wedge15 = study(ElementKind::Wedge15, full(), &[[10, 1, 1], [20, 2, 2]], "wedge15");
+    assert!(wedge15[1] < 0.01);
     // Linear elements lock in bending and converge under refinement.
     let meshes = [[5, 1, 1], [10, 2, 2], [20, 4, 4], [40, 8, 8]];
     let hex8 = study(ElementKind::Hex8, full(), &meshes, "hex8");
@@ -640,6 +642,8 @@ fn cantilever_natural_frequencies() {
         (ElementKind::Hex20, [20, 1, 1], MassKind::Consistent, "hex20"),
         (ElementKind::Hex20, [20, 1, 1], MassKind::Lumped, "hex20 lumped"),
         (ElementKind::Tet10, [20, 2, 2], MassKind::Consistent, "tet10"),
+        (ElementKind::Wedge15, [20, 1, 1], MassKind::Consistent, "wedge15"),
+        (ElementKind::Wedge15, [20, 1, 1], MassKind::Lumped, "wedge15 lumped"),
     ] {
         let g = beam(kind, n, true, 4);
         let r = solve_frequency(&g.model, Some("Step"), &FrequencyOptions { mass, shift: None }, &Limits::default()).unwrap();

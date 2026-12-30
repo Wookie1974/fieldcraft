@@ -163,6 +163,10 @@ pub enum Rule {
     /// Three triangle points times two Gauss points in ζ on the reference wedge: point k of each
     /// layer sits near corner k, the lower layer first.
     Wedge,
+    /// The collapsed (Stroud conical) product on the wedge's triangle times Gauss–Legendre in ζ,
+    /// n points per direction: exact to degree 2n − 2 on the triangle and 2n − 1 in ζ, for the
+    /// quadratic wedge.
+    WedgeConical(u8),
     /// The collapsed (Duffy) product on the reference pyramid, n points per direction: Gauss–Legendre
     /// in u, v ∈ [−1, 1] and w ∈ [0, 1], mapped by ξ = u(1 − w), η = v(1 − w), ζ = w with the
     /// weight times (1 − w)², which makes the pyramid's rational functions polynomials in (u, v, w).
@@ -213,6 +217,20 @@ impl Rule {
                 let (a, b) = (2.0 / 3.0, 1.0 / 6.0);
                 let tri = [[b, b], [a, b], [b, a]];
                 gauss_legendre(2).iter().flat_map(|&(z, wz)| tri.iter().map(move |t| Point { xi: [t[0], t[1], z], weight: wz / 6.0 })).collect()
+            }
+            Rule::WedgeConical(n) => {
+                let g = gauss_legendre(usize::from(n));
+                let tri: Vec<(f64, f64, f64)> = g
+                    .iter()
+                    .flat_map(|&(x, wx)| {
+                        let (u, wu) = ((x + 1.0) / 2.0, wx / 2.0);
+                        g.iter().map(move |&(y, wy)| {
+                            let (v, wv) = ((y + 1.0) / 2.0, wy / 2.0);
+                            (u, v * (1.0 - u), wu * wv * (1.0 - u))
+                        })
+                    })
+                    .collect();
+                g.iter().flat_map(|&(z, wz)| tri.iter().map(move |&(u, v, w)| Point { xi: [u, v, z], weight: w * wz })).collect()
             }
             Rule::Pyramid(n) => {
                 let g = gauss_legendre(usize::from(n));
@@ -318,6 +336,17 @@ mod tests {
                     let line = if c % 2 == 1 { 0.0 } else { 2.0 / f64::from(c + 1) };
                     let got = integrate(Rule::Wedge, a, b, c);
                     assert!((got - f(a) * f(b) / f(a + b + 2) * line).abs() < 1e-15, "wedge ξ^{a} η^{b} ζ^{c}");
+                }
+            }
+        }
+        // The quadratic wedge's rule, three points per direction: exact to degree 4 in the
+        // triangle (the collapse's factor 1 − ξ takes one degree of the five) and 5 in ζ.
+        for a in 0..=4 {
+            for b in 0..=4 - a {
+                for c in 0..=5 {
+                    let line = if c % 2 == 1 { 0.0 } else { 2.0 / f64::from(c + 1) };
+                    let got = integrate(Rule::WedgeConical(3), a, b, c);
+                    assert!((got - f(a) * f(b) / f(a + b + 2) * line).abs() < 1e-14, "wedge15 rule ξ^{a} η^{b} ζ^{c}: {got}");
                 }
             }
         }
