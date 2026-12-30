@@ -76,6 +76,29 @@ fn euler_columns() {
     assert!((shifted.modes[0].eigenvalue / third - 1.0).abs() < 1e-7, "{} vs {third}", shifted.modes[0].eigenvalue);
 }
 
+/// A pinned strut buckles in one half wave over its length: with three linear elements along it, or
+/// one quadratic, the mesh is said to be too coarse; with four, or two, it is not.
+#[test]
+fn a_mesh_too_coarse_for_the_buckling_wave_is_said() {
+    let said = |kind: ElementKind, cells: usize| {
+        let mut g = grid([1, 1, cells], kind, |x| [B * x[0], B * x[1], L * x[2]]);
+        g.define(iso(E, 0.0), None, Formulation::default(), buckle(1, None));
+        for (name, end) in [("low", 0.0), ("high", 1.0)] {
+            g.face_set(name, |x| near(x[2], end));
+            g.load(name, Load::Pressure { set: name.into(), magnitude: 1.0 });
+        }
+        // The ends held sideways and free to turn; one node takes up the motion along the strut.
+        g.node_set("pins", |x| near(x[2], 0.0) || near(x[2], 1.0));
+        g.bc("pins", BoundaryCondition::Displacement { target: Target::Set("pins".into()), values: [Some(0.0), Some(0.0), None, None, None, None] });
+        g.node_set("one", |x| near(x[0], 0.0) && near(x[1], 0.0) && near(x[2], 0.0));
+        g.bc("one", BoundaryCondition::Displacement { target: Target::Set("one".into()), values: [None, None, Some(0.0), None, None, None] });
+        let r = solve_buckle(&g.model, Some("Step"), &Limits::default()).unwrap();
+        r.warnings.iter().any(|w| w.contains("too short for the mesh"))
+    };
+    assert!(said(ElementKind::Hex8, 3) && !said(ElementKind::Hex8, 4) && !said(ElementKind::Hex8, 9));
+    assert!(said(ElementKind::Hex20, 1) && !said(ElementKind::Hex20, 2) && !said(ElementKind::Hex20, 5));
+}
+
 /// A buckling step's result is its own kind of step result, with the step's name, its nodes and
 /// the load factors as the modes' eigenvalues (a buckling mode has no frequency).
 #[test]
