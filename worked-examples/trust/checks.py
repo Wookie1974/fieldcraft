@@ -31,6 +31,13 @@ def rule3():
 def rule4():
     for dist in ('total','per_node'):
         r=run(beam('hex20',[20,2,2],F=1000.,b=20.,h=20.,dist=dist)+[("results.reactions",{"step":"Step","sets":["root"]})]); print('  1000 N entered as "%s": reaction %.0f N, tip %.2f mm%s'%(dist,r[-1]['sets'][0]['force'][2],r[-2]['max_displacement']['value'],said(r[-2])))
+    # the left half of a beam on two supports, 400 long, with 1000 N in the middle
+    for F in (1000.,500.):
+        c=[[0,0,0],[200,0,0],[200,20,0],[0,20,0],[0,0,20],[200,0,20],[200,20,20],[0,20,20]]
+        r=run(base(("mesh.block",{"body":"Half","kind":"hex20","corners":c,"divisions":[20,2,2],"faces":{"6":"left","4":"middle"}}),steel(),region('all',('Half','')),region('left',('Half','left')),region('middle',('Half','middle')),
+            ("model.section.create",{"name":"b","set":"all","material":"Steel","kind":{"type":"solid"}}),("model.boundary_condition.create",{"name":"held","type":"displacement","target":{"set":"left"},"values":[None,0,0]+[None]*3}),
+            ("model.boundary_condition.create",{"name":"half","type":"symmetry","target":{"set":"middle"},"plane":"x"}),("model.load.create",{"name":"F","type":"force","target":{"set":"middle"},"vector":[0,0,-F]}),*solve(['held','half'],['F']),("results.reactions",{"step":"Step","sets":["left"]})))
+        print('  half model, %4.0f N entered: reaction %.0f N, middle %.3f mm (beam theory 0.480)%s'%(F,r[-1]['sets'][0]['force'][2],r[-2]['max_displacement']['value'],said(r[-2])))
 def rule5():
     for n in (1,2,4,8,16):
         blk=lambda c,d,e=():("mesh.block",{"body":"Bracket","kind":"quad8","corners":[[*p,0] for p in c],"divisions":d,"edges":list(e)})
@@ -57,6 +64,11 @@ def rule7():
     e=r[-1]['elements'][0]; pk=lambda s:max((x for x in s),key=lambda q:abs(q[0]))[0]; print('  largest stress reported %.0f MPa; at the held end %.0f MPa on top, %.0f MPa underneath%s'%(r[-2]['max_von_mises']['value'],pk(e['top']),pk(e['bottom']),said(r[-2])))
 def rule8():
     im={"incompatible_modes":True}; r=run(beam('hex8',[20,2,2],im,F=1000*10*100/6/200.,extra=[("model.material.strength",{"name":"Steel","yield":250})]))[-1]; print('  yield 250 MPa, loaded to four times that: %.0f MPa reported%s'%(r['max_von_mises']['value'],said(r)))
+    c=[[0,0,0],[100,0,0],[100,10,0],[0,10,0],[0,0,10],[100,0,10],[100,10,10],[0,10,10]]; planes=(('left',[0,None,None]),('side',[None,0,None]),('base',[None,None,0]),('right',[30,None,None]))
+    c=base(("mesh.block",{"body":"Bar","kind":"hex8","corners":c,"divisions":[4,1,1],"faces":{"6":"left","3":"side","1":"base","4":"right"}}),steel(plastic={"type":"table","points":[{"strain":0,"stress":250},{"strain":.02,"stress":320},{"strain":.05,"stress":360}]}),region('all',('Bar','')),
+        ("model.section.create",{"name":"bar","set":"all","material":"Steel","kind":{"type":"solid"},"formulation":im}),*[region(n,('Bar',n)) for n,_ in planes],*[("model.boundary_condition.create",{"name":n,"type":"displacement","target":{"set":n},"values":v+[None]*3}) for n,v in planes],
+        *solve([n for n,_ in planes],[],{"type":"nonlinear_static","nonlinear_geometry":False},"solve.nonlinear"))
+    r=run(c)[-1]; print('  curve that ends at 0.05 with 360 MPa, stretched by 30 %%: %.0f MPa, plastic strain %.3f%s'%(r['max_von_mises']['value'],r['max_plastic_strain']['value'],said(r)))
     L,b,h=400.,10.,2.; EI=210000*b*h**3/12
     for k,exact in ((1,.302),(2,.494),(3,.603)):
         F=k*EI/L**2; a=run(beam('hex8',[80,2,1],im,L,b,h,F)+[("solve.probe",{"step":"Step","at":[[L,b/2,h/2]]})]); n=run(beam('hex8',[80,2,1],im,L,b,h,F,{"type":"nonlinear_static"},"solve.nonlinear")+[("solve.probe",{"step":"Step","at":[[L,b/2,h/2]]})])

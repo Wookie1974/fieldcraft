@@ -117,6 +117,16 @@ ten seconds and finds wrong units, a load on too many faces, and a load that act
 
 *Per node* gives each of the 21 nodes of that face the full 1,000 N. Nothing is wrong with the solve: it did what the form said.
 
+**A half model takes half the load.** If a symmetry plane stands for the other half, the load is cut in two as well. A beam on
+two supports, 400 mm long, 1,000 N in the middle, modelled as its left half:
+
+| Load entered | Reaction at the one support | Middle sinks | Beam theory |
+|---|---|---|---|
+| 1,000 N | **1,000 N** | 0.960 mm | 0.480 mm |
+| 500 N | 500 N | 0.480 mm | 0.480 mm |
+
+On paper each support carries 500 N, so the reaction shows the mistake at once. With a quarter model it is a quarter.
+
 **Parts on springs or bushings.** Today their forces are missing from the reactions, so a part that stands only on
 springs shows zero. The [bolted bracket](../bracket/README.md) does. Work the spring forces out yourself: stiffness times
 the movement of the node. #1995 lists them with the reactions.
@@ -209,6 +219,10 @@ solve:
 **Example, yield.** The bar of rule 1 in a steel that yields at 250 MPa, loaded until the bending stress is four times that. The linear
 step reports 1,004 MPa. In reality the bar has collapsed: a solid square bar gives way for good at 1.5 times the load at which it begins to yield.
 
+**Example, end of the material curve.** *Plasticity* takes a table of stress against plastic strain. After its last point FieldCraft
+holds the stress constant. A bar whose table ends at 0.05 with 360 MPa, stretched by 30 %, reports 360 MPa and a plastic
+strain of **0.298**, six times past the data. Compare the largest plastic strain with the last point of your table.
+
 **Example, movement.** A strip 400 mm long and 2 mm thick, pushed down at its end. The exact values are those of
 Bisshopp and Drucker (1945).
 
@@ -221,7 +235,7 @@ Bisshopp and Drucker (1945).
 At load 3 the linear step moves the end down by the whole length of the strip.
 
 **FieldCraft today:** no warning. If the material has plasticity, a linear step says that it uses the elastic constants only,
-whether or not anything yields. #2203 proposes both warnings.
+whether or not anything yields. #2203 proposes both warnings. Past the end of a material curve there is no warning either; #2225 adds one.
 
 ---
 
