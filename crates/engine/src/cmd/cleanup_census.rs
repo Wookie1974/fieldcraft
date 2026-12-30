@@ -471,7 +471,8 @@ fn job_messy_bracket() {
     );
     let c = step(&mut s, "check again", "geometry.check", json!({}));
     println!("JOB    check counts {}", c["counts"]);
-    step(&mut s, "mesh the parts that carry load", "mesh.cells", json!({"bodies": ["Base", "Bracket", "Rib"], "size": 4, "order": 2}));
+    let m = step(&mut s, "mesh the parts that carry load", "mesh.cells", json!({"bodies": ["Base", "Bracket", "Rib"], "size": 4, "order": 2}));
+    println!("JOB    interfaces {} warnings {}", short(&m["interfaces"], 1200), m["warnings"]);
     step(
         &mut s,
         "material",

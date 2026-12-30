@@ -209,6 +209,8 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
     let (v1, n1) = last.as_ref().map_or((v0, n0), measure);
     if let Some(next) = last {
         s.design = Some(std::sync::Arc::new(next));
+        // The model's own changes to the design (body fits, partitions, merges) again on top.
+        super::datum::recut(s)?;
     }
     Ok(json!({
         "body": body,
