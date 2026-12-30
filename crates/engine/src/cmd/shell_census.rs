@@ -74,16 +74,16 @@ pub(super) fn parts() -> Vec<(&'static str, &'static str, Vec<Value>, f64)> {
             "XY",
             &[
                 [0.0, 0.0],
-                [20.0, 0.0],
-                [20.0, 30.0],
-                [50.0, 30.0],
-                [50.0, 0.0],
+                [22.0, 0.0],
+                [22.0, 28.0],
+                [48.0, 28.0],
+                [48.0, 0.0],
                 [70.0, 0.0],
                 [70.0, 2.0],
-                [48.0, 2.0],
-                [48.0, 32.0],
-                [22.0, 32.0],
-                [22.0, 2.0],
+                [50.0, 2.0],
+                [50.0, 30.0],
+                [20.0, 30.0],
+                [20.0, 2.0],
                 [0.0, 2.0],
             ],
             150.0,
@@ -223,6 +223,31 @@ pub(super) fn shell_route(s: &mut Session, size: f64) -> Value {
             return out;
         }
     }
+    // Pieces of the mesh connected through shared nodes.
+    let mut parent: std::collections::BTreeMap<u32, u32> = s.model.nodes().keys().map(|&l| (l, l)).collect();
+    fn find(p: &mut std::collections::BTreeMap<u32, u32>, x: u32) -> u32 {
+        let mut r = x;
+        while let Some(&q) = p.get(&r) {
+            if q == r {
+                break;
+            }
+            r = q;
+        }
+        p.insert(x, r);
+        r
+    }
+    for e in s.model.elements().values() {
+        let Some(&first) = e.nodes.first() else { continue };
+        for &n in &e.nodes {
+            let (a, b) = (find(&mut parent, first), find(&mut parent, n));
+            if a != b {
+                parent.insert(a, b);
+            }
+        }
+    }
+    let used: std::collections::BTreeSet<u32> = s.model.elements().values().flat_map(|e| e.nodes.iter().copied()).collect();
+    let roots: std::collections::BTreeSet<u32> = used.iter().map(|&n| find(&mut parent, n)).collect();
+    out["pieces"] = json!(roots.len());
     let mut covered = std::collections::BTreeSet::new();
     for sec in s.model.sections().values() {
         if let Ok(r) = s.model.resolve_set(&sec.set) {
@@ -261,5 +286,151 @@ fn shell_census() {
         r["kind"] = json!(kind);
         r["seconds"] = json!((t.elapsed().as_secs_f64() * 10.0).round() / 10.0);
         println!("SHELL {r}");
+    }
+}
+
+#[test]
+#[ignore = "fork-only shell census"]
+fn shell_probe() {
+    let name = std::env::var("FC_SHELL").unwrap_or_default();
+    let Some((_d, mut s, _)) = open_part(&name) else { return };
+    let bodies: Vec<(String, f64)> = s.design.as_ref().map(|d| d.bodies.iter().map(|b| (b.name.clone(), b.measure().map(|m| m.volume).unwrap_or(f64::NAN))).collect()).unwrap_or_default();
+    println!("PROBE bodies {bodies:?}");
+    let body = bodies.first().map(|b| b.0.clone()).unwrap_or_default();
+    let p = s.execute("geometry.midsurface.propose", &json!({"body": body})).unwrap();
+    println!("PROBE propose {}", p.to_string().chars().take(3000).collect::<String>());
+}
+
+fn si(mm: f64) -> f64 {
+    crate::units::geometry().to_si(fieldcraft_model::units::Quantity::Length, mm).unwrap_or(f64::NAN)
+}
+
+/// Model nodes (labels) where `f` holds on their coordinates in mm.
+fn nodes_where(s: &Session, f: &dyn Fn([f64; 3]) -> bool) -> Vec<u32> {
+    let k = si(1.0);
+    s.model.nodes().iter().filter(|(_, n)| f(n.xyz.map(|c| c / k))).map(|(l, _)| *l).collect()
+}
+
+fn exec(s: &mut Session, c: Value) -> Value {
+    s.execute(c[0].as_str().unwrap_or_default(), &c[1]).unwrap_or_else(|e| panic!("{c}: {e}"))
+}
+
+/// Fixed where `fix` holds, `force` (N, total) shared over the nodes where `load` holds, a
+/// static step solved; material steel; sections already given (shells) or a solid section.
+fn cantilever(s: &mut Session, solid: bool, fix: &dyn Fn([f64; 3]) -> bool, load: &dyn Fn([f64; 3]) -> bool, force: [f64; 3]) {
+    let (a, b) = (nodes_where(s, fix), nodes_where(s, load));
+    if solid {
+        let all: Vec<Value> = s.design.as_ref().map(|d| d.bodies.iter().map(|b| json!({"body": b.name})).collect()).unwrap_or_default();
+        exec(s, json!(["model.material.create", {"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}]));
+        exec(s, json!(["model.set.create", {"name": "all", "geometry": all}]));
+        exec(s, json!(["model.section.create", {"name": "solid", "set": "all", "material": "Steel", "kind": {"type": "solid"}}]));
+    }
+    exec(s, json!(["model.set.create", {"name": "fix", "nodes": a}]));
+    exec(s, json!(["model.set.create", {"name": "load", "nodes": b}]));
+    exec(s, json!(["model.boundary_condition.create", {"name": "Fix", "type": "fixed", "target": {"set": "fix"}}]));
+    exec(s, json!(["model.load.create", {"name": "F", "type": "force", "target": {"set": "load"}, "vector": force}]));
+    exec(s, json!(["model.step.create", {"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Fix"], "loads": ["F"]}]));
+    exec(s, json!(["solve.static", {}]));
+}
+
+/// The mean displacement component `k` (mm) of the nodes where `f` holds.
+fn mean_u(s: &mut Session, f: &dyn Fn([f64; 3]) -> bool, k: usize) -> f64 {
+    let n = nodes_where(s, f);
+    let r = exec(s, json!(["solve.probe", {"step": "Load", "nodes": n}]));
+    let v: Vec<f64> = r["nodes"].as_array().into_iter().flatten().filter_map(|x| x["displacement"][k].as_f64()).collect();
+    v.iter().sum::<f64>() / v.len().max(1) as f64
+}
+
+/// A shell element's bottom and top stress component `k` near `at` (mm).
+fn shell_faces(s: &mut Session, at: [f64; 3], k: usize) -> (f64, f64, String) {
+    let r = exec(s, json!(["solve.probe", {"step": "Load", "at": [at]}]));
+    let node = r["nodes"][0]["node"].as_u64().unwrap_or(0) as u32;
+    let e = s.model.elements().iter().find(|(_, e)| e.nodes.contains(&node)).map(|(l, _)| *l).unwrap_or(0);
+    let p = exec(s, json!(["solve.probe", {"step": "Load", "nodes": [node], "elements": [e]}]));
+    let el = p["elements"][0].clone();
+    let get = |w: &str| el[w]["stress"][k].as_f64().or_else(|| el[w][k].as_f64()).unwrap_or(f64::NAN);
+    (get("bottom"), get("top"), el.to_string().chars().take(400).collect())
+}
+
+/// The census parts that reach a shell mesh, against hand values and the same part in solid
+/// hex20 (develop's Partitioned Mesh): deflection and stress on both faces.
+#[test]
+#[ignore = "fork-only shell census"]
+fn shell_checks() {
+    let only = std::env::var("FC_SHELL").unwrap_or_default();
+    let want = |n: &str| only.is_empty() || only == n;
+    let e = 210000.0;
+    if want("channel") {
+        // Cantilever along z (fixed at 0), 1 kN down (-y) at 200: section about x, ȳ from y = 0.
+        let (aw, af) = (80.0 * 3.0, 3.0 * 37.0);
+        let area = aw + 2.0 * af;
+        let yb = (aw * 1.5 + 2.0 * af * 21.5) / area;
+        let i = 80.0 * 27.0 / 12.0 + aw * (1.5 - yb) * (1.5 - yb) + 2.0 * (3.0 * 37.0_f64.powi(3) / 12.0 + af * (21.5 - yb) * (21.5 - yb));
+        let (f, l): (f64, f64) = (1000.0, 200.0);
+        let tip = f * l.powi(3) / (3.0 * e * i);
+        let m = f * (l - 100.0);
+        println!("CHECK channel: I {i:.0} mm4, ȳ {yb:.2}; hand tip {tip:.4} mm, σzz at z 100: y 40 {:.2}, y 3 {:.2}, y 0 {:.2} MPa", m * (40.0 - yb) / i, m * (3.0 - yb) / i, m * (0.0 - yb) / i);
+        for solid in [false, true] {
+            let Some((_d, mut s, size)) = open_part("channel") else { continue };
+            if solid {
+                exec(&mut s, json!(["mesh.cells", {"default": "auto", "size": size, "order": 2}]));
+            } else {
+                shell_route(&mut s, size);
+            }
+            cantilever(&mut s, solid, &|p| p[2].abs() < 1e-6, &|p| (p[2] - l).abs() < 1e-6, [0.0, -f, 0.0]);
+            let u = mean_u(&mut s, &|p| (p[2] - l).abs() < 1e-6, 1);
+            // Away from the loaded end: the flange tips at z = 150 (hand F x² (3L − x) / 6EI).
+            let u150 = mean_u(&mut s, &|p| (p[2] - 150.0).abs() < 0.5 && p[1] > 39.0, 1);
+            println!("  {}: uy at z 150, flange tips {u150:.4} mm (hand {:.4})", if solid { "solid" } else { "shell" }, f * 150.0_f64.powi(2) * (3.0 * l - 150.0) / (6.0 * e * i));
+            if solid {
+                let sz = |s: &mut Session, y: f64| exec(s, json!(["results.path", {"step": "Load", "field": "stress_zz", "points": [[40.0, y, 100.0], [40.0, y, 100.0001]], "samples": 2}]))["values"][0].as_f64().unwrap_or(f64::NAN);
+                let (y0, y3) = (sz(&mut s, 0.0001), sz(&mut s, 2.9999));
+                let ft = exec(&mut s, json!(["results.path", {"step": "Load", "field": "stress_zz", "points": [[1.5, 39.9999, 100.0], [1.5, 39.9999, 100.0001]], "samples": 2}]))["values"][0].as_f64().unwrap_or(f64::NAN);
+                println!("  solid hex20: tip {u:.4} mm; σzz web y 0 {y0:.2}, y 3 {y3:.2}; flange tip {ft:.2}");
+            } else {
+                let (b, t, raw) = shell_faces(&mut s, [40.0, 1.5, 100.0], 2);
+                let (fb, ft, _) = shell_faces(&mut s, [1.5, 40.0, 100.0], 2);
+                println!("  shell quad4: tip {u:.4} mm; σzz web bottom {b:.2}, top {t:.2}; flange tip {fb:.2}/{ft:.2} | {raw}");
+            }
+        }
+    }
+    if want("stepped-plate") {
+        let (f, i1, i2) = (100.0, 100.0 * 64.0 / 12.0, 100.0 * 216.0 / 12.0);
+        let tip = f / e * ((200.0_f64.powi(3) - 100.0_f64.powi(3)) / 3.0 / i1 + 100.0_f64.powi(3) / 3.0 / i2);
+        println!("CHECK stepped-plate: hand tip {tip:.4} mm, σxx at x 50 ±{:.2}, at x 150 ±{:.2}", f * 150.0 * 2.0 / i1, f * 50.0 * 3.0 / i2);
+        for solid in [false, true] {
+            let Some((_d, mut s, size)) = open_part("stepped-plate") else { continue };
+            if solid {
+                exec(&mut s, json!(["mesh.cells", {"default": "auto", "size": size, "order": 2}]));
+            } else {
+                let r = shell_route(&mut s, size);
+                println!("  shell route: {}", r["shell_warnings"]);
+            }
+            let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cantilever(&mut s, solid, &|p| p[0].abs() < 1e-6, &|p| (p[0] - 200.0).abs() < 1e-6, [0.0, 0.0, -f])));
+            if ok.is_err() {
+                println!("  {}: does not solve (pieces not connected)", if solid { "solid" } else { "shell" });
+                continue;
+            }
+            let u = mean_u(&mut s, &|p| (p[0] - 200.0).abs() < 1e-6, 2);
+            if solid {
+                println!("  solid hex20: tip {u:.4} mm");
+            } else {
+                let (b1, t1, _) = shell_faces(&mut s, [50.0, 50.0, 2.0], 0);
+                let (b2, t2, _) = shell_faces(&mut s, [150.0, 50.0, 3.0], 0);
+                println!("  shell quad4: tip {u:.4} mm; σxx x 50 bottom/top {b1:.2}/{t1:.2}; x 150 {b2:.2}/{t2:.2}");
+            }
+        }
+    }
+    if want("stiffened-plate") {
+        let Some((_d, mut s, _)) = open_part("stiffened-plate") else { return };
+        let body = s.design.as_ref().and_then(|d| d.bodies.first()).map(|b| b.name.clone()).unwrap_or_default();
+        let r = exec(&mut s, json!(["geometry.midsurface", {"name": "Mid", "body": body}]));
+        println!("CHECK stiffened-plate default: area {} warnings {}", r["area"], r["warnings"]);
+        let Some((_d, mut s, _)) = open_part("stiffened-plate") else { return };
+        let r = s.execute("geometry.midsurface", &json!({"name": "Mid", "body": body, "max_thickness": 5.5}));
+        match r {
+            Ok(r) => println!("  max 5.5: area {} (expected about 109,500) sheets {} thicknesses {} uncovered {} warnings {}", r["area"], r["sheets"].as_array().map(Vec::len).unwrap_or(0), json!(r["thicknesses"].as_array().into_iter().flatten().map(|t| t["thickness"].clone()).collect::<Vec<_>>()), r["uncovered"], r["warnings"]),
+            Err(e) => println!("  max 5.5: {e}"),
+        }
     }
 }

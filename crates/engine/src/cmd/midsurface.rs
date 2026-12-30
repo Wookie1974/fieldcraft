@@ -187,7 +187,30 @@ fn midsurface(s: &mut Session, p: &Value) -> Result<Value> {
         o.insert("sheets".into(), r.sheets.iter().zip(places.iter().copied().chain(std::iter::repeat(None))).map(sheet).collect());
         o.insert("thicknesses".into(), by_thickness(r).into());
         o.insert("uncovered".into(), uncovered_json(&r.uncovered).into());
-        let said = warnings(s, r, &places);
+        let mut said = warnings(s, r, &places);
+        // A default limit drawn from the clear walls can leave a thicker wall out (a stiffened
+        // plate's plate, its faces split by the stiffeners): the shells then miss that part of the
+        // solid, so say so, with the thickness that takes it in.
+        if max.is_none() {
+            let out: Vec<&Uncovered> = r.uncovered.iter().filter(|u| u.reason == "out_of_range").collect();
+            let nearest = out.iter().filter_map(|u| u.gap).fold(f64::INFINITY, f64::min);
+            if !out.is_empty() {
+                let names: Vec<&str> = out.iter().map(|u| u.face.as_str()).collect();
+                said.push(format!(
+                    "{} of `{solid}` ({}) {} in no surface: the wall behind {} is thicker than the {} the shells take in by default, so the shell model leaves that part of the solid out{}",
+                    counted(out.len(), "face"),
+                    names.join(", "),
+                    if out.len() == 1 { "is" } else { "are" },
+                    if out.len() == 1 { "it" } else { "them" },
+                    crate::units::shown_length(s, max_thickness),
+                    if nearest.is_finite() {
+                        format!("; the nearest is {} thick: give `max_thickness` of at least that to take it in (geometry.midsurface.propose lists them)", crate::units::shown_length(s, nearest))
+                    } else {
+                        String::new()
+                    }
+                ));
+            }
+        }
         if !said.is_empty()
             && let Some(w) = o.entry("warnings").or_insert_with(|| json!([])).as_array_mut()
         {
