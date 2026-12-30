@@ -1,0 +1,132 @@
+# Job: steel platform in thin-walled profiles
+
+*Example report, written as for a client. The platform, its loads and its limits are ours. FieldCraft develop 816c2382
+(December 2026). AI-assisted. It shows a way of working; it does not replace a check by the engineer who signs.*
+
+## Result
+
+**The platform is strong enough, but it sways too much.** Pushed sideways with a tenth of its load it moves 31 to 35 mm; 20 mm is allowed.
+
+**Do this:** box columns 100 × 100 × 4 mm instead of 80 × 80 × 4 mm. By hand that gives 17 mm and leaves the columns at 57 % of their strength. A diagonal
+brace on two sides would do as well.
+
+| Check | Value | Limit | Use |
+|---|---|---|---|
+| Deck plate between stiffeners, bending | 29 MPa | 235 MPa | 0.12 |
+| Stiffener with the deck | 117 MPa | 235 MPa | 0.50 |
+| Long edge beam, alone | 91 MPa | 235 MPa | 0.39 |
+| Column, force and bending, enlarged by the sway | 208 MPa | 235 MPa | 0.89 |
+| Column, buckling under force and bending | | | 0.93 |
+| Deck between stiffeners, buckling | 5.8 times the load | 1 | met |
+| Whole frame, critical factor | 4.3 | at least 3 | met, and the sway must be counted |
+| Deck, sinking in the middle | 4 mm | 10 mm | 0.40 |
+| **Sway** | **31 to 35 mm** | **20 mm** | **1.8** |
+| Lowest frequency, sideways | 2.0 Hz | none given | people will feel it |
+
+**Not finished:** the corner where beams and column meet. The model shows stresses above yield there, on one line, and they grow with every finer mesh.
+The number is not real, but the corner does need stiffeners and a calculation of its own.
+
+![The shell model under load and sideways push](shells.png)
+
+*Shell model, design load with the push to the right, von Mises stress, blue 0 to red 180 MPa, movement drawn 10 times too large.*
+
+## The platform and its loads
+
+A deck of 3 × 2 m, 6 mm thick, on flat stiffeners 80 × 8 mm every 500 mm. Edge beams the size of an IPE 160. Four columns, cold-formed box 80 × 80 × 4 mm,
+3 m high, hinged at the foot. The beams are welded stiffly to the columns, and there are no braces. Steel S235. About 600 kg.
+
+| Load | Service | Design |
+|---|---|---|
+| Own weight | × 1.0 | × 1.35 |
+| Load on the deck | 5 kN/m² | × 1.5 |
+| Sideways, along x or y | 10 % of the deck load, 3 kN | × 1.5, plus the frame leaning by 1/230 |
+
+**Assumed, to be confirmed by the client:** all loads; sway limit of height / 150; sinking limit of 10 mm; hinged feet.
+
+**Not checked:** the corners, the foot plates and anchors, the welds, railings and stairs, wind, earthquake, load on half the deck only.
+
+## The rules used
+
+| Rule | Value | Read in |
+|---|---|---|
+| When sway counts | critical factor below 10; from 3 up the sideways forces may be enlarged by 1 / (1 − 1/factor) | [SteelConstruction.info](https://www.steelconstruction.info/Allowing_for_the_effects_of_deformed_frame_geometry) |
+| Critical factor of a frame on hinged feet | exact, kh tan kh = 6 (I_beam / L) / (I_column / h) | Timoshenko and Gere, *Theory of Elastic Stability* |
+| Plate pressed in its own plane | σ = k π² E / (12 (1 − ν²)) (t/b)² | Bryan 1891 |
+| Section classes, reduced width, buckling curve c for cold-formed boxes, force with bending | EN 1993-1-1 and 1993-1-5 | **known to us, but no readable copy was open: check them before signing** |
+
+The columns' walls (17 times as wide as thick) and the stiffeners (10 times) are stocky. The deck is not: 83 times. It is pressed with 15 MPa at most, far below its buckling stress, so it
+still works with its whole width.
+
+## Two models
+
+**First: the way one draws it.** The deck in shells, everything else in beams that share the deck's nodes. **Second: everything in shells**, each plate in its real place.
+Half an hour against half a day.
+
+| | Beams on a shell deck | Everything in shells | By hand |
+|---|---|---|---|
+| Unknowns | 18,294 | 60,762 and 153,384 | |
+| Sinking in the middle, on a stiffener | **11.1 mm** | 3.9 and 4.0 mm | at most 5.5 mm |
+| Sway along x / y | 31.8 / 31.2 mm | 35.3 / 35.0 mm | 31.7 / 31.0 mm |
+| Lowest frequency, x / y | 2.10 / 2.12 Hz | 1.95 / 1.96 Hz | 2.15 / 2.17 Hz |
+| Stiffener, largest stress | not shown | 112 and 117 MPa | 117 MPa |
+| Column 200 mm below the beam, first order | from its forces only | 143 MPa | 154 MPa |
+| **"Largest von Mises" of the solve** | **38 MPa** | in the corner, not usable | |
+| Critical factor of the frame | refused | 4.43 and 4.28 | 4.63 exact, 5.52 by the simple formula |
+| Critical factor of the deck | refused | 5.95 and 5.81 | between 4.4 (hinged edges) and 8.0 (fixed edges) |
+
+- **The shell model sways 11 % more than the hand calculation.** The columns stand on the thin lower flange, which gives way. The hand calculation takes the corner as rigid.
+- **The deck helps the edge beams.** Together they are much stiffer than the beam alone, so the middle sinks less than by hand.
+- **That help has a price.** The deck is then pressed in both directions, 13 MPa along the stiffeners and 6 MPa across. By hand we had first taken only the one along and got a factor
+  of 9.3. The model gave 5.8, and with both directions the hand calculation fits.
+- **The deck also bends the columns.** That was missing in our first hand calculation; the model's columns had more stress than ours. It is 1.1 kN·m, a fifth of the whole.
+
+![The deck buckling between its stiffeners](buckle3.png)
+
+*Third buckling shape, 5.8 times the design load: the deck between its stiffeners. The first two are the frame leaning along x and y.*
+
+## Where a user is misled today
+
+1. **The largest stress leaves the beams out.** The first model says 38 MPa and a safety factor of 6.2. The columns have 177 MPa and 1.3 by their own forces, before the sway is even
+   counted. Nothing says that beams are not in it. PR 1956 adds a warning.
+2. **The columns are drawn in orange.** That is also the colour of high stress in the legend, so a stress picture shows red-hot columns under a blue deck (below). By chance it is nearly right
+   here. PR 1993 draws beams grey when a stress is shown.
+3. **Beams sit in the middle of the deck.** A beam has no offset, so a stiffener under a plate loses three quarters of its stiffness and the deck sinks almost three times too far. It is on the safe side, but
+   wrong. #1306 lists it, nobody works on it. Until then: draw stiffeners as shells.
+4. **A linear step says nothing about sway.** Here it is 28 % on the sideways part. Only *Buckling* tells, and it refuses beams (#694). Nonlinear steps refuse beams and shells, clearly and at once.
+
+![The first model on develop: a blue deck on orange columns](beams.png)
+
+*The first model on develop, same load, same colours for the stress. The orange is not a stress.*
+
+**Which open pull requests change an answer?** We solved both models on develop and with 52 of our open pull requests merged. No solved number changes. What changes is what the user reads and
+sees: PR 1956 (the warning, and the moments at the feet) and PR 1993 (the colour).
+
+## The eight rules
+
+Applied from [Before you trust a result](../trust/README.md):
+
+1. **Elements that bend:** quad4 shells carry bending; beams too.
+2. **Layers:** no solids.
+3. **Finer mesh:** 50 and 25 mm. Everything used here changes by less than 5 %.
+4. **Reactions:** 52,982 N down and 4,729 N sideways, equal to the loads.
+5. **Sharp corner:** yes, at the beam-to-column corners: 319 and 419 MPa. Not used.
+6. **Reference temperature:** one material, no temperatures.
+7. **Shell faces:** both faces and the middle were read; the deck differs by 5 MPa between them, the columns by 5 %.
+8. **Yield and movement:** below yield apart from the corner, but the movement matters: that is the sway factor.
+
+## What FieldCraft could not do here
+
+| | Gap | Covered by |
+|---|---|---|
+| 1 | Stress in beams. We worked it out from the forces | PR 1956 warns; the stresses themselves are still open |
+| 2 | *Buckling* with beams. Every frame has to be built from shells to get its critical factor | #694; the beam part has no pull request yet |
+| 3 | Second-order forces of frames | #1308, PRs 1677 and 1683 for beams; #1307, PR 1682 for shells |
+| 4 | Beams with an offset | #1306, nobody |
+| 5 | Section classes and the member check | no issue |
+| 6 | Load combinations, limits in one table, a report | #1779, #1783, #1732 |
+
+[All gaps of all jobs in one list](../gaps.md)
+
+## Run it
+
+`python3 hand.py` prints the hand calculation. `FC=target/ci/fieldcraft-cli python3 job.py beams 50` and `job.py shells 25` solve the two models. `picture.py` draws the pictures.

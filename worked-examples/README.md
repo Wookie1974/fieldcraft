@@ -17,7 +17,7 @@ them first, and go through them at the end of each example. The bolted bracket a
 details, find overlaps, gaps and loose parts, choose bricks, tetrahedra or shells, the element order, fillets and holes,
 and the mesh quality. With the parts and numbers from our meshing rounds.
 
-## Three whole jobs
+## Four whole jobs
 
 [Welded lifting bracket](job-bracket/README.md): one job as a client would get it. Three load cases, strength, deflection
 and fatigue to the Eurocodes, a hand calculation beside every number, and what FieldCraft could not do. The strength is
@@ -29,6 +29,9 @@ not stiff enough. On the way it turned out that the usual textbook chart for the
 [Post on a base plate, from a STEP assembly](job-post/README.md): the meshing route as a client file brings it. Three
 parts with small details and touching faces, cleaned up, meshed in bricks and joined; every number agrees with the hand
 calculation. Mostly a list of where a user gets stuck on the way.
+
+[Steel platform in thin-walled profiles](job-platform/README.md): the same platform drawn with beams on a shell deck, and wholly in shells.
+Strength, sway, frequency and buckling. Strong enough, but it sways too much; and the quick model hides the stress in its columns.
 
 [How close is FieldCraft to professional use?](gaps.md) What could be signed, and the ranked list of what is missing.
 
