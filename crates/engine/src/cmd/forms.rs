@@ -4838,6 +4838,40 @@ pub const RESULTS_DIFFERENCE: &[Field] = &[
     labels("nodes", "Nodes", LabelOf::Node).help("Node labels to list, each with its own difference.").hint("none"),
     reference("set", "Set", C::Set).help("A set whose nodes to list, instead of node labels."),
 ];
+pub const RESULTS_WELD_ROOT: &[Field] = &[
+    xyz("first", "First side", D::Length)
+        .req()
+        .help("A point on one side of the plate, about one plate thickness from the joint and at the start of the weld."),
+    xyz("second", "Second side", D::Length).req().help("The point straight through the plate, on its other side."),
+    xyz("joint", "Joint", D::Length).req().help("A point on the face the plate is welded to."),
+    xyz("run", "Along the weld", D::Length).help("How far the weld goes from there: the line through the plate is moved along it. Stay clear of places where another plate joins this one, such as the strip of a flange over its web.").hint("one place"),
+    int("stations", "Stations", 2, super::weld_root::MAX_STATIONS as i64).help("Places along the weld.").def("11"),
+    positive("throat", "Weld throat", D::Length).help("The throat a of each of the two fillet welds.").req(),
+    group(
+        "range",
+        "Stress range",
+        &[
+            reference("from", "From", C::SolvedStep).help("The solved step at one end of the cycle; the unloaded model when empty.").hint("unloaded"),
+            reference("to", "To", C::SolvedStep).help("The solved step at the other end of the cycle.").req(),
+        ],
+    )
+    .help("The two load cases the stress goes between.")
+    .req(),
+    group(
+        "class",
+        "Fatigue class",
+        &[
+            positive("range_at_2e6", "Range at 2e6 cycles", D::Stress)
+                .help("The range of the stress in the throat the weld root stands 2 million times. FieldCraft has no table of classes: take it from your standard, divided by its partial factor.")
+                .req(),
+            positive("slope", "Slope m", D::None).help("The slope of the S-N line: N = 2e6 (class / range)^m. Often 3 for a welded joint.").req(),
+            text("source", "Source").help("Where the class comes from, repeated in the reply: the standard and the detail.").req(),
+        ],
+    )
+    .help("The S-N line of the weld root, for the stress in the throat.")
+    .req(),
+    positive("cycles", "Cycles", D::None).help("How often the cycle is to be repeated: gives the damage.").hint("life only"),
+];
 pub const RESULTS_LINEARIZE: &[Field] = &[
     SOLVED,
     xyz("from", "From", D::Length)

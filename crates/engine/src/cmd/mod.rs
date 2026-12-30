@@ -27,6 +27,7 @@ mod line_mesh;
 mod linearize;
 pub(crate) mod mesh;
 mod step;
+mod weld_root;
 
 pub use datum::edit_params as datum_edit_params;
 pub use datum::preview as datum_preview;
@@ -364,6 +365,7 @@ pub static ALL: &[CommandSpec] = &[
     xy::XY,
     path::PATH,
     linearize::LINEARIZE,
+    weld_root::WELD_ROOT,
     difference::DIFFERENCE,
     fatigue::REPORT,
     diagnostics::CRASH_REPORTS,

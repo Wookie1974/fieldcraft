@@ -97,6 +97,39 @@ resolves already has its stress concentration in the solved stress: do not count
 | `step` | a solved step with an assessment | the step shown | |
 | `set` | set name | every node | summarise over the set's nodes only, for example to leave out the singular stress at a point support |
 
+### `results.weld.root`
+
+The fatigue life of a plate end joined by a fillet weld on each side, against cracks that start at
+the **weld root**: the gap the welds leave between plate and joint. No stress picture shows them, and
+a check of the weld toe does not cover them.
+
+```json
+{"command": "results.weld.root", "params": {"first": [15, -74.9, 300], "second": [15, -74.9, 285], "joint": [0, 0, 300],
+  "run": [0, 60, 0], "stations": 13, "throat": 5, "range": {"to": "Lift"},
+  "class": {"range_at_2e6": "26.7 MPa", "slope": 3, "source": "project weld specification"}, "cycles": 2000000}}
+```
+
+| Field | Value | Default | Meaning |
+|---|---|---|---|
+| `first`, `second` | points | | the line through the plate, about one thickness from the joint |
+| `joint` | point | | anywhere on the face the plate is welded to |
+| `run`, `stations` | vector, 2 to 1001 | one place, 11 | moves the line along the weld |
+| `throat` | length | | the throat a of each weld |
+| `range` | `from`, `to`: solved steps | `from`: unloaded | the two ends of the cycle |
+| `class` | `range_at_2e6`, `slope`, `source` | | the S-N line for the stress in the throat, from your standard |
+| `cycles` | number | | gives the damage |
+
+The stresses along the line are integrated to what the plate carries per length of weld: the normal
+force N, the shear Q through the thickness, the shear L along the weld and the moment M, taken on to
+the joint at the distance d as M + Q d. The mid-lines of the two throats are e = t + a/√2 apart, so by
+equilibrium a weld carries n = N/2 ± M/e, Q/2 and L/2, and the nominal stresses in its throat are
+√(σ⊥² + τ⊥²) = √(n² + (Q/2)²)/a and τ∥ = L/(2a) (Fricke 2013; `crates/fem/src/weld_root.rs`). The life
+is N = 2·10⁶ (class / range)^slope, with no endurance limit.
+
+The fillets need not be modelled, and the answer hardly depends on the mesh, because forces do not. Not
+covered: the shear along the weld (reported, not assessed), partial penetration, welds on one side only, the weld toe, shells, and
+strips where another plate joins on one side, such as a flange over its web.
+
 ## Theory
 
 ### Proportional loading
@@ -368,6 +401,7 @@ them: they assess the load as the assessment gives it, not the illustrative defo
 - T. Matsuishi, T. Endo. *Fatigue of metals subjected to varying stress.* Japan Society of Mechanical Engineers, Fukuoka, 1968.
 - S. D. Downing, D. F. Socie. *Simple rainflow counting algorithms.* Int. J. Fatigue 4(1):31–40, 1982.
 - ASTM E1049-85 (reapproved 2017). *Standard Practices for Cycle Counting in Fatigue Analysis.* ASTM International.
+- W. Fricke. *IIW guideline for the assessment of weld root fatigue.* Welding in the World 57:753–791, 2013. doi:10.1007/s40194-013-0066-y.
 - N. E. Dowling. *Mechanical Behavior of Materials*, 4th ed. Pearson, 2013 (chapter 9).
 - R. I. Stephens, A. Fatemi, R. R. Stephens, H. O. Fuchs. *Metal Fatigue in Engineering*, 2nd ed. Wiley, 2001.
 - J. A. Bannantine, J. J. Comer, J. L. Handrock. *Fundamentals of Metal Fatigue Analysis.* Prentice Hall, 1990 (chapters 2 and 5).

@@ -1043,6 +1043,13 @@ pub static CATALOGUE: &[Capability] = &[
         "Assess",
         "Membrane, bending and peak stresses along a path through a wall (ASME VIII-2 Annex 5-A)",
     ),
+    ready(
+        "results.weld.root",
+        "Weld Root Fatigue",
+        Evaluate,
+        "Assess",
+        "Fatigue life of a plate's two fillet welds against cracks from the weld root, from the forces the plate carries",
+    ),
     soon("results.safety_factor", "Safety Factor", Evaluate, "Assess", "M9", "Safety factor against an allowable"),
     ready_more(
         "results.fatigue",

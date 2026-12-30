@@ -30,10 +30,20 @@ pub const LINEARIZE: CommandSpec = CommandSpec {
 /// elements' bounds): anything shorter is taken for coincident ends.
 const MIN_LENGTH: f64 = 1e-9; // unit-factors: a relative tolerance of the path length, not a conversion
 
-fn linearize(s: &mut Session, p: &Value) -> Result<Value> {
-    fieldcraft_model::progress::check()?;
-    let step = step_for(s, p, Want::Mesh("results.linearize"))?;
-    let result = current_result(s, &step)?;
+/// The stresses along a line through a wall.
+pub(super) struct Line {
+    /// The local frame's axes as rows ([`frame`]).
+    pub axes: fieldcraft_fem::rotation::Mat3,
+    pub length: f64,
+    /// Each station's distance from the start, its stress and its element.
+    pub distance: Vec<f64>,
+    pub samples: Vec<[f64; 6]>,
+    pub elements: Vec<u32>,
+}
+
+/// The current linear static result of `step` on solid elements.
+pub(super) fn solid_static(s: &Session, step: &str) -> Result<std::sync::Arc<crate::StepResult>> {
+    let result = current_result(s, step)?;
     let Kind::Static(r) = result.kind() else {
         return Err(EngineError::invalid(
             "step",
@@ -56,13 +66,19 @@ fn linearize(s: &mut Session, p: &Value) -> Result<Value> {
     if !r.elements.is_sorted_by_key(|e| e.label) {
         return Err(EngineError::invalid("step", format!("step `{step}` keeps its element stresses out of label order; solve it again")));
     }
-    let from = xyz(p, "from")?;
-    let to = xyz(p, "to")?;
-    let points = super::mesh::optional_count(p, "points", 41, MIN_POINTS as u64..=MAX_POINTS as u64)?;
-    if points.is_multiple_of(2) {
-        return Err(EngineError::invalid("points", "must be odd: Simpson's rule integrates pairs of intervals"));
-    }
-    let index = path_index(s, &step, &result)?;
+    Ok(result)
+}
+
+/// The stresses of `result` ([`solid_static`]) at `points` stations from `from` to `to`.
+pub(super) fn sample(
+    s: &mut Session,
+    step: &str,
+    result: &std::sync::Arc<crate::StepResult>,
+    [from, to]: [[f64; 3]; 2],
+    points: usize,
+) -> Result<Line> {
+    let Kind::Static(r) = result.kind() else { return Err(EngineError::invalid("step", format!("step `{step}` is not a linear static step"))) };
+    let index = path_index(s, step, result)?;
     let size = index.bounds().map_or(0.0, |b| fieldcraft_fem::frame::norm(fieldcraft_fem::frame::sub(b.max, b.min)));
     let (axes, length) = frame(from, to).filter(|(_, length)| *length >= MIN_LENGTH * size).ok_or_else(|| {
         EngineError::invalid(
@@ -98,6 +114,20 @@ fn linearize(s: &mut Session, p: &Value) -> Result<Value> {
         samples.push(*stress);
         elements.push(*label);
     }
+    Ok(Line { axes, length, distance, samples, elements })
+}
+
+fn linearize(s: &mut Session, p: &Value) -> Result<Value> {
+    fieldcraft_model::progress::check()?;
+    let step = step_for(s, p, Want::Mesh("results.linearize"))?;
+    let result = solid_static(s, &step)?;
+    let from = xyz(p, "from")?;
+    let to = xyz(p, "to")?;
+    let points = super::mesh::optional_count(p, "points", 41, MIN_POINTS as u64..=MAX_POINTS as u64)?;
+    if points.is_multiple_of(2) {
+        return Err(EngineError::invalid("points", "must be odd: Simpson's rule integrates pairs of intervals"));
+    }
+    let Line { axes, length, distance, samples, elements } = sample(s, &step, &result, [from, to], points)?;
     let out = linearise(&samples, length, axes)?;
     Ok(json!({
         "step": step,

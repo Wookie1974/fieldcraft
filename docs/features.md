@@ -196,6 +196,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Values | Difference — A nodal field of one result less that of another, node by node: load cases or frames | ready | `results.difference` |
 | Values | Max / Min — The largest and smallest values of a field, located | coming soon (M9) |  |
 | Assess | Linearize — Membrane, bending and peak stresses along a path through a wall (ASME VIII-2 Annex 5-A) | ready | `results.linearize` |
+| Assess | Weld Root Fatigue — Fatigue life of a plate's two fillet welds against cracks from the weld root, from the forces the plate carries | ready | `results.weld.root` |
 | Assess | Safety Factor — Safety factor against an allowable | coming soon (M9) |  |
 | Assess | Fatigue — Stress-life fatigue of a linear static step: life, damage and safety factor under a cycled load or a rainflow-counted history | ready | `results.fatigue`, `model.fatigue.set`, `model.fatigue.delete` |
 | Assess | Failure Criteria — Failure indices of composite layups | coming soon (M18) |  |
