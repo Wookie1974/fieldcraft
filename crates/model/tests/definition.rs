@@ -1356,8 +1356,9 @@ fn the_check_names_a_part_nothing_holds() {
     assert_eq!(found[0].severity, Severity::Warning);
     assert_eq!(found[0].subject, "step `Bend`", "a frequency step may be free-free");
     assert!(found[0].message.starts_with("body `Pin` (1 element) is not connected"), "{}", found[0].message);
+    assert_eq!(found[0].elements, vec![1001], "a window can show it");
     assert!(m.check().iter().all(|d| d.severity == Severity::Warning), "{:?}", m.check());
-    assert!(m.resolve().is_ok(), "a warning, not an error");
+    assert!(m.resolve().is_ok(), "a warning to the model (decks still write), an error in Check Model's verdict");
 
     // Tied to the bar's end it is held through the bar.
     m.add_tie("pin-to-bar", Tie::new("end", "pin-face")).unwrap();
