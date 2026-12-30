@@ -64,7 +64,7 @@ pub const FRAME: CommandSpec = CommandSpec {
 pub const REACTIONS: CommandSpec = CommandSpec {
     id: "results.reactions",
     label: "Reaction Sums",
-    params: r#"{"step": "Load", "sets": ["root"], "about": [0, 0, 0], "frame": 3} — reaction force and moment (about the point) summed over each node set, and over the whole model, with the moments that held rotations of shells and beams carry; `reference_points` lists the supports held at a reference point, whose reactions the total includes; `sets` (none or empty) defaults to the sets the step's boundary conditions hold; `frame` (nonlinear static steps, from 0 as in results.frame; default the final state) reads the reactions of that converged increment and adds its `load_factor` (solve.history gives every frame's sums at once). A step solved on a grid (solve.static.grid) keeps the force of each supported face: each set (of faces of the solved body) sums its faces' forces with their count as `faces`, with no moment, and `about` and `frame` are refused"#,
+    params: r#"{"step": "Load", "sets": ["root"], "about": [0, 0, 0], "frame": 3} — reaction force and moment (about the point) summed over each node set, and over the whole model, with the moments that held rotations of shells and beams carry; `reference_points` lists the supports held at a reference point and `ground` the springs and elastic connectors to the ground, by name, with the force they hold the model with (from their stiffness as it is now, so refused when the model changed since the solve); the total includes both; moments are taken on the deformed model in a step with nonlinear geometry, else on the undeformed one; of an axisymmetric model (`axisymmetric`) X is the radial force summed round the circumference, not a net force, and the only moment is the torque about Y; `sets` (none or empty) defaults to the sets the step's boundary conditions hold; `frame` (nonlinear static steps, from 0 as in results.frame; default the final state) reads the reactions of that converged increment and adds its `load_factor` (solve.history gives every frame's sums at once). A step solved on a grid (solve.static.grid) keeps the force of each supported face: each set (of faces of the solved body) sums its faces' forces with their count as `faces`, with no moment, and `about` and `frame` are refused"#,
     form: Some(super::forms::REACTIONS),
     kind: CommandKind::Session,
     requires: &[Requirement::Result, Requirement::StressResult],
@@ -84,7 +84,7 @@ pub const EXPORT_VTU: CommandSpec = CommandSpec {
 pub const EXPORT_CSV: CommandSpec = CommandSpec {
     id: "results.export.csv",
     label: "Export Results (CSV)",
-    params: r#"{"what": "probe" | "reactions", "path": "tip.csv", "step": "Load", …} — writes probe or reaction results as a CSV file (RFC 4180, a header line, numbers in shortest round-trip form); the other parameters are solve.probe's (`nodes`, `at` or `set`, `mode`, `frame`) or results.reactions' (`sets`, `about`). Probe: a row per node with node, x, y, z and the quantities the step has; reactions: a row per set, a total row and an applied row. Replies with the path, rows, columns, step and units"#,
+    params: r#"{"what": "probe" | "reactions", "path": "tip.csv", "step": "Load", …} — writes probe or reaction results as a CSV file (RFC 4180, a header line, numbers in shortest round-trip form); the other parameters are solve.probe's (`nodes`, `at` or `set`, `mode`, `frame`) or results.reactions' (`sets`, `about`). Probe: a row per node with node, x, y, z and the quantities the step has; reactions: a row per set, reference point and spring or connector to the ground, a total row and an applied row. Replies with the path, rows, columns, step and units"#,
     form: Some(super::forms::EXPORT_CSV),
     kind: CommandKind::Session,
     requires: &[Requirement::Result],
@@ -884,21 +884,23 @@ fn reactions(s: &mut Session, p: &Value) -> Result<Value> {
             None => Some((r.reaction.get(i).copied()?, r.reaction_moment.get(i).copied().unwrap_or_default())),
         }
     };
+    let lever = Lever::new(&s.model, &step, about);
+    let displacement = frame.map_or(&r.displacement, |f| &f.displacement);
     let mut per_set = Vec::with_capacity(sets.len());
     for name in &sets {
         let resolved = s.model.resolve_set(name)?;
-        let mut row = reaction_sum(s, r, &reaction, &mut resolved.nodes.iter().copied(), about);
+        let mut row = reaction_sum(s, r, &reaction, displacement, &mut resolved.nodes.iter().copied(), lever);
         row["set"] = json!(name);
         per_set.push(row);
     }
     // The supports held at a reference point: its reaction is its own, not its nodes'.
     let mut points = Vec::with_capacity(r.reference_points.len());
     for (k, p) in r.reference_points.iter().enumerate() {
-        let own = match frame {
-            Some(f) => f.reference_points.get(k).map(|p| p.reaction),
-            None => Some(p.reaction),
+        let state = match frame {
+            Some(f) => f.reference_points.get(k).map(|p| (p.reaction, p.displacement)),
+            None => Some((p.reaction, p.displacement)),
         };
-        let Some(own @ [fx, fy, fz, mx, my, mz]) = own else { continue };
+        let Some((own @ [fx, fy, fz, mx, my, mz], [ux, uy, uz, ..])) = state else { continue };
         let Some(point) = s.model.reference_point(&p.name) else {
             if own.iter().all(|v| *v == 0.0) {
                 continue;
@@ -908,13 +910,32 @@ fn reactions(s: &mut Session, p: &Value) -> Result<Value> {
                 p.name
             )));
         };
-        points.push((p.name.as_str(), [fx, fy, fz], turned([fx, fy, fz], [mx, my, mz], point.xyz, about)));
+        points.push((p.name.as_str(), [fx, fy, fz], lever.moment([fx, fy, fz], [mx, my, mz], point.xyz, [ux, uy, uz])));
     }
-    let mut total = reaction_sum(s, r, &reaction, &mut r.nodes.iter().copied(), about);
+    let mut total = reaction_sum(s, r, &reaction, displacement, &mut r.nodes.iter().copied(), lever);
     for (_, force, moment) in &points {
         for (key, own) in [("force", force), ("moment", moment)] {
             for (sum, v) in total[key].as_array_mut().into_iter().flatten().zip(own) {
                 *sum = json!(sum.as_f64().unwrap_or(0.0) + v);
+            }
+        }
+    }
+    // Springs and elastic connectors to the ground hold the model as supports do: their force is
+    // no node's reaction, and the total is short of it.
+    let ground = ground_rows(&s.model, r, frame, lever)?;
+    // They come from the stiffnesses as they are now: after an edit they need not be the forces of
+    // the solve, and a wrong force is worse than none.
+    if let Some(row) = ground.first().filter(|_| !current) {
+        return Err(EngineError::Params(format!(
+            "the model changed since step `{step}` was solved, and the force of its {} `{}` to the ground follows from its stiffness now: solve the step again",
+            row["kind"].as_str().unwrap_or("spring"),
+            row["name"].as_str().unwrap_or_default()
+        )));
+    }
+    for row in &ground {
+        for key in ["force", "moment"] {
+            for (sum, v) in total[key].as_array_mut().into_iter().flatten().zip(row[key].as_array().into_iter().flatten()) {
+                *sum = json!(sum.as_f64().unwrap_or(0.0) + v.as_f64().unwrap_or(0.0));
             }
         }
     }
@@ -930,8 +951,17 @@ fn reactions(s: &mut Session, p: &Value) -> Result<Value> {
         .map(|(name, force, moment)| json!({"name": name, "force": force, "moment": moment}))
         .collect();
     let mut out = json!({"step": step, "stale": !current, "about": about, "sets": per_set, "total": total});
+    if lever.revolved {
+        out["axisymmetric"] = json!(true);
+        out["note"] = json!(
+            "a body of revolution: forces are summed round the whole circumference, so X is the radial force of the ring, not a net force, and does not balance the radial load (hoop stress carries the rest); the only moment is the torque about Y"
+        );
+    }
     if !rows.is_empty() {
         out["reference_points"] = json!(rows);
+    }
+    if !ground.is_empty() {
+        out["ground"] = json!(ground);
     }
     match (frame_index, frame) {
         (Some(k), Some(f)) => {
@@ -1027,21 +1057,110 @@ pub(crate) fn reaction_sets(s: &Session, step: &str, p: &Value) -> Result<Vec<St
     })
 }
 
-/// The moment about `about` of a force `f` and a moment `m` at `x`: (x − about) × f + m.
-fn turned(f: [f64; 3], m: [f64; 3], x: [f64; 3], about: [f64; 3]) -> [f64; 3] {
-    let d = [x[0] - about[0], x[1] - about[1], x[2] - about[2]];
-    [d[1] * f[2] - d[2] * f[1] + m[0], d[2] * f[0] - d[0] * f[2] + m[1], d[0] * f[1] - d[1] * f[0] + m[2]]
+/// The force and the moment about `about` that each spring and each elastic connector to the
+/// ground exerts on the model, by name: −k (c · u) c for a stiffness k along the direction c of a
+/// node's six motions u, summed over the nodes it holds. Read from the model as it is now, as
+/// the nodes' places are.
+pub(crate) fn ground_rows(
+    model: &fieldcraft_model::Model,
+    r: &fieldcraft_solver::StaticResult,
+    frame: Option<&fieldcraft_solver::nonlinear::Frame>,
+    lever: Lever,
+) -> Result<Vec<Value>> {
+    if model.springs().is_empty() && model.connectors().is_empty() {
+        return Ok(Vec::new());
+    }
+    let resolved = model.resolve()?;
+    // (kind, name, node, direction, stiffness) of each spring to the ground.
+    let mut held: Vec<(&str, &str, u32, [f64; 6], f64)> = Vec::new();
+    for k in resolved.springs.iter().filter(|k| k.second.is_none() && !k.dashpot) {
+        held.push(("spring", &k.name, k.first, k.direction.coefficients(), k.value));
+    }
+    for c in resolved.connectors.iter().filter(|c| c.second.is_none()) {
+        for (component, k) in c.stiffness.iter().enumerate().filter(|(_, k)| **k != 0.0) {
+            let Some(axis) = c.frame.get(component % 3) else { continue };
+            let mut along = [0.0; 6];
+            for (slot, a) in along.iter_mut().skip(component / 3 * 3).zip(axis) {
+                *slot = *a;
+            }
+            held.push(("connector", &c.name, c.first, along, *k));
+        }
+    }
+    // The motion of a node or a reference point as shown, and where it is.
+    let motion = |label: u32| -> Option<([f64; 6], [f64; 3])> {
+        if let Some(k) = r.reference_points.iter().position(|p| p.label == label) {
+            let point = r.reference_points.get(k)?;
+            let u = match frame {
+                Some(f) => f.reference_points.get(k)?.displacement,
+                None => point.displacement,
+            };
+            return Some((u, model.reference_point(&point.name)?.xyz));
+        }
+        let i = r.nodes.binary_search(&label).ok()?;
+        let [x, y, z] = *frame.map_or(&r.displacement, |f| &f.displacement).get(i)?;
+        // Nonlinear steps turn no node, so their frames keep no rotations.
+        let [a, b, c] = if frame.is_some() { [0.0; 3] } else { r.rotation.get(i).copied().unwrap_or_default() };
+        Some(([x, y, z, a, b, c], model.node(label)?.xyz))
+    };
+    let mut sums: Vec<(&str, &str, [f64; 3], [f64; 3])> = Vec::new();
+    for (kind, name, node, along, k) in held {
+        let Some((u, xyz)) = motion(node) else { continue };
+        let stretch: f64 = along.iter().zip(u).map(|(c, u)| c * u).sum();
+        let [fx, fy, fz, mx, my, mz] = along.map(|c| -k * stretch * c);
+        let (force, moment) = ([fx, fy, fz], lever.moment([fx, fy, fz], [mx, my, mz], xyz, [u[0], u[1], u[2]]));
+        if sums.last().is_none_or(|(a, b, ..)| (*a, *b) != (kind, name)) {
+            sums.push((kind, name, [0.0; 3], [0.0; 3]));
+        }
+        if let Some((_, _, f, m)) = sums.last_mut() {
+            f.iter_mut().zip(force).for_each(|(sum, v)| *sum += v);
+            m.iter_mut().zip(moment).for_each(|(sum, v)| *sum += v);
+        }
+    }
+    Ok(sums.into_iter().map(|(kind, name, force, moment)| json!({"name": name, "kind": kind, "force": force, "moment": moment})).collect())
 }
 
-/// Σ R and Σ (x − about) × R + M over `nodes` (undeformed positions), the reaction force and
-/// moment of the node of index `i` in the result's order being `reaction(i)`: {nodes, force,
-/// moment}. M is what a held rotation of a shell or a beam carries.
+/// How the moments of a step's reactions are taken.
+#[derive(Clone, Copy)]
+pub(crate) struct Lever {
+    about: [f64; 3],
+    /// The forces of a step with nonlinear geometry are in equilibrium on the deformed model.
+    deformed: bool,
+    /// A body of revolution: a node is a ring.
+    revolved: bool,
+}
+
+impl Lever {
+    pub(crate) fn new(model: &fieldcraft_model::Model, step: &str, about: [f64; 3]) -> Lever {
+        use fieldcraft_model::{Procedure, SectionKind};
+        let deformed = model.step(step).is_some_and(|s| matches!(&s.procedure, Procedure::NonlinearStatic(n) if n.nonlinear_geometry));
+        let revolved = model.sections().values().any(|s| matches!(s.kind, SectionKind::Axisymmetric { .. } | SectionKind::AxisymmetricShell { .. }));
+        Lever { about, deformed, revolved }
+    }
+
+    /// The moment of a force `f` and a moment `m` at a point that was at `x` and moved by `u`:
+    /// (x − about) × f + m. A force spread evenly round a ring leaves only its torque about the
+    /// axis (Y).
+    fn moment(&self, f: [f64; 3], m: [f64; 3], x: [f64; 3], u: [f64; 3]) -> [f64; 3] {
+        let x: [f64; 3] = if self.deformed { std::array::from_fn(|k| x[k] + u[k]) } else { x };
+        if self.revolved {
+            return [0.0, m[1] - x[0] * f[2], 0.0];
+        }
+        let d: [f64; 3] = std::array::from_fn(|k| x[k] - self.about[k]);
+        [d[1] * f[2] - d[2] * f[1] + m[0], d[2] * f[0] - d[0] * f[2] + m[1], d[0] * f[1] - d[1] * f[0] + m[2]]
+    }
+}
+
+/// Σ R and Σ (x − about) × R + M over `nodes` ([`Lever::moment`]), the reaction force and moment
+/// of the node of index `i` in the result's order being `reaction(i)` and its displacement
+/// `displacement[i]`: {nodes, force, moment}. M is what a held rotation of a shell or a beam
+/// carries.
 pub(crate) fn reaction_sum(
     s: &Session,
     r: &fieldcraft_solver::StaticResult,
     reaction: &dyn Fn(usize) -> Option<([f64; 3], [f64; 3])>,
+    displacement: &[[f64; 3]],
     nodes: &mut dyn Iterator<Item = u32>,
-    about: [f64; 3],
+    lever: Lever,
 ) -> Value {
     let (mut force, mut moment, mut count) = ([0.0; 3], [0.0; 3], 0usize);
     for label in nodes {
@@ -1050,7 +1169,7 @@ pub(crate) fn reaction_sum(
         for (sum, v) in force.iter_mut().zip(f) {
             *sum += v;
         }
-        for (sum, v) in moment.iter_mut().zip(turned(f, own, node.xyz, about)) {
+        for (sum, v) in moment.iter_mut().zip(lever.moment(f, own, node.xyz, displacement.get(i).copied().unwrap_or_default())) {
             *sum += v;
         }
         count += 1;
@@ -1705,6 +1824,9 @@ fn reactions_table(r: &Value, display: &fieldcraft_model::DisplaySystem) -> Tabl
         .collect();
     for p in r.get("reference_points").and_then(Value::as_array).into_iter().flatten() {
         rows.push(row(p.get("name").and_then(Value::as_str).unwrap_or_default(), p));
+    }
+    for g in r.get("ground").and_then(Value::as_array).into_iter().flatten() {
+        rows.push(row(g.get("name").and_then(Value::as_str).unwrap_or_default(), g));
     }
     rows.push(row("total", r.get("total").unwrap_or(&Value::Null)));
     if let Some(applied) = r.get("applied").filter(|a| a.is_array()) {
@@ -2437,6 +2559,184 @@ mod tests {
             let (sprung, bar) = (&probe["nodes"][0], &probe["nodes"][1]);
             assert!(sprung["stress"].is_null() && sprung["von_mises"].is_null() && sprung["displacement"].is_array(), "{probe}");
             assert!(bar["von_mises"].as_f64().unwrap() > 1.0 && probe["max_von_mises"]["node"] == json!(held), "{probe}");
+        }
+    }
+
+    /// Springs and elastic connectors to the ground are supports: by statics a beam on two of them
+    /// under a load P at a gives P b/L and P a/L, a bushing at a cantilever's root the load, its
+    /// lever and its twist, and with them the total balances the loads. A spring between two
+    /// nodes and a dashpot hold nothing.
+    #[test]
+    fn springs_to_the_ground_are_in_the_reaction_sums() {
+        let near = |v: &Value, want: [f64; 3], size: f64| (0..3).all(|k| (v[k].as_f64().unwrap() - want[k]).abs() < 1e-9 * size);
+        let beam = |rest: Value| {
+            let mut script = json!([
+                {"command": "mesh.node.add", "params": {"label": 1, "xyz": [0, 0, 0]}},
+                {"command": "mesh.node.add", "params": {"label": 2, "xyz": [300, 0, 0]}},
+                {"command": "mesh.node.add", "params": {"label": 3, "xyz": [1000, 0, 0]}},
+                {"command": "mesh.element.add", "params": {"label": 1, "kind": "beam2", "nodes": [1, 2]}},
+                {"command": "mesh.element.add", "params": {"label": 2, "kind": "beam2", "nodes": [2, 3]}},
+                {"command": "model.set.create", "params": {"name": "beam", "elements": [1, 2]}},
+                {"command": "model.set.create", "params": {"name": "a", "nodes": [1]}},
+                {"command": "model.set.create", "params": {"name": "p", "nodes": [2]}},
+                {"command": "model.set.create", "params": {"name": "b", "nodes": [3]}},
+                {"command": "model.material.create", "params": {"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}},
+                {"command": "model.section.create", "params": {"name": "beam", "set": "beam", "material": "Steel", "kind": {"type": "beam", "profile": {"type": "rectangle", "width": 20, "height": 40}, "orientation": [0, 1, 0]}}}
+            ]);
+            script.as_array_mut().unwrap().extend(rest.as_array().unwrap().iter().cloned());
+            let mut s = Session::default();
+            s.run_script(&script).unwrap();
+            let solved = s.execute("solve.static", &json!({})).unwrap();
+            (s, solved)
+        };
+        // Held along by a support, up by two springs.
+        let (mut s, solved) = beam(json!([
+            {"command": "model.boundary_condition.create", "params": {"name": "guide", "type": "displacement", "target": {"set": "a"}, "values": [0, 0, null, 0, null, 0]}},
+            {"command": "model.spring.create", "params": {"name": "left", "type": "spring", "first": {"set": "a"}, "direction": {"dof": 3}, "stiffness": 150}},
+            {"command": "model.spring.create", "params": {"name": "right", "type": "spring", "first": {"set": "b"}, "direction": {"dof": 3}, "stiffness": 90}},
+            {"command": "model.spring.create", "params": {"name": "inner", "type": "spring", "first": {"set": "a"}, "second": {"set": "b"}, "direction": {"dof": 3}, "stiffness": 40}},
+            {"command": "model.spring.create", "params": {"name": "damper", "type": "dashpot", "first": {"set": "b"}, "direction": {"dof": 3}, "coefficient": 5}},
+            {"command": "model.load.create", "params": {"name": "push", "type": "force", "target": {"set": "p"}, "vector": [0, 0, -1000]}},
+            {"command": "model.step.create", "params": {"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["guide"], "loads": ["push"]}}
+        ]));
+        // With the inner spring the shares follow the ends' own motion.
+        let w = |s: &mut Session, n: u32| {
+            s.execute("solve.probe", &json!({"step": "Load", "nodes": [n]})).unwrap()["nodes"][0]["displacement"][2].as_f64().unwrap()
+        };
+        let (wa, wb) = (w(&mut s, 1), w(&mut s, 3));
+        let r = s.execute("results.reactions", &json!({"step": "Load"})).unwrap();
+        let ground = r["ground"].as_array().unwrap();
+        assert_eq!(ground.iter().map(|g| g["name"].as_str().unwrap()).collect::<Vec<_>>(), ["left", "right"], "{r}");
+        assert!(near(&ground[0]["force"], [0.0, 0.0, -150.0 * wa], 1000.0) && near(&ground[1]["force"], [0.0, 0.0, -90.0 * wb], 1000.0), "{r}");
+        assert!(near(&r["total"]["force"], [0.0, 0.0, 1000.0], 1000.0), "{r}");
+        assert!(near(&solved["ground_total"], [0.0, 0.0, 1000.0], 1000.0), "{solved}");
+        s.run_script(&json!([
+            {"command": "model.spring.delete", "params": {"name": "inner"}}
+        ]))
+        .unwrap();
+        s.execute("solve.static", &json!({})).unwrap();
+        let r = s.execute("results.reactions", &json!({"step": "Load"})).unwrap();
+        assert!(near(&r["ground"][0]["force"], [0.0, 0.0, 700.0], 1000.0) && near(&r["ground"][1]["force"], [0.0, 0.0, 300.0], 1000.0), "{r}");
+        // About the origin: −x F_z, as the load's.
+        assert!(near(&r["ground"][1]["moment"], [0.0, -300_000.0, 0.0], 1e6) && near(&r["total"]["moment"], [0.0, -300_000.0, 0.0], 1e6), "{r}");
+        // Ten times as stiff since the solve, the springs would show ten times the force.
+        s.execute("model.spring.edit", &json!({"name": "right", "type": "spring", "first": {"set": "b"}, "direction": {"dof": 3}, "stiffness": 900}))
+            .unwrap();
+        let e = s.execute("results.reactions", &json!({"step": "Load"})).unwrap_err().to_string();
+        assert!(e.contains("solve the step again") && e.contains("spring `"), "{e}");
+        s.execute("solve.static", &json!({})).unwrap();
+        let r = s.execute("results.reactions", &json!({"step": "Load"})).unwrap();
+        assert!(near(&r["ground"][1]["force"], [0.0, 0.0, 300.0], 1000.0), "{r}");
+
+        // A bushing at the root alone: force, lever and twist.
+        let (mut s, _) = beam(json!([
+            {"command": "model.connector.create", "params": {"name": "mount", "kind": "bushing", "first": {"set": "a"}, "stiffness": [2000, 3000, 4000, 5e8, 6e8, 7e8]}},
+            {"command": "model.load.create", "params": {"name": "push", "type": "force", "target": {"set": "b"}, "vector": [70, 50, -1000]}},
+            {"command": "model.load.create", "params": {"name": "twist", "type": "moment", "target": {"set": "b"}, "vector": [9000, 0, 0]}},
+            {"command": "model.step.create", "params": {"name": "Load", "procedure": {"type": "static"}, "loads": ["push", "twist"]}}
+        ]));
+        for (about, want) in [([0, 0, 0], [-9000.0, -1e6, -5e4]), ([1000, 0, 0], [-9000.0, 0.0, 0.0])] {
+            let r = s.execute("results.reactions", &json!({"step": "Load", "about": about})).unwrap();
+            assert_eq!((&r["ground"][0]["name"], &r["ground"][0]["kind"]), (&json!("mount"), &json!("connector")), "{r}");
+            for row in [&r["ground"][0], &r["total"]] {
+                assert!(near(&row["force"], [-70.0, -50.0, 1000.0], 1000.0) && near(&row["moment"], want, 1e6), "{r}");
+            }
+        }
+        let path = std::env::temp_dir().join(format!("fieldcraft-ground-{}.csv", std::process::id()));
+        s.execute("results.export.csv", &json!({"what": "reactions", "step": "Load", "path": path})).unwrap();
+        let csv = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(csv.lines().any(|l| l.starts_with("mount,")), "{csv}");
+    }
+
+    /// A nonlinear step's increments: a bar on springs under a ramped load, whose springs carry
+    /// the load factor's share at each.
+    #[test]
+    fn springs_to_the_ground_follow_a_nonlinear_steps_increments() {
+        let mut s = Session::default();
+        s.run_script(&json!([
+            {"command": "mesh.block", "params": {"body": "Post", "kind": "hex8", "corners": [[0,0,0],[10,0,0],[10,10,0],[0,10,0],[0,0,40],[10,0,40],[10,10,40],[0,10,40]], "divisions": [1, 1, 4], "faces": {"1": "low", "2": "top"}}},
+            {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "Post"}]}},
+            {"command": "model.set.create", "params": {"name": "low", "geometry": [{"body": "Post", "face": "low"}]}},
+            {"command": "model.set.create", "params": {"name": "top", "geometry": [{"body": "Post", "face": "top"}]}},
+            {"command": "model.material.create", "params": {"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}},
+            {"command": "model.section.create", "params": {"name": "post", "set": "all", "material": "Steel", "kind": {"type": "solid"}}},
+            {"command": "model.spring.create", "params": {"name": "bed", "type": "spring", "first": {"set": "low"}, "direction": {"dof": 3}, "stiffness": 500}},
+            {"command": "model.boundary_condition.create", "params": {"name": "guide", "type": "displacement", "target": {"set": "low"}, "values": [0, 0, null, null, null, null]}},
+            {"command": "model.load.create", "params": {"name": "push", "type": "force", "target": {"set": "top"}, "vector": [0, 0, -300]}},
+            {"command": "model.step.create", "params": {"name": "NL", "procedure": {"type": "nonlinear_static", "initial_increment": 0.5, "max_increment": 0.5}, "boundary_conditions": ["guide"], "loads": ["push"]}}
+        ]))
+        .unwrap();
+        s.execute("solve.nonlinear", &json!({"step": "NL"})).unwrap();
+        for (frame, factor) in [(0, 0.0), (1, 0.5), (2, 1.0)] {
+            let r = s.execute("results.reactions", &json!({"step": "NL", "frame": frame})).unwrap();
+            let up = r["ground"][0]["force"][2].as_f64().unwrap();
+            assert!((up - 300.0 * factor).abs() < 1e-4 && (r["total"]["force"][2].as_f64().unwrap() - up).abs() < 1e-4, "{r}");
+        }
+    }
+
+    /// #2082: a cantilever whose tip is pushed far down carries nothing but its supports, so their
+    /// moments add up to nothing about any point: taken where the nodes have gone, in every frame.
+    /// Without nonlinear geometry they do on the undeformed model.
+    #[test]
+    fn reaction_moments_balance_on_the_deformed_model() {
+        for large in [true, false] {
+            let mut s = Session::default();
+            s.run_script(&json!([
+                {"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}},
+                {"command": "mesh.block", "params": {"body": "B", "kind": "hex20", "corners": [[0, 0, 0], [100, 0, 0], [100, 10, 0], [0, 10, 0], [0, 0, 20], [100, 0, 20], [100, 10, 20], [0, 10, 20]], "divisions": [8, 1, 1], "faces": {"6": "root", "4": "tip"}}},
+                {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "B"}]}},
+                {"command": "model.set.create", "params": {"name": "root", "geometry": [{"body": "B", "face": "root"}]}},
+                {"command": "model.set.create", "params": {"name": "tip", "geometry": [{"body": "B", "face": "tip"}]}},
+                {"command": "model.material.create", "params": {"name": "S", "elastic": {"type": "isotropic", "young": 200000.0, "poisson": 0.3}}},
+                {"command": "model.section.create", "params": {"name": "s", "set": "all", "material": "S", "kind": {"type": "solid"}}},
+                {"command": "model.boundary_condition.create", "params": {"name": "fix", "type": "fixed", "target": {"set": "root"}}},
+                {"command": "model.boundary_condition.create", "params": {"name": "push", "type": "displacement", "target": {"set": "tip"}, "values": [null, null, -40, null, null, null]}},
+                {"command": "model.step.create", "params": {"name": "Push", "procedure": {"type": "nonlinear_static", "nonlinear_geometry": large, "initial_increment": 0.25}, "boundary_conditions": ["fix", "push"], "loads": []}},
+                {"command": "solve.nonlinear", "params": {"step": "Push"}},
+            ]))
+            .unwrap();
+            for p in [json!({"step": "Push"}), json!({"step": "Push", "about": [30, -7, 12]}), json!({"step": "Push", "frame": 1})] {
+                let r = s.execute("results.reactions", &p).unwrap();
+                let my = |v: &Value| v["moment"][1].as_f64().unwrap();
+                let root = r["sets"].as_array().unwrap().iter().find(|x| x["set"] == "root").unwrap();
+                assert!(my(root).abs() > 1e5, "{r}");
+                assert!(my(&r["total"]).abs() < 1e-5 * my(root).abs(), "nonlinear geometry {large}: {r}");
+            }
+        }
+    }
+
+    /// #2083: the axial support of a ring carries its load and no bending moment; the radial sum is
+    /// marked for what it is. With twist the ring's one moment is its torque.
+    #[test]
+    fn a_ring_has_no_moment_but_its_torque() {
+        for twist in [false, true] {
+            let mut s = Session::default();
+            s.run_script(&json!([
+                {"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}},
+                {"command": "mesh.block", "params": {"body": "R", "kind": "quad8", "corners": [[10, 0, 0], [20, 0, 0], [20, 10, 0], [10, 10, 0]], "divisions": [2, 2], "edges": [{"corners": [1, 2], "name": "foot"}, {"corners": [3, 4], "name": "top"}]}},
+                {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "R", "face": "area"}]}},
+                {"command": "model.set.create", "params": {"name": "foot", "geometry": [{"body": "R", "edge": "foot"}]}},
+                {"command": "model.set.create", "params": {"name": "top", "geometry": [{"body": "R", "edge": "top"}]}},
+                {"command": "model.material.create", "params": {"name": "S", "elastic": {"type": "isotropic", "young": 200000.0, "poisson": 0.3}}},
+                {"command": "model.section.create", "params": {"name": "s", "set": "all", "material": "S", "kind": {"type": "axisymmetric", "twist": twist}}},
+                {"command": "model.boundary_condition.create", "params": {"name": "hold", "type": "displacement", "target": {"set": "foot"}, "values": [null, 0, if twist { json!(0) } else { Value::Null }, null, null, null]}},
+                {"command": "model.load.create", "params": {"name": "p", "type": "traction", "set": "top", "vector": [0, -10, if twist { 3 } else { 0 }]}},
+                {"command": "model.step.create", "params": {"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["hold"], "loads": ["p"]}},
+                {"command": "solve.static", "params": {"step": "Load"}},
+            ]))
+            .unwrap();
+            let r = s.execute("results.reactions", &json!({"step": "Load", "about": [5, 0, 0]})).unwrap();
+            assert_eq!(r["axisymmetric"], true, "{r}");
+            let total = &r["total"];
+            let (force, moment) = (total["force"][1].as_f64().unwrap(), total["moment"].as_array().unwrap());
+            let area = std::f64::consts::PI * 300.0;
+            assert!((force - 10.0 * area).abs() < 1e-6 * force, "{r}");
+            assert_eq!((moment[0].as_f64(), moment[2].as_f64()), (Some(0.0), Some(0.0)));
+            // The hoop traction 3 on the top turns it by ∫ 3 r dA; along Z at x > 0 it turns
+            // against Y, and its support holds that.
+            let torque = if twist { 3.0 * 2.0 * std::f64::consts::PI * (20.0f64.powi(3) - 10.0f64.powi(3)) / 3.0 } else { 0.0 };
+            assert!((moment[1].as_f64().unwrap() - torque).abs() < 1e-6 * force, "{r} {torque}");
         }
     }
 
