@@ -51,6 +51,15 @@ What slowed a user down or could mislead, the most important first:
 
 Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not offered yet.
 
+From the hex census (20 common parts, `meshing/README.md`, "Which parts mesh in hex?"): 12 of 20 all hex with our open PRs, 10 on develop.
+
+| | Gap | Covered by |
+|---|---|---|
+| 1 | Holes or branches in a second direction send a part to tets (6 of 20) | #1265 (JSwetz); our cut-plane prototype on `claude/hex-coverage` |
+| 2 | A detail round the one direction does too: a filleted solid shaft at order 2 (no 15-node wedge), countersunk holes (2 of 20) | #2265 (filed); the message now says the way round (PR 2219, second commit) |
+| 3 | A keyed shaft and a spoked pulley fail on develop (the pulley after 21 minutes) | PR 2092 |
+| 4 | No body is mixed hex and tets: a part is all one or the other | no issue |
+
 From the channel job (shells):
 
 | | Gap | Covered by |

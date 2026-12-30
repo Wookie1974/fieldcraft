@@ -202,6 +202,59 @@ average. For a stress you will use, the elements where it sits matter most.
 
 ---
 
+## Which parts mesh in hex?
+
+**Rule.** Bricks come by themselves when a part has one direction its features all run along (an extrusion, a
+revolution, a sweep). Holes or branches in a second direction, or a detail that turns around the one direction (a
+countersink, a chamfered rim, a shoulder fillet on a solid shaft), send the whole part to tetrahedra. Partitioned
+Mesh never mixes bricks and tetrahedra inside one body on its own: a part is all hex or all tets.
+
+**Measured:** 20 common parts, each made in SolidCraft and taken through STEP, meshed by *Partitioned Mesh*, *Auto*,
+quadratic, at about a twentieth of the part. FieldCraft develop 816c2382, and the same with our eight open meshing
+PRs merged (1556 and 1557, 1563, 1984, 2092, 2109, 2150, 2219, 2226). The script is `hex_census` on our fork branch
+`claude/hex-census`.
+
+| Part | Develop | With our open PRs | Worst scaled Jacobian | What stops the bricks |
+|---|---|---|---|---|
+| L bracket with a hole in each leg | tets | tets | 0.35 (tet10) | holes in two directions (#1265) |
+| L bracket with filleted corners | **hex** | **hex** | 0.68 | |
+| Flange with hub and 6 bolt holes | **hex** | **hex** | 0.44 | |
+| Flanged pipe end | **hex** | **hex** | 0.46 | |
+| Stepped shaft | **hex** | **hex** | 0.71 | |
+| Stepped shaft with a keyway | tets (91 s) | **hex** | 0.78 | fixed by PR 2092 |
+| Stepped shaft with shoulder fillets | tets | tets | 0.33 (tet10) | order 2: no 15-node wedge at the axis; order 1 revolves with PR 2150 (#2265) |
+| Shaft with a cross hole | tets | tets | 0.36 (tet10) | a second direction (#1265) |
+| Bearing housing (bore across, bolt holes down) | tets | tets | 0.35 (tet10) | a second direction (#1265) |
+| Housing with two ribs | **hex** | **hex** | 1.00 | |
+| Ribbed plate with a boss | **hex** | **hex** | 0.64 | |
+| Pipe tee | tets | tets | 0.35 (tet10) | a branch (#1265) |
+| Clevis | **hex** | **hex** | 0.64 | |
+| Plate with countersunk and blind holes | tets | tets | 0.34 (tet10) | the countersink cones (#2265) |
+| Block with a filleted pocket | **hex** | **hex** | 0.53 | |
+| Plate with a hole | **hex** | **hex** | 0.64 | |
+| T bracket, holes in both directions | tets | tets | 0.36 (tet10) | holes in two directions (#1265) |
+| Lever with crossing holes | tets | tets | 0.36 (tet10) | holes in two directions (#1265) |
+| Spoked pulley | tets (1,256 s) | **hex** (0.8 s) | 0.68 | fixed by PR 2092 |
+| Angle with a gusset | **hex** | **hex** | 0.67 | |
+| **All hex** | **10 of 20** | **12 of 20** | | |
+
+**What this means for you:**
+- **Most prismatic and turned parts are fine:** brackets with fillets, flanges, plain and keyed shafts, ribbed housings and
+  plates, pockets and clevises all mesh in bricks with good quality (worst 0.44 to 1.00).
+- **Six of the eight that fail have features in two directions.** Split them into pieces that each run one way
+  (*Partition* by datum planes, step 4), or accept tetrahedra. Automatic splitting is #1265.
+- **The other two are blocked by one detail round their axis.** For a filleted solid shaft, mesh with linear elements
+  (order 1, with PR 2150). For countersinks, take the cone out before meshing if it doesn't matter for strength (step 2).
+  #2265 asks for the general fix.
+- **Read the message.** When a part falls back to tetrahedra, PR 2219 puts one plain sentence first, saying what stopped
+  it and what to do. For example: "it revolves, but quadratic elements close on its axis into wedges, which have no
+  15-node form yet; mesh it with linear elements (order 1), which revolve in bricks, or with tetrahedra". Before it,
+  the message was a list of each method's reasons.
+
+**FieldCraft today:** the keyed shaft and the pulley need PR 2092. The pulley took 21 minutes on develop before it gave up.
+
+---
+
 ## How big can my model be?
 
 **Rule.** On a 32 GB machine, meshing and the picture are not the limit; the solve is. A chunky solid part solves
@@ -246,4 +299,4 @@ factor (#883) and an iterative solver option (#1724). Many bodies (assemblies) a
 ---
 
 **Pull requests named here:** #1656, #1914, #1933, #1936, #1949, #2009, #2017, #2040, #2050, #2092, #2109, #2148, #2150,
-#2152, #2200, #2202, #2210, #2219, #2221, #2226, #2233, #2236, #2251. Some are from other contributors; all are open as of 30 December 2026.
+#2152, #2200, #2202, #2210, #2219, #2221, #2226, #2233, #2236, #2251, #2265. Some are from other contributors; all are open as of 30 December 2026.
