@@ -2615,6 +2615,15 @@ END-ISO-10303-21;
         let i = merged(&r).unwrap_or_else(|| panic!("the 0.2 mm overlap is joined at 4 mm: {r}"));
         assert!((i["overlap"].as_f64().unwrap() - 0.2).abs() < 1e-6, "{r}");
         assert!(r["warnings"].to_string().contains("where they overlap by up to 0.2"), "{r}");
+        // In a model shown in metres, the lengths are in metres too.
+        let bytes = fieldcraft_geometry::script_design(&json!({"commands": pair(10.1)}).to_string()).unwrap();
+        let (_d, path) = crate::tests::design_file(&bytes);
+        let mut s = Session::default();
+        s.execute("model.units", &json!({"system": "SI"})).unwrap();
+        s.execute("geometry.open", &json!({"path": path})).unwrap();
+        let r = s.execute("mesh.tet.generate", &json!({"size": 0.004})).unwrap();
+        let i = merged(&r).unwrap_or_else(|| panic!("{r}"));
+        assert!((i["gap"].as_f64().unwrap() - 1e-4).abs() < 1e-9, "{r}");
     }
 
     /// Tet-mesh every body of the design `commands` builds at `size`; the reply, and the session.
