@@ -89,6 +89,8 @@ pub mod timeline;
 pub mod titlebar;
 pub mod toolbar;
 pub mod updates;
+#[cfg(test)]
+mod ux_shell;
 pub mod viewport;
 pub mod workspace_mode;
 
