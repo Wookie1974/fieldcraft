@@ -536,7 +536,7 @@ fn parasitic_frequency(mesh: &Mesh, mode: usize, omega2: f64, phi: &[f64]) -> Re
 
 fn parasitic_warning(consequence: &str) -> String {
     format!(
-        "the first-order elements (hex8 or quad4) with full integration make the model too stiff, mostly where it bends: {consequence}. Turn on incompatible modes in the section's formulation, or mesh with second-order elements"
+        "the first-order elements (hex8 or quad4) with full integration make the model too stiff, mostly where it bends or the material is nearly incompressible: {consequence}. Turn on incompatible modes in the section's formulation, or mesh with second-order elements; for rubber and the like turn on hybrid"
     )
 }
 
@@ -581,7 +581,7 @@ fn linear_stiffness(setup: &Setup<'_>, red: &Reduction, k: &Csr, f: &[f64], u: &
         return Ok(None);
     }
     Ok(Some(format!(
-        "the linear tetrahedra (tet4) make the model too stiff: {}. Mesh with quadratic ones (tet10)",
+        "the linear tetrahedra (tet4) make the model too stiff: {}. Mesh with quadratic ones (tet10), and for rubber and the like turn on hybrid as well",
         driven.consequence("second-order tetrahedra", extra)
     )))
 }

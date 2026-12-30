@@ -82,7 +82,9 @@ Ux (radial), Uy (axial) and Rz.
 First-order elements with full integration (`hex8`, `quad4`) are too stiff in bending, even with
 several through the thickness when they are long for their height: with elements one thickness
 long and four through it, a cantilever keeps about 70 % of its deflection. Turn on
-`incompatible_modes`, or use `hex20` or `quad8`. `tet4` loses more still: use `tet10`.
+`incompatible_modes`, or use `hex20` or `quad8`. `tet4` loses more still: use `tet10`. In a nearly
+incompressible material (rubber, seals) they are too stiff in every deformation that would change
+their volume: turn on `hybrid` (`hex8`, `hex20` or `tet10`).
 
 A linear static step warns when a lower bound on the error, found from the solution's own energy, is
 over 5 %. The bound is on the lost deflection under loads and on the excess reactions under prescribed

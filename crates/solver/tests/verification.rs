@@ -337,6 +337,27 @@ fn first_order_hexahedra_that_lose_deflection_say_how_much() {
     assert_eq!(too_stiff(&soft), None);
 }
 
+/// A rubber pad between plates it cannot slide on: nothing bends it, yet nearly incompressible it is many
+/// times too stiff, and the way out named is the hybrid formulation, which cures it.
+#[test]
+fn a_nearly_incompressible_pad_is_too_stiff_and_hybrid_is_named() {
+    let solve = |nu: f64, formulation| {
+        let mut g = grid([6, 6, 2], ElementKind::Hex8, |q| [50.0 * q[0], 50.0 * q[1], 10.0 * q[2]]);
+        g.define(iso(3.0, nu), None, formulation, Procedure::Static {});
+        g.fixed("floor", |q| near(q[2], 0.0));
+        g.node_set("top", |q| near(q[2], 1.0));
+        let values = [Some(0.0), Some(0.0), Some(-0.1), None, None, None];
+        g.bc("press", BoundaryCondition::Displacement { target: Target::Set("top".into()), values });
+        static_solve(&g)
+    };
+    let hybrid = || fieldcraft_model::Formulation { hybrid: true, ..full() };
+    let r = solve(0.4999, full());
+    assert!(too_stiff(&r).is_some_and(|p| p > 100.0), "{:?}", r.warnings);
+    assert!(r.warnings.iter().any(|w| w.contains("nearly incompressible") && w.contains("turn on hybrid")), "{:?}", r.warnings);
+    assert_eq!(too_stiff(&solve(0.4999, hybrid())), None);
+    assert_eq!(too_stiff(&solve(0.3, full())), None);
+}
+
 #[test]
 fn the_stiffness_estimate_never_fails_a_solve() {
     // A bar so long for its thickness that its incompatible modes' stiffness has no usable pivot,
