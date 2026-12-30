@@ -26,6 +26,8 @@ mod instances;
 mod line_mesh;
 mod linearize;
 pub(crate) mod mesh;
+#[cfg(test)]
+mod shell_census;
 mod step;
 
 pub use datum::edit_params as datum_edit_params;
