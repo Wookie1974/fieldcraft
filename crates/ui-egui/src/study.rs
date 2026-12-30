@@ -84,7 +84,7 @@ const MERGE_CHECK: &str = "mesh.check.duplicates";
 const MERGE: &str = "mesh.node.merge";
 /// A midsurface, and the surface mesh its surfaces are made for: the catalogue's quad entry.
 const MIDSURFACE: &str = "geometry.midsurface";
-const QUAD_SURFACE: &str = "mesh.shell.quad";
+pub(crate) const QUAD_SURFACE: &str = "mesh.shell.quad";
 /// What a command makes, and the tool (a catalogue entry) it is made for.
 const MADE_FOR: [(&str, &str); 2] = [(MIDSURFACE, QUAD_SURFACE), ("geometry.datum", "geometry.partition")];
 /// The datums made to build other datums from.
