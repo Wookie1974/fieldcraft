@@ -126,6 +126,14 @@ fn shell_walkthrough() {
     let _ = run(&mut app, "plate faces set", "model.set.create", json!({"name": "plate_faces", "faces": faces}));
     let _ = run(&mut app, "pressure", "model.load.create", json!({"name": "P", "type": "pressure", "set": "plate_faces", "magnitude": 0.05}));
     shot(&mut app, &dir, "10-loads-shown");
+    // Round 37: colour by section, and a section forgotten.
+    if run(&mut app, "colour by section", "view.color", json!({"by": "section"})).is_ok() {
+        shot(&mut app, &dir, "10b-by-section");
+        let _ = run(&mut app, "forget the ribs", "model.section.delete", json!({"name": "Mid_t3mm"}));
+        shot(&mut app, &dir, "10c-forgotten-section");
+        let _ = run(&mut app, "undo", "edit.undo", json!({}));
+        let _ = run(&mut app, "colour by type", "view.color", json!({"by": "type"}));
+    }
     let _ = run(
         &mut app,
         "step",
@@ -140,4 +148,39 @@ fn shell_walkthrough() {
     let _ = run(&mut app, "displacement", "results.contour", json!({"step": "Load", "field": "displacement"}));
     shot(&mut app, &dir, "13-displacement");
     let _ = run(&mut app, "image", "view.image.save", json!({"path": format!("{dir}/14-saved-image.png"), "size": [1600, 1000]}));
+}
+
+/// Round 37: a two-body assembly (a base plate and a post, tet10, steel and aluminium) clamped
+/// under the base with a push on the post's top: its symbols, and its colours by section.
+#[test]
+#[ignore = "fork-only walkthrough"]
+fn assembly_looks() {
+    let Ok(dir) = std::env::var("FC_UX_DIR") else { return };
+    let script = json!([
+        {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 120, "width": 80, "height": 10, "body_name": "Base"}},
+        {"command": "solid.box", "params": {"corner": [50, 30, 10], "length": 20, "width": 20, "height": 60, "body_name": "Post"}},
+    ]);
+    let path = step(&dir, "assembly", script);
+    let mut app = ModelApp::new(Session::default());
+    let _ = run(&mut app, "units", "model.units", json!({"system": "mm-t-s-N-MPa"}));
+    let _ = run(&mut app, "import", "geometry.open", json!({"path": path}));
+    let _ = run(&mut app, "mesh", "mesh.tet.generate", json!({"size": 6, "order": "quadratic"}));
+    for (name, e) in [("Steel", 210000), ("Alu", 70000)] {
+        let _ = run(&mut app, "material", "model.material.create", json!({"name": name, "elastic": {"type": "isotropic", "young": e, "poisson": 0.3}}));
+    }
+    for (body, mat) in [("Base", "Steel"), ("Post", "Alu")] {
+        let _ = run(&mut app, "set", "model.set.create", json!({"name": body.to_lowercase(), "geometry": [{"body": body}]}));
+        let _ = run(&mut app, "section", "model.section.create", json!({"name": format!("{body}_{mat}"), "set": body.to_lowercase(), "material": mat, "kind": {"type": "solid"}}));
+    }
+    let k = fieldcraft_engine::units::geometry().to_si(fieldcraft_model::units::Quantity::Length, 1.0).unwrap_or(f64::NAN);
+    let at = |app: &ModelApp, z: f64| -> Vec<u32> { app.session.model.nodes().iter().filter(|(_, n)| (n.xyz[2] - z * k).abs() < 1e-9).map(|(l, _)| *l).collect() };
+    let (bottom, top) = (at(&app, 0.0), at(&app, 70.0));
+    let _ = run(&mut app, "bottom", "model.set.create", json!({"name": "bottom", "nodes": bottom}));
+    let _ = run(&mut app, "top", "model.set.create", json!({"name": "top", "nodes": top}));
+    let _ = run(&mut app, "clamp", "model.boundary_condition.create", json!({"name": "Clamp", "type": "fixed", "target": {"set": "bottom"}}));
+    let _ = run(&mut app, "push", "model.load.create", json!({"name": "Push", "type": "force", "target": {"set": "top"}, "vector": [1000, 0, 0]}));
+    shot(&mut app, &dir, "a1-assembly");
+    if run(&mut app, "colour by section", "view.color", json!({"by": "section"})).is_ok() {
+        shot(&mut app, &dir, "a2-assembly-by-section");
+    }
 }
