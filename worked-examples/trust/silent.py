@@ -35,7 +35,7 @@ def sweep():
 def thick():
     L,t,n=100.,10.,20; e=[i+1 for i in range((n+1)**2) if i%(n+1) in (0,n) or i//(n+1) in (0,n)]
     r=run(base(*FLAT('plate',(0,0,0),L,L,n,n),steel(density=7.85e-9),shell('plate',t),nset('edge',e),nset('c',[1]),nset('d',[n+1]),hold('w','edge',(None,None,0)),hold('p','c',(0,0)),hold('q','d',(None,0)),*solve(['w','p','q'],[],{"type":"frequency","modes":12},"solve.frequency")))[-1]
-    print('  plate 100 x 100 x 10, frequencies %s Hz, of which only the first six are real%s'%(' '.join('%.0f'%m['frequency'] for m in r['modes']),said(r)))
+    print('  plate 100 x 100 x 10, frequencies %s Hz, of which the first seven are real%s'%(' '.join('%.0f'%m['frequency'] for m in r['modes']),said(r)))
 def offset():
     for o in (0.,.5):
         r=run(base(*FLAT('plate',(0,0,0),100,10,40,4),steel(density=7.85e-9),shell('plate',5.,offset=o),nset('root',[1+41*j for j in range(5)]),fix('fix','root'),("model.step.create",{"name":"Step","procedure":{"type":"frequency","modes":3},"boundary_conditions":["fix"],"loads":[]}),("solve.frequency",{"step":"Step","mass":"lumped"})))[-1]
