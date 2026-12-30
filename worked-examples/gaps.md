@@ -1,8 +1,9 @@
 # How close is FieldCraft to professional use?
 
-Four whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
-[stepped shaft](job-shaft/README.md), a [steel platform](job-platform/README.md) in beams and shells, and a [post on a base plate](job-post/README.md) taken from a STEP assembly of
-three parts through cleanup, connection and a brick mesh. December 2026, FieldCraft develop 816c2382.
+Five whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
+[stepped shaft](job-shaft/README.md), a [steel platform](job-platform/README.md) in beams and shells, a [post on a base plate](job-post/README.md) taken from a STEP assembly of
+three parts through cleanup, connection and a brick mesh, and a [sheet-metal channel](job-channel/README.md) taken from a STEP solid
+to a quad shell mesh. December 2026, FieldCraft develop 816c2382.
 
 **What can be signed today:** deflections, support forces, natural frequencies, stresses away from corners, and peak stresses in
 real fillets on a fine mesh. In the solid parts they agree with the hand calculation or published tables within about 2 %; in the
@@ -35,8 +36,9 @@ The gaps, the most important first:
 
 Nobody works on 15 (offsets) and 17 (rules of the standard). Most of the distance is review and merging, not new work.
 
-**The meshing route** (from the post job): import, check, absorb, mesh in bricks and join the parts all worked, and
-every number agreed with the hand calculation. What slowed a user down or could mislead, the most important first:
+**The meshing route** (from the post and channel jobs): import, check, absorb, mesh in bricks and join the parts all
+worked; from a sheet-metal solid to quad shells worked with one workaround. Every number agreed with the hand calculation.
+What slowed a user down or could mislead, the most important first:
 
 | | Gap | Covered by |
 |---|---|---|
@@ -46,3 +48,16 @@ every number agreed with the hand calculation. What slowed a user down or could 
 | 4 | Save Image draws a contour without its colour scale | #935, PR 1675 |
 | 5 | A tie's symbols cover its whole main face, not the part the other body touches | no issue |
 | 6 | Find Bonds finds touching parts, but bonds work only in the grid solve; for a mesh, Partitioned Mesh ties or merges the parts itself | no issue |
+
+Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not offered yet.
+
+From the channel job (shells):
+
+| | Gap | Covered by |
+|---|---|---|
+| 1 | **Silently wrong on develop:** the quad shell mesh covers bolt holes with flat elements and says nothing; at other sizes it fails, and a plain plate with four holes fails at every size | our PR 1563 |
+| 2 | A midsurface end cap stops short of the walls it closes and is joined to nothing; Check Model says ready, the solve fails as singular. The warnings name curves a user cannot find | no issue |
+| 3 | Shells cannot be tied, so a loose piece cannot be joined by hand | #1722 (shell edge to solid face) |
+| 4 | **Silently wrong:** Reaction Sums leaves out the moments held shell nodes carry (0.4 % here) | #1955, our PR 1956 |
+| 5 | A midsurface warns of a "boss or pocket" where a welded part stands on the plate | no issue |
+| 6 | Shell thicknesses are typed into sections by hand, although the midsurface reply lists them | no issue |
