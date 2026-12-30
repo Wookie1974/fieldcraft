@@ -222,7 +222,7 @@ PRs merged (1556 and 1557, 1563, 1984, 2092, 2109, 2150, 2219, 2226). The script
 | Flanged pipe end | **hex** | **hex** | 0.46 | |
 | Stepped shaft | **hex** | **hex** | 0.71 | |
 | Stepped shaft with a keyway | tets (91 s) | **hex** | 0.78 | fixed by PR 2092 |
-| Stepped shaft with shoulder fillets | tets | tets | 0.33 (tet10) | order 2: no 15-node wedge at the axis; order 1 revolves with PR 2150 (#2265) |
+| Stepped shaft with shoulder fillets | tets | tets | 0.33 (tet10) | order 2: no 15-node wedge at the axis (#2265); order 1 with PR 2150 is 82 % bricks, wedges and pyramids on the axis, worst 0.14 |
 | Shaft with a cross hole | tets | tets | 0.36 (tet10) | a second direction (#1265) |
 | Bearing housing (bore across, bolt holes down) | tets | tets | 0.35 (tet10) | a second direction (#1265) |
 | Housing with two ribs | **hex** | **hex** | 1.00 | |
@@ -243,12 +243,14 @@ PRs merged (1556 and 1557, 1563, 1984, 2092, 2109, 2150, 2219, 2226). The script
   plates, pockets and clevises all mesh in bricks with good quality (worst 0.44 to 1.00).
 - **Six of the eight that fail have features in two directions.** Split them into pieces that each run one way
   (*Partition* by datum planes, step 4), or accept tetrahedra. Automatic splitting is #1265.
-- **The other two are blocked by one detail round their axis.** For a filleted solid shaft, mesh with linear elements
-  (order 1, with PR 2150). For countersinks, take the cone out before meshing if it doesn't matter for strength (step 2).
-  #2265 asks for the general fix.
+- **The other two are blocked by one detail round their axis.** A filleted solid shaft meshes mostly in bricks with
+  linear elements (order 1, with PR 2150), with wedges and pyramids along the axis; take hex8 with incompatible modes
+  for bending (trust rule 1). For countersinks, take the cone out before meshing if it doesn't matter for strength
+  (step 2). #2265 asks for the general fix.
 - **Read the message.** When a part falls back to tetrahedra, PR 2219 puts one plain sentence first, saying what stopped
   it and what to do. For example: "it revolves, but quadratic elements close on its axis into wedges, which have no
-  15-node form yet; mesh it with linear elements (order 1), which revolve in bricks, or with tetrahedra". Before it,
+  15-node form yet; mesh it with linear elements (order 1): mostly bricks, with wedges and pyramids on the axis …".
+  Before it,
   the message was a list of each method's reasons.
 
 **FieldCraft today:** the keyed shaft and the pulley need PR 2092. The pulley took 21 minutes on develop before it gave up.
