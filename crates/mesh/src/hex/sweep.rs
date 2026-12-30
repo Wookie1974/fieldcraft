@@ -602,8 +602,8 @@ fn section(ctx: &Ctx, topo: &Topology, chart: &Source, layers: &Layers) -> Resul
     Ok(Section { mesh, ring0, loops2 })
 }
 
-/// Whether the sweep's source is all quadrilaterals: hex-only, or hex20 (there is no 15-node
-/// wedge).
+/// Whether the sweep's source is all quadrilaterals: hex-only, or hex20 (whose swept triangles
+/// would make 15-node wedges throughout).
 fn all_quad(ctx: &Ctx) -> bool {
     ctx.opts.elements == super::SweepElements::HexOnly || ctx.opts.quadratic
 }

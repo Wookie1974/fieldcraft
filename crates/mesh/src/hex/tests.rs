@@ -408,7 +408,7 @@ fn structured_quality_rejects_crossing_a_composite_member_seam() {
 
 /// A unit cube as two wedges (its section's two triangles stacked) finishes as a mesh of wedges:
 /// valid, closed, its volume the cube's, its boundary faces tagged, triangles and quadrilaterals
-/// both; hex20 is refused (there is no 15-node wedge).
+/// both; order 2 makes them wedge15, their mid-edge nodes shared and at the edges' middles.
 #[test]
 fn wedges_finish_as_elements_of_their_own() {
     let surface = prism(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]], 0.0, 1.0);
@@ -437,7 +437,20 @@ fn wedges_finish_as_elements_of_their_own() {
     assert_eq!(mesh.boundary.len(), 2 * 2 + 4);
     let quadratic = HexOptions { quadratic: true, ..HexOptions::default() };
     let ctx = Ctx::new(&brep, &tree, &UniformSize(1.0), &quadratic).unwrap();
-    assert!(finish(&Cells::one(&ctx), raw(), HexMethod::Extrude).unwrap_err().to_string().contains("15-node wedge"));
+    let mesh = finish(&Cells::one(&ctx), raw(), HexMethod::Extrude).unwrap();
+    assert_eq!((mesh.element_count(), mesh.hexes(), mesh.count_of(ElementKind::Wedge15)), (2, 0, 2));
+    assert!((mesh.report.volume - 1.0).abs() < 1e-9 && mesh.report.min_scaled_jacobian > 0.0, "{:?}", mesh.report);
+    // 8 corners and 14 edges: 5 on each cap (its four sides and the diagonal), 4 upright.
+    assert_eq!(mesh.nodes.len(), 8 + 14);
+    for e in 0..2 {
+        let ids = mesh.element(e).unwrap();
+        for edge in ElementKind::Wedge15.edges() {
+            let p = |i: usize| mesh.nodes[ids[edge[i]] as usize];
+            for k in 0..3 {
+                assert!((p(2)[k] - 0.5 * (p(0)[k] + p(1)[k])).abs() < 1e-12, "element {e} edge {edge:?}");
+            }
+        }
+    }
 }
 
 /// A one-to-one sweep takes its source from the shell mesher: hex-only makes no wedges, both
@@ -688,7 +701,8 @@ fn rod(r: f64, h: f64, n: usize) -> (BoundarySurface, Vec<Option<Surface>>) {
 
 /// A solid cylinder revolves to its axis, the elements on the axis closed into wedges (pyramids
 /// or tetrahedra from a hex-dominant section's triangles), all valid, the volume the cylinder's:
-/// hex-only too, its only other elements on the axis; hex20 is refused (no 15-node wedge).
+/// hex-only too, its only other elements on the axis; order 2 makes hex20 with wedge15 on the
+/// axis, the volume closer still (the arcs are quadratic).
 #[test]
 fn a_solid_cylinder_revolves_to_its_axis() {
     let (s, faces) = rod(3.0, 4.0, 32);
@@ -707,8 +721,12 @@ fn a_solid_cylinder_revolves_to_its_axis() {
     assert_eq!(only.element_count(), only.hexes() + only.count_of(ElementKind::Wedge6), "hex-only closes on the axis with wedges alone");
     assert!(only.count_of(ElementKind::Wedge6) > 0);
     let quadratic = HexOptions { quadratic: true, ..opts(SweepElements::HexOnly) };
-    let e = hex_mesh(&s, &faces, &UniformSize(0.5), &quadratic).unwrap_err().to_string();
-    assert!(e.contains("15-node wedge"), "{e}");
+    let q = hex_mesh(&s, &faces, &UniformSize(0.5), &quadratic).unwrap();
+    assert!(q.report.gate.passed() && q.report.min_scaled_jacobian > 0.0, "{:?}", q.report);
+    assert_eq!(q.kind, ElementKind::Hex20);
+    assert_eq!(q.count_of(ElementKind::Wedge15), only.count_of(ElementKind::Wedge6));
+    assert_eq!(q.element_count(), q.hexes() + q.count_of(ElementKind::Wedge15));
+    assert!((q.report.volume - exact).abs() < 2e-3 * exact, "{} vs {exact}", q.report.volume);
 }
 
 /// Every node of the boundary faces tagged with `faces` lies at `radius` from the z axis.
