@@ -21,6 +21,18 @@ line tool: `FC=target/ci/fieldcraft-cli python3 checks.py`, or `python3 checks.p
 
 **Every case we know where the program is wrong and says nothing** is on [one page](silent.md), the most likely first, with what to do today.
 
+**What has been proven, for which elements** ([the whole table](coverage.md), with the check behind every cell):
+
+| You want | Rely on | Not on |
+|---|---|---|
+| Deflection, stress, contact, large bending of a solid part | hex20, tet10; hex8 with *Incompatible modes* | tet4, wedge6, hex8 as it starts |
+| Natural frequencies | the same; shells; beams | the same |
+| Buckling | hex20, tet10, shells | **hex8 as it starts: a thin plate buckles at 2.8 times its real load.** tet4: 1.6 times. Beams are refused |
+| Stress from heating | hex20, tet10, plane and axisymmetric sections | shells and beams: they do not strain with temperature yet |
+| Yielding | hex20, tet10 | shells and beams: not possible yet |
+| Vibration after a shock or under shaking | hex20, beam3, shells | tet10: no check yet, though its frequencies are proven |
+| Fatigue life | the formula is checked; the stress is that of the static step | a sharp corner, a weld |
+
 **And for a nonlinear step, six more** ([below](#nonlinear-steps-six-more-questions)): is all the load there, are the bolts still tight, does anything pass through, does the joint still hold, is the stress possible, and
 why did it stop?
 

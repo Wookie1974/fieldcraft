@@ -1,0 +1,91 @@
+# What is proven, and what is not
+
+Each analysis against each kind of element: is there a check against an **exact solution, a published benchmark or a measurement**, or not? Looked up in the tests of develop 816c2382 and the open pull requests on 31 December 2026. AI-assisted.
+
+**In one sentence:** rely on quadratic bricks (hex20) for everything except fatigue at a notch, and on quadratic tetrahedra (tet10) for the same except vibration; for thin parts on shells in linear static, frequency and buckling steps; for frames on beams in linear static and frequency steps. The rest has a gap, or cannot be solved yet.
+
+| | tet4 | **tet10** | hex8 | **hex20** | wedge6 | shell (quad4, tri3) | beam2 | beam3 |
+|---|---|---|---|---|---|---|---|---|
+| Linear static | ● too stiff¹ | **●** | ● with IM² | **●** | ● too stiff¹ | **●** | **●** | **●** |
+| Natural frequencies | empty | **●** | ◐ with IM² | **●** | empty | **●** | **●** | **●** |
+| Buckling | wrong¹ | **◐ new** | **◐ new**, with IM² | **●** | wrong¹ | **●** | refused | refused |
+| Stress from heating | ○ | **◐ new** | **◐ new**, with IM² | **●** | ○ | not yet³ | not yet³ | not yet³ |
+| Yielding | ○ | **◐ new** | **◐ new**, with IM² | **●** | ○ | refused | refused | refused |
+| Contact, friction | ○ | **●** | **●** | **●** | empty | refused | refused | refused |
+| Large movement | ○ explicit only | **◐ new** | ● with IM² | **●** | ○ | not yet³ | not yet³ | not yet³ |
+| Forced and random vibration | empty | empty | ○ | **●** | empty | ◐ | ○ | **●** |
+| Fatigue life (from the stress of a static step) | empty | empty | ○ | empty | empty | ◐ | not possible | not possible |
+
+- **●** checked on develop where the stress varies: a published benchmark or an exact solution with bending, a hole, a curved wall
+- **○** checked only where the stress is the same everywhere. It proves the material law and the assembly, not that the element can bend
+- **◐** checked, but the test is in an open pull request or on our fork branch, not on develop
+- **empty** no check found. It may well be right
+- **refused** FieldCraft says that it cannot do it
+
+¹ The checks show convergence, but on ordinary meshes these elements are far too stiff: a long bar keeps 35 % of its real deflection with tet4 and 70 % with wedge6, and a column buckles at 1.6 and 1.12 times the real load. Use them only where nothing bends.
+² IM: *Incompatible modes* switched on. Without it hex8 bends too little (70 % of the deflection), and **a thin plate buckles at 2.8 times its real load** with 16 × 16 × 2 elements. PR 2202 warns.
+³ Other contributors' pull requests bring it, each with its own checks: heated shells and beams PR 1674, shells that move far PR 1682, beams that move far PR 1683.
+
+Shells with quadratic edges do not exist yet (PRs 1742 and 1743, with the Scordelis–Lo roof as a check). Plane and axisymmetric sections are proven widely: quad8 in Lamé's cylinder, Kirsch's plate, LE1, LE7, LE11, the rotating disc and the thick cylinder that yields.
+
+## The checks behind the table
+
+"Run" names a folder in `tests/oracle`, "test" a function in `crates/solver/tests`. Both run on every change unless marked *slow*.
+
+| Analysis | Element | Check | Where |
+|---|---|---|---|
+| **Linear static** | tet10 | Timoshenko's cantilever; Lamé's thick cylinder; two tied blocks in pure bending; fillet of a bracket on two meshes | runs `cantilever-tet10`, `tie-cantilever-tet10`, `filleted-bracket-fillet-stress`; test `lame_thick_cylinder` |
+| | hex20 | **NAFEMS LE1, LE5, LE10**; Kirsch's hole; Lamé; Scordelis–Lo roof as a solid | runs `nafems-le1`, `-le5`, `-le10`, `kirsch-plate`, `lame-cylinder`, `scordelis-lo-roof-solid` |
+| | hex8 with IM | **MacNeal–Harder**: straight, curved and patch, thick cylinder | runs `mh-straight-cantilever`, `mh-curved-cantilever`, `mh-solid-patch`, `mh-thick-cylinder` |
+| | tet4, wedge6 | constant stress; the cantilever on finer and finer meshes (*slow*) | runs `patch-tet4`, `patch-wedge6`; test `cantilever_tip_deflection_and_convergence` |
+| | pyramids | constant stress between bricks and tetrahedra; pyramid13 against a cubic solution | tests `hex_pyramid_tet_transition_passes_the_patch_test`, `quadratic_pyramids_converge_…` |
+| | shells | **NAFEMS LE2, LE3, LE6**; **MacNeal–Harder** twisted beam; Scordelis–Lo roof; pinched cylinder and hemisphere | runs `nafems-le2`, `-le3`, `-le6`, `mh-twisted-beam`, `scordelis-lo-roof-shell`, `pinched-cylinder`, `pinched-hemisphere` |
+| | beams | exact cantilever and portal frame; pipe loop; **MacNeal–Harder** curved beam; pinched ring | runs `pipe-pressure-loop`, `mh-curved-beam3`, `beam3-pinched-ring`; tests in `structural.rs` |
+| **Frequencies** | tet10 | cantilever | test `cantilever_natural_frequencies` |
+| | hex20 | **NAFEMS FV32**; cantilever, its moving mass; free beam. **Test 51** in PR 1951 | runs `nafems-fv32`, `cantilever-frequencies`, `cantilever-modal-participation`, `free-beam-frequencies` |
+| | hex8 with IM | first bending of a clamped and a free beam | test in PR 2202 |
+| | shells | simply supported plate | test `simply_supported_plate_deflection_and_frequency` |
+| | beams | **NAFEMS FV2**; Timoshenko's stocky beam; cantilever. **FV4, FV5** in PR 1951 | runs `nafems-fv2`, `beam3-timoshenko-frequencies` |
+| **Buckling** | hex20 | Euler's column, pinned and clamped; Bryan's plate. Also a stiffened plate that was tested, within 0.2 % ([example](../plate/README.md)) | runs `buckle-euler-pinned`, `buckle-euler-cantilever`, `buckle-plate-square` |
+| | tet10, hex8 with IM | Euler's column, Bryan's plate | **new**, see below |
+| | shells | Bryan's plate; a tested stiffened plate, as above | run `buckle-plate-square-shell` |
+| **Heating** | hex20 | Timoshenko's bimetal strip; bar in a linear temperature field; beam cooled from uneven heat | test `bimetal_strip_bends_as_timoshenko_says`; runs `temperature-field-free-bar`, `initial-temperature-beam` |
+| | tet10, hex8 with IM, hex20 | **NAFEMS LE11** as a solid | **new**, see below |
+| | all solids | free and held bars at one temperature | tests `free_thermal_expansion_is_stress_free`, `constrained_bar_carries_minus_e_alpha_dt` |
+| **Yielding** | hex20 | plastic hinge of a cantilever. Also a panel pulled to full yield in a test, collapse load within 0.2 % ([example](../panel/README.md)) | run `plastic-hinge-cantilever` |
+| | tet10, hex8 with IM | plastic hinge of a cantilever | **new**, see below |
+| | all solids | bar pulled to 20 % strain | test `finite_strain_uniaxial_tension_follows_the_logarithmic_closed_form` |
+| | hex8 | pull and push, simple shear | runs `nl-j2-bauschinger`, `nl-j2-simple-shear` |
+| **Contact** | hex8, hex20, tet10 | Hertz: cylinder on a flat; sphere with hex8 (*slow*) | runs `nl-hertz-cylinder`, `-hex20`, `-tet10`; test `hertz_sphere_on_a_flat` |
+| | hex8, hex20 | friction: a block that slides | run `nl-friction-sliding-blocks`; test `quadratic_faces_slip_carrying_mu_n` |
+| **Large movement** | hex20, hex8 with IM | elastica; shallow arch that snaps through; thick rubber tube | runs `nl-elastica-cantilever`, `-hex8-incompatible`, `arc-shallow-arch`, `nl-cylinder-inflation` |
+| | tet10 | elastica | **new**, see below |
+| **Vibration** | hex20 | cantilever that swings after a sudden load (*slow*) | test `a_cantilever_swings_about_its_static_deflection_at_its_first_frequency` |
+| | hex8 | mass on a bar in random vibration, against Miles | test `solid_bar_tip_mass_psd_stress_matches_miles` |
+| | beam3 | **NAFEMS Test 5T**, sudden load. **Test 5H**, steady vibration, in PR 1951 | run `nafems-test-5t` |
+| | shells | **NAFEMS Test 13H**, steady vibration, and a plate under sudden pressure | PR 1951 |
+| **Fatigue** | hex8 | bar with one stress, five kinds of loading | run `fatigue-sn-uniaxial` |
+| | shells | bent strip, both faces | PR 2105 |
+
+## Four empty cells filled on 31 December
+
+Buckling, uneven heating, large bending and yielding in bending had no check with tet10, the element most real parts get. The tests are on the fork branch [`claude/solid-coverage`](https://github.com/Wookie1974/fieldcraft/tree/claude/solid-coverage) (`crates/solver/tests/solid_coverage.rs`) and take 4 seconds.
+
+| Check | Exact or published | tet10 | hex20 | hex8 with IM |
+|---|---|---|---|---|
+| Euler's column 1 × 1 × 20, with shear | 1 | 0.998 | 0.998 | 1.000 |
+| Bryan's plate, thickness 1/100 of the side | 1 | 1.004 | 1.000 | 1.004 |
+| NAFEMS LE11, 4 elements through the wall | −105 MPa | −101.5 | −102.9 | −102.1 |
+| Elastica, end moved by 81 % of the length | 0.8106 | 0.8138 | 0.8138 | run on develop |
+| Plastic hinge of a cantilever: force over M_p / L. A solid settles at 1.031 | 1.031 | 1.040 | run on develop | 1.039 |
+
+- **LE11** sits at a corner where the stress settles slowly. With the same elements through the wall the plane model on develop gives −102.9 too, and −105.7 in the limit. So all three elements are on their way to the right value.
+- **The elastica** ignores that the beam also stretches and shears; that explains the 0.4 %.
+- **They found an error on the way:** the same plate with hex8 as it starts buckles at 2.8 times the real load, and nothing said so. It is case 58 of the [silent errors](silent.md), and PR 2202 now warns.
+
+## The gaps that matter most now
+
+1. **Vibration with tet10:** shaking and random vibration of a solid part. Its frequencies are proven, and the response is built from them, so the risk is small.
+2. **Fatigue at a notch with solids.** The life formula is proven; the stress that goes into it is that of the static step, so take its mesh advice.
+3. **Shells that yield, move far or touch** cannot be solved in a static step at all.
+4. **Beams in buckling** are refused. Draw the frame in shells.
