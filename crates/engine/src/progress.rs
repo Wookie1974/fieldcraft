@@ -179,8 +179,8 @@ impl Session {
 }
 
 impl Session {
-    /// Why the mesh no longer matches what steers it: seeds, partitions or the datums they cut
-    /// by changed after the last mesher ran (the journal says what ran when). `None` when it
+    /// Why the mesh no longer matches what steers it: the design, seeds, partitions or the datums they
+    /// cut by changed after the last mesher ran (the journal says what ran when). `None` when it
     /// matches, or no mesher made it.
     pub fn mesh_outdated(&self) -> Option<String> {
         let mesher = self.last_mesher_index()?;
@@ -188,6 +188,8 @@ impl Session {
         let mut changed = Vec::new();
         for (c, _) in self.journal.get(mesher + 1..).unwrap_or_default() {
             let what = match c.as_str() {
+                // Journaled only when what it opened is not what was open.
+                "geometry.open" => "The design",
                 "mesh.seed.edge" | "mesh.seed.face" | "mesh.seed.clear" => "Seeds",
                 "mesh.size.global" | "mesh.size.global.clear" => "The global size",
                 "mesh.size.set" | "mesh.size.clear" => "Local sizes",
@@ -207,6 +209,21 @@ impl Session {
             [first @ .., last] => format!("{} and {}", first.join(", "), last.to_lowercase()),
         };
         Some(format!("{what} changed since this mesh was made — {place} to remesh"))
+    }
+
+    /// What a solve has to say about the mesh and the open design: the mesh is of an earlier version of
+    /// it, or meshes bodies it no longer has ([`crate::cmd::replace::gone`]).
+    pub(crate) fn mesh_off_design(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(mesher) = self.last_mesher_index()
+            && self.journal.get(mesher + 1..).unwrap_or_default().iter().any(|(c, _)| c == "geometry.open")
+        {
+            out.push("the design changed since this mesh was made, so what was solved has its old shape: mesh it again".to_string());
+        }
+        out.extend(crate::cmd::replace::gone(self).into_iter().map(|(body, n)| {
+            format!("{n} elements mesh body `{body}`, which the open design no longer has, and are solved with the rest: mesh.clear removes them")
+        }));
+        out
     }
 
     /// The last mesher run, as its journal entry with every bare number given the unit the
@@ -392,5 +409,84 @@ mod tests {
         let v = s.execute("model.check", &json!({})).unwrap();
         assert_eq!(v["progress"]["next"]["command"], "geometry.open");
         assert_eq!(v["progress"]["stages"].as_array().map(Vec::len), Some(Stage::ALL.len()));
+    }
+
+    /// A CAD file changed and opened again: the mesh stays, and a solve on it is of the old shape. The check
+    /// and every solve say so until the mesh is made again, also after the model was saved and opened
+    /// meanwhile; a body that is gone is named until its mesh is. Opening the same file unchanged, and a
+    /// block of its own beside the design, are nothing to say.
+    #[test]
+    fn a_mesh_of_an_earlier_design_is_said_until_it_is_made_again() {
+        let design = |length: f64, second: bool| {
+            let mut commands = vec![
+                json!({"command": "solid.box", "params": {"body_name": "Plate", "corner": [0, 0, 0], "length": length, "width": 20, "height": 10}}),
+            ];
+            if second {
+                commands.push(json!({"command": "solid.box", "params": {"body_name": "Block", "corner": [200, 0, 0], "length": 20, "width": 20, "height": 10, "operation": "new_body"}}));
+            }
+            fieldcraft_geometry::script_design(&json!({"commands": commands}).to_string()).unwrap()
+        };
+        let (dir, path) = crate::tests::design_file(&design(50.0, true));
+        let mut s = Session::default();
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let open = |s: &mut Session| s.execute("geometry.open", &json!({"path": path})).unwrap();
+        let mesh = |s: &mut Session, body: &str| s.execute("mesh.tet.generate", &json!({"body": body, "size": 10})).unwrap();
+        open(&mut s);
+        mesh(&mut s, "Plate");
+        mesh(&mut s, "Block");
+        s.run_script(&json!([
+            {"command": "mesh.block", "params": {"body": "Own", "kind": "hex8", "corners": [[0, 0, 100], [10, 0, 100], [10, 10, 100], [0, 10, 100], [0, 0, 110], [10, 0, 110], [10, 10, 110], [0, 10, 110]], "divisions": [1, 1, 1]}},
+            {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "Plate"}, {"body": "Block"}, {"body": "Own"}]}},
+            {"command": "model.material.create", "params": {"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}, "density": 7.85e-9}},
+            {"command": "model.section.create", "params": {"name": "s", "set": "all", "material": "Steel", "kind": {"type": "solid"}}},
+            {"command": "model.spring.create", "params": {"name": "bed", "type": "spring", "stiffness": 1000, "first": {"set": "all"}, "direction": {"dof": 3}}},
+            {"command": "model.boundary_condition.create", "params": {"name": "fix", "type": "displacement", "target": {"set": "all"}, "values": [0, 0, null, null, null, null]}},
+            {"command": "model.load.create", "params": {"name": "g", "type": "gravity", "acceleration": [0, 0, -9810]}},
+            {"command": "model.step.create", "params": {"name": "S", "procedure": {"type": "static"}, "boundary_conditions": ["fix"], "loads": ["g"]}},
+        ]))
+        .unwrap();
+        // Whether the solve and the check say that the mesh is old, and that a body is gone.
+        let said = |s: &mut Session| {
+            let solve = s.execute("solve.static", &json!({"step": "S"})).unwrap()["warnings"].to_string();
+            let check = s.execute("model.check", &json!({})).unwrap()["diagnostics"].to_string();
+            let old = (solve.contains("has its old shape"), check.contains("The design changed since this mesh was made"));
+            let gone = (solve.contains("mesh body `Block`"), check.contains("body `Block`"));
+            assert!(!solve.contains("`Own`") && !check.contains("`Own`"), "{solve} {check}");
+            assert!(old.0 == old.1 && gone.0 == gone.1, "{solve} {check}");
+            (old.0, gone.0)
+        };
+        assert_eq!(said(&mut s), (false, false));
+        open(&mut s);
+        assert_eq!(said(&mut s), (false, false), "the same file, unchanged");
+        // Longer: said until the mesh is made again; undoing the opening takes it back.
+        std::fs::write(&path, design(60.0, true)).unwrap();
+        open(&mut s);
+        assert_eq!(said(&mut s), (true, false));
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!(said(&mut s), (false, false));
+        s.execute("edit.redo", &json!({})).unwrap();
+        assert_eq!(said(&mut s), (true, false));
+        mesh(&mut s, "Plate");
+        assert_eq!(said(&mut s), (false, false));
+        // Changed while the model was closed.
+        let file = dir.path().join("m.fc");
+        s.execute("file.save", &json!({"path": file})).unwrap();
+        std::fs::write(&path, design(70.0, true)).unwrap();
+        let mut t = Session::default();
+        t.execute("file.open", &json!({"path": file})).unwrap();
+        assert_eq!(said(&mut t), (true, false));
+        t.execute("file.save", &json!({"path": file})).unwrap();
+        let mut u = Session::default();
+        u.execute("file.open", &json!({"path": file})).unwrap();
+        assert_eq!(said(&mut u), (true, false), "saved and opened once more");
+        // Without the block: its mesh is named also after the plate is meshed again, until it is removed.
+        std::fs::write(&path, design(70.0, false)).unwrap();
+        open(&mut u);
+        assert_eq!(said(&mut u), (true, true));
+        mesh(&mut u, "Plate");
+        assert_eq!(said(&mut u), (false, true));
+        u.execute("model.set.edit", &json!({"name": "all", "geometry": [{"body": "Plate"}, {"body": "Own"}]})).unwrap();
+        u.execute("mesh.clear", &json!({"bodies": ["Block"]})).unwrap();
+        assert_eq!(said(&mut u), (false, false));
     }
 }
