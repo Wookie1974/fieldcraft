@@ -57,6 +57,7 @@ pub struct Design {
 #[derive(Debug)]
 pub(crate) struct FitApplied {
     fits: Vec<fieldcraft_model::BodyFit>,
+    joins: Vec<fieldcraft_model::BodyJoin>,
     removed: Vec<String>,
     source: std::sync::Arc<Vec<Shape>>,
     opened: std::sync::Arc<Vec<Shape>>,
@@ -511,7 +512,8 @@ impl Design {
     pub fn unfitted(&self) -> Design {
         // The fits' own errors go with them: [`Design::fitted`] lists them again for the fits it
         // is given.
-        let errors: Vec<FeatureError> = self.errors.iter().filter(|e| !e.feature.starts_with("fit ")).cloned().collect();
+        let errors: Vec<FeatureError> =
+            self.errors.iter().filter(|e| !e.feature.starts_with("fit ") && !e.feature.starts_with("join ")).cloned().collect();
         match &self.fit {
             Some(a) => Design {
                 source: std::sync::Arc::clone(&a.source),
@@ -531,17 +533,22 @@ impl Design {
     /// source's. A fit that cannot be applied is listed in [`Design::errors`] (`fit <name>`), and
     /// the others still apply. The same fits again on the same design are not built twice.
     /// Then the bodies `removed` (taken out of the model) are left out of the source.
-    pub fn fitted(&self, fits: &[fieldcraft_model::BodyFit], removed: &[String]) -> Result<Design> {
+    pub fn fitted(&self, fits: &[fieldcraft_model::BodyFit], joins: &[fieldcraft_model::BodyJoin], removed: &[String]) -> Result<Design> {
         let base = self.unfitted();
-        if fits.is_empty() && removed.is_empty() {
+        if fits.is_empty() && joins.is_empty() && removed.is_empty() {
             return Ok(base);
         }
-        if self.fit.as_deref().is_some_and(|a| a.fits == fits && a.removed == removed && std::sync::Arc::ptr_eq(&a.source, &base.source)) {
+        if self
+            .fit
+            .as_deref()
+            .is_some_and(|a| a.fits == fits && a.joins == joins && a.removed == removed && std::sync::Arc::ptr_eq(&a.source, &base.source))
+        {
             return Ok(self.clone());
         }
         let mut out = base.clone();
         out.fit = Some(std::sync::Arc::new(FitApplied {
             fits: fits.to_vec(),
+            joins: joins.to_vec(),
             removed: removed.to_vec(),
             source: std::sync::Arc::clone(&base.source),
             opened: std::sync::Arc::clone(&base.opened),
@@ -593,11 +600,98 @@ impl Design {
                 Err(e) => out.errors.push(FeatureError { feature: format!("fit {}", f.name), message: e.to_string(), bodies: vec![f.body.clone()] }),
             }
         }
+        // Then the joins (fork prototype, round 45), on the same timeline: parts welded or cast into
+        // one piece made one body. Bodies that do not touch would make one body of loose pieces,
+        // which a mesh cannot hold together: refused.
+        for j in joins {
+            let feature = format!("join {}", j.name);
+            if let Some(gone) = std::iter::once(&j.into).chain(&j.bodies).find(|b| removed.contains(b)) {
+                out.errors.push(FeatureError {
+                    feature,
+                    message: format!("`{gone}` is taken out of the model, so the join is not applied"),
+                    bodies: vec![j.into.clone()],
+                });
+                continue;
+            }
+            let shells = |d: &Design, b: &str| d.source_body(b).map(|x| x.shells()).transpose();
+            let apart: usize = {
+                let mut n = shells(&current, &j.into)?.unwrap_or(0);
+                for b in &j.bodies {
+                    n += shells(&current, b)?.unwrap_or(0);
+                }
+                n
+            };
+            let mut trial = doc.clone();
+            let built = match current.add_join(&mut trial, &j.into, &j.bodies) {
+                Ok(Ok(())) => current.rebuilt_keeping(&trial, &j.into),
+                Ok(Err(why)) => Ok(Err(why)),
+                Err(e) => Err(e),
+            };
+            let built = match built {
+                Ok(Ok(d)) if shells(&d, &j.into)?.unwrap_or(0) >= apart => Ok(Err(format!(
+                    "{} do not all touch `{}`: joined they would be one body of loose pieces; close the gap first (Fit Bodies)",
+                    j.bodies.iter().map(|b| format!("`{b}`")).collect::<Vec<_>>().join(", "),
+                    j.into
+                ))),
+                other => other,
+            };
+            match built {
+                Ok(Ok(d)) => {
+                    doc = trial;
+                    source.retain(|b| !j.bodies.contains(&b.name));
+                    for b in source.iter_mut().filter(|b| b.name == j.into) {
+                        if let Some(shape) = d.source_body(&j.into) {
+                            *b = shape.clone();
+                        }
+                    }
+                    let now = std::sync::Arc::new(source.clone());
+                    current = Design { source: std::sync::Arc::clone(&now), opened: now, fit: None, ..base.clone() };
+                }
+                Ok(Err(message)) => out.errors.push(FeatureError { feature, message, bodies: vec![j.into.clone()] }),
+                Err(e @ crate::Error::Model(_)) => return Err(e),
+                Err(e) => out.errors.push(FeatureError { feature, message: e.to_string(), bodies: vec![j.into.clone()] }),
+            }
+        }
         source.retain(|b| !removed.contains(&b.name));
         out.bodies = source.clone();
         out.source = std::sync::Arc::new(source);
         out.opened = std::sync::Arc::clone(&out.source);
         Ok(out)
+    }
+
+    /// Fork prototype (round 45, joining welded parts): `tools` united into `target` (SolidCraft's
+    /// Combine, join, the tools consumed), added to `doc`: parts meant to be one piece made one
+    /// body, so a mesh shares nodes through the joint.
+    fn add_join(&self, doc: &mut solidcraft_doc::Document, target: &str, tools: &[String]) -> Result<std::result::Result<(), String>> {
+        for t in tools.iter().map(String::as_str).chain([target]) {
+            if self.source_body(t).is_none() {
+                return Err(crate::Error::Invalid(format!("no body `{t}`")));
+            }
+        }
+        let kind = solidcraft_doc::FeatureKind::Combine {
+            target: solidcraft_doc::BodyName::from(target.to_string()),
+            tools: tools.iter().map(|t| solidcraft_doc::BodyName::from(t.clone())).collect(),
+            tool_features: Vec::new(),
+            operation: solidcraft_doc::Operation::Join,
+            keep_tools: false,
+            offset: None,
+            offset_edges: Default::default(),
+            offset_faces: Vec::new(),
+            offset_radius: None,
+            placement: Vec::new(),
+        };
+        Ok(doc.add_feature(kind, Some("Join")).map(|_| ()).map_err(|e| e.to_string()))
+    }
+
+    /// Fork prototype (round 45): this design with `tools` joined into `target` on its own
+    /// timeline, or why it cannot be (the rebuild fails or loses `target`).
+    pub fn with_bodies_joined(&self, target: &str, tools: &[String]) -> Result<std::result::Result<Design, String>> {
+        let history = self.history.as_deref().ok_or_else(|| crate::Error::Invalid("the design has no feature timeline".into()))?;
+        let mut doc = history.doc.clone();
+        match self.add_join(&mut doc, target, tools)? {
+            Ok(()) => self.rebuilt_keeping(&doc, target),
+            Err(why) => Ok(Err(why)),
+        }
     }
 
     /// The design `doc` builds, as long as it builds as before (no new error) and keeps `body`.
