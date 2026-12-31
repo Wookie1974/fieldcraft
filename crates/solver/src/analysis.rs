@@ -16,6 +16,9 @@
 //! The lowest natural mode φ that is not rigid bounds its own frequency the same way: by Rayleigh's
 //! principle (Bathe, §2.6) the additional freedom gives at most ω² (U − R) / U, U and R now those
 //! of φ, as the rigid motions take part in neither.
+//!
+//! So does the lowest buckling shape φ its load factor λ = φᵀ K φ / φᵀ (−K_σ) φ (Bathe, §6.8.2), the
+//! least such quotient: at the same preload stress the additional freedom gives at most λ (U − R) / U.
 
 use fieldcraft_fem::ElementType;
 use fieldcraft_fem::beam::BeamForces;
@@ -530,6 +533,23 @@ fn parasitic_frequency(mesh: &Mesh, mode: usize, omega2: f64, phi: &[f64]) -> Re
     }
     Ok(Some(parasitic_warning(&format!(
         "the frequency of mode {mode} is at least {:.0} % higher than with incompatible modes on the same mesh, and those of other modes that bend are too high as well",
+        100.0 * extra
+    ))))
+}
+
+/// The same warning of a buckling step, from its lowest load factor's shape `phi`: `reduced` holds it on
+/// the free unknowns, whose stiffness is `k`.
+pub(crate) fn parasitic_buckling(mesh: &Mesh, k: &Csr, reduced: &[f64], phi: &[f64]) -> Result<Option<String>> {
+    let mut kp = vec![0.0; reduced.len()];
+    k.mul(reduced, &mut kp);
+    let energy: f64 = reduced.iter().zip(&kp).map(|(a, b)| a * b).sum();
+    let released = released_energy(mesh, phi)?;
+    let extra = released / (energy - released);
+    if !(energy > 0.0 && released < energy && extra > TOO_STIFF) {
+        return Ok(None);
+    }
+    Ok(Some(parasitic_warning(&format!(
+        "the lowest buckling load factor is at least {:.0} % higher than with incompatible modes on the same mesh, which is not on the safe side",
         100.0 * extra
     ))))
 }
