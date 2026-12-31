@@ -344,6 +344,7 @@ fn a_new_set_takes_the_picks_and_a_support_form_chooses_what_picks_catch() {
     click_target(&mut app, &ctx, "dialog:ok");
     assert!(app.session.model.set("Beam").is_some(), "the set is made");
     assert!(app.pick.selection.is_empty(), "its picks went into it");
+    assert!(app.status.as_ref().is_some_and(|s| s.text.contains("Beam")), "the status names the set: {:?}", app.status.as_ref().map(|s| &s.text));
     app.start("model.boundary_condition.create").unwrap();
     click_target(&mut app, &ctx, "form:pick:edges");
     assert_eq!(app.pick.filter, Filter::Edges);

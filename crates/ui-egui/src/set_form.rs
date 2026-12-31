@@ -687,8 +687,10 @@ pub(crate) fn show(app: &mut ModelApp, ui: &mut egui::Ui, t: &Tokens, bounds: Re
         app.submit_dialog();
         // The picks are the new set's now: the next form starts with none, so a section or a
         // support opened next does not show them beside the set it is given.
+        // Quietly: the status keeps saying the set was added.
         if creating && app.dialog.is_none() {
-            app.clear_selection();
+            app.pick.selection.clear();
+            app.pick.generation = app.pick.generation.wrapping_add(1);
         }
     }
     shown.map(|r| r.response.rect)
