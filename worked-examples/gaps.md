@@ -65,8 +65,12 @@ What slowed a user down or could mislead, the most important first:
 | 13 | Each overlap or gap needs its own Fit; the rack had six | fork prototype: Fit Bodies `all` fits every pair the check shows in one step (2.3 s for the rack) |
 | 14 | Overlapping beams (one into the next over a column) are found as overlaps, but nothing says whether they are meant to be one welded part; Fit cuts one of them | no issue: a "join into one body" choice would fit better than a cut |
 | 15 | Auto Hex and the solve take 20 s and 14 s on the rack (282,000 unknowns), three to seven times longer while a build runs beside them on the same machine | server load, not FieldCraft |
-| 16 | A tie between a fitted beam and a column leaves 11 nodes free, said only in the solve's warnings; the reactions still balance | no issue yet: the warning belongs in the model check, before the solve |
+| 16 | A tie between a fitted beam and a column leaves 11 nodes free, said only in the solve's warnings. Checked in round 42: on all three such ties of the rack the free nodes lie beyond the edge of the partner face (a beam overhanging a column top), so the results do not change; but the warning reads the same as for a real miss | no issue: the warning could say whether the free nodes lie over the partner face or past its edge |
 | 17 | Sets for supports and loads on 87 bodies are picked by hand: every foot's underside, every beam top | no issue: "all faces at this height" or "faces like this one" would save the clicks |
+| 18 | Picking a load by height finds one face when the others sit a fraction of a millimetre lower: on the rack the whole load went to the one beam 0.2 mm high, without a word | fork prototype (round 42): Select Similar Faces names faces just off the picked plane and takes them on request (row 17 too) |
+| 19 | A force on picked nodes is shared equally between them, which on quadratic elements is not the force on the face: a pulled plate bent and read 57 MPa instead of 93 on its top | PR 2279 now warns (silent-results case 59); pick the face instead |
+| 20 | A finer mesh of the whole rack (size 5.6 instead of 8) is refused by the tie memory limit (3.2 GB), and that message offers no way round; refining one member works with a Local Size, and a raised *Max factor entries* (row 2) | no issue: the message could suggest a local size on the members of interest |
+| 21 | Is the default size good enough? Round 42: within 0.4 % (plate with a hole), 3.5 % (L bracket) and 4.1 % (rack beam) of a settled mesh, away from sharp corners | nothing needed; the table is in prototypes.md on `claude/prototypes` |
 
 Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not offered yet.
 
