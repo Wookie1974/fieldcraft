@@ -67,6 +67,10 @@ impl Follow {
             Follow::Remesh
         } else if command == MERGE_CHECK && found("coincident") {
             Follow::MergeNodes
+        } else if command == CHECK_GEOMETRY && (found("sliver_face") || found("small_face")) {
+            // Check Geometry found faces too small for the mesh: Absorb takes them into their
+            // neighbours, from the check (its form offers From check).
+            Follow::Tool(ABSORB)
         } else if command == OPEN && v.pointer("/suggest/command").and_then(Value::as_str) == Some(MIDSURFACE) {
             // A thin-walled part just opened: Midsurface, as the reply suggests (the card says why).
             Follow::Tool(MIDSURFACE)
@@ -87,6 +91,9 @@ const MERGE_CHECK: &str = "mesh.check.duplicates";
 const MERGE: &str = "mesh.node.merge";
 /// A midsurface, and the surface mesh its surfaces are made for: the catalogue's quad entry.
 const MIDSURFACE: &str = "geometry.midsurface";
+/// Check Geometry, and Absorb, which takes the small faces it finds into their neighbours.
+const CHECK_GEOMETRY: &str = "geometry.check";
+const ABSORB: &str = "geometry.face.absorb";
 /// Opening a design, whose reply may suggest Midsurface for a thin-walled part.
 const OPEN: &str = "geometry.open";
 pub(crate) const QUAD_SURFACE: &str = "mesh.shell.quad";
@@ -536,6 +543,8 @@ mod tests {
         let cracked = json!({"counts": {"coincident": 20, "cracks": 36, "duplicate_elements": 0, "free_edges": 0}});
         assert_eq!(Follow::after(MERGE_CHECK, &cracked, false), Follow::Remesh, "cracks are remeshed, not merged");
         assert_eq!(Follow::after(MIDSURFACE, &json!({}), true), Follow::Tool(QUAD_SURFACE));
+        assert_eq!(Follow::after(CHECK_GEOMETRY, &json!({"counts": {"sliver_face": 8, "short_edge": 8}}), false), Follow::Tool(ABSORB));
+        assert_eq!(Follow::after(CHECK_GEOMETRY, &json!({"counts": {"sliver_face": 0, "small_face": 0}}), false), Follow::Nothing);
         let thin = json!({"suggest": {"command": MIDSURFACE, "body": "Part", "reason": "Part is mostly thin walls"}});
         assert_eq!(Follow::after(OPEN, &thin, true), Follow::Tool(MIDSURFACE));
         assert_eq!(Follow::after(OPEN, &json!({}), true), Follow::Stage, "a chunky part goes on to the next stage");

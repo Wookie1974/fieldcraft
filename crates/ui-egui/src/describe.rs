@@ -351,13 +351,15 @@ fn set_rows(model: &Model, name: &str, obj: &Map<String, Value>) -> Vec<(String,
         if !r.elements.is_empty() {
             parts.push(plural(r.elements.len(), "element"));
         }
+        // Short words, so the line fits the panel's value column: in the mesh, faces and edges are
+        // element faces and edges.
         if !r.faces.is_empty() {
-            parts.push(plural(r.faces.len(), "element face"));
+            parts.push(plural(r.faces.len(), "face"));
         }
         if !r.edges.is_empty() {
-            parts.push(plural(r.edges.len(), "element edge"));
+            parts.push(plural(r.edges.len(), "edge"));
         }
-        out.push(("In the mesh".into(), parts.join(", ")));
+        out.push(("In the mesh".into(), parts.join(" · ")));
     }
     out
 }
