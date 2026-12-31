@@ -584,3 +584,30 @@ fn report_framing() {
         }
     }
 }
+
+/// Round 52: where the Activity card lands under a long result panel, in live frames, at a
+/// desktop and a laptop size.
+#[test]
+#[ignore = "fork-only probe"]
+fn activity_card_place() {
+    let (Ok(dir), Ok(path)) = (std::env::var("FC_UX_DIR"), std::env::var("FC_STEP")) else { return };
+    for (w, h) in [(1500.0, 940.0), (1366.0, 768.0)] {
+        let mut app = ModelApp::new(Session::default());
+        let _ = run(&mut app, "import", "geometry.open", json!({"path": path}));
+        let _ = run(&mut app, "check", "geometry.check", json!({"size": 8}));
+        let ctx = egui::Context::default();
+        for _ in 0..8 {
+            let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))), ..Default::default() };
+            let mut out = ctx.run_ui(raw, |ui| {
+                app.logic(ui.ctx());
+                app.ui(ui);
+            });
+            out.textures_delta.clear();
+        }
+        let mut keys: Vec<_> = app.layout.iter().filter(|(k, _)| k.contains("study") || k.contains("context") || k.contains("panel")).map(|(k, r)| format!("{k}={:.0},{:.0}..{:.0},{:.0}", r.min.x, r.min.y, r.max.x, r.max.y)).collect();
+        keys.sort();
+        eprintln!("SIZE {w}x{h}: {}", keys.join(" | "));
+        let size = crate::capture::CaptureSize { width: w, height: h, scale: 1.0 };
+        let _ = crate::control::capture_to(&mut app, size, Some(&format!("{dir}/activity-{w}x{h}.png")));
+    }
+}
