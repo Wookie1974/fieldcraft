@@ -1624,6 +1624,11 @@ impl ModelApp {
             "geometry.defeature" => ("Defeature", Collection::Defeature),
             "model.reference_point.create" => ("RP", Collection::ReferencePoint),
             "mesh.size.set" => ("Size", Collection::SizeControl),
+            // The definitions a newcomer makes in order; an empty Name was a guess to fill in.
+            "model.section.create" => ("Section", Collection::Section),
+            "model.boundary_condition.create" => ("Support", Collection::BoundaryCondition),
+            "model.load.create" => ("Load", Collection::Load),
+            "model.step.create" => ("Step", Collection::Step),
             midsurface_form::COMMAND => ("Mid", Collection::Midsurface),
             _ => return None,
         };
@@ -5901,6 +5906,10 @@ mod tests {
             ("geometry.face.split", "Split-1"),
             ("model.reference_point.create", "RP-1"),
             ("geometry.midsurface", "Mid"),
+            ("model.section.create", "Section-1"),
+            ("model.boundary_condition.create", "Support-1"),
+            ("model.load.create", "Load-1"),
+            ("model.step.create", "Step-1"),
         ] {
             assert_eq!(app.default_name(id).as_deref(), Some(name), "{id}");
         }

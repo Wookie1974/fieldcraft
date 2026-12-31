@@ -220,7 +220,13 @@ fn hand() {
             let r = h.app.session.execute("file.save", &json!({"path": format!("{dir}/{n}")}));
             eprintln!("SAVE {r:?}");
         } else if s["layout"].is_number() {
-            let mut keys: Vec<_> = h.app.layout.iter().filter(|(k, _)| k.contains("study") || k.contains("context")).map(|(k, r)| format!("{k}={:.0},{:.0}..{:.0},{:.0}", r.min.x, r.min.y, r.max.x, r.max.y)).collect();
+            let mut keys: Vec<_> = h
+                .app
+                .layout
+                .iter()
+                .filter(|(k, _)| k.contains("study") || k.contains("context"))
+                .map(|(k, r)| format!("{k}={:.0},{:.0}..{:.0},{:.0}", r.min.x, r.min.y, r.max.x, r.max.y))
+                .collect();
             keys.sort();
             eprintln!("LAYOUT {}", keys.join(" | "));
         } else if s["read"].is_string() {

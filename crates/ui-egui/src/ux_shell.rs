@@ -604,7 +604,12 @@ fn activity_card_place() {
             });
             out.textures_delta.clear();
         }
-        let mut keys: Vec<_> = app.layout.iter().filter(|(k, _)| k.contains("study") || k.contains("context") || k.contains("panel")).map(|(k, r)| format!("{k}={:.0},{:.0}..{:.0},{:.0}", r.min.x, r.min.y, r.max.x, r.max.y)).collect();
+        let mut keys: Vec<_> = app
+            .layout
+            .iter()
+            .filter(|(k, _)| k.contains("study") || k.contains("context") || k.contains("panel"))
+            .map(|(k, r)| format!("{k}={:.0},{:.0}..{:.0},{:.0}", r.min.x, r.min.y, r.max.x, r.max.y))
+            .collect();
         keys.sort();
         eprintln!("SIZE {w}x{h}: {}", keys.join(" | "));
         let size = crate::capture::CaptureSize { width: w, height: h, scale: 1.0 };
