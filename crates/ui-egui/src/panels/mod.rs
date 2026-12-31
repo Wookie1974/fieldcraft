@@ -58,6 +58,9 @@ pub const DEFAULT_BROWSER_HEIGHT: f32 = 520.0;
 pub const DEFAULT_HISTORY_WIDTH: f32 = 640.0;
 pub const DEFAULT_STUDY_HEIGHT: f32 = 420.0;
 pub const DEFAULT_INSPECTOR_HEIGHT: f32 = 360.0;
+/// The room Study keeps below its header beside a tall card: its newest event, with the line and
+/// the next step's button.
+pub const STUDY_EVENT_ROOM: f32 = 132.0;
 /// The picked item's card takes the larger share while it is shown above Study; Study alone is as
 /// tall as its content.
 pub const RIGHT_INSPECTOR_WEIGHT: f32 = 0.6;
@@ -165,7 +168,9 @@ pub(crate) fn build_registry() -> PanelResult<PanelRegistry> {
         icon: "model.activity".into(),
         allowed_zones: side_zones,
         default_zone: Zone::Right,
-        min_size: Size { width: MIN_PANEL_SIZE, height: header_height() },
+        // Never squeezed below its newest event (title, line and next step): a long reply in the
+        // picked item's card above scrolls instead of pushing Study down to its header.
+        min_size: Size { width: MIN_PANEL_SIZE, height: header_height() + STUDY_EVENT_ROOM },
         default_size: Size { width: crate::study::WIDTH, height: DEFAULT_STUDY_HEIGHT },
         max_size: Size { width: MAX_LOGICAL, height: MAX_LOGICAL },
         edge_rule: EdgeRule::None,
