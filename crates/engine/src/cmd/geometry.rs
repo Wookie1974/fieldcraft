@@ -120,6 +120,12 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
         Err(e) => return Err(e),
     };
     let source = SourceFile::of(super::file::absolute(path), &bytes)?;
+    // A file without names for its faces is kept with the model, so that a changed one can be compared with
+    // what was set up, also after the model was closed and whatever became of the file.
+    if fieldcraft_geometry::is_exchange_file(path) {
+        s.embedded.insert(source.sha256().to_string(), Arc::new(bytes.clone()));
+        s.pack_geometry = true;
+    }
     let (opened, import_notes) = open_geometry(path, &bytes)?;
     let changed = !new_model && s.sources.design.as_ref().is_some_and(|d| d.sha256() != source.sha256());
     // The model's partitions cut the design again (a new model has none), and its names are

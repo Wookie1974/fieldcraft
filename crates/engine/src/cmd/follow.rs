@@ -14,7 +14,8 @@
 //! [`BEFORE_THE_CHANGE`](fieldcraft_model::geometry::BEFORE_THE_CHANGE), which no design has. The old mesh keeps it, a new mesh does not, so the check refuses to solve a new
 //! mesh until it is settled. `geometry.follow` lists what waits and settles it.
 //!
-//! The comparison needs both designs, so it is made while the old one is open.
+//! The comparison needs both designs. The old one is open, or in the model file: a model on a STEP or IGES file
+//! is saved with a copy of it (`file.save` with `geometry` "embed", its default then).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1077,6 +1078,49 @@ mod tests {
                 assert_eq!(got, want, "{name}: {what} {at:?}");
             }
         }
+    }
+
+    /// The file changes while the model is closed: the copy the model was saved with is what the new one is compared to.
+    #[test]
+    fn a_setup_follows_a_file_changed_while_the_model_was_closed() {
+        let dir = crate::tests::TempDir::new();
+        let step = dir.path().join("part.step");
+        let write = |design: Vec<u8>| {
+            let (_d, path) = crate::tests::design_file(&design);
+            let mut s = Session::default();
+            s.execute("geometry.open", &json!({"path": path})).unwrap();
+            let _ = std::fs::remove_file(&step);
+            s.execute("geometry.export.step", &json!({"path": step})).unwrap();
+        };
+        let of = |s: &Session, set: &str| s.model.sets()[set].geometry.clone();
+        let on = |s: &Session, what: &str, p: [f64; 3]| -> Vec<GeometryRef> {
+            let shape = &s.design.as_deref().unwrap().bodies[0];
+            let side = Side::new(shape).unwrap();
+            face(&side, what, p).iter().map(|&f| GeometryRef::face("Part", &shape.faces()[f as usize].name).unwrap()).collect()
+        };
+        write(bracket(100.0, BOLTS, 50.0, false, &[]));
+        let mut s = Session::default();
+        s.execute("geometry.open", &json!({"path": step})).unwrap();
+        for (name, at) in [("top", ("plane", [0.0, 0.0, 10.0])), ("end", ("plane", [100.0, 0.0, 0.0])), ("pin", ("round", [5.0, 30.0, 50.0]))] {
+            let geometry = on(&s, at.0, at.1);
+            s.execute("model.set.create", &json!({"name": name, "geometry": geometry})).unwrap();
+        }
+        let file = dir.path().join("m.fc");
+        s.execute("file.save", &json!({"path": file})).unwrap();
+        write(bracket(120.0, BOLTS, 50.0, false, &[block([40.0, 25.0, 0.0], [10.0, 10.0, 10.0], "cut")]));
+        let mut t = Session::default();
+        t.execute("file.open", &json!({"path": file})).unwrap();
+        assert!(t.is_dirty(), "the names moved");
+        assert_eq!(of(&t, "top"), on(&t, "plane", [0.0, 0.0, 10.0]));
+        assert_eq!(of(&t, "pin"), on(&t, "round", [5.0, 30.0, 50.0]));
+        assert!(of(&t, "end").iter().all(waits));
+        assert_eq!(t.execute("geometry.follow", &json!({"accept": "likely"})).unwrap()["waiting"], json!([]));
+        assert_eq!(of(&t, "end"), on(&t, "plane", [120.0, 0.0, 0.0]));
+        // Saved again it is of the new file, and opens without a word.
+        t.execute("file.save", &json!({"path": file})).unwrap();
+        let mut u = Session::default();
+        u.execute("file.open", &json!({"path": file})).unwrap();
+        assert!(!u.is_dirty() && of(&u, "end") == of(&t, "end"));
     }
 
     fn design(commands: Vec<Value>) -> Design {
