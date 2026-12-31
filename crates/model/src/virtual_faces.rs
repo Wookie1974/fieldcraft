@@ -460,13 +460,14 @@ impl Model {
         check_name("join", &name)?;
         let invalid = |m: String| context("join", &name, Error::Invalid(m));
         let named = |s: &str| !s.trim().is_empty() && s.len() <= MAX_GEOMETRY_NAME_LEN;
+        let mut seen = std::collections::BTreeSet::new();
         if !named(&join.into)
             || join.bodies.is_empty()
             || join.bodies.len() > MAX_FIT_FACES
-            || !join.bodies.iter().all(|b| named(b) && b != &join.into)
+            || !join.bodies.iter().all(|b| named(b) && b != &join.into && seen.insert(b.as_str()))
         {
             return Err(invalid(format!(
-                "a body to join into and 1 to {MAX_FIT_FACES} other bodies, each named in 1 to {MAX_GEOMETRY_NAME_LEN} bytes"
+                "a body to join into and 1 to {MAX_FIT_FACES} other bodies, each once and named in 1 to {MAX_GEOMETRY_NAME_LEN} bytes"
             )));
         }
         match self.joins.iter().position(|j| j.name == name) {
