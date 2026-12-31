@@ -1282,6 +1282,10 @@ impl Model {
         // The faces with every node picked, but for those between two elements.
         let mut faces: BTreeMap<Vec<u32>, Option<crate::ElementFace>> = BTreeMap::new();
         for (label, e) in self.elements.iter().filter(|(_, e)| e.kind.dimension() == 3 && e.nodes.iter().filter(|n| picked(n)).count() > 2) {
+            // Whole elements are a part of the volume, not its skin.
+            if e.nodes.iter().all(picked) {
+                return None;
+            }
             for (k, corners) in e.kind.faces().iter().enumerate() {
                 let nodes: Option<Vec<u32>> = corners.iter().map(|i| e.nodes.get(*i).copied().filter(|n| picked(n))).collect();
                 let (Some(mut nodes), Ok(face)) = (nodes, u8::try_from(k + 1)) else { continue };

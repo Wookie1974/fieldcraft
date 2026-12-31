@@ -1482,6 +1482,17 @@ fn a_total_force_on_nodes_that_acts_off_the_faces_centre_is_said() {
     assert!(one.len() == 1 && one[0].contains("by the 6 nodes of set `end`") && one[0].contains("acts 1333.33 mm off"), "{one:?}");
     assert_eq!(said(&uneven, pull, true), Vec::<String>::new());
     assert_eq!(said(&uneven, [0.0, 0.0, 100.0], false), Vec::<String>::new());
+    // A piece of the volume, whose faces are no place to put it.
+    let mut m = Model::default();
+    for (i, [x, y, z]) in (0..12).map(|i| (i, [[0.0, 1.0, 1.0, 0.0][i % 4], [0.0, 0.0, 1.0, 1.0][i % 4], [0.0, 1.0, 9.0][i / 4]])) {
+        m.set_node(i as u32 + 1, [x, y, z]).unwrap();
+    }
+    for k in 0..2 {
+        m.set_element(k + 1, ElementKind::Hex8, (1..=8).map(|n| 4 * k + n).collect()).unwrap();
+    }
+    m.add_set("core", Set { nodes: (1..=12).collect(), ..Set::default() }).unwrap();
+    m.add_load("push", Load::Force { target: Target::Set("core".into()), vector: pull, distribution: Distribution::Total }).unwrap();
+    assert!(m.check().iter().all(|d| !d.message.contains("off the faces' centre")));
 }
 
 /// A total force on a picked edge is spread by its length, so it acts at the edge's middle whatever the
