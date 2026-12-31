@@ -30,7 +30,7 @@ line tool: `FC=target/ci/fieldcraft-cli python3 checks.py`, or `python3 checks.p
 | Buckling | hex20, tet10, shells | **hex8 as it starts: a thin plate buckles at 2.8 times its real load.** tet4: 1.6 times. Beams are refused |
 | Stress from heating | hex20, tet10, plane and axisymmetric sections | shells and beams: they do not strain with temperature yet |
 | Yielding | hex20, tet10 | shells and beams: not possible yet |
-| Vibration after a shock or under shaking | hex20, tet10, shells, beams; hex8 with *Incompatible modes* | tet4, wedge6, hex8 as it starts |
+| Vibration after a shock or under shaking | hex20, tet10, shells, beams; hex8 with *Incompatible modes* | tet4, wedge6, hex8 as it starts; **the stress shown by an *implicit dynamic* step** ([far too low](silent.md) where something bends) |
 | A load that arrives as typed ([table](loads.md)) | a face, a reference point, *Remote load* | a total force on an edge or on picked nodes, anything *per node* |
 | A result that reads as solved ([table](readouts.md)) | legend, *Probe*, paths, tables, exports | the largest stress of shells, and where two materials or thicknesses meet |
 | Fatigue life | the formula is checked; the stress is that of the static step | a sharp corner, a weld |

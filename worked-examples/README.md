@@ -21,7 +21,7 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [Does the result still belong to the model?](trust/changes.md) What happens to results, supports and loads when something is changed, a CAD file is opened again, or the model is saved and undone.
 
-[Where FieldCraft is wrong and does not say so](trust/silent.md): 64 known cases on one page, the most likely first, with the size of the error, what to do today and the pull request that fixes it.
+[Where FieldCraft is wrong and does not say so](trust/silent.md): 65 known cases on one page, the most likely first, with the size of the error, what to do today and the pull request that fixes it.
 
 ## From imported CAD to a good mesh
 
@@ -34,7 +34,7 @@ and the mesh quality. With the parts and numbers from our meshing rounds.
 [FieldCraft in two days](course/README.md): eight sessions for engineers who are new to the program. What each teaches, one exercise, the number that must come out, and one result that looks finished and is wrong.
 It uses the examples on this page, and marks what works only with our open pull requests.
 
-## Twelve whole jobs
+## Fourteen whole jobs
 
 [Welded lifting bracket](job-bracket/README.md): one job as a client would get it. Three load cases, strength, deflection
 and fatigue to the Eurocodes, a hand calculation beside every number, and what FieldCraft could not do. The strength is
@@ -59,6 +59,10 @@ and a thicker tube makes that worse. With a list of the nine things that had to 
 
 [Lifting lug on a shackle pin](job-lug/README.md): contact and yielding, first against a measured pin joint with strain gauges. The lug is strong enough, and still the hole has to be drilled
 smaller. On develop a pin pushed by a force does not solve; with our open pull requests it does.
+
+[Hub shrunk on a motor shaft](job-hub/README.md): press fit and torque until it slips, against the exact solution and a measured fit. The fit on the drawing is too loose. And why the pressure at the hub's end is not a result.
+
+[Shelf under a shock](job-shock/README.md): a half-sine pulse, against the exact mass on a spring. The shock does 1.7 times what the still load does, so the thin shelf yields. The stress picture of the dynamic step is far too low.
 
 [Open steel tank, full of water and empty in the wind](job-tank/README.md): thin shells and buckling. The stress is tiny, and the wall still buckles without a ring at the top. The foot pulls 15 times
 harder than the usual simple calculation says, exactly as shell theory has it.

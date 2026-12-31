@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 430" font-family="Helvetica,Arial,sans-serif" font-size="13"><rect width="100%" height="100%" fill="#fff"/><text x="64" y="26" font-size="15" font-weight="600" fill="#1c2733">Slip in a measured shrink fit that is pulled apart, friction 0.2</text>
+<path d="M64.0 374.0H740.0" stroke="#e3e7eb"/><text x="56" y="378.0" text-anchor="end" fill="#5a6673">0</text>
+<path d="M64.0 319.3H740.0" stroke="#e3e7eb"/><text x="56" y="323.3" text-anchor="end" fill="#5a6673">5</text>
+<path d="M64.0 264.7H740.0" stroke="#e3e7eb"/><text x="56" y="268.7" text-anchor="end" fill="#5a6673">10</text>
+<path d="M64.0 210.0H740.0" stroke="#e3e7eb"/><text x="56" y="214.0" text-anchor="end" fill="#5a6673">15</text>
+<path d="M64.0 155.3H740.0" stroke="#e3e7eb"/><text x="56" y="159.3" text-anchor="end" fill="#5a6673">20</text>
+<path d="M64.0 100.7H740.0" stroke="#e3e7eb"/><text x="56" y="104.7" text-anchor="end" fill="#5a6673">25</text>
+<path d="M64.0 46.0H740.0" stroke="#e3e7eb"/><text x="56" y="50.0" text-anchor="end" fill="#5a6673">30</text>
+<text x="64.0" y="394" text-anchor="middle" fill="#5a6673">0</text>
+<text x="176.7" y="394" text-anchor="middle" fill="#5a6673">20</text>
+<text x="289.3" y="394" text-anchor="middle" fill="#5a6673">40</text>
+<text x="402.0" y="394" text-anchor="middle" fill="#5a6673">60</text>
+<text x="514.7" y="394" text-anchor="middle" fill="#5a6673">80</text>
+<text x="627.3" y="394" text-anchor="middle" fill="#5a6673">100</text>
+<text x="740.0" y="394" text-anchor="middle" fill="#5a6673">120</text>
+<path d="M64 374.0H740" stroke="#8a95a1"/><text x="402.0" y="416" text-anchor="middle" fill="#1c2733">pull, kN</text><text transform="translate(18 210.0) rotate(-90)" text-anchor="middle" fill="#1c2733">slip, thousandths of a mm</text>
+<polyline fill="none" stroke="#17507f" stroke-width="2.2" points="64.0,374.0 120.3,371.6 176.7,362.8 233.0,350.2 289.3,334.0 345.7,314.5 402.0,291.6 458.3,265.4 514.7,235.8 571.0,202.8 627.3,166.5 683.7,126.5 740.0,83.4"/><path d="M80 56h24" stroke="#17507f" stroke-width="2.2"/>
+<text x="112" y="60" fill="#1c2733">20 mm deep, FieldCraft</text>
+<circle cx="176.7" cy="365.3" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="233.0" cy="333.1" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="289.3" cy="331.3" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="345.7" cy="265.8" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="402.0" cy="255.7" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="514.7" cy="227.5" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="627.3" cy="180.6" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="740.0" cy="157.8" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="218.9" cy="360.1" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="275.2" cy="332.9" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="387.9" cy="245.5" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="289.3" cy="337.3" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="402.0" cy="266.5" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="514.7" cy="180.6" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="627.3" cy="153.0" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="711.8" cy="152.3" r="4.5" fill="#17507f" stroke="#fff"/>
+<circle cx="92" cy="76" r="4.5" fill="#17507f"/>
+<text x="112" y="80" fill="#1c2733">20 mm deep, measured</text>
+<polyline fill="none" stroke="#2f8f5b" stroke-width="2.2" points="64.0,374.0 120.3,374.0 176.7,374.0 233.0,374.0 289.3,373.3 345.7,365.8 402.0,353.6 458.3,337.5 514.7,317.8 571.0,294.6 627.3,268.0 683.7,237.7 740.0,204.3"/><path d="M80 96h24" stroke="#2f8f5b" stroke-width="2.2"/>
+<text x="112" y="100" fill="#1c2733">40 mm deep, FieldCraft</text>
+<circle cx="289.3" cy="374.0" r="4.5" fill="#2f8f5b" stroke="#fff"/>
+<circle cx="345.7" cy="340.1" r="4.5" fill="#2f8f5b" stroke="#fff"/>
+<circle cx="402.0" cy="342.6" r="4.5" fill="#2f8f5b" stroke="#fff"/>
+<circle cx="514.7" cy="320.2" r="4.5" fill="#2f8f5b" stroke="#fff"/>
+<circle cx="627.3" cy="284.8" r="4.5" fill="#2f8f5b" stroke="#fff"/>
+<circle cx="740.0" cy="264.4" r="4.5" fill="#2f8f5b" stroke="#fff"/>
+<circle cx="402.0" cy="323.9" r="4.5" fill="#2f8f5b" stroke="#fff"/>
+<circle cx="514.7" cy="262.2" r="4.5" fill="#2f8f5b" stroke="#fff"/>
+<circle cx="627.3" cy="246.2" r="4.5" fill="#2f8f5b" stroke="#fff"/>
+<circle cx="92" cy="116" r="4.5" fill="#2f8f5b"/>
+<text x="112" y="120" fill="#1c2733">40 mm deep, measured</text>
+<polyline fill="none" stroke="#c07a1f" stroke-width="2.2" points="64.0,374.0 120.3,374.0 176.7,374.0 233.0,374.0 289.3,374.0 345.7,374.0 402.0,374.0 458.3,374.0 514.7,369.1 571.0,357.8 627.3,342.4 683.7,323.1 740.0,300.3"/><path d="M80 136h24" stroke="#c07a1f" stroke-width="2.2"/>
+<text x="112" y="140" fill="#1c2733">60 mm deep, FieldCraft</text>
+<circle cx="402.0" cy="373.9" r="4.5" fill="#c07a1f" stroke="#fff"/>
+<circle cx="514.7" cy="360.2" r="4.5" fill="#c07a1f" stroke="#fff"/>
+<circle cx="627.3" cy="350.5" r="4.5" fill="#c07a1f" stroke="#fff"/>
+<circle cx="92" cy="156" r="4.5" fill="#c07a1f"/>
+<text x="112" y="160" fill="#1c2733">60 mm deep, measured</text>
+</svg>

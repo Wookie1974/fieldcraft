@@ -2,7 +2,7 @@
 
 Every place where a result is read, against an exact solution or the solver's own values. 31 December 2026, develop 816c2382 with our open pull requests. AI-assisted.
 
-**In one sentence:** what you read is what was solved, and the same number appears in the window, the tables, the exports and through scripts. Look twice at five things: the largest stress of **shells**, where **two materials or thicknesses meet**, in a **sharp corner**, with **beams** in the model, and the displacement of a **shaken** part.
+**In one sentence:** what you read is what was solved, and the same number appears in the window, the tables, the exports and through scripts. Look twice at six things: the stress of a **step in time**, the largest stress of **shells**, where **two materials or thicknesses meet**, in a **sharp corner**, with **beams** in the model, and the displacement of a **shaken** part.
 
 | You read | Compared with | Result | Take care |
 |---|---|---|---|
@@ -22,7 +22,8 @@ Every place where a result is read, against an exact solution or the solver's ow
 | Magnification of the moved shape | scale 1, 10 and automatic | right, and the panel writes the factor | automatic can be hundreds of times |
 | Frequency and buckling shapes | – | no unit, and says *normalised* | only the shape means something |
 | **Shaken part** (harmonic step), *Displacement magnitude* | the amplitude at resonance | **0.19 mm where the end swings 4.61.** It is the position at one moment | the first picture shows the amplitude and is right. With PR 1956 the other one says that it is not the amplitude |
-| Impact and other steps in time | history by hand | right for the moment shown | the legend is of **that moment**, not of the worst one; use *XY Plot* |
+| **Stress in a step in time** (*implicit dynamic*, a shock) | the static step it settles to; a shelf bent twice as far as by its still weight | **2.3 MPa where about 20 are right.** Each moment keeps one mean stress per element, which hides the bending inside it | nothing was said; PR 2350 warns with the ratio. Take the stress from a static step times the ratio of the movements ([case 65](silent.md)) |
+| Movement and forces in steps in time | history by hand | right for the moment shown | the legend is of **that moment**, not of the worst one; use *XY Plot* |
 | Difference of two steps | by hand | right | |
 | A result after the model was changed | – | marked as old in the window; tables refuse; a saved picture warns with PR 1956 | solve again |
 

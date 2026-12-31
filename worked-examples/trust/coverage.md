@@ -151,3 +151,19 @@ the stress-life curve used it lives 17.0 million cycles. [`notch.py`](notch/notc
 2. **Shells that yield, move far or touch** cannot be solved in a static step at all.
 3. **Beams in buckling** are refused. Draw the frame in shells.
 4. **Frequencies under load** cannot be solved yet. PR 1801 brings them. We ran it: a plate that is pulled or pressed is right within 0.6 %. A part that spins is not: in the plane of rotation the frequency comes out too high, 7.4 instead of 4.3 for a fast blade. Its author knows. For a part that spins fast or is pulled hard, the real frequency is higher than the one shown; for one that is pressed, it is lower.
+
+## A shrink fit and a shock, late on 31 December
+
+From the two newest jobs. Both compare with exact solutions, the first also with a measurement.
+
+| Check | Element | Exact or measured | FieldCraft |
+|---|---|---|---|
+| Hub shrunk on a solid shaft of the same length: pressure ([job](../job-hub/README.md)) | quad4, axisymmetric | 61.47 MPa (Lamé) | 61.45 |
+| Pressure near the square end of a hub on a longer shaft: factor for each halving of the elements | the same | 1.170 (Williams' functions, worked out in `hand.py`) | 1.151 to 1.167 |
+| Slip in a shrink fit pulled apart, 40 mm shaft, up to 100 kN | the same, with friction | 3.4 to 20.2 thousandths, measured | in the scatter of the tests, for the friction they measured |
+| Torque at which the hub turns on the shaft | hex8 with IM | 1.863 kN m | 1.867 |
+| One mass on a spring, half-sine shock, damping 0, 2 and 5 % ([job](../job-shock/README.md)) | point mass, spring | exact | within 0.6 % |
+| Shelf with a heavy device, the same shock: force at the clamp | hex20 | 1.243 and 1.280 times the still load, from its two modes | 1.245 and 1.286 |
+
+- **The friction checks need our open pull requests** (2140, 2153). Develop refuses those models.
+- **Still silent for steps in time:** the stress shown. It is [case 65](silent.md).

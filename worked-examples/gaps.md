@@ -1,9 +1,9 @@
 # How close is FieldCraft to professional use?
 
-Twelve whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
+Fourteen whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
 [stepped shaft](job-shaft/README.md), a [steel platform](job-platform/README.md) in beams and shells, a [post on a base plate](job-post/README.md) taken from a STEP assembly of
 three parts through cleanup, connection and a brick mesh, a [sheet-metal channel](job-channel/README.md) taken from a STEP solid
-to a quad shell mesh, a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields, a [bracket on a truck](job-truck/README.md) under vibration and shock, an [arm between hot and cold](job-hot-arm/README.md), an [open tank](job-tank/README.md) under water and wind, a [lifting lug](job-lug/README.md) on a pin, a [machine frame](job-frame/README.md) with all its load combinations, and a [bracket from a messy supplier file](job-cleanup/README.md), cleaned up without going back to CAD. December 2026, FieldCraft develop 816c2382.
+to a quad shell mesh, a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields, a [bracket on a truck](job-truck/README.md) under vibration and shock, an [arm between hot and cold](job-hot-arm/README.md), an [open tank](job-tank/README.md) under water and wind, a [lifting lug](job-lug/README.md) on a pin, a [machine frame](job-frame/README.md) with all its load combinations, a [bracket from a messy supplier file](job-cleanup/README.md), cleaned up without going back to CAD, a [hub shrunk on a shaft](job-hub/README.md) and a [shelf under a shock](job-shock/README.md). December 2026, FieldCraft develop 816c2382.
 
 **What can be signed today:** deflections, support forces, natural frequencies, stresses away from corners, and peak stresses in
 real fillets on a fine mesh. In the solid parts they agree with the hand calculation or published tables within about 2 %; in the
@@ -12,7 +12,7 @@ platform, a structure of thin plates, stresses within 8 %, sway and buckling wit
 **What cannot be signed from the program alone:** a weld, a fatigue life, a frame drawn with beams, and a joint that holds by friction (on develop it does not solve). The bracket, the shaft and the platform
 were each decided by a number worked out beside it.
 
-The gaps across all jobs, the most important first. Ranked by how likely a structural engineer is to meet it and by what it does: a wrong number nobody notices comes before a missing function. The full list of silent
+The gaps across all jobs, the most important first (25 came last and belongs beside 9). Ranked by how likely a structural engineer is to meet it and by what it does: a wrong number nobody notices comes before a missing function. The full list of silent
 errors is on [its own page](trust/silent.md).
 
 | | Gap | What it does | Which job | Covered by |
@@ -21,7 +21,7 @@ errors is on [its own page](trust/silent.md).
 | 2 | Stress in beams. The largest stress and the safety factor leave them out: 38 MPa shown, 177 in the columns. Their moments are missing from the reactions too | **wrong**, said or fixed in a PR | platform | PR 1956 warns beside the number and adds the moments. PRs 2319, 2326 and 2327 show each beam's forces, stress and safety factor: the columns' 1.32, by hand 1.3. Open: shear and torsion, and one number for the whole model |
 | 3 | A shell's largest stress is that of its top face only | **wrong**, said or fixed in a PR | platform, channel, tank, frame | #1937, PR 1940 |
 | 4 | A linear step goes past yield or bends far, and says nothing | **wrong, silent** | all | #2203, waits for the maintainers |
-| 5 | Contact that starts on a line or with friction does not solve: a round pin in a larger hole, pushed by a force, and a tightened joint (0 of 8 models on develop, 8 of 8 with our PRs) | no result | bolt, lug | PRs 2140, 2153, 2169, 2183 |
+| 5 | Contact that starts on a line or with friction does not solve: a round pin in a larger hole, pushed by a force, a tightened joint (0 of 8 models on develop, 8 of 8 with our PRs), and a hub shrunk on its shaft | no result | bolt, lug, [hub](job-hub/README.md) | PRs 2140, 2153, 2169, 2183 |
 | 6 | A nonlinear step says nothing when the tightening was left out, the joint slipped, or parts pass through each other | **wrong, silent** | bolt | #2274, waits for the maintainers |
 | 7 | Fatigue at the root of a fillet weld. It decided the bracket | not possible, no hint | bracket | first step on the fork branch `claude/weld-root`, proposed on #1785 |
 | 8 | Weld strength in the throat, and fatigue at the weld toe | by hand | bracket, post | #2145, PR 2146; #1785, PR 1817 |
@@ -37,12 +37,13 @@ errors is on [its own page](trust/silent.md).
 | 18 | Beams with an offset. A stiffener under a plate loses three quarters of its stiffness | wrong if drawn so | platform | #2259, finished on the fork branch `claude/beam-offset` |
 | 19 | A report made from the model | by hand, [nine steps listed](job-frame/README.md#what-had-to-be-done-outside-fieldcraft) | all | #1732, PR 1898 |
 | 20 | Fatigue data as standards give them: stress range, partial factor, surface, size, notch | by hand | bracket, shaft, truck | #1901, PR 2096; the rest: a prototype on the fork branch `claude/fatigue-data`, not offered yet |
-| 21 | Life under random vibration, the g a point feels, and shocks | by hand | truck | PRs 2036, 1748, 1744; #1309 |
-| 22 | Press fits; critical speed with the gyroscopic effect; the force on a cut through the part | by hand | shaft, bracket | #1780, PR 1799; #1790, PR 1805; PR 2215 |
+| 21 | Life under random vibration, the g a point feels, and shocks. A pulse goes in directly only in an *explicit* step | by hand | truck, [shelf](job-shock/README.md) | PRs 2036, 1748, 1744; #1309, PR 1634 for a pulse in an implicit step |
+| 22 | Press fits as an input (a cold hub stands in, [how](job-hub/README.md)); critical speed with the gyroscopic effect; the force on a cut through the part | by hand | shaft, bracket, hub | #1780, PR 1799; #1790, PR 1805; PR 2215 |
 | 23 | Friction with large displacements in a tightened joint | no result | bolt | #2168: cause known, the cure is a choice for the maintainers |
 | 24 | Buckling and section class rules of the standard | by hand | bracket, platform | no issue; an outline exists |
+| 25 | The stress of a bent part after an implicit dynamic step is far too low: eight times in the shelf | **wrong**, said or fixed in a PR | [shelf](job-shock/README.md) | #2349, PR 2350 warns |
 
-Of the 24, only number 24 has nobody working on it. Ten are wrong numbers without a word on develop: for 8 an open pull request brings a fix or a warning, 2 wait for an answer from the maintainers. Most of the distance is review and merging, not new work.
+Of the 25, only number 24 has nobody working on it. Eleven are wrong numbers without a word on develop: for 9 an open pull request brings a fix or a warning, 2 wait for an answer from the maintainers. Most of the distance is review and merging, not new work.
 
 **The meshing route** (from the post and channel jobs): import, check, absorb, mesh in bricks and join the parts all
 worked; from a sheet-metal solid to quad shells worked with one workaround. Every number agreed with the hand calculation.
@@ -111,6 +112,22 @@ Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not
 | 1 | A pin in a larger hole touches along one line, and a step with a force on the pin is refused | PR 2153 |
 | 2 | *Bearing load* refuses half a hole, so a model cut along its middle line cannot use it | no issue |
 | 3 | The angle of the pull, the weld and the number of lifts have to be checked by hand | see 7, 8 and 20 above |
+
+**From the hub on a shaft (press fit and friction)**: the [job](job-hub/README.md) needs our open pull requests as soon as there is friction.
+
+| | Gap | Covered by |
+|---|---|---|
+| 1 | The fit alone solves on develop, the fit with friction does not | PRs 2140, 2153 |
+| 2 | An interference cannot be typed in | #1780, PR 1799 |
+| 3 | Contact in an axisymmetric slice takes linear elements only, and a slice cannot be turned in a nonlinear step | no issue |
+
+**From the shelf under a shock**: the [job](job-shock/README.md) works on develop.
+
+| | Gap | Covered by |
+|---|---|---|
+| 1 | The stress shown by an implicit dynamic step | #2349, PR 2350 |
+| 2 | A load that follows a pulse in an implicit dynamic step | #1309, PR 1634 |
+| 3 | An explicit step takes no reference points or couplings, so a device has to be modelled as a block | known limit, the manual says so |
 
 **From the tank (thin shells)**: the [job](job-tank/README.md) works on develop, in seconds per run, within 1 to 2 % of the formulas.
 
