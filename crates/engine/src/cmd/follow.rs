@@ -518,6 +518,17 @@ fn repeated(a: &Side, b: &Side, eps: f64, new_faces: &BTreeSet<u32>, gone: &BTre
             }
         }
     }
+    // More or fewer of them than before: one that stands where another stood could have closed up or made room.
+    for f in every(a) {
+        let Some(fate) = fates.get_mut(f as usize).filter(|x| x.status.certain()) else { continue };
+        let [g] = fate.to[..] else { continue };
+        let (before, now) = (equals(f).len(), every(b).filter(|&h| copies(b, g, b, h, eps)).count());
+        if before > 1 && now != before {
+            fate.status = Status::Likely;
+            fate.why = format!("where it was, but of {before} equal faces there are {now} now, and they could have moved");
+            doubted.entry(f).or_default();
+        }
+    }
     let mut next: Vec<u32> = doubted.keys().copied().collect();
     while let Some(f) = next.pop() {
         let shift = doubted.get(&f).copied().unwrap_or(false);
@@ -1216,6 +1227,33 @@ mod tests {
             looked += 1;
         }
         assert_eq!(looked, 9, "top and two sides of three ribs");
+    }
+
+    /// One of a row is gone, or there is one more: those that stand where one stood could have closed up. A plate that
+    /// got thinner has as many equal holes as before, and is asked nothing.
+    #[test]
+    fn a_row_with_another_number_asks() {
+        let row = |at: &[f64], thick: f64| {
+            let mut c = vec![
+                json!({"command": "solid.box", "params": {"body_name": "Part", "corner": [0, 0, 10.0 - thick], "length": 100, "width": 40, "height": thick}}),
+            ];
+            c.extend(at.iter().map(|x| block([*x, 0.0, 10.0], [4.0, 40.0, 20.0], "join")));
+            c.extend([30.0, 90.0].map(|x| json!({"command": "solid.cylinder", "params": {"base": [x, 20, -1], "axis": "Z", "radius": 2, "height": 12, "operation": "cut", "targets": ["Part"]}})));
+            design(c).bodies.remove(0)
+        };
+        let before = row(&[20.0, 40.0, 60.0], 10.0);
+        let side = Side::new(&before).unwrap();
+        let asked = |after: &Shape, what: &dyn Fn(&Card) -> bool| -> Vec<bool> {
+            let fates = compare(&before, after).unwrap();
+            side.cards.iter().zip(&fates).filter(|(c, _)| what(c)).map(|(_, f)| !f.status.certain()).collect()
+        };
+        let ribs = |c: &Card| c.centroid[2] > 15.0;
+        let holes = |c: &Card| matches!(c.surface, Some(FaceSurface::Cylinder { .. }));
+        for at in [&[20.0, 40.0][..], &[20.0, 60.0], &[20.0, 40.0, 60.0, 80.0]] {
+            assert_eq!(asked(&row(at, 10.0), &ribs), [true; 9], "{at:?}");
+        }
+        assert_eq!(asked(&row(&[20.0, 40.0, 60.0], 8.0), &ribs), [false; 9]);
+        assert_eq!(asked(&row(&[20.0, 40.0, 60.0], 8.0), &holes), [false; 2]);
     }
 
     /// Bodies: one more, one gone, another order change nothing for the others; one under another name is followed;
