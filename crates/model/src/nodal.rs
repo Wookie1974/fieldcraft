@@ -542,6 +542,30 @@ impl Model {
         Ok(out)
     }
 
+    /// The nodal weights `∫ N_i dL` of the lines that element edges lie on, summed per node: an edge that
+    /// several elements share counts once. Their sum is the lines' length.
+    pub fn line_weights(&self, edges: &[ElementEdge]) -> Result<BTreeMap<u32, f64>> {
+        let mut out: BTreeMap<u32, f64> = BTreeMap::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for &g in edges {
+            let labels = self.edge_nodes(g).ok_or_else(|| Error::NotFound(format!("element {} edge {}", g.element, g.edge)))?;
+            let mut line = labels.clone();
+            line.sort_unstable();
+            if !seen.insert(line) {
+                continue;
+            }
+            let xyz: Vec<[f64; 3]> =
+                labels.iter().map(|n| self.node(*n).map(|p| p.xyz).ok_or_else(|| Error::NotFound(format!("node {n}")))).collect::<Result<_>>()?;
+            integrate_edge(&xyz, |n, _, t| {
+                let dl = (t[0] * t[0] + t[1] * t[1] + t[2] * t[2]).sqrt();
+                for (label, ni) in labels.iter().zip(n) {
+                    *out.entry(*label).or_default() += ni * dl;
+                }
+            })?;
+        }
+        Ok(out)
+    }
+
     /// The nodal weights `∫ N_i r e dL` of a set of 2D element edges of an axisymmetric model
     /// (r = x, e = 2πr), summed per node: the consistent nodal hoop forces of a hoop shear
     /// traction equal to the radius. Their sum weighted by the nodes' radii is the polar moment
@@ -662,6 +686,10 @@ mod tests {
         let pi = std::f64::consts::PI;
         assert!(close(&[w[&1], w[&2], w[&5]], &[0.0, 4.0 * pi / 3.0, 8.0 * pi / 3.0]), "{w:?}");
         assert!(m.edge_weights(&edge, &BTreeMap::new()).is_err(), "not a 2D element");
+        // By length alone, and once however many elements have the edge.
+        m.set_element(2, ElementKind::Quad8, (1..=8).collect()).unwrap();
+        let w = m.line_weights(&[edge[0], ElementEdge { element: 2, edge: 1 }]).unwrap();
+        assert!(close(&[w[&1], w[&2], w[&5]], &[1.0 / 3.0, 1.0 / 3.0, 4.0 / 3.0]), "{w:?}");
         // The outward normal of a counter-clockwise element's bottom edge is −Y.
         let n = edge_normal_weights(&[p[0], p[1], p[4]], Extent::Thickness(1.0)).unwrap();
         assert!(close(&n.iter().map(|v| v[1]).collect::<Vec<_>>(), &[-1.0 / 3.0, -1.0 / 3.0, -4.0 / 3.0]) && n.iter().all(|v| v[0] == 0.0), "{n:?}");
