@@ -34,14 +34,20 @@ const SAMPLES: f64 = 64.0;
 const DIVISIONS: u32 = 4;
 /// A share of a face's area below this on another face is the edge between them.
 const TOUCH: f64 = 0.02;
-/// A face is the same when at least this share of it, before or after, lies on the other.
+/// A face is the same when at least this share of it is still a face there. A new face that lies on an old one by
+/// this share is a piece of it.
 const MOST: f64 = 0.5;
+/// A flat face with this share of it built upon could have moved with what was built. Where to ask is a choice: a rib
+/// is less, an end made longer by a narrower piece more.
+const BUILT_UPON: f64 = 0.1;
 /// Areas that differ by less than this share are equal.
 const SAME_AREA: f64 = 1e-3; // unit-factors: a share of the area
 /// Directions that differ by less than this (1 − cosine) are equal: 0.08 degrees.
 const SAME_WAY: f64 = 1e-6; // unit-factors: one less a cosine
 /// Lengths that differ by less than this share of the body's size are equal.
 const SAME_LENGTH: f64 = 1e-5;
+/// Times the moved faces are looked for again with the neighbours found, at most.
+const ROUNDS: usize = 8;
 /// Most candidates listed for a face.
 const LISTED: usize = 8;
 
@@ -242,11 +248,13 @@ fn alike(a: &Card, b: &Card, eps: f64) -> Option<bool> {
 
 /// The share of each face of `a` that lies on each face of `b`.
 fn cover(a: &Side, b: &Side, eps: f64) -> Vec<BTreeMap<u32, f64>> {
-    let reach = 4.0 * (a.at.tolerance + b.at.tolerance);
+    // A flat face is drawn as it is, a curved one within the chords of both.
+    let curved = 1.1 * (a.at.tolerance + b.at.tolerance);
     a.cards
         .iter()
         .map(|card| {
             let mut on: BTreeMap<u32, f64> = BTreeMap::new();
+            let reach = if matches!(card.surface, Some(FaceSurface::Plane { .. })) { eps } else { curved };
             for (p, share) in &card.samples {
                 if let Some((g, _)) = b.at.nearest(*p, reach)
                     && b.card(g).is_some_and(|other| one_surface(card, other, eps).unwrap_or(card.surface.is_none() && other.surface.is_none()))
@@ -307,15 +315,14 @@ pub(crate) fn compare(old: &Shape, new: &Shape) -> std::result::Result<Vec<Fate>
         let shared: BTreeSet<u32> = to.iter().filter_map(|g| of.get(g)).flatten().copied().filter(|&h| h != f).collect();
         let (area, now) = (a.area(f), to.iter().map(|&g| b.area(g)).sum::<f64>());
         let kept: f64 = to.iter().map(|&g| share(&there, f, g)).sum();
-        let mine = if now > 0.0 { to.iter().map(|&g| share(&back, g, f) * b.area(g)).sum::<f64>() / now } else { 0.0 };
         let percent = if area > 0.0 { 100.0 * now / area } else { 0.0 };
         fates.push(if to.is_empty() {
             Fate { status: Status::Gone, to, why: String::new() }
         } else if !shared.is_empty() {
             Fate { status: Status::Unsure, to, why: "the face it is part of now was more than one face before".into() }
-        } else if kept < MOST && mine < MOST {
-            Fate { status: Status::Unsure, to, why: "a face lies partly where it was".into() }
-        } else if to.len() == 1 && kept > 1.0 - TOUCH && mine > 1.0 - TOUCH && (now - area).abs() <= SAME_AREA * area {
+        } else if kept < MOST {
+            Fate { status: Status::Unsure, to, why: "less than half of it is still a face".into() }
+        } else if to.len() == 1 && kept > 1.0 - TOUCH && (now - area).abs() <= SAME_AREA * area {
             Fate { status: Status::Same, to, why: "where it was, as it was".into() }
         } else {
             let pieces = if to.len() > 1 { format!(", in {} pieces", to.len()) } else { String::new() };
@@ -339,6 +346,31 @@ pub(crate) fn compare(old: &Shape, new: &Shape) -> std::result::Result<Vec<Fate>
             }
         }
     }
+    // Where a flat face was built upon, the end of what was built could be meant.
+    for (f, card) in a.cards.iter().enumerate() {
+        let Some(FaceSurface::Plane { normal, point }) = card.surface else { continue };
+        let Some(fate) = fates.get_mut(f).filter(|x| !x.to.is_empty()) else { continue };
+        // The points that are on no face there any more.
+        let held = |p: [f64; 3]| b.at.nearest(p, eps).is_some_and(|(g, _)| fate.to.contains(&g));
+        let lost: Vec<_> = card.samples.iter().filter(|(p, _)| !held(*p)).collect();
+        let mut upon: BTreeMap<u32, f64> = BTreeMap::new();
+        for &g in &new_faces {
+            let Some(FaceSurface::Plane { normal: m, point: q }) = b.card(g).and_then(|c| c.surface) else { continue };
+            let out = dot(sub(q, point), normal);
+            if 1.0 - dot(normal, m) < SAME_WAY && out > eps {
+                let lifted = lost.iter().map(|(p, share)| ([0, 1, 2].map(|k| p[k] + out * normal[k]), share));
+                let on = lifted.filter(|(p, _)| b.at.nearest(*p, eps).is_some_and(|(h, _)| h == g)).map(|(_, s)| s).sum::<f64>();
+                upon.insert(g, on);
+            }
+        }
+        if upon.values().sum::<f64>() > BUILT_UPON {
+            if fate.status.certain() {
+                fate.why = format!("{}, and what was built upon it ends in a face like it", fate.why);
+            }
+            fate.status = Status::Unsure;
+            fate.to.extend(upon.into_iter().filter(|(_, s)| *s > TOUCH).map(|(g, _)| g));
+        }
+    }
     // Both sides of a border that is gone have lost it; what changed shape is the doubtful one, or both.
     for &(f, n) in &lost {
         let same = |i: usize| fates.get(i).is_some_and(|x| x.status == Status::Same);
@@ -350,14 +382,23 @@ pub(crate) fn compare(old: &Shape, new: &Shape) -> std::result::Result<Vec<Fate>
             fate.why = format!("a face lies where it was, but no longer borders the {} it bordered", a.at.name(n));
         }
     }
-    moved(&a, &b, eps, &new_faces, &mut fates);
+    let gone: BTreeSet<u32> = index(fates.len()).filter(|&f| fates.get(f as usize).is_some_and(|x| x.to.is_empty())).collect();
+    // A face found again tells of its neighbours, so once more until nothing is added.
+    for _ in 0..ROUNDS {
+        let known = fates.clone();
+        moved(&a, &b, eps, &new_faces, &gone, &mut fates);
+        if known == fates {
+            break;
+        }
+    }
+    repeated(&a, &b, eps, &new_faces, &gone, &mut fates);
+    shifted(&a, &b, eps, &mut fates);
     Ok(fates)
 }
 
 /// Look for the faces of `a` that are gone from their place among the faces of `b` that are nobody's.
-fn moved(a: &Side, b: &Side, eps: f64, new_faces: &BTreeSet<u32>, fates: &mut [Fate]) {
-    let gone: BTreeSet<u32> = (0u32..).zip(fates.iter()).filter(|(_, x)| x.to.is_empty()).map(|(f, _)| f).collect();
-    let (from, to) = (groups(a, &gone, eps), groups(b, new_faces, eps));
+fn moved(a: &Side, b: &Side, eps: f64, new_faces: &BTreeSet<u32>, gone: &BTreeSet<u32>, fates: &mut [Fate]) {
+    let (from, to) = (groups(a, gone, eps), groups(b, new_faces, eps));
     let area = |s: &Side, g: &BTreeSet<u32>| g.iter().map(|&f| s.area(f)).sum::<f64>();
     let centre = |s: &Side, g: &BTreeSet<u32>| {
         let whole = area(s, g).max(f64::MIN_POSITIVE);
@@ -369,7 +410,7 @@ fn moved(a: &Side, b: &Side, eps: f64, new_faces: &BTreeSet<u32>, fates: &mut [F
     // The faces still there that a group borders, as faces of `b`.
     let still = |g: &BTreeSet<u32>| -> Vec<Vec<u32>> {
         let around: BTreeSet<u32> = g.iter().filter_map(|&f| a.card(f)).flat_map(|c| &c.neighbours).copied().filter(|f| !g.contains(f)).collect();
-        around.iter().filter_map(|&n| fates.get(n as usize)).filter(|x| x.status.certain()).map(|x| x.to.clone()).collect()
+        around.iter().filter_map(|&n| fates.get(n as usize)).filter(|x| x.status <= Status::Likely).map(|x| x.to.clone()).collect()
     };
     // (fits: one that suits in all, could: one of its kind).
     let judge = |g: &BTreeSet<u32>, h: &BTreeSet<u32>| -> (bool, bool) {
@@ -432,6 +473,90 @@ fn moved(a: &Side, b: &Side, eps: f64, new_faces: &BTreeSet<u32>, fates: &mut [F
         if let Some(slot) = fates.get_mut(f as usize) {
             *slot = fate;
         }
+    }
+}
+
+/// Whether two faces could be each other's copy: the same kind, way, radius and area.
+fn copies(a: &Side, f: u32, b: &Side, g: u32, eps: f64) -> bool {
+    let alike = a.card(f).zip(b.card(g)).and_then(|(x, y)| alike(x, y, eps));
+    alike == Some(true) && (a.area(f) - b.area(g)).abs() <= SAME_AREA * a.area(f)
+}
+
+/// Equal faces, one of which moved: those that seem to have stayed could be the one that did (the second
+/// rib of a row stands where the third stood when the row moved on by one). They are asked about together: likely
+/// where they are, unsure when all of them could have moved alike. So are the other repeated faces beside them.
+fn repeated(a: &Side, b: &Side, eps: f64, new_faces: &BTreeSet<u32>, gone: &BTreeSet<u32>, fates: &mut [Fate]) {
+    let every = |s: &Side| (0u32..).take(s.cards.len());
+    let at = |s: &Side, f: u32| s.card(f).map(|c| c.centroid).unwrap_or_default();
+    let near = SAME_AREA * a.at.size;
+    let equals = |f: u32| -> Vec<u32> { every(a).filter(|&h| copies(a, f, a, h, eps)).collect() };
+    let mut doubted: BTreeMap<u32, bool> = BTreeMap::new();
+    for &f in gone {
+        let now: Vec<u32> = every(b).filter(|&g| copies(a, f, b, g, eps)).collect();
+        if !now.iter().any(|g| new_faces.contains(g)) {
+            continue;
+        }
+        let before = equals(f);
+        if before.len() < 2 {
+            continue;
+        }
+        // One shift that takes each of them to one of the new.
+        let shift = now.iter().map(|&g| sub(at(b, g), at(a, f))).find(|v| {
+            let lands = |h: u32| now.iter().any(|&g| length(sub(sub(at(b, g), at(a, h)), *v)) <= near);
+            now.len() == before.len() && before.iter().all(|&h| lands(h))
+        });
+        for &h in &before {
+            *doubted.entry(h).or_default() |= shift.is_some();
+            let Some(fate) = fates.get_mut(h as usize) else { continue };
+            let there = shift.and_then(|v| now.iter().copied().find(|&g| length(sub(sub(at(b, g), at(a, h)), v)) <= near));
+            if let Some(g) = there {
+                fate.to.retain(|&t| t != g);
+                fate.to.push(g);
+                fate.status = Status::Unsure;
+                fate.why = "it is one of several equal faces, and all of them could have moved alike".into();
+            } else if fate.status.certain() {
+                fate.status = Status::Likely;
+                fate.why = "where it was, but an equal face moved, and could be this one".into();
+            }
+        }
+    }
+    let mut next: Vec<u32> = doubted.keys().copied().collect();
+    while let Some(f) = next.pop() {
+        let shift = doubted.get(&f).copied().unwrap_or(false);
+        for &n in a.card(f).map(|c| &c.neighbours).into_iter().flatten() {
+            let Some(fate) = fates.get_mut(n as usize).filter(|x| x.status.certain()) else { continue };
+            if equals(n).len() > 1 {
+                fate.status = if shift { Status::Unsure } else { Status::Likely };
+                fate.why = "where it was, but one of several equal faces, beside one that could have moved".into();
+                doubted.insert(n, shift);
+                next.push(n);
+            }
+        }
+    }
+}
+
+/// A body moved as it is: each face is the one as far away as all the others.
+fn shifted(a: &Side, b: &Side, eps: f64, fates: &mut [Fate]) {
+    let middle = |s: &Side| {
+        let whole: f64 = s.at.areas.iter().sum::<f64>().max(f64::MIN_POSITIVE);
+        (0u32..).zip(&s.cards).fold([0.0; 3], |m, (f, c)| [0, 1, 2].map(|k| m[k] + s.area(f) / whole * c.centroid[k]))
+    };
+    let by = sub(middle(b), middle(a));
+    if a.cards.len() != b.cards.len() || length(by) <= SAME_AREA * a.at.size {
+        return;
+    }
+    let mut mates = Vec::new();
+    for (f, card) in (0u32..).zip(&a.cards) {
+        let fits = |g: &u32| {
+            copies(a, f, b, *g, eps) && b.card(*g).is_some_and(|c| length(sub(sub(c.centroid, card.centroid), by)) <= SAME_AREA * a.at.size)
+        };
+        let found: Vec<u32> = (0u32..).take(b.cards.len()).filter(fits).collect();
+        let [g] = found[..] else { return };
+        mates.push(g);
+    }
+    for (fate, g) in fates.iter_mut().zip(mates) {
+        let why = format!("the whole body moved, by {:.3} % of its size", 100.0 * length(by) / a.at.size);
+        *fate = Fate { status: Status::Likely, to: vec![g], why };
     }
 }
 
@@ -507,8 +632,34 @@ pub(crate) fn carry(model: &mut Model, before: &Design, after: &Design) -> Repor
     for old in &before.bodies {
         // Merged, split and cut faces are named by the model's own operations, and keep the check of names.
         let whole = |s: &Shape| !s.has_merged_faces() && s.faces().iter().all(|f| !f.name.starts_with("split:") && !f.name.starts_with("merge:"));
-        let Some(new) = after.body(&old.name).filter(|n| whole(n) && whole(old)) else { continue };
-        let Ok(fates) = compare(old, new) else { continue };
+        if !whole(old) {
+            continue;
+        }
+        // Whether `body` is the old one at its place.
+        let stands = |body: &Shape| {
+            whole(body) && compare(old, body).is_ok_and(|f| f.len() == body.faces().len() && f.iter().all(|x| x.status == Status::Same))
+        };
+        let Some(new) = after.body(&old.name) else {
+            // Its name is gone: the one body with a new name that is just this one.
+            let news: Vec<&Shape> = after.bodies.iter().filter(|b| before.body(&b.name).is_none() && stands(b)).collect();
+            let twins = before.bodies.iter().filter(|b| after.body(&b.name).is_none() && whole(b));
+            if let [new] = news[..]
+                && twins.filter(|b| compare(b, new).is_ok_and(|f| f.iter().all(|x| x.status == Status::Same))).count() == 1
+            {
+                rename_body(model, old, new, &mut report);
+            }
+            continue;
+        };
+        let Ok(mut fates) = Some(new).filter(|n| whole(n)).ok_or(String::new()).and_then(|n| compare(old, n)) else { continue };
+        // Two bodies that changed places, or names.
+        if !fates.iter().any(|f| f.status.certain())
+            && let Some(other) = after.bodies.iter().find(|b| b.name != old.name && stands(b))
+        {
+            for fate in &mut fates {
+                fate.status = fate.status.max(Status::Unsure);
+                fate.why = format!("{}, and body `{}` is now what this one was", fate.why, other.name);
+            }
+        }
         report.bodies.insert(old.name.clone());
         carry_body(model, old, new, &fates, &mut report);
     }
@@ -516,6 +667,33 @@ pub(crate) fn carry(model: &mut Model, before: &Design, after: &Design) -> Repor
         model.mark_sets_in_doubt(&w.name, &format!("the design was opened again changed, and the {} was not found again for certain", w.was));
     }
     report
+}
+
+/// Move what sets and size controls name of body `old` to `new`, the same body under another name.
+fn rename_body(model: &mut Model, old: &Shape, new: &Shape, report: &mut Report) {
+    let Ok(fates) = compare(old, new) else { return };
+    let ends = Ends::new(old, new, &fates);
+    let uses = model.name_uses();
+    let refs: BTreeSet<&GeometryRef> = uses.iter().map(|u| &u.reference).filter(|r| r.body == old.name).collect();
+    let mut owners = BTreeSet::new();
+    for r in refs {
+        // The same reference on the new body.
+        let there = |n: &GeometryRef| GeometryRef::new(new.name.clone(), n.entity.clone()).ok();
+        let to: Vec<GeometryRef> = match &r.entity {
+            Entity::Body => there(r).into_iter().collect(),
+            Entity::Face(_) => face_fate(r, old, new, &fates).map(|(_, to)| to).unwrap_or_default().iter().filter_map(there).collect(),
+            _ => ends.fate(r).filter(|(f, _)| f.status.certain()).map(|(_, to)| to).unwrap_or_default().iter().filter_map(there).collect(),
+        };
+        if !to.is_empty() {
+            model.replace_in_regions(r, &to);
+            owners.extend(uses.iter().filter(|u| &u.reference == r).map(|u| u.owner.clone()));
+        }
+    }
+    let body = |n: &str| GeometryRef::body(n.to_string()).ok();
+    if let (false, Some(from), Some(to)) = (owners.is_empty(), body(&old.name), body(&new.name)) {
+        let why = "the same body at the same place, under another name".into();
+        report.followed.push(Followed { from, to: vec![to], why, owners: owners.into_iter().collect() });
+    }
 }
 
 fn carry_body(model: &mut Model, old: &Shape, new: &Shape, fates: &[Fate], report: &mut Report) {
@@ -749,9 +927,9 @@ fn follow(s: &mut Session, p: &Value) -> Result<Value> {
                 Entity::Vertex(_) => b.vertices().is_ok_and(|v| v.iter().any(|v| v.name == name)),
                 Entity::Body => false,
             });
-            if !known || t.entity.kind() != from.entity.kind() || t.body != from.body {
+            if !known || t.entity.kind() != from.entity.kind() {
                 return Err(EngineError::Params(format!(
-                    "the {from} cannot be moved to the {t}: it must be of the same body and kind, and in the open design"
+                    "the {from} cannot be moved to the {t}: it must be of the same kind, and in the open design"
                 )));
             }
         }
@@ -859,7 +1037,7 @@ mod tests {
             (
                 "longer, with a step whose wall is where the end was",
                 bracket(120.0, BOLTS, 50.0, true, &[block([100.0, 0.0, 5.0], [20.0, 60.0, 5.0], "cut")]),
-                [still(&[top, first, second, pin]), vec![(end, Unsure, vec![end])]].concat(),
+                [still(&[top, first, second, pin]), vec![(end, Unsure, vec![end, moved_end])]].concat(),
             ),
             (
                 "longer, with a rib and a notch in the new end",
@@ -867,6 +1045,22 @@ mod tests {
                 [still(&[first, second, pin]), vec![(end, Unsure, vec![moved_end, ("plane", [110.0, 0.0, 0.0])])]].concat(),
             ),
         ];
+        let mut cases = cases;
+        cases.push((
+            "a narrower piece on the end: the shoulder or the new end",
+            bracket(100.0, BOLTS, 50.0, true, &[block([100.0, 10.0, 2.0], [20.0, 40.0, 6.0], "join")]),
+            [still(&[top, wall, first, second, pin]), vec![(end, Unsure, vec![end, moved_end])]].concat(),
+        ));
+        cases.push((
+            "a pocket that leaves a rim of the top",
+            bracket(100.0, BOLTS, 50.0, false, &[block([12.0, 2.0, 5.0], [86.0, 56.0, 10.0], "cut")]),
+            vec![(top, Unsure, vec![top]), (end, Same, vec![end])],
+        ));
+        cases.push((
+            "one bolt moved: the other could be it",
+            bracket(100.0, [[75.0, 15.0], BOLTS[1]], 50.0, true, &[]),
+            [still(&[end, wall, pin]), vec![(first, Likely, vec![("round", [75.0, 15.0, 5.0])]), (second, Likely, vec![second])]].concat(),
+        ));
         for (name, bytes, rows) in cases {
             let after = shape(&bytes);
             let new = Side::new(&after).unwrap();
@@ -883,6 +1077,74 @@ mod tests {
                 assert_eq!(got, want, "{name}: {what} {at:?}");
             }
         }
+    }
+
+    fn design(commands: Vec<Value>) -> Design {
+        let bytes = fieldcraft_geometry::script_design(&json!({"commands": commands}).to_string()).unwrap();
+        fieldcraft_geometry::open_design(&bytes).unwrap()
+    }
+
+    /// A row of equal ribs moved on by one pitch: two of them stand where their neighbours stood, and nothing in the
+    /// file tells. Every face of a rib asks, with both it could be.
+    #[test]
+    fn a_row_moved_by_its_pitch_asks() {
+        let row = |at: [f64; 3]| {
+            let mut c =
+                vec![json!({"command": "solid.box", "params": {"body_name": "Part", "corner": [0, 0, 0], "length": 100, "width": 40, "height": 10}})];
+            c.extend(at.map(|x| block([x, 0.0, 10.0], [4.0, 40.0, 20.0], "join")));
+            design(c).bodies.remove(0)
+        };
+        let (before, after) = (row([20.0, 40.0, 60.0]), row([40.0, 60.0, 80.0]));
+        let (old, new) = (Side::new(&before).unwrap(), Side::new(&after).unwrap());
+        let fates = compare(&before, &after).unwrap();
+        let mut looked = 0;
+        for (card, fate) in old.cards.iter().zip(&fates).filter(|(c, _)| c.centroid[2] > 15.0) {
+            assert_eq!((fate.status, fate.to.len()), (Status::Unsure, 2), "{fate:?}");
+            let by = |g: u32| new.card(g).unwrap().centroid[0] - card.centroid[0];
+            assert!(fate.to.iter().any(|&g| (by(g) - 20.0).abs() < 1e-6), "the one it is, {fate:?}");
+            looked += 1;
+        }
+        assert_eq!(looked, 9, "top and two sides of three ribs");
+    }
+
+    /// Bodies: one more, one gone, another order change nothing for the others; one under another name is followed;
+    /// one that moved asks; two that changed places ask and say so.
+    #[test]
+    fn bodies_follow_or_ask() {
+        let parts = |l: &[(&str, f64)]| {
+            let boxes = l.iter().enumerate().map(|(i, (n, x))| {
+                let mut p = json!({"body_name": n, "corner": [x, 0, 0], "length": 10, "width": 20, "height": 30});
+                if i > 0 {
+                    p["operation"] = json!("new_body");
+                }
+                json!({"command": "solid.box", "params": p})
+            });
+            design(boxes.collect())
+        };
+        let before = parts(&[("A", 0.0), ("B", 50.0)]);
+        let run = |after: Design| {
+            let mut m = Model::default();
+            for body in &before.bodies {
+                let face = GeometryRef::face(&body.name, &body.faces()[0].name).unwrap();
+                let geometry = vec![GeometryRef::body(&body.name).unwrap(), face];
+                m.add_set(&body.name, fieldcraft_model::Set { geometry, ..Default::default() }).unwrap();
+            }
+            let report = carry(&mut m, &before, &after);
+            let bodies = |n: &str| m.sets()[n].geometry.iter().map(|g| g.body.clone()).collect::<Vec<_>>();
+            (
+                report.waiting.iter().map(|w| (w.was.body.clone(), w.status, w.why.contains("is now what"))).collect::<Vec<_>>(),
+                bodies("A"),
+                bodies("B"),
+            )
+        };
+        let same = |b: &str| vec![b.to_string(); 2];
+        let s = |t: &str| t.to_string();
+        assert_eq!(run(parts(&[("B", 50.0), ("New", 25.0), ("A", 0.0)])), (vec![], same("A"), same("B")), "one more, another order");
+        assert_eq!(run(parts(&[("A", 0.0)])), (vec![], same("A"), same("B")), "gone: said by the check, as before");
+        assert_eq!(run(parts(&[("A", 0.0), ("C", 50.0)])), (vec![], same("A"), same("C")), "another name");
+        assert_eq!(run(parts(&[("A", 0.0), ("B", 70.0)])), (vec![(s("B"), Status::Likely, false)], same("A"), same("B")), "moved");
+        let swapped = vec![(s("A"), Status::Unsure, true), (s("B"), Status::Unsure, true)];
+        assert_eq!(run(parts(&[("B", 0.0), ("A", 50.0)])), (swapped, same("A"), same("B")), "changed places");
     }
 
     /// The whole way: a STEP file opened, set up, changed and opened again. What waits is no face of the design:
@@ -924,7 +1186,7 @@ mod tests {
         // The notch numbers the faces anew, and one bolt hole moves.
         write(bracket(100.0, [[75.0, 15.0], BOLTS[1]], 50.0, false, &[block([90.0, 25.0, 0.0], [10.0, 10.0, 10.0], "cut")]));
         let r = s.execute("geometry.open", &json!({"path": step})).unwrap();
-        assert_eq!(r["follow"]["waiting"], 1, "{r}");
+        assert_eq!(r["follow"]["waiting"], 2, "{r}");
         let names = |s: &Session, set: &str| s.model.sets()[set].geometry.iter().map(|g| serde_json::to_value(g).unwrap()).collect::<Vec<_>>();
         let sorted = |mut v: Vec<Value>| {
             v.sort_by_key(|x| x.to_string());
@@ -932,7 +1194,7 @@ mod tests {
         };
         assert_eq!(sorted(names(&s, "end")), sorted(at(&s, "plane", [100.0, 0.0, 0.0])), "both pieces of the end");
         assert_eq!(names(&s, "end").len(), 2);
-        assert_eq!(names(&s, "bolts").iter().filter(|g| g.to_string().contains("(before the change)")).count(), 1);
+        assert_eq!(names(&s, "bolts").iter().filter(|g| g.to_string().contains("(before the change)")).count(), 2);
         s.execute("mesh.shell", &json!({"size": 20})).unwrap();
         let refused = |s: &mut Session| s.execute("solve.static", &json!({"step": "S"})).unwrap_err().to_string();
         assert!(refused(&mut s).contains("waits to be settled"), "one bolt of two is not the support that was meant");
