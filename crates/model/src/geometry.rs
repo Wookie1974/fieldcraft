@@ -198,6 +198,16 @@ pub struct ElementTags {
     pub edges: BTreeMap<u8, u32>,
 }
 
+/// Why a body's mesh is of an earlier design than the open one ([`Model::mark_mesh_old`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OldMesh {
+    /// The design file changed after the body was meshed.
+    Changed,
+    /// The design has no such body any more.
+    Gone,
+}
+
 /// The elements and nodes [`Model::remove_body_mesh`] removed.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BodyMesh {
@@ -438,9 +448,33 @@ impl Model {
         BodyMesh { elements, nodes }
     }
 
+    /// The bodies that have elements, by name.
+    pub fn meshed_bodies(&self) -> BTreeSet<&str> {
+        let c = &self.classification;
+        let regions: BTreeSet<u32> = c.elements.values().filter_map(|t| t.region).collect();
+        regions.iter().filter_map(|&r| c.entities.get(usize::try_from(r).ok()?)).map(|e| e.body.as_str()).collect()
+    }
+
+    /// Mark the mesh of `body` as one of an earlier design: the check, and with it every solve on the
+    /// mesh, says so until the mesh is made again or removed ([`Model::remove_body_mesh`]).
+    pub fn mark_mesh_old(&mut self, body: &str, why: OldMesh) {
+        self.old_meshes.insert(body.to_string(), why);
+    }
+
+    /// Forget every such mark: the whole mesh was replaced by one that no design made.
+    pub fn forget_old_meshes(&mut self) {
+        self.old_meshes.clear();
+    }
+
+    /// The bodies whose mesh is of an earlier design, and why.
+    pub fn old_meshes(&self) -> &BTreeMap<String, OldMesh> {
+        &self.old_meshes
+    }
+
     /// Remove the mesh of `body` ([`Model::body_mesh`]) with its geometry tags. Other bodies'
     /// elements, their nodes and every definition stay. Returns what was removed.
     pub fn remove_body_mesh(&mut self, body: &str) -> BodyMesh {
+        self.old_meshes.remove(body);
         let mesh = self.body_mesh(body);
         for l in &mesh.elements {
             self.elements.remove(l);

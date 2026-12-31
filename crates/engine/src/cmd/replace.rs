@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use fieldcraft_model::{BodyMesh, ElementKind, Model};
+use fieldcraft_model::{BodyMesh, ElementKind, Model, OldMesh};
 use serde_json::{Value, json};
 
 use crate::{EngineError, Result, Session};
@@ -141,6 +141,64 @@ pub(crate) fn stale(model: &Model, design: &fieldcraft_geometry::Design) -> Vec<
             (n > 0).then(|| (b.to_string(), n))
         })
         .collect()
+}
+
+/// Mark the meshes of the bodies `was_of_design` accepts as of an earlier design, now that `design` (changed)
+/// is open: the check says so until they are made again or removed. A body `design` has not is gone,
+/// unless a partition is why ([`stale`] has those). Whether any was marked.
+pub(crate) fn mark_old(model: &mut Model, design: &fieldcraft_geometry::Design, was_of_design: impl Fn(&str) -> bool) -> bool {
+    let old: Vec<(String, OldMesh)> = model
+        .meshed_bodies()
+        .into_iter()
+        .filter(|b| design.body(b).is_some() || design.cell_source(b).is_none())
+        .filter(|b| model.old_meshes().contains_key(*b) || was_of_design(b))
+        .map(|b| {
+            // The old mirror image of a body is no body of the design, before or after.
+            let gone = design.body(b).is_none() && (was_of_design(b) || model.old_meshes().get(b) == Some(&OldMesh::Gone));
+            (b.to_string(), if gone { OldMesh::Gone } else { OldMesh::Changed })
+        })
+        .collect();
+    for (body, why) in &old {
+        model.mark_mesh_old(body, *why);
+    }
+    !old.is_empty()
+}
+
+/// Whether the journal shows that the mesh of `body` was made of a body of the design: the last mesher that
+/// named it did, or one ran on every body and nothing that brings bodies of its own did. What was open
+/// when a saved model was meshed is known only from it.
+pub(crate) fn meshed_from_design(journal: &[(String, Value)], body: &str) -> bool {
+    let is = |v: &Value| v.as_str() == Some(body);
+    let targets = |p: &Value| p.get("body").is_some_and(is) || p.get("bodies").and_then(Value::as_array).is_some_and(|l| l.iter().any(is));
+    // What a command that makes bodies calls them; the `bodies` of a mirror are what it copies.
+    let makes_it = |c: &str, p: &Value| match c {
+        "mesh.mirror" => body.ends_with("/mirror") || p.get("as").and_then(Value::as_object).is_some_and(|m| m.values().any(is)),
+        _ => targets(p) || ["name", "into"].iter().any(|k| p.get(k).is_some_and(is)),
+    };
+    // These make bodies, or name ones that they make. A planar mesh is of a CAD face or of a polygon.
+    let makes = |c: &str, p: &Value| {
+        matches!(c, "mesh.block" | "mesh.mirror" | "mesh.hex.extrude" | "mesh.line.generate" | "mesh.element.add" | "mesh.tag")
+            || c == "mesh.planar" && p.get("polygon").is_some()
+            || ["mesh.import.", "mesh.member.", "deck."].iter().any(|p| c.starts_with(p))
+    };
+    // A new model starts afresh.
+    let new = |(c, p): &(String, Value)| c == "geometry.open" && p.get("model").and_then(Value::as_str) == Some("new");
+    let start = journal.iter().rposition(new).map_or(0, |i| i + 1);
+    let (mut all, mut own, mut last) = (false, false, None);
+    for (c, p) in journal.get(start..).unwrap_or_default() {
+        if makes(c, p) {
+            own = true;
+            if makes_it(c, p) {
+                last = Some(false);
+            }
+        } else if MESHERS.iter().any(|(m, _)| m == c) {
+            if targets(p) {
+                last = Some(true);
+            }
+            all |= p.get("body").is_none() && p.get("bodies").is_none();
+        }
+    }
+    last.unwrap_or(all && !own)
 }
 
 /// The bodies a meshing command fills, from its parameters, without meshing anything.
