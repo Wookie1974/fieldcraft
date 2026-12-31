@@ -6,7 +6,7 @@ Every entry is a toolbar button. **Ready** entries run their command; **coming s
 shown greyed with the roadmap milestone that brings them (ROADMAP.md). Scripts, the command line,
 the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 
-145 ready, 46 coming soon.
+146 ready, 46 coming soon.
 
 ## Geometry
 
@@ -38,6 +38,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Parts | Position — Move or rotate a part instance | coming soon (M7) |  |
 | Parts | Pattern — Linear or circular copies of a part instance | coming soon (M7) |  |
 | Regions | Set — A set of nodes, elements and faces, or of named geometry that survives remeshing | ready | `model.set.create`, `model.set.edit`, `model.set.delete`, `model.set.resolve`, `mesh.on_geometry` |
+| Regions | Select Similar Faces — The faces like a picked one across all bodies, for a support or a load on many in one step: the same plane facing the same way, or holes of the same size (fork prototype) | ready | `geometry.faces.similar` |
 | Regions | Reference Point — A reference point for couplings, loads and boundary conditions | ready | `model.reference_point.create`, `model.reference_point.edit`, `model.reference_point.delete` |
 | Regions | Fluid Domain — The box of fluid cells, its fluid, and the obstacle bodies voxelised from their face-tagged surfaces | ready | `model.fluid_domain.create`, `model.fluid_domain.edit`, `model.fluid_domain.delete`, `model.fluid_domain.refine`, `model.fluid_region.create`, `model.fluid_region.edit`, `model.fluid_region.delete` |
 | Export | Export Named STEP — Write placed CAD bodies and named geometry sets to a flat STEP file | ready | `geometry.export.step` |

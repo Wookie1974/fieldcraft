@@ -162,3 +162,63 @@ fn concave(mesh: &crate::SurfaceMesh, face: u32, origin: [f64; 3], axis: [f64; 3
     }
     votes > 0
 }
+
+/// How close to 1 the dot product of two unit normals is for "the same direction": the cosine of
+/// about 0.0026°, far below any drawn angle and above rounding in an exporter's normals.
+const SAME_DIRECTION: f64 = 1e-9; // unit-factors: a cosine tolerance, not a conversion
+
+/// How two faces are alike for [`similar_faces`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Likeness {
+    /// A plane: the faces on the same plane, facing the same way. A cylinder: the same radius and
+    /// the same side (holes with holes, pins with pins). Other surfaces: none.
+    Auto,
+    /// Planes facing the same way at any height.
+    Parallel,
+}
+
+/// The faces of `shapes` like face `face` of `shapes[body]` (it among them), by `likeness`:
+/// (body index, face name). Within `tol` (a length) for positions and radii; directions within
+/// 1e-9 of their cosine.
+pub fn similar_faces(shapes: &[&Shape], body: usize, face: &str, likeness: Likeness, tol: f64) -> Result<Vec<(usize, String)>> {
+    let seed_shape = shapes.get(body).ok_or_else(|| crate::Error::Invalid(format!("no body {body}")))?;
+    let seed_index = seed_shape.faces().iter().position(|f| f.name == face).ok_or_else(|| crate::Error::Invalid(format!("no face `{face}`")))?;
+    let seed_surfaces = seed_shape.face_surfaces()?;
+    let Some(Some(seed)) = seed_surfaces.get(seed_index).copied() else { return Ok(vec![(body, face.to_string())]) };
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let seed_side = match seed {
+        FaceSurface::Cylinder { origin, axis, .. } => {
+            let mesh = seed_shape.tessellate((seed_shape.size()? * crate::EDGE_TOLERANCE).max(1e-4))?;
+            Some(concave(&mesh, u32::try_from(seed_index).unwrap_or(u32::MAX), origin, axis))
+        }
+        _ => None,
+    };
+    let mut out = Vec::new();
+    for (b, s) in shapes.iter().enumerate() {
+        let surfaces = s.face_surfaces()?;
+        // Each body tessellated once, and only when a cylinder of it is asked about.
+        let mut mesh: Option<crate::SurfaceMesh> = None;
+        let mut side = |f: usize, origin: [f64; 3], axis: [f64; 3]| -> Result<bool> {
+            if mesh.is_none() {
+                mesh = Some(s.tessellate((s.size()? * crate::EDGE_TOLERANCE).max(1e-4))?);
+            }
+            Ok(mesh.as_ref().is_some_and(|m| concave(m, u32::try_from(f).unwrap_or(u32::MAX), origin, axis)))
+        };
+        for (f, surface) in surfaces.iter().enumerate() {
+            let Some(surface) = *surface else { continue };
+            let like = match (seed, surface, likeness) {
+                (FaceSurface::Plane { normal: n0, point: p0 }, FaceSurface::Plane { normal, point }, l) => {
+                    dot(n0, normal) >= 1.0 - SAME_DIRECTION && (l == Likeness::Parallel || (dot(n0, point) - dot(n0, p0)).abs() <= tol)
+                }
+                (FaceSurface::Cylinder { radius: r0, .. }, FaceSurface::Cylinder { origin, axis, radius }, Likeness::Auto) => {
+                    (radius - r0).abs() <= tol && seed_side == Some(side(f, origin, axis)?)
+                }
+                _ => false,
+            };
+            if like {
+                out.push((b, s.faces().get(f).map(|x| x.name.clone()).unwrap_or_default()));
+            }
+        }
+    }
+    Ok(out)
+}

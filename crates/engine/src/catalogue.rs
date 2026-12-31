@@ -463,6 +463,14 @@ pub static CATALOGUE: &[Capability] = &[
         "A set of nodes, elements and faces, or of named geometry that survives remeshing",
         &["model.set.edit", "model.set.delete", "model.set.resolve", "mesh.on_geometry"],
     ),
+    ready(
+        "geometry.faces.similar",
+        "Select Similar Faces",
+        Geometry,
+        "Regions",
+        "The faces like a picked one across all bodies, for a support or a load on many in one step: the same plane facing the same way, or holes of the same size (fork prototype)",
+    )
+    .short("Similar"),
     ready_more(
         "model.reference_point.create",
         "Reference Point",

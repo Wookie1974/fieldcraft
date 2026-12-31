@@ -3868,6 +3868,17 @@ pub const DEFEATURE_REMOVE: &[Field] = &[
 ];
 const GROUP_FACE: Field = text("face", "Face");
 const GROUP_FACES: Field = list("faces", "Faces", &GROUP_FACE, 10_000);
+pub const SIMILAR_FACES: &[Field] = &[
+    reference("body", "Body", C::Body).help("The body of the face picked.").req(),
+    text("face", "Face").help("The face picked, by persistent name.").req(),
+    choice(
+        "like",
+        "Alike by",
+        &[("auto", "Same plane, or same radius"), ("near", "Same plane, or just off it"), ("parallel", "Facing the same way")],
+    )
+    .help("What makes a face like the picked one."),
+    text("set", "Set").help("Make a set of the faces found, by this name."),
+];
 pub const REMOVE_BODY: &[Field] = &[references("bodies", "Bodies", C::Body).help("The bodies to take out of the model, or to bring back.").req()];
 pub const FIT_BODIES: &[Field] = &[
     flag("all", "Every pair the check shows")

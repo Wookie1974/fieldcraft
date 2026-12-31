@@ -157,6 +157,8 @@ pub const ALIASES: &[(&str, &str, &str)] = &[
     ("model.section.compute", "compute", ACCENT),
     // Two parts made to touch: SolidCraft's Align.
     ("geometry.bodies.fit", "align", ACCENT),
+    // Faces alike picked together: SolidCraft's coplanar constraint mark.
+    ("geometry.faces.similar", "constraint_mate", ACCENT),
     // Small details taken off the B-rep: SolidCraft's Delete Face.
     ("geometry.defeature.details", "delete_face", ACCENT),
     // A short edge collapsed into a point: SolidCraft's midpoint of a line.

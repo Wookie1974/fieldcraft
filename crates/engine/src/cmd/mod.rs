@@ -41,6 +41,7 @@ mod sections_census;
 #[cfg(test)]
 mod shell_census;
 pub(crate) mod shell_sections;
+mod similar;
 mod step;
 mod wall;
 
@@ -173,6 +174,7 @@ pub static ALL: &[CommandSpec] = &[
     midsurface::MIDSURFACE_DELETE,
     midsurface::MIDSURFACE_PROPOSE,
     fit::FIT,
+    similar::SIMILAR,
     fit::REMOVE,
     fit::RESTORE,
     shell_sections::SECTIONS,

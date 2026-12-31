@@ -506,6 +506,12 @@ fn context_menu(app: &mut ModelApp, response: &egui::Response) {
         items.push(kit::Item::sep());
     }
     let has = !app.pick.selection.is_empty();
+    // One geometry face picked: the faces like it across the bodies, in one step.
+    let one_face = one_face(app);
+    items.push(kit::Item {
+        tip: Some("Select every face like this one: the same plane facing the same way, or holes of the same size, on every body".into()),
+        ..kit::Item::action(SELECT_SIMILAR, "Select similar faces", "").on(one_face.is_some())
+    });
     items.push(kit::Item { tip: Some(CREATE_SET_TIP.into()), ..kit::Item::action(CREATE_SET, "Create set from selection…", "").on(has) });
     items.push(kit::Item::action(CLEAR_SELECTION, "Clear selection", "").key("Esc").on(has || app.shown_probe().is_some()));
     items.push(kit::Item::sep());
@@ -522,6 +528,7 @@ fn context_menu(app: &mut ModelApp, response: &egui::Response) {
             let _ = app.create_set_from_selection();
         }
         CLEAR_SELECTION => app.clear_picks(),
+        SELECT_SIMILAR => select_similar(app),
         id => {
             if let Some(f) = Filter::ALL.into_iter().find(|f| f.label() == id) {
                 app.pick.filter = f;
@@ -532,7 +539,47 @@ fn context_menu(app: &mut ModelApp, response: &egui::Response) {
     }
 }
 
+/// The one geometry face selected, as (body, face).
+fn one_face(app: &ModelApp) -> Option<(String, String)> {
+    let items = app.pick.selection.items();
+    if items.len() != 1 {
+        return None;
+    }
+    match items.iter().next()? {
+        crate::selection::Item::Geometry(g) => match &g.entity {
+            fieldcraft_model::geometry::Entity::Face(f) => Some((g.body.clone(), f.clone())),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Select the faces like the one selected (`geometry.faces.similar`), saying how many.
+pub(crate) fn select_similar(app: &mut ModelApp) {
+    let Some((body, face)) = one_face(app) else { return };
+    match app.run("geometry.faces.similar", serde_json::json!({"body": body, "face": face})) {
+        Ok(r) => {
+            let items: Vec<crate::selection::Item> = r["faces"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|f| {
+                    Some(crate::selection::Item::Geometry(fieldcraft_model::GeometryRef {
+                        body: f["body"].as_str()?.to_string(),
+                        entity: fieldcraft_model::geometry::Entity::Face(f["face"].as_str()?.to_string()),
+                    }))
+                })
+                .collect();
+            let (n, b) = (items.len(), r["bodies"].as_u64().unwrap_or(0));
+            app.select(items, crate::selection::Mode::Replace);
+            app.set_status(format!("Selected {n} faces like it on {b} bodies"), false);
+        }
+        Err(e) => app.set_status(format!("Select similar faces: {e}"), true),
+    }
+}
+
 /// The ids of the viewport menu's selection rows.
+const SELECT_SIMILAR: &str = "selection.similar";
 const CREATE_SET: &str = "selection.create_set";
 const CLEAR_SELECTION: &str = "selection.clear";
 
