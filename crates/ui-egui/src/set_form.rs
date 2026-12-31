@@ -683,7 +683,13 @@ pub(crate) fn show(app: &mut ModelApp, ui: &mut egui::Ui, t: &Tokens, bounds: Re
     if closed || (action == kit::Action::Cancel && !(escape && escape_elsewhere)) {
         app.close_dialog();
     } else if action == kit::Action::Ok && waits.is_none() && running.is_none() {
+        let creating = app.dialog.as_ref().is_some_and(|d| d.command == "model.set.create");
         app.submit_dialog();
+        // The picks are the new set's now: the next form starts with none, so a section or a
+        // support opened next does not show them beside the set it is given.
+        if creating && app.dialog.is_none() {
+            app.clear_selection();
+        }
     }
     shown.map(|r| r.response.rect)
 }

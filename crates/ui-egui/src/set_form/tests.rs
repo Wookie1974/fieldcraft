@@ -325,6 +325,32 @@ fn a_meshed_design_picks_its_body_face_and_edge() {
     assert!(!set.geometry.is_empty(), "geometry members: {set:?}");
 }
 
+/// A set made from picks takes them: the next form starts with nothing picked. A support's form
+/// chooses which kind of geometry its picks catch (Edges for a shell's support), as the set form
+/// does.
+#[test]
+fn a_new_set_takes_the_picks_and_a_support_form_chooses_what_picks_catch() {
+    let ctx = egui::Context::default();
+    let mut app = ModelApp::new(fieldcraft_engine::Session::default());
+    app.run("file.sample", json!({"name": "ibeam"})).unwrap();
+    app.start("model.set.create").unwrap();
+    for _ in 0..3 {
+        run(&mut app, &ctx, vec![]);
+    }
+    let body = app.pick.names.first().map(|n| n.name.clone()).expect("a body");
+    app.select([Item::Geometry(fieldcraft_model::GeometryRef { body, entity: fieldcraft_model::geometry::Entity::Body })], Mode::Replace);
+    set_name(&mut app, "Beam");
+    run(&mut app, &ctx, vec![]);
+    click_target(&mut app, &ctx, "dialog:ok");
+    assert!(app.session.model.set("Beam").is_some(), "the set is made");
+    assert!(app.pick.selection.is_empty(), "its picks went into it");
+    app.start("model.boundary_condition.create").unwrap();
+    click_target(&mut app, &ctx, "form:pick:edges");
+    assert_eq!(app.pick.filter, Filter::Edges);
+    click_target(&mut app, &ctx, "form:pick:faces");
+    assert_eq!(app.pick.filter, Filter::Faces);
+}
+
 /// One frame with the workspace's keys handled first, as the window does.
 fn run_keys(app: &mut ModelApp, ctx: &egui::Context, events: Vec<egui::Event>) -> Vec<String> {
     let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, WINDOW)), events, ..Default::default() };
