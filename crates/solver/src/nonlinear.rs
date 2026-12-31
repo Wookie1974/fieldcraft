@@ -3915,7 +3915,7 @@ mod tests {
 
         let one_short = Limits { max_factor_entries: factor_entries - 1, ..Limits::default() };
         let err = solve_nonlinear(&elastic_model, Some("Step"), &one_short).unwrap_err();
-        assert!(matches!(err, Error::Limit(_)), "expected Error::Limit, got {err:?}");
+        assert!(matches!(err, Error::Limit(_) | Error::Memory(_)), "expected Error::Limit, got {err:?}");
     }
 
     #[test]

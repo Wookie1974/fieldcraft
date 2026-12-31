@@ -896,6 +896,13 @@ fn allocated<T: Copy>(n: usize, fill: T) -> Result<Vec<T>> {
     Ok(v)
 }
 
+/// A refusal of the reduced matrices for memory: they need more than `bytes`, against the
+/// budget's `max_bytes`, which is [`crate::Limits::max_store_entries`] 8-byte entries.
+fn reduced_shortfall(message: String, bytes: usize, max_bytes: usize) -> Error {
+    let entry = std::mem::size_of::<f64>() as u128;
+    Error::memory(message, (bytes as u128).div_ceil(entry), true, max_bytes as u128 / entry)
+}
+
 /// Choose how many per-thread workspaces of `bytes_per_worker` fit alongside `used_bytes` within
 /// `max_bytes`, capped at `max_workers`. Returns [`Error::Limit`] when even one workspace would
 /// exceed `max_bytes` (or overflow `usize`).
@@ -904,18 +911,26 @@ fn workspace_workers(bytes_per_worker: usize, used_bytes: usize, max_bytes: usiz
         return Ok(0);
     }
     let Some(min_total) = used_bytes.checked_add(bytes_per_worker) else {
-        return Err(Error::Limit(format!(
-            "the reduced matrices need more than {} including reduction workspace (the limit is {})",
-            gigabytes(usize::MAX),
-            gigabytes(max_bytes)
-        )));
+        return Err(reduced_shortfall(
+            format!(
+                "the reduced matrices need more than {} including reduction workspace (the limit is {})",
+                gigabytes(usize::MAX),
+                gigabytes(max_bytes)
+            ),
+            usize::MAX,
+            max_bytes,
+        ));
     };
     if min_total > max_bytes {
-        return Err(Error::Limit(format!(
-            "the reduced matrices need more than {} including reduction workspace (the limit is {})",
-            gigabytes(min_total),
-            gigabytes(max_bytes)
-        )));
+        return Err(reduced_shortfall(
+            format!(
+                "the reduced matrices need more than {} including reduction workspace (the limit is {})",
+                gigabytes(min_total),
+                gigabytes(max_bytes)
+            ),
+            min_total,
+            max_bytes,
+        ));
     }
     let remaining = max_bytes.saturating_sub(used_bytes);
     Ok((remaining / bytes_per_worker).clamp(1, max_workers))
@@ -1190,11 +1205,15 @@ fn post_elimination_order(
                 let free_pairs = row.iter().filter(|&&v| kept_is_free.get(v).copied().unwrap_or(false)).count();
                 total_free_pairs = total_free_pairs.saturating_add(free_pairs);
                 if budget.exceeded(total_free_pairs) {
-                    return Err(Error::Limit(format!(
-                        "the reduced matrices need more than {} (the limit is {}); couplings tie too many nodes together",
-                        gigabytes(budget.bytes(total_free_pairs)),
-                        gigabytes(budget.max_bytes)
-                    )));
+                    return Err(reduced_shortfall(
+                        format!(
+                            "the reduced matrices need more than {} (the limit is {}); couplings tie too many nodes together",
+                            gigabytes(budget.bytes(total_free_pairs)),
+                            gigabytes(budget.max_bytes)
+                        ),
+                        budget.bytes(total_free_pairs),
+                        budget.max_bytes,
+                    ));
                 }
             }
             row.sort_unstable();
@@ -1806,11 +1825,15 @@ impl Reduction {
         for &cnt in &row_counts {
             total = total.saturating_add(cnt);
             if check_budget && budget.exceeded(total) {
-                return Err(Error::Limit(format!(
-                    "the reduced matrices need more than {} (the limit is {}); couplings tie too many nodes together",
-                    gigabytes(budget.bytes(total)),
-                    gigabytes(budget.max_bytes)
-                )));
+                return Err(reduced_shortfall(
+                    format!(
+                        "the reduced matrices need more than {} (the limit is {}); couplings tie too many nodes together",
+                        gigabytes(budget.bytes(total)),
+                        gigabytes(budget.max_bytes)
+                    ),
+                    budget.bytes(total),
+                    budget.max_bytes,
+                ));
             }
             ptr.push(total);
         }
@@ -1822,11 +1845,15 @@ impl Reduction {
         let matrix_bytes = budget.bytes(total);
         let ws_stride = std::mem::size_of::<u8>().saturating_add(std::mem::size_of::<[f64; M]>());
         let num_ws_bytes = n.checked_mul(ws_stride).ok_or_else(|| {
-            Error::Limit(format!(
-                "the reduced matrices need more than {} including reduction workspace (the limit is {})",
-                gigabytes(usize::MAX),
-                gigabytes(budget.max_bytes)
-            ))
+            reduced_shortfall(
+                format!(
+                    "the reduced matrices need more than {} including reduction workspace (the limit is {})",
+                    gigabytes(usize::MAX),
+                    gigabytes(budget.max_bytes)
+                ),
+                usize::MAX,
+                budget.max_bytes,
+            )
         })?;
         let num_workers = workspace_workers(num_ws_bytes, matrix_bytes, budget.max_bytes, max_workers)?;
         // Release excess symbolic workspaces before allocating the output matrices and `acc` buffers.
@@ -2984,14 +3011,14 @@ mod tests {
         let short_num = Budget { max_bytes: matrix_bytes + num_ws_bytes - 1, pattern_entries: k.idx.len(), matrices: 1 };
         let red_short_num = Reduction::with_order(&layout, std::iter::empty(), &order, &rows, no_bc, short_num).unwrap();
         let err = red_short_num.reduce([&k]).unwrap_err();
-        assert!(matches!(err, Error::Limit(_)), "expected Limit, got {err:?}");
+        assert!(matches!(err, Error::Limit(_) | Error::Memory(_)), "expected Limit, got {err:?}");
         assert!(err.to_string().contains("workspace"), "{err}");
 
         // One byte short of a single symbolic workspace must return `Error::Limit` before counting.
         let short_sym = Budget { max_bytes: n - 1, pattern_entries: k.idx.len(), matrices: 1 };
         let red_short_sym = Reduction::with_order(&layout, std::iter::empty(), &order, &rows, no_bc, short_sym).unwrap();
         let err = red_short_sym.reduce([&k]).unwrap_err();
-        assert!(matches!(err, Error::Limit(_)), "expected Limit, got {err:?}");
+        assert!(matches!(err, Error::Limit(_) | Error::Memory(_)), "expected Limit, got {err:?}");
         assert!(err.to_string().contains("workspace"), "{err}");
     }
 
@@ -3050,8 +3077,8 @@ mod tests {
         let default_budget = crate::Limits::MAX_FACTOR_ENTRIES * 8;
         assert_eq!(workspace_workers(ws_1mat, 800_000_000, default_budget, 16).unwrap(), 16);
         assert_eq!(workspace_workers(ws_2mat, 800_000_000, default_budget, 16).unwrap(), 14);
-        assert!(matches!(workspace_workers(ws_1mat, 0, 50_000_000, 16), Err(Error::Limit(_))));
-        assert!(matches!(workspace_workers(ws_1mat, usize::MAX - 10, usize::MAX, 16), Err(Error::Limit(_))));
+        assert!(matches!(workspace_workers(ws_1mat, 0, 50_000_000, 16), Err(Error::Limit(_) | Error::Memory(_))));
+        assert!(matches!(workspace_workers(ws_1mat, usize::MAX - 10, usize::MAX, 16), Err(Error::Limit(_) | Error::Memory(_))));
     }
 
     #[test]
@@ -3263,7 +3290,7 @@ mod tests {
         // Tight budget is refused before allocating an oversized reduced slot graph.
         let tight = Budget { max_bytes: 32, pattern_entries: graph_tied.entries(&layout_tied), matrices: 1 };
         let err = Reduction::ordered(&layout_tied, std::iter::empty(), &graph_tied, &xyz_tied, &rows, |_| Ok(fixed_tied), tight).unwrap_err();
-        assert!(matches!(err, Error::Limit(_)), "expected Error::Limit, got {err:?}");
+        assert!(matches!(err, Error::Limit(_) | Error::Memory(_)), "expected Error::Limit, got {err:?}");
     }
 
     /// Reference-point slots present in `graph` (from discrete elements or generalized plane
@@ -3309,7 +3336,7 @@ mod tests {
         // A budget allowing 100 entries (`max_bytes = 100 * 16` with `matrices = 1`) must refuse it.
         let tight = Budget { max_bytes: 100 * 16, pattern_entries: graph.entries(&layout), matrices: 1 };
         let err = Reduction::ordered(&layout, std::iter::empty(), &graph, &xyz, &rows, |a| Ok(vec![None; a.len()]), tight).unwrap_err();
-        assert!(matches!(err, Error::Limit(_)), "expected Error::Limit, got {err:?}");
+        assert!(matches!(err, Error::Limit(_) | Error::Memory(_)), "expected Error::Limit, got {err:?}");
 
         // With an ample budget, all `2k` mesh nodes (60 DOFs) stay free, both reference points are
         // eliminated, and `(rp_a, rp_b)` densely couples all 60 DOFs: `60^2 = 3600` entries.

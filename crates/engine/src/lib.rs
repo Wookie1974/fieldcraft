@@ -40,6 +40,7 @@ pub use fieldcraft_io::{EXTENSION as MODEL_EXTENSION, MODEL_EXTENSIONS, is_model
 pub use fieldcraft_io::{Item as ViewItem, ItemKind};
 pub mod history;
 pub mod linearise;
+mod memory_advice;
 pub mod path;
 pub mod progress;
 pub mod provenance;
@@ -549,7 +550,8 @@ impl Session {
                 None => self.run_command(spec, params),
             });
         let result = match progress {
-            Some((p, before)) => solver_diagnostic::finish(self, id, params, &p, before, None, result),
+            Some((p, before)) => solver_diagnostic::finish(self, id, params, &p, before, None, result)
+                .map_err(|e| memory_advice::advise(e, self.limits.memory, machine::physical_memory())),
             None => result,
         };
         if timer.counting() {

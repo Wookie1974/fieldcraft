@@ -275,7 +275,7 @@ fn limits_with(p: &Value, max_factor_entries: usize) -> Result<Limits> {
 /// ([`crate::Limits::memory`], in bytes) accepts: the 8-byte values it holds, and at least
 /// [`FACTOR_ENTRY_CEILING`]. What other programs hold is not counted: an allocation that fails
 /// is the solver's error.
-fn factor_ceiling(memory: u64) -> usize {
+pub(crate) fn factor_ceiling(memory: u64) -> usize {
     usize::try_from(memory / std::mem::size_of::<f64>() as u64).unwrap_or(usize::MAX).max(FACTOR_ENTRY_CEILING)
 }
 

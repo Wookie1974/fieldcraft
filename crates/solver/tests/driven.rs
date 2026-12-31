@@ -310,7 +310,7 @@ fn a_complex_factor_counts_two_units_an_entry() {
     let tight = Limits { max_factor_entries: e * 2 - 2, ..Limits::default() };
     // The factor's own refusal, not the dense blocks', the right-hand sides' or the S-matrix's.
     let refused = solve_driven(&g.model, None, &tight).unwrap_err();
-    assert!(matches!(refused, fieldcraft_solver::Error::Limit(_)), "{refused:?}");
+    assert!(matches!(refused, fieldcraft_solver::Error::Limit(_) | fieldcraft_solver::Error::Memory(_)), "{refused:?}");
     let refused = refused.to_string();
     assert!(refused.contains(&format!("{}", e * 2 - 2)) && refused.contains("bytes of factor values alone"), "{refused}");
     let enough = Limits { max_factor_entries: e * 2, ..Limits::default() };

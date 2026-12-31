@@ -91,6 +91,10 @@ pub enum Error {
     Singular(String),
     #[error("limit reached: {0}")]
     Limit(String),
+    /// The memory setting (`max_factor_entries`) is too low for this model: a [`Limit`](Error::Limit)
+    /// that says how high the setting would have to be, so the caller can say what to do.
+    #[error("limit reached: {}{}", .0.message, .0.advice)]
+    Memory(Shortfall),
     #[error("did not converge: {0}")]
     NotConverged(String),
     /// A broken internal invariant (a bug), reported instead of a panic.
@@ -100,13 +104,47 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// What a refusal for memory needed: the `max_factor_entries` that would have let it through.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shortfall {
+    /// The refusal as the solver says it.
+    pub message: String,
+    /// The `max_factor_entries` the step needs (each entry 8 bytes of values; indices and
+    /// workspace are additional).
+    pub needed_entries: u128,
+    /// Whether `needed_entries` is only a lower bound: the count stopped at the limit.
+    pub at_least: bool,
+    /// The setting it was refused at.
+    pub limit_entries: u128,
+    /// What to do, added by the caller, which knows the machine (empty from the solver).
+    pub advice: String,
+}
+
+impl Error {
+    /// A refusal for memory: `message` as before, with what the setting would have to be.
+    pub(crate) fn memory(message: String, needed_entries: u128, at_least: bool, limit_entries: u128) -> Error {
+        Error::Memory(Shortfall { message, needed_entries, at_least, limit_entries, advice: String::new() })
+    }
+
+    /// Whether this is a work cap (a [`Limit`](Error::Limit) or a [`Memory`](Error::Memory)
+    /// refusal): the request's to change, not a failure of the solver.
+    pub fn is_limit(&self) -> bool {
+        matches!(self, Error::Limit(_) | Error::Memory(_))
+    }
+}
+
 impl Error {
     /// Factor-value bytes alone; indices and numeric workspace need additional memory.
     pub(crate) fn factor_limit(entries: usize, limit: usize) -> Error {
         let bytes = entries as u128 * std::mem::size_of::<f64>() as u128;
-        Error::Limit(format!(
-            "the factorization needs {entries} entries ({bytes} bytes of factor values alone; indices and workspace are additional); the limit is {limit} entries (refine less or raise max_factor_entries)"
-        ))
+        Error::memory(
+            format!(
+                "the factorization needs {entries} entries ({bytes} bytes of factor values alone; indices and workspace are additional); the limit is {limit} entries (refine less or raise max_factor_entries)"
+            ),
+            entries as u128,
+            false,
+            limit as u128,
+        )
     }
 
     /// A kernel error, naming the element.

@@ -518,6 +518,6 @@ mod tests {
         let t = section(4, 16, 1.0, 2.0);
         let ring = find_ring("p", &t, 2, on_rims(4)).unwrap().unwrap();
         let limits = Limits { max_factor_entries: 10, ..Limits::default() };
-        assert!(matches!(solve(&t, &ring, 2, &limits), Err(Error::Limit(_))));
+        assert!(matches!(solve(&t, &ring, 2, &limits), Err(Error::Limit(_) | Error::Memory(_))));
     }
 }

@@ -1633,8 +1633,8 @@ mod tests {
         let model = block();
         let before = model.clone();
         for limits in [Limits { max_dofs: 3, ..Limits::default() }, Limits { max_factor_entries: 1, ..Limits::default() }] {
-            assert!(matches!(preload(&model, &limits), Err(Error::Limit(_))));
-            assert!(matches!(crate::solve_buckle(&model, Some("Buckle"), &limits), Err(Error::Limit(_))));
+            assert!(matches!(preload(&model, &limits), Err(Error::Limit(_) | Error::Memory(_))));
+            assert!(matches!(crate::solve_buckle(&model, Some("Buckle"), &limits), Err(Error::Limit(_) | Error::Memory(_))));
         }
         let progress = fieldcraft_model::progress::Progress::new();
         progress.cancel();

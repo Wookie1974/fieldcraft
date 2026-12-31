@@ -423,7 +423,7 @@ fn errors_name_the_problem() {
     let options = HarmonicOptions::default();
     let limit = |limits: Limits| solve_harmonic(&m, Some("Shake"), &options, &limits).unwrap_err();
     assert!(matches!(limit(Limits { max_dofs: 3, ..Limits::default() }), Error::Limit(_)));
-    assert!(matches!(limit(Limits { max_factor_entries: 1, ..Limits::default() }), Error::Limit(_)));
+    assert!(matches!(limit(Limits { max_factor_entries: 1, ..Limits::default() }), Error::Limit(_) | Error::Memory(_)));
     // 41 nodes × 6 values × 10 frequencies = 2460 values.
     let e = limit(Limits { max_result_values: 2459, ..Limits::default() });
     assert!(matches!(&e, Error::Limit(m) if m.contains("2460 values")), "{e}");
