@@ -489,6 +489,9 @@ pub(crate) fn partitioned(design: &Design, model: &Model) -> Result<Design> {
     let defeatures: Vec<fieldcraft_geometry::defeature::Defeature> =
         model.defeatures().iter().map(|d| fieldcraft_geometry::defeature::Defeature { name: d.name.clone(), features: d.features.clone() }).collect();
     let (design, mut merges) = design.defeatured(&defeatures)?;
+    // Body fits (fork prototype): `model` is in the geometry's millimetres here, as its datums are,
+    // so their distances are too.
+    let design = design.fitted(model.fits(), model.removed_bodies())?;
     merges.extend(model.face_merges().iter().map(|m| Merge {
         name: m.name.clone(),
         body: m.body.clone(),

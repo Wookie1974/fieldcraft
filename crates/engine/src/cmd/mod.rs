@@ -16,6 +16,7 @@ mod em_results;
 mod extrude;
 mod fatigue;
 pub(crate) mod file;
+mod fit;
 pub(crate) mod forms;
 mod geometry;
 mod hex;
@@ -149,6 +150,9 @@ pub static ALL: &[CommandSpec] = &[
     midsurface::MIDSURFACE,
     midsurface::MIDSURFACE_DELETE,
     midsurface::MIDSURFACE_PROPOSE,
+    fit::FIT,
+    fit::REMOVE,
+    fit::RESTORE,
     stitch::STITCH,
     stitch::STITCH_DELETE,
     mesh::NODE_ADD,

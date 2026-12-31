@@ -75,6 +75,11 @@ pub fn shown_length(s: &crate::Session, mm: f64) -> String {
     shown(s.units(), geometry(), Quantity::Length, mm)
 }
 
+/// A volume of the geometry (mm³) as a message to the user of `s` shows it.
+pub fn shown_volume(s: &crate::Session, mm3: f64) -> String {
+    shown(s.units(), geometry(), Quantity::Volume, mm3)
+}
+
 /// An area of the geometry (mm²) as a message to the user of `s` shows it.
 pub fn shown_area(s: &crate::Session, mm2: f64) -> String {
     shown(s.units(), geometry(), Quantity::Area, mm2)
@@ -950,6 +955,21 @@ const SIZE_CONTROL: Numbers = &[
 
 /// The replies of the commands that work in the geometry's millimetres ([`Frame::Geometry`]).
 const GEOMETRY_REPLIES: &[(&str, Numbers)] = &[
+    (
+        "geometry.bodies.fit",
+        &[
+            ("/gaps/*/gap", Dim::Length),
+            ("/gaps/*/area", Dim::Area),
+            ("/gaps/*/face_area", Dim::Area),
+            ("/gaps/*/volume", Dim::Of(Quantity::Volume)),
+            ("/overlap/volume", Dim::Of(Quantity::Volume)),
+            ("/volume/before", Dim::Of(Quantity::Volume)),
+            ("/volume/after", Dim::Of(Quantity::Volume)),
+            ("/volume/change", Dim::Of(Quantity::Volume)),
+            ("/moved", Dim::Length),
+            ("/fitted/*/change", Dim::Of(Quantity::Volume)),
+        ],
+    ),
     (
         "geometry.bodies",
         &[
