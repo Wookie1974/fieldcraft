@@ -18,7 +18,7 @@ errors is on [its own page](trust/silent.md).
 | | Gap | What it does | Which job | Covered by |
 |---|---|---|---|---|
 | 1 | The default elements are far too stiff in bending | **wrong**, said or fixed in a PR | all | PRs 2202, 2214 warn; #2210 asks for safer defaults |
-| 2 | Stress in beams. The largest stress and the safety factor leave them out: 38 MPa shown, 177 in the columns. Their moments are missing from the reactions too | **wrong**, said or fixed in a PR | platform | PR 1956 warns and adds the moments; the stresses themselves are still open |
+| 2 | Stress in beams. The largest stress and the safety factor leave them out: 38 MPa shown, 177 in the columns. Their moments are missing from the reactions too | **wrong**, said or fixed in a PR | platform | PR 1956 warns beside the number and adds the moments. PRs 2319, 2326 and 2327 show each beam's forces, stress and safety factor: the columns' 1.32, by hand 1.3. Open: shear and torsion, and one number for the whole model |
 | 3 | A shell's largest stress is that of its top face only | **wrong**, said or fixed in a PR | platform, channel, tank, frame | #1937, PR 1940 |
 | 4 | A linear step goes past yield or bends far, and says nothing | **wrong, silent** | all | #2203, waits for the maintainers |
 | 5 | Contact that starts on a line or with friction does not solve: a round pin in a larger hole, pushed by a force, and a tightened joint (0 of 8 models on develop, 8 of 8 with our PRs) | no result | bolt, lug | PRs 2140, 2153, 2169, 2183 |
