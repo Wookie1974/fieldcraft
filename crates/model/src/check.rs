@@ -468,6 +468,9 @@ impl Model {
                     d.error(format!("set `{name}`"), message);
                 }
             }
+            if let Some(why) = &set.doubt {
+                d.warning(format!("set `{name}`"), format!("{why}: look where it is now, and define it again, with the same face or the right one"));
+            }
             for m in missing {
                 d.error(format!("set `{name}`"), m);
             }
@@ -1290,6 +1293,10 @@ impl Model {
         // The faces with every node picked, but for those between two elements.
         let mut faces: BTreeMap<Vec<u32>, Option<crate::ElementFace>> = BTreeMap::new();
         for (label, e) in self.elements.iter().filter(|(_, e)| e.kind.dimension() == 3 && e.nodes.iter().filter(|n| picked(n)).count() > 2) {
+            // Whole elements are a part of the volume, not its skin.
+            if e.nodes.iter().all(picked) {
+                return None;
+            }
             for (k, corners) in e.kind.faces().iter().enumerate() {
                 let nodes: Option<Vec<u32>> = corners.iter().map(|i| e.nodes.get(*i).copied().filter(|n| picked(n))).collect();
                 let (Some(mut nodes), Ok(face)) = (nodes, u8::try_from(k + 1)) else { continue };
@@ -1635,6 +1642,10 @@ impl Model {
         Ok(Some(match distribution {
             Distribution::PerNode => set.nodes.iter().map(|n| (*n, vector)).collect(),
             Distribution::Total if set.faces.is_empty() && edges.is_empty() => {
+                // A line of elements' edges carries it by length, as faces do by area.
+                if let Some(w) = self.along_edges(set) {
+                    return Ok(Some(w.into_iter().map(|(n, w)| (n, scale(vector, w))).collect()));
+                }
                 let share = 1.0 / set.nodes.len() as f64;
                 set.nodes.iter().map(|n| (*n, scale(vector, share))).collect()
             }
@@ -1648,6 +1659,21 @@ impl Model {
                 w.into_iter().map(|(n, a)| (n, scale(vector, a / area))).collect()
             }
         }))
+    }
+
+    /// Each node's share of a load spread by length along the element edges of `set`; `None` for a set
+    /// without edges, or with nodes off them, which share it equally.
+    fn along_edges(&self, set: &ResolvedSet) -> Option<BTreeMap<u32, f64>> {
+        if set.edges.is_empty() {
+            return None;
+        }
+        let mut weights = self.line_weights(&set.edges).ok()?;
+        let length: f64 = weights.values().sum();
+        if !(length > 0.0 && length.is_finite()) || !set.nodes.iter().all(|n| weights.contains_key(n)) {
+            return None;
+        }
+        weights.values_mut().for_each(|w| *w /= length);
+        Some(weights)
     }
 
     /// A torque about the axis of an axisymmetric model with twist as nodal ring torques

@@ -378,6 +378,8 @@ impl Session {
         let embedded: BTreeMap<String, Arc<Vec<u8>>> = file.embedded.into_iter().map(|(sha, b)| (sha, Arc::new(b))).collect();
         let copy = |stored: &SourceFile| stored.embedded().and_then(|_| embedded.get(stored.sha256())).map(|b| b.as_slice());
         let packed = file.geometry.design.iter().chain(&file.geometry.meshes).any(|s| s.embedded().is_some());
+        let meshed = !file.model.elements().is_empty();
+        let mut journal = file.journal;
         let mut model = file.model;
         let mut names = super::names::Report::default();
         let mut import_notes = fieldcraft_geometry::ImportNotes::default();
@@ -420,6 +422,11 @@ impl Session {
                 );
             }
             warnings.extend(names.warnings());
+            // The mesh is of the design as it was: recorded as the opening it is, so that it stays said
+            // until the mesh is made again.
+            if design.is_some() && source.sha256() != stored.sha256() && meshed {
+                journal.push(("geometry.open".to_string(), json!({"path": source.path()})));
+            }
             sources.design = Some(source.without_embedded());
         }
         let mut surfaces = Vec::new();
@@ -462,7 +469,7 @@ impl Session {
             design,
             surfaces,
             sources: sources.clone(),
-            journal: file.journal.clone(),
+            journal,
             journal_header: file.journal_header,
             revision: next_revision(),
             saved_view: file.view.clone(),
@@ -474,7 +481,8 @@ impl Session {
             run: file.run,
             ..Session::default()
         };
-        session.populate_embedded_paths(&sources, &file.journal);
+        let journal = session.journal.clone();
+        session.populate_embedded_paths(&sources, &journal);
         let (_, failed) = super::stitch::restitch_surfaces(&mut session.surfaces, &framed);
         warnings.extend(failed.into_iter().map(|(n, why)| format!("stitch `{n}`: {why}")));
         // The results come back current when the model is still the one they were solved from.
@@ -1950,6 +1958,17 @@ mod tests {
         let peak = (0..y.len()).max_by(|&a, &b| y[a].total_cmp(&y[b]));
         assert_eq!(peak, Some(2), "{xy}");
         assert!(y[2] > 5.0 * y[0] && y[2] > 5.0 * y[4], "a resonance, not a slope: {xy}");
+
+        // The displacement fields are those of one moment, a small part of the amplitude here, and say so.
+        let contour = |s: &mut Session, field: &str| {
+            s.execute("results.frame", &json!({"step": "Shake", "frame": 2})).unwrap();
+            s.execute("results.contour", &json!({"step": "Shake", "field": field})).unwrap()["contour"].clone()
+        };
+        let (moment, amplitude) = (contour(&mut s, "displacement"), contour(&mut s, "amplitude"));
+        assert_eq!(moment["label"], "Displacement magnitude at phase 0, not the amplitude");
+        assert_eq!(amplitude["label"], "Displacement amplitude");
+        let largest = |c: &serde_json::Value| c["range"]["max"]["value"].as_f64().unwrap();
+        assert!(largest(&moment) < 0.2 * largest(&amplitude), "{moment} {amplitude}");
 
         // At f1 the bending mode lags the load by a quarter cycle: the load pushes along −z, so the
         // tip's z motion leads −z by −π/2, a phase of +π/2 (the other modes add a little in phase).

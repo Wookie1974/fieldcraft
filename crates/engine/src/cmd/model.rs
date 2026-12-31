@@ -139,6 +139,14 @@ fn check(s: &mut Session, _: &Value) -> Result<Value> {
                 elements: Vec::new(),
             });
         }
+        for (body, n) in super::replace::gone(s) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Warning,
+                subject: format!("body `{body}`"),
+                message: format!("{n} elements mesh a body the open design no longer has, and are solved with the rest; mesh.clear removes them"),
+                elements: Vec::new(),
+            });
+        }
     }
     if let Some(why) = s.mesh_outdated() {
         diagnostics.push(Diagnostic { severity: Severity::Warning, subject: "mesh".into(), message: why, elements: Vec::new() });

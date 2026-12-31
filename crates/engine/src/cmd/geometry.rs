@@ -181,8 +181,11 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
     if new_model || s.sources.design.as_ref().is_none_or(|d| d.path() != source.path()) {
         s.mark_opened();
     }
-    s.design = Some(Arc::new(design));
-    s.sources.design = Some(source);
+    // The same file, unchanged: nothing the mesh was made on is new, so the design stays the one it was.
+    if new_model || s.design.is_none() || s.sources.design.as_ref() != Some(&source) {
+        s.design = Some(Arc::new(design));
+        s.sources.design = Some(source);
+    }
     // A thin-walled part: Midsurface (and shells) suggested, with why; never for an assembly,
     // a chunky part or a model that has a midsurface.
     let mut out = out;

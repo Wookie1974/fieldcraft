@@ -56,7 +56,7 @@ of threads.
 | `fixed` | `target` | every degree of freedom of the target held at zero |
 | `displacement` | `target`, `values` [u1, u2, u3, ur1, ur2, ur3] (`null` free) | prescribed values; rotations of solid nodes do not exist and are ignored |
 | `symmetry` | `target`, `plane` `x`, `y`, `z` or `{"normal"}` | an axis plane holds global degrees of freedom; an inclined plane is the linear constraint n · u = 0 (and the rotations about its in-plane axes at nodes with rotations) |
-| `force`, `moment` | `target`, `vector`, `distribution` `total` (default) or `per_node` | `total`: split by the faces' consistent nodal weights (area-weighted) over a set with faces, equally over a set of nodes (the check warns when that acts off the centre of the faces the nodes make up); a reference point takes it whole. A moment needs rotations: shell or beam nodes, or a coupled reference point; in a 2D model a moment is `[0, 0, M]` on beam nodes |
+| `force`, `moment` | `target`, `vector`, `distribution` `total` (default) or `per_node` | `total`: split by the faces' consistent nodal weights (area-weighted) over a set with faces, by length along a set of element edges (a picked edge), equally over a set of nodes (the check warns when that acts off the centre of the faces the nodes make up); a reference point takes it whole. A moment needs rotations: shell or beam nodes, or a coupled reference point; in a 2D model a moment is `[0, 0, M]` on beam nodes |
 | `traction` | `set`, `vector` | force per area on the set's faces, consistent nodal forces |
 | `pressure` | `set`, `magnitude` | uniform, positive pushing in, consistent nodal forces on the faces (2D models: on element edges) |
 | `gravity` | `acceleration`, `set` (optional) | ρ a on the set's elements (or the whole model, point masses included) |
@@ -127,7 +127,9 @@ connectors](constraints-and-connectors.md).
 extrapolates to its nodes with its linear corner functions fitted by least squares (mid-side
 nodes take the mean of their edge's corners; Hinton & Campbell 1974). The nodal stress is the
 plain average over the elements sharing the node; a shell contributes its top surface (the side
-its normal points to). The von Mises stress is that of the averaged tensor.
+its normal points to). The von Mises stress is that of the averaged tensor. Where two materials or
+thicknesses meet the stress jumps and the average belongs to neither side: the solve warns when an
+element there has over 5 % more than the largest nodal stress.
 
 ![The linear static pipeline](../../media/manual/linear-static-1.svg)
 

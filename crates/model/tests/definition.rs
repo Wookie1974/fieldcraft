@@ -1483,4 +1483,49 @@ fn a_total_force_on_nodes_that_acts_off_the_faces_centre_is_said() {
     assert!(one.len() == 1 && one[0].contains("by the 6 nodes of set `end`") && one[0].contains("acts 1333.33 mm off"), "{one:?}");
     assert_eq!(said(&uneven, pull, true), Vec::<String>::new());
     assert_eq!(said(&uneven, [0.0, 0.0, 100.0], false), Vec::<String>::new());
+    // A piece of the volume, whose faces are no place to put it.
+    let mut m = Model::default();
+    for (i, [x, y, z]) in (0..12).map(|i| (i, [[0.0, 1.0, 1.0, 0.0][i % 4], [0.0, 0.0, 1.0, 1.0][i % 4], [0.0, 1.0, 9.0][i / 4]])) {
+        m.set_node(i as u32 + 1, [x, y, z]).unwrap();
+    }
+    for k in 0..2 {
+        m.set_element(k + 1, ElementKind::Hex8, (1..=8).map(|n| 4 * k + n).collect()).unwrap();
+    }
+    m.add_set("core", Set { nodes: (1..=12).collect(), ..Set::default() }).unwrap();
+    m.add_load("push", Load::Force { target: Target::Set("core".into()), vector: pull, distribution: Distribution::Total }).unwrap();
+    assert!(m.check().iter().all(|d| !d.message.contains("off the faces' centre")));
+}
+
+/// A total force on a picked edge is spread by its length, so it acts at the edge's middle whatever the
+/// elements' sizes: along elements 1 and 3 long the nodes take 1/8, 4/8 and 3/8. An edge that two elements
+/// share counts once (`line_weights`), and nodes picked off the edge share equally, as nodes alone do.
+#[test]
+fn a_total_force_on_an_edge_is_spread_by_length() {
+    let mut m = Model::default();
+    for (k, [x, y]) in [[0.0, 0.0], [5.0, 0.0], [0.0, 1.0], [5.0, 1.0], [0.0, 4.0], [5.0, 4.0]].into_iter().enumerate() {
+        m.set_node(k as u32 + 1, [x, y, 0.0]).unwrap();
+    }
+    m.set_element(1, ElementKind::Quad4, vec![1, 2, 4, 3]).unwrap();
+    m.set_element(2, ElementKind::Quad4, vec![3, 4, 6, 5]).unwrap();
+    m.add_set("all", Set { elements: vec![1, 2], ..Set::default() }).unwrap();
+    let elastic = Some(Elastic::Isotropic { young: 1.0, poisson: 0.0 });
+    m.add_material("Mat", Material { elastic, ..Material::default() }).unwrap();
+    let kind = SectionKind::Shell { thickness: 0.1, offset: 0.0, points: 5 };
+    let section = Section { set: "all".into(), material: "Mat".into(), kind, formulation: Formulation::default(), reference_point: None };
+    m.add_section("sheet", section).unwrap();
+    m.add_step(Step::new("Load", Procedure::Static {}), None).unwrap();
+    // The line x = 5, then with a node of it picked as well, then with node 1 beside it.
+    let edge = |element: u32| ElementEdge { element, edge: 2 };
+    let shares = |set: Set| {
+        let mut m = m.clone();
+        m.add_set("s", set).unwrap();
+        let load = Load::Force { target: Target::Set("s".into()), vector: [0.0, 0.0, 8.0], distribution: Distribution::Total };
+        m.add_load("push", load).unwrap();
+        m.set_load_active("Load", "push", true).unwrap();
+        m.resolve().unwrap().nodal_loads.remove("push").unwrap().into_iter().map(|(n, f)| (n, (f[2] * 1e9).round() / 1e9)).collect::<Vec<_>>()
+    };
+    let line = Set { edges: vec![edge(1), edge(2)], ..Set::default() };
+    assert_eq!(shares(line.clone()), [(2, 1.0), (4, 4.0), (6, 3.0)]);
+    assert_eq!(shares(Set { nodes: vec![2], ..line.clone() }), [(2, 1.0), (4, 4.0), (6, 3.0)]);
+    assert_eq!(shares(Set { nodes: vec![1], ..line }), [(1, 2.0), (2, 2.0), (4, 2.0), (6, 2.0)]);
 }
