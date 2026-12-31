@@ -378,8 +378,6 @@ impl Session {
         let embedded: BTreeMap<String, Arc<Vec<u8>>> = file.embedded.into_iter().map(|(sha, b)| (sha, Arc::new(b))).collect();
         let copy = |stored: &SourceFile| stored.embedded().and_then(|_| embedded.get(stored.sha256())).map(|b| b.as_slice());
         let packed = file.geometry.design.iter().chain(&file.geometry.meshes).any(|s| s.embedded().is_some());
-        let meshed = !file.model.elements().is_empty();
-        let mut journal = file.journal;
         let mut model = file.model;
         let mut names = super::names::Report::default();
         let mut import_notes = fieldcraft_geometry::ImportNotes::default();
@@ -394,9 +392,11 @@ impl Session {
                 copy(stored),
                 &mut warnings,
             );
+            let changed = source.sha256() != stored.sha256();
             design = opened.and_then(|(d, notes)| {
                 import_notes = notes;
-                match super::datum::partitioned(&d, &framed).and_then(|cut| super::names::reconcile(&mut model, Some(&mut framed), &d, cut)) {
+                match super::datum::partitioned(&d, &framed).and_then(|cut| super::names::reconcile(&mut model, Some(&mut framed), &d, cut, changed))
+                {
                     Ok((cut, report)) => {
                         names = report;
                         Some(Arc::new(cut))
@@ -414,6 +414,10 @@ impl Session {
                     warnings.push(format!("the design's instances could not be synced ({e})"));
                 }
                 names.instances_changed = stored != model.instances();
+                if changed {
+                    names.marked |=
+                        super::replace::mark_old(&mut model, d, |b| d.body(b).is_some() || super::replace::meshed_from_design(&file.journal, b));
+                }
                 warnings.extend(
                     d.errors
                         .iter()
@@ -422,12 +426,9 @@ impl Session {
                 );
             }
             warnings.extend(names.warnings());
-            // The mesh is of the design as it was: recorded as the opening it is, so that it stays said
-            // until the mesh is made again.
-            if design.is_some() && source.sha256() != stored.sha256() && meshed {
-                journal.push(("geometry.open".to_string(), json!({"path": source.path()})));
-            }
-            sources.design = Some(source.without_embedded());
+            // A changed design that could not be applied is still to be compared with the one meshed.
+            let kept = if changed && design.is_none() { stored.with_path(source.path()).unwrap_or(source) } else { source };
+            sources.design = Some(kept.without_embedded());
         }
         let mut surfaces = Vec::new();
         for stored in &file.geometry.meshes {
@@ -469,7 +470,7 @@ impl Session {
             design,
             surfaces,
             sources: sources.clone(),
-            journal,
+            journal: file.journal.clone(),
             journal_header: file.journal_header,
             revision: next_revision(),
             saved_view: file.view.clone(),
@@ -481,8 +482,7 @@ impl Session {
             run: file.run,
             ..Session::default()
         };
-        let journal = session.journal.clone();
-        session.populate_embedded_paths(&sources, &journal);
+        session.populate_embedded_paths(&sources, &file.journal);
         let (_, failed) = super::stitch::restitch_surfaces(&mut session.surfaces, &framed);
         warnings.extend(failed.into_iter().map(|(n, why)| format!("stitch `{n}`: {why}")));
         // The results come back current when the model is still the one they were solved from.

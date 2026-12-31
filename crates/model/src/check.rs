@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 use crate::connector::axis_zero;
 use crate::loads::Distribution;
 use crate::{
-    BoundaryCondition, ContactSurfaces, Elastic, ElementKind, Error, Extent, FluidDomain, Load, Model, Procedure, Result, SectionKind, Target,
+    BoundaryCondition, ContactSurfaces, Elastic, ElementKind, Error, Extent, FluidDomain, Load, Model, OldMesh, Procedure, Result, SectionKind,
+    Target,
 };
 
 /// Phrase starting the warning and refusal for contact in a linear static step, matched by UI
@@ -440,6 +441,19 @@ impl Model {
         if self.elements.is_empty() && !fluid_only && self.masses.is_empty() && self.springs.is_empty() && self.connectors.is_empty() {
             d.error("model", "the mesh has no elements");
         }
+        // Meshes of an earlier design: they are solved, and nothing else shows it.
+        for (why, text) in [
+            (OldMesh::Changed, "is of an earlier design, so what is solved has the old shape: mesh it again"),
+            (OldMesh::Gone, "is of a body the open design no longer has, and is solved with the rest: remove it"),
+        ] {
+            let bodies: Vec<&str> = self.old_meshes.iter().filter(|(_, w)| **w == why).map(|(b, _)| b.as_str()).collect();
+            if let Some(first) = bodies.first() {
+                let listed = bodies.iter().take(5).map(|b| format!("`{b}`")).collect::<Vec<_>>().join(", ");
+                let more = if bodies.len() > 5 { format!(" and {} more", bodies.len() - 5) } else { String::new() };
+                let how = if why == OldMesh::Gone { format!(" (mesh.clear with \"bodies\": [\"{first}\"])") } else { String::new() };
+                d.warning("mesh", format!("the mesh of {listed}{more} {text}{how}"));
+            }
+        }
         // Sets, resolved together (one pass over the mesh for all of them).
         let definitions: Vec<&crate::Set> = self.sets.values().collect();
         let mut resolutions = self.resolve_definitions(&definitions).into_iter();
@@ -468,8 +482,8 @@ impl Model {
                     d.error(format!("set `{name}`"), message);
                 }
             }
-            if let Some(why) = &set.doubt {
-                d.warning(format!("set `{name}`"), format!("{why}: look where it is now, and define it again, with the same face or the right one"));
+            if let Some(message) = set.doubt_message() {
+                d.warning(format!("set `{name}`"), message);
             }
             for m in missing {
                 d.error(format!("set `{name}`"), m);

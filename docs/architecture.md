@@ -116,10 +116,11 @@ it is saved deliberately; each definition still naming what the design lacks is 
 (`stale.references`) and asked to be picked again, and a remesh says which seeds and size
 controls it could not apply.
 
-A design that changed leaves the mesh as it was. The check (`Session::mesh_outdated`) and every solve
-(`Session::mesh_off_design`) say so until a mesher runs again, also when the file changed while the model
-was closed, and name the meshed bodies the design no longer has (`cmd::replace::gone`), whose
-elements stay and are solved.
+A design that changed leaves the mesh as it was, and its elements are solved. The model keeps which bodies'
+meshes are of an earlier design (`Model::old_meshes`): changed, or gone from the design. The model's check
+says so, and with it every solve on the mesh, until the body is meshed again or its mesh removed.
+A model that was closed when the file changed is marked when it opens; what bodies the design had then is
+read from the journal (`cmd::replace::meshed_from_design`).
 
 SolidCraft v0.40's kernel (solidcore) names geometry otherwise, and FieldCraft adopts its names
 without a migration: a full cylinder or sphere that truck made of two half faces is one face now,

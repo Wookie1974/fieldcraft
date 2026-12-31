@@ -15,7 +15,7 @@ use fieldcraft_mesh::mirror::{mirror, reflected_edges, reflected_faces};
 use fieldcraft_mesh::surface::{BoundarySurface, SurfaceOptions};
 use fieldcraft_mesh::tet::geometry::Tessellation;
 use fieldcraft_model::geometry::Entity;
-use fieldcraft_model::{ElementFace, GeometryRef, Model};
+use fieldcraft_model::{ElementFace, GeometryRef, Model, OldMesh};
 use serde_json::{Value, json};
 
 use crate::requirement::Requirement;
@@ -183,6 +183,12 @@ fn mirror_mesh(s: &mut Session, p: &Value) -> Result<Value> {
     let model = &mut s.model;
     let cleared = super::replace::clear(model, image.values().map(|(name, _)| name.as_str()));
     let before = model.clone();
+    // The copy of an old mesh is as old.
+    for (body, (target, _)) in &image {
+        if before.old_meshes().contains_key(body) {
+            model.mark_mesh_old(target, OldMesh::Changed);
+        }
+    }
     let r = mirror(model, &region, point, n, ON_PLANE * diagonal)?;
     tag_image(model, &before, &r, &image, design.as_deref(), point, n, diagonal)?;
     let added_nodes = model.nodes().len() - before.nodes().len();

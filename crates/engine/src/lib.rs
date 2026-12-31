@@ -597,12 +597,6 @@ impl Session {
                 .in_frame(&target, |s| (spec.run)(s, &converted).and_then(|v| cmd::relax::after_remesh(s, id, v)))
                 .map_err(|e| e.shown(&target, &shown))?;
             units::convert_reply(id, &mut reply, &target, &shown)?;
-            // A solve on a mesh that is no longer the design's says so.
-            if id.starts_with("solve.")
-                && let Some(warnings) = reply.get_mut("warnings").and_then(Value::as_array_mut)
-            {
-                warnings.extend(self.mesh_off_design().into_iter().map(Value::from));
-            }
             Ok(reply)
         }));
         let result = match outcome {

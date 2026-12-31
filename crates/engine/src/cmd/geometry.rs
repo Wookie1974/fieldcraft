@@ -121,14 +121,22 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let source = SourceFile::of(super::file::absolute(path), &bytes)?;
     let (opened, import_notes) = open_geometry(path, &bytes)?;
+    let changed = !new_model && s.sources.design.as_ref().is_some_and(|d| d.sha256() != source.sha256());
     // The model's partitions cut the design again (a new model has none), and its names are
     // brought to the design's (#605).
     let (design, names) = if new_model {
         (opened, super::names::Report::default())
     } else {
         let cut = super::datum::partitioned(&opened, &s.model)?;
-        super::names::reconcile(&mut s.model, None, &opened, cut)?
+        super::names::reconcile(&mut s.model, None, &opened, cut, changed)?
     };
+    if changed {
+        super::replace::mark_old(&mut s.model, &design, |b| match s.design.as_deref() {
+            Some(before) => before.body(b).is_some(),
+            // The model was opened without its design.
+            None => design.body(b).is_some() || super::replace::meshed_from_design(&s.journal, b),
+        });
+    }
     let mut fit = fit(s, &design);
     let surface_bodies: Vec<String> = design.bodies.iter().filter(|b| super::hex::is_surface_body(b)).map(|b| b.name.clone()).collect();
     if new_model {
@@ -181,11 +189,8 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
     if new_model || s.sources.design.as_ref().is_none_or(|d| d.path() != source.path()) {
         s.mark_opened();
     }
-    // The same file, unchanged: nothing the mesh was made on is new, so the design stays the one it was.
-    if new_model || s.design.is_none() || s.sources.design.as_ref() != Some(&source) {
-        s.design = Some(Arc::new(design));
-        s.sources.design = Some(source);
-    }
+    s.design = Some(Arc::new(design));
+    s.sources.design = Some(source);
     // A thin-walled part: Midsurface (and shells) suggested, with why; never for an assembly,
     // a chunky part or a model that has a midsurface.
     let mut out = out;
