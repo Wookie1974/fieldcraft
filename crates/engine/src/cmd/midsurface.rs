@@ -149,6 +149,8 @@ fn midsurface(s: &mut Session, p: &Value) -> Result<Value> {
     }
     // The walls were chosen here (not named by the caller) and without `review`.
     let listed_by_default = listed.is_none() && !review;
+    // The walls named by the caller: a limit does not add others, so no advice to raise it.
+    let walls_given = listed.is_some();
     let (walls, max_thickness) = match (listed, max) {
         // Nothing to look for: building them finds them.
         (Some(walls), Some(max)) => (walls, max),
@@ -193,7 +195,7 @@ fn midsurface(s: &mut Session, p: &Value) -> Result<Value> {
         // A default limit drawn from the clear walls can leave a thicker wall out (a stiffened
         // plate's plate, its faces split by the stiffeners): the shells then miss that part of the
         // solid, so say so, with the thickness that takes it in.
-        if max.is_none() {
+        if max.is_none() && !walls_given {
             let out: Vec<&Uncovered> = r.uncovered.iter().filter(|u| u.reason == "out_of_range").collect();
             let nearest = out.iter().filter_map(|u| u.gap).fold(f64::INFINITY, f64::min);
             if !out.is_empty() {
@@ -389,11 +391,20 @@ mod tests {
         let r = s.execute("geometry.midsurface", &json!({"name": "Mid", "body": "Panel"})).unwrap();
         let said = r["warnings"].to_string();
         assert!(said.contains("in no surface") && said.contains("max_thickness"), "{r}");
+        let script_again = script.clone();
         let (_d, mut s) = scripted(Value::Array(script));
         s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
         let r = s.execute("geometry.midsurface", &json!({"name": "Mid", "body": "Panel", "max_thickness": 5.5})).unwrap();
         assert!(r["area"].as_f64().unwrap() > 100_000.0, "{r}");
         assert!(!r["warnings"].to_string().contains("in no surface"), "{r}");
+        // Walls named by the caller: a larger limit would not add the plate, so no advice to give one.
+        let (_d, mut s) = scripted(Value::Array(script_again));
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let p = s.execute("geometry.midsurface.propose", &json!({"body": "Panel"})).unwrap();
+        let clear: Vec<Value> =
+            p["walls"].as_array().unwrap().iter().filter(|w| w["clear"] == true).map(|w| json!({"a": w["a"], "b": w["b"]})).collect();
+        let r = s.execute("geometry.midsurface", &json!({"name": "Mid", "body": "Panel", "walls": clear})).unwrap();
+        assert!(!r["warnings"].to_string().contains("max_thickness"), "{r}");
     }
 
     fn plate(thickness: f64) -> Value {

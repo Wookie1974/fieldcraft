@@ -514,6 +514,11 @@ fn a_total_force_on_a_face_is_the_same_on_every_mesh() {
     m.add_set("pins", Set { nodes: vec![1, 2, 3, 4], ..Set::default() }).unwrap();
     m.add_load("pin", Load::Force { target: Target::Set("pins".into()), vector: [4.0, 0.0, 0.0], distribution: Distribution::PerNode }).unwrap();
     assert_eq!(multiplied(&m).len(), 1);
+    // A face with one node named beside it still takes its count from the mesh.
+    let mut mixed = m.clone();
+    mixed.add_set("both", Set { nodes: vec![1], ..Set::of_geometry(vec![GeometryRef::face("Block", "end").unwrap()]) }).unwrap();
+    mixed.add_load("both", Load::Force { target: Target::Set("both".into()), vector: [4.0, 0.0, 0.0], distribution: Distribution::PerNode }).unwrap();
+    assert_eq!(multiplied(&mixed).len(), 2);
     m.add_load("pinned", Load::Force { target: Target::Set("pins".into()), vector: [4.0, 0.0, 0.0], distribution: Distribution::Total }).unwrap();
     assert_eq!(
         m.resolve().unwrap().nodal_loads["pinned"],
@@ -1099,6 +1104,35 @@ fn body_sets_resolve_only_the_bodys_own_dimension_on_mixed_meshes() {
 /// An implicit dynamic step: it needs mass, warns when nothing loads or moves the model, refuses
 /// a prescribed motion (its boundary conditions hold at zero), keeps the sets it names from being
 /// deleted and follows them when they are renamed.
+/// A model warmed from 0 °C, what a reference temperature left out means, is told so; not one with a
+/// temperature of its own, without expansion, or in a step that heeds no temperatures.
+#[test]
+fn a_reference_temperature_of_zero_celsius_is_named() {
+    let said = |reference: f64, expansion: Option<f64>, procedure: Procedure| {
+        let mut m = defined();
+        let conductivity = Some(Directional::Isotropic(50.0));
+        let thermal =
+            Thermal { conductivity, expansion: expansion.map(Directional::Isotropic), reference_temperature: reference, ..Thermal::default() };
+        let steel = m.material("Steel").unwrap().clone();
+        m.replace_material("Steel", Material { thermal: Some(thermal), ..steel }).unwrap();
+        m.add_load("warm", Load::Temperature { target: Target::Set("all".into()), value: 373.15 }).unwrap();
+        let mut s = Step::new("Warm", procedure);
+        s.boundary_conditions.insert("clamp".into());
+        s.loads.insert("warm".into());
+        m.add_step(s, None).unwrap();
+        m.check().iter().map(ToString::to_string).filter(|t| t.contains("left out means")).collect::<Vec<_>>()
+    };
+    let left_out = Thermal::default().reference_temperature;
+    let one = said(left_out, Some(1.2e-5), Procedure::Static {});
+    assert!(one.len() == 1 && one[0].starts_with("warning: materials: `Steel` (0 °C) is taken as free of stress"), "{one:?}");
+    let frequency = Procedure::Frequency { modes: 2, min_hz: None, max_hz: None };
+    for (reference, expansion, procedure) in
+        [(293.15, Some(1.2e-5), Procedure::Static {}), (left_out, None, Procedure::Static {}), (left_out, Some(1.2e-5), frequency)]
+    {
+        assert_eq!(said(reference, expansion, procedure), Vec::<String>::new());
+    }
+}
+
 /// Two materials with different stress-free temperatures strain against each other at any one
 /// temperature: named, in the display unit, once temperatures strain the model; not when they
 /// agree, when only one of them expands, when the step heeds no temperatures, or when every node
@@ -1382,4 +1416,71 @@ fn the_check_names_a_part_nothing_holds() {
     // A general contact over every exterior face may connect anything: nothing is certainly free.
     m.add_contact("all", Contact::new(ContactSurfaces::General { surface: None })).unwrap();
     assert_eq!(floating(&m), vec![]);
+}
+
+/// A mass or a spring on a face acts once per node of the mesh there, gravity on a set leaves the point masses out, and
+/// a contact between a surface and itself carries nothing: each is said, and the right setup is not.
+#[test]
+fn masses_springs_and_contacts_that_do_not_do_what_they_seem_to_are_said() {
+    let said = |m: &Model, what: &str| m.check().into_iter().filter(|d| d.severity == Severity::Warning && d.message.contains(what)).count();
+    let mut m = defined();
+    m.add_set("one", Set { nodes: vec![1], ..Set::default() }).unwrap();
+    let mass = |set: &str| PointMass { target: Target::Set(set.into()), mass: Some(Mass::Isotropic(2.0)), inertia: None };
+    let spring = |set: &str| Spring::Spring { stiffness: 1e3, first: Target::Set(set.into()), second: None, direction: Direction::Dof(1) };
+    m.add_mass("m", mass("one")).unwrap();
+    m.add_spring("k", spring("one")).unwrap();
+    assert_eq!(said(&m, "acts in full at each"), 0);
+    m.add_mass("face-mass", mass("end")).unwrap();
+    m.add_spring("face-spring", spring("end")).unwrap();
+    assert_eq!(said(&m, "acts in full at each of the 4 nodes of set `end`"), 2);
+
+    let gravity = |set: Option<&str>| Load::Gravity { acceleration: [0.0, 0.0, -9.81], set: set.map(Into::into) };
+    m.add_load("everything", gravity(None)).unwrap();
+    assert_eq!(said(&m, "not on point masses"), 0);
+    m.add_load("bar-only", gravity(Some("all"))).unwrap();
+    assert_eq!(said(&m, "acts on the elements of set `all` only, not on point masses `face-mass`, `m`;"), 1);
+
+    let pair = |main: &str, secondary: &str| Contact::new(ContactSurfaces::Pair { main: main.into(), secondary: secondary.into() });
+    m.add_contact("two-sides", pair("root", "end")).unwrap();
+    assert_eq!(said(&m, "a face cannot touch itself"), 0);
+    // One set named twice is refused at once; the same face in two sets is not seen until the check.
+    m.add_set("end-again", Set::of_geometry(vec![GeometryRef::face("Bar", "right").unwrap()])).unwrap();
+    m.add_contact("one-side", pair("end", "end-again")).unwrap();
+    assert_eq!(said(&m, "a face cannot touch itself"), 1);
+}
+
+/// A total force on the picked nodes of a bar's end is shared equally: over one layer, or two of the same
+/// height, that is through the centre; over layers 1 and 9 high it acts at a third of (0 + 1 + 10), 1.33 below
+/// the middle. Said for a pull, not for a push along the height, nor when the set is the face.
+#[test]
+fn a_total_force_on_nodes_that_acts_off_the_faces_centre_is_said() {
+    let said = |layers: &[f64], vector: [f64; 3], faces: bool| {
+        let mut m = Model::default();
+        for (k, z) in layers.iter().enumerate() {
+            for (i, [x, y]) in [[0.0, 0.0], [50.0, 0.0], [50.0, 20.0], [0.0, 20.0]].into_iter().enumerate() {
+                m.set_node((4 * k + i + 1) as u32, [x, y, *z]).unwrap();
+            }
+        }
+        let count = layers.len() as u32 - 1;
+        for k in 0..count {
+            m.set_element(k + 1, ElementKind::Hex8, (1..=8).map(|n| 4 * k + n).collect()).unwrap();
+        }
+        let end = if faces {
+            Set { faces: (1..=count).map(|element| ElementFace { element, face: 4 }).collect(), ..Set::default() }
+        } else {
+            Set { nodes: (0..=count).flat_map(|k| [4 * k + 2, 4 * k + 3]).collect(), ..Set::default() }
+        };
+        m.add_set("end", end).unwrap();
+        m.add_load("pull", Load::Force { target: Target::Set("end".into()), vector, distribution: Distribution::Total }).unwrap();
+        m.check().iter().map(ToString::to_string).filter(|t| t.contains("off the faces' centre")).collect::<Vec<_>>()
+    };
+    let pull = [100.0, 0.0, 0.0];
+    for layers in [&[0.0, 10.0][..], &[0.0, 5.0, 10.0]] {
+        assert_eq!(said(layers, pull, false), Vec::<String>::new());
+    }
+    let uneven = [0.0, 1.0, 10.0];
+    let one = said(&uneven, pull, false);
+    assert!(one.len() == 1 && one[0].contains("by the 6 nodes of set `end`") && one[0].contains("acts 1333.33 mm off"), "{one:?}");
+    assert_eq!(said(&uneven, pull, true), Vec::<String>::new());
+    assert_eq!(said(&uneven, [0.0, 0.0, 100.0], false), Vec::<String>::new());
 }

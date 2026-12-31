@@ -39,7 +39,8 @@ use fieldcraft_model::{Model, Procedure};
 use serde::Serialize;
 
 use crate::analysis::{
-    BLOCK, Mode, Setup, Stats, TOLERANCE, assemble, budget, factor_error, factor_symmetric, lanczos_basis, pattern, reduction, split, static_on,
+    BLOCK, Mode, Setup, Stats, TOLERANCE, assemble, budget, factor_error, factor_symmetric, lanczos_basis, parasitic_buckling, pattern, reduction,
+    split, static_on,
 };
 use crate::eigen::{Operator, Wanted, lanczos};
 use crate::ldlt::{Kind, Symmetric};
@@ -132,14 +133,17 @@ impl Operator for Shifted<'_> {
     }
 }
 
-/// The largest change of a sine wave of amplitude 1 along one linear element when four of them,
-/// or two quadratic ones, share a half wave: 2 sin(π/8). With more elements it is always less, and
-/// with three always more, wherever the nodes lie on the wave.
-const COARSE: f64 = 0.765_366_864_730_179_6;
+/// The largest change of a sine wave along one linear element when four of them, or two quadratic
+/// ones, share a half wave, over the largest value at a node: 2 tan(π/8), where the crest falls
+/// midway between two nodes. With more elements it is always less; with three it is always 1,
+/// wherever the nodes lie on the wave.
+const COARSE: f64 = 0.828_427_124_746_190_1;
 
 /// A warning when the mode turns over within an element or two: a mesh that cannot follow the wave
 /// is too stiff, and its load factor too high. Measured on the element edges of solids and shells
-/// (a truss is one straight member however long the wave).
+/// (a truss is one straight member however long the wave). A wave to one side only, as between two
+/// clamped ends (1 − cos), is measured from its foot, twice its amplitude: it is found with one
+/// element in a half wave, not with two.
 fn coarse_wave(mode: &Mode, mesh: &Mesh, model: &Model) -> Option<String> {
     let size = |v: [f64; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     let largest = mode.shape.iter().map(|u| size(*u)).fold(0.0, f64::max);
@@ -302,6 +306,10 @@ pub fn solve_buckle(model: &Model, step: Option<&str>, limits: &Limits) -> Resul
     };
     if let Some(first) = found.negative.first() {
         warnings.push(format!("the reversed load buckles too: negative load factor {first:.6e} (and {} more found)", found.negative.len() - 1));
+    }
+    // Without a shift the first is the lowest of all, which the warning is about.
+    if let Some(phi) = pairs.vectors.first().filter(|_| shift.is_none_or(|s| s == 0.0)) {
+        warnings.extend(parasitic_buckling(&mesh, &kff, phi, &red.expand(phi, false))?);
     }
     let mut out = Vec::with_capacity(pairs.values.len());
     for (lambda, phi) in pairs.values.iter().zip(&pairs.vectors) {
