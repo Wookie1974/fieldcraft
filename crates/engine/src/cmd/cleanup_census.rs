@@ -779,6 +779,34 @@ fn job_rack() {
         let v: Vec<f64> = r["nodes"].as_array().into_iter().flatten().filter_map(|n| n["von_mises"].as_f64()).collect();
         println!("RACK CONV size {size}: {what}: {:.2} MPa over {} nodes", v.iter().sum::<f64>() / v.len().max(1) as f64, v.len());
     }
+    // Round 43: Refine Here on the beam's underside, twice, if asked.
+    if std::env::var("FC_RACK_REFINE").is_ok() {
+        let under = s.design.as_ref().and_then(|d| d.body("Beam0")).and_then(|b| {
+            let surfaces = b.face_surfaces().ok()?;
+            b.faces()
+                .iter()
+                .zip(surfaces)
+                .find(|(_, x)| matches!(x, Some(fieldcraft_geometry::FaceSurface::Plane { normal, .. }) if normal[2] < -0.9))
+                .map(|(f, _)| f.name.clone())
+        });
+        // A first try refused: the probe sets above list node numbers.
+        let r = s.execute("mesh.refine.here", &json!({}));
+        println!("RACK REFINE numbered sets: {}", r.err().map(|e| e.to_string()).unwrap_or_default());
+        for name in ["probe_Column0", "probe_Beam0"] {
+            step(&mut s, "delete probe set", "model.set.delete", json!({"name": name}));
+        }
+        for k in 0..2 {
+            let r = step(&mut s, "refine here", "mesh.refine.here", json!({"faces": [{"body": "Beam0", "face": under}], "solve": true}));
+            println!("RACK REFINE {k}: {}", short(&r, 900));
+        }
+        let r = step(&mut s, "refine here at the peak", "mesh.refine.here", json!({}));
+        println!("RACK REFINE peak: {}", short(&r, 900));
+        if std::env::var("FC_RACK_BIG").is_ok() {
+            step(&mut s, "the whole rack finer", "mesh.hex.auto", json!({"size": 5.6, "order": 2}));
+            let refused = s.execute("solve.static", &json!({"step": "Load"}));
+            println!("RACK MEMORY: {}", refused.map(|v| short(&v, 200)).unwrap_or_else(|e| e.to_string()));
+        }
+    }
     step(&mut s, "contour", "results.contour", json!({"step": "Load", "field": "von_mises"}));
     let pic = dir.path().join("rack.png");
     step(&mut s, "picture", "view.image.save", json!({"path": pic.to_str().unwrap_or_default()}));

@@ -148,6 +148,13 @@ fn shell_walkthrough() {
     let _ = run(&mut app, "displacement", "results.contour", json!({"step": "Load", "field": "displacement"}));
     shot(&mut app, &dir, "13-displacement");
     let _ = run(&mut app, "image", "view.image.save", json!({"path": format!("{dir}/14-saved-image.png"), "size": [1600, 1000]}));
+    // Round 43: the client picture, von Mises on the deformed shape, symbols hidden.
+    let _ = run(&mut app, "von mises", "results.contour", json!({"step": "Load", "field": "von_mises"}));
+    let _ = run(&mut app, "deformed", "results.deformed", json!({"step": "Load", "show": true}));
+    let _ =
+        run(&mut app, "hide symbols", "view.hide", json!({"items": [{"kind": "load", "name": "P"}, {"kind": "boundary_condition", "name": "Held"}]}));
+    shot(&mut app, &dir, "15-client-view");
+    let _ = run(&mut app, "image", "view.image.save", json!({"path": format!("{dir}/16-client-picture.png"), "size": [1600, 1000]}));
 }
 
 /// Round 37: a two-body assembly (a base plate and a post, tet10, steel and aluminium) clamped
@@ -210,4 +217,75 @@ fn cleanup_looks() {
     let _ = run(&mut app, "remove", "geometry.body.remove", json!({"bodies": ["Bracket copy", "Bolt", "Speck"]}));
     let _ = run(&mut app, "check", "geometry.check", json!({}));
     shot(&mut app, &dir, "c2-fitted-checked");
+}
+
+/// Round 43: from solved to a picture for a client, on the rack (`FC_STEP`, the 87-body rack the
+/// engine's `job_rack` writes) as a user does it in the window: each step a capture, its clicks
+/// counted in the log (`CLICKS`).
+#[test]
+#[ignore = "fork-only walkthrough"]
+fn results_looks() {
+    let (Ok(dir), Ok(path)) = (std::env::var("FC_UX_DIR"), std::env::var("FC_STEP")) else { return };
+    let mut app = ModelApp::new(Session::default());
+    let _ = run(&mut app, "units", "model.units", json!({"system": "mm-t-s-N-MPa"}));
+    let _ = run(&mut app, "import", "geometry.open", json!({"path": path}));
+    let _ = run(&mut app, "check", "geometry.check", json!({}));
+    let _ = run(&mut app, "remove", "geometry.body.remove", json!({"bodies": ["Washer1 copy", "Speck"]}));
+    let _ = run(&mut app, "fit all", "geometry.bodies.fit", json!({"all": true}));
+    let _ = run(&mut app, "auto hex", "mesh.hex.auto", json!({"size": 8, "order": 2}));
+    let _ = run(
+        &mut app,
+        "material",
+        "model.material.create",
+        json!({"name": "S355", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}, "density": 7.85e-9}),
+    );
+    let bodies: Vec<Value> = app.session.design.as_ref().map(|d| d.bodies.iter().map(|b| json!({"body": b.name})).collect()).unwrap_or_default();
+    let _ = run(&mut app, "parts", "model.set.create", json!({"name": "parts", "geometry": bodies}));
+    let _ = run(&mut app, "section", "model.section.create", json!({"name": "Solid", "set": "parts", "material": "S355", "kind": {"type": "solid"}}));
+    let face = |app: &ModelApp, body: &str, down: bool| -> String {
+        let Some(b) = app.session.design.as_ref().and_then(|d| d.body(body)) else { return String::new() };
+        let Ok(surfaces) = b.face_surfaces() else { return String::new() };
+        b.faces()
+            .iter()
+            .zip(surfaces)
+            .find(|(_, x)| matches!(x, Some(fieldcraft_geometry::FaceSurface::Plane { normal, .. }) if if down { normal[2] < -0.9 } else { normal[2] > 0.9 }))
+            .map(|(f, _)| f.name.clone())
+            .unwrap_or_default()
+    };
+    let (under, top) = (face(&app, "Base", true), face(&app, "Beam0", false));
+    let _ = run(&mut app, "underside", "geometry.faces.similar", json!({"body": "Base", "face": under, "set": "under"}));
+    let _ = run(&mut app, "beam tops", "geometry.faces.similar", json!({"body": "Beam0", "face": top, "set": "top", "like": "near"}));
+    let _ = run(&mut app, "support", "model.boundary_condition.create", json!({"name": "Held", "type": "fixed", "target": {"set": "under"}}));
+    let _ = run(&mut app, "load", "model.load.create", json!({"name": "Load", "type": "force", "target": {"set": "top"}, "vector": [0, 0, -20000]}));
+    let _ = run(
+        &mut app,
+        "step",
+        "model.step.create",
+        json!({"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Held"], "loads": ["Load"]}),
+    );
+    let _ = run(&mut app, "solve", "solve.static", json!({}));
+    eprintln!("CLICKS solve: 1 (Solve)");
+    shot(&mut app, &dir, "r1-solved");
+    let r = run(&mut app, "von mises", "results.contour", json!({"step": "Load", "field": "von_mises"})).unwrap_or_default();
+    eprintln!("CLICKS contour: 2 (Results › Contours, then Von Mises)");
+    shot(&mut app, &dir, "r2-von-mises");
+    // Round 43: the reply says when a few nodes set the legend; follow it.
+    if r.get("most").is_some() {
+        let _ = run(&mut app, "spread the colours", "results.contour", json!({"step": "Load", "field": "von_mises", "range": "most"}));
+        eprintln!("CLICKS spread: 1 (Legend max: most)");
+        shot(&mut app, &dir, "r2b-spread");
+    }
+    let _ = run(&mut app, "deformed", "results.deformed", json!({"step": "Load", "show": true}));
+    eprintln!("CLICKS deformed: 1");
+    shot(&mut app, &dir, "r3-deformed");
+    let _ = run(
+        &mut app,
+        "hide loads",
+        "view.hide",
+        json!({"items": [{"kind": "load", "name": "Load"}, {"kind": "boundary_condition", "name": "Held"}]}),
+    );
+    eprintln!("CLICKS hide symbols: 2");
+    shot(&mut app, &dir, "r4-clean");
+    let _ = run(&mut app, "image", "view.image.save", json!({"path": format!("{dir}/r5-saved-image.png"), "size": [1600, 1000]}));
+    eprintln!("CLICKS save image: 3 (Save Image, a name, Save)");
 }
