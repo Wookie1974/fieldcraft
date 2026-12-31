@@ -113,6 +113,9 @@ impl Next {
     }
 }
 
+/// The model check, the next step when the next stage cannot run yet.
+const CHECK: &str = "model.check";
+
 /// The latest command's next action ([`Follow`]).
 fn next(app: &mut ModelApp) -> Option<Next> {
     let follow = app.feed.newest().next()?.follow;
@@ -127,7 +130,13 @@ fn next(app: &mut ModelApp) -> Option<Next> {
             if outdated && app.session.last_mesher().is_some() {
                 return Some(Next::Remesh);
             }
-            stages.iter().find(|s| s.status == Status::Next).map(|s| Next::Start { command: s.command, label: s.label })
+            // A stage that cannot run yet (a Solve the model check stops) leads to the check, which
+            // says what to fix, rather than to nothing.
+            match stages.iter().find(|s| matches!(s.status, Status::Next | Status::Blocked)) {
+                Some(s) if s.status == Status::Next => Some(Next::Start { command: s.command, label: s.label }),
+                Some(s) if s.stage == Stage::Solve => Some(Next::Start { command: CHECK, label: crate::command_label(CHECK) }),
+                _ => None,
+            }
         }
     }
 }
