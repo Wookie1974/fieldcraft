@@ -364,6 +364,9 @@ impl Model {
                     d.error(format!("set `{name}`"), message);
                 }
             }
+            if let Some(why) = &set.doubt {
+                d.warning(format!("set `{name}`"), format!("{why}: look where it is now, and define it again, with the same face or the right one"));
+            }
             let (r, missing) = self.resolve_definition(set);
             for m in missing {
                 d.error(format!("set `{name}`"), m);

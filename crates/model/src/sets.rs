@@ -51,6 +51,11 @@ pub struct Set {
     /// `None` while they still name what they were made on. Defining the set again clears it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stale: Option<String>,
+    /// Why a face it names may be another than the one it was picked for: the design was opened again
+    /// changed, and gives the name to another face ([`Model::mark_sets_in_doubt`]). Defining the set again
+    /// clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doubt: Option<String>,
 }
 
 impl Set {
@@ -142,6 +147,14 @@ impl Model {
             if let Some(s) = self.sets.get_mut(name) {
                 s.stale = Some(why.to_string());
             }
+        }
+    }
+
+    /// Mark the sets that name face `face` for `why` it may be another face now: the check warns of them
+    /// until they are defined again.
+    pub fn mark_sets_in_doubt(&mut self, face: &GeometryRef, why: &str) {
+        for s in self.sets.values_mut().filter(|s| s.geometry.contains(face)) {
+            s.doubt = Some(why.to_string());
         }
     }
 

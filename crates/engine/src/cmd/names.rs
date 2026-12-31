@@ -440,6 +440,9 @@ pub(crate) struct Mismatch {
     pub(crate) reference: GeometryRef,
     /// The faces of the design its mesh lies on.
     pub(crate) lies_on: Vec<String>,
+    /// Whether at least half of the mesh lies on them: the face is still where it was, under another name.
+    /// Else it moved, and only the mesh's border touches them.
+    pub(crate) in_place: bool,
 }
 
 impl Mismatch {
@@ -456,13 +459,15 @@ impl Mismatch {
 struct Footprints {
     /// Tag → (design face → facets landing there).
     by_tag: BTreeMap<u32, BTreeMap<u32, usize>>,
+    /// Tag → facets looked at.
+    looked: BTreeMap<u32, usize>,
 }
 
 impl Footprints {
     /// `every`: sample every facet (a body with a stale face), else at most [`CHECKED_FACETS`]
     /// per tag, evenly spread.
     fn of(tags: &[u32], facets: &BTreeMap<u32, Vec<Vec<[f64; 3]>>>, at: &Located, every: bool) -> Footprints {
-        let mut by_tag = BTreeMap::new();
+        let (mut by_tag, mut looked) = (BTreeMap::new(), BTreeMap::new());
         for &t in tags {
             let list = facets.get(&t).map(Vec::as_slice).unwrap_or_default();
             let step = if every { 1 } else { list.len().div_ceil(CHECKED_FACETS).max(1) };
@@ -476,8 +481,9 @@ impl Footprints {
                 }
             }
             by_tag.insert(t, landed);
+            looked.insert(t, list.iter().step_by(step).count());
         }
-        Footprints { by_tag }
+        Footprints { by_tag, looked }
     }
 
     /// The other tags whose mesh lies on design face `g`.
@@ -542,7 +548,12 @@ pub(crate) fn rename_stale(model: &mut Model, framed: Option<&Model>, design: &D
             let total: usize = landed.values().sum();
             let own: usize = landed.iter().filter(|(g, _)| selects(r, &at.name(**g))).map(|(_, n)| *n).sum();
             if 2 * own < total {
-                mismatched.push(Mismatch { reference: r.clone(), lies_on: landed.keys().map(|g| at.name(*g)).collect() });
+                let looked = prints.looked.get(&t).copied().unwrap_or(0);
+                mismatched.push(Mismatch {
+                    reference: r.clone(),
+                    lies_on: landed.keys().map(|g| at.name(*g)).collect(),
+                    in_place: 2 * (total - own) >= looked,
+                });
             }
         }
         for r in stale_here {
@@ -746,6 +757,13 @@ pub(crate) fn reconcile(model: &mut Model, framed: Option<&mut Model>, raw: &Des
     } else {
         super::datum::partitioned(raw, model)?
     };
+    // A face that is where it was under another name: what names it means another face now, and a new
+    // mesh would follow the name without a word.
+    for m in mismatched.iter().filter(|m| m.in_place) {
+        let on = m.lies_on.iter().map(|f| format!("`{f}`")).collect::<Vec<_>>().join(", ");
+        let why = format!("the design was opened again changed, and what was the {} is {on} now, so the name is another face's", m.reference);
+        model.mark_sets_in_doubt(&m.reference, &why);
+    }
     let stale = stale_uses(model, &design);
     Ok((design, Report { renamed, refused, stale, mismatched, instances_changed: false }))
 }
@@ -772,6 +790,69 @@ mod tests {
     fn renamed(r: &Value) -> Vec<(String, String)> {
         let name = |v: &Value| ["face", "edge", "vertex"].iter().find_map(|k| v[*k].as_str()).unwrap_or_default().to_string();
         r["renamed"].as_array().unwrap().iter().map(|x| (name(&x["from"]), name(&x["to"]))).collect()
+    }
+
+    /// The faces of a STEP body are numbered, and a notch numbers them anew: the end a plate was held at
+    /// is now the name of the loaded one. A new mesh follows the names, so the sets on them are in doubt until
+    /// they are defined again, also after a save. A plate that only got longer keeps its names, and
+    /// none is.
+    #[test]
+    fn sets_on_faces_a_changed_step_file_numbers_anew_are_in_doubt() {
+        let plate = |length: f64, notch: bool| {
+            let mut commands = vec![
+                json!({"command": "solid.box", "params": {"body_name": "Plate", "corner": [0, 0, 0], "length": length, "width": 40, "height": 10}}),
+            ];
+            if notch {
+                commands.push(json!({"command": "solid.box", "params": {"corner": [0, 15, 0], "length": 10, "width": 10, "height": 10, "operation": "cut", "targets": ["Plate"]}}));
+            }
+            fieldcraft_geometry::script_design(&json!({"commands": commands}).to_string()).unwrap()
+        };
+        let dir = crate::tests::TempDir::new();
+        let step = dir.path().join("plate.step");
+        let write = |design: Vec<u8>| {
+            let (_d, path) = crate::tests::design_file(&design);
+            let mut s = Session::default();
+            s.execute("geometry.open", &json!({"path": path})).unwrap();
+            let _ = std::fs::remove_file(&step);
+            s.execute("geometry.export.step", &json!({"path": step})).unwrap();
+        };
+        let faces = ["F1:face:0", "F1:face:1", "F1:face:2", "F1:face:3", "F1:face:4", "F1:face:5"];
+        let doubted = |s: &mut Session| -> Vec<String> {
+            let r = s.execute("model.check", &json!({})).unwrap();
+            let all = r["diagnostics"].as_array().unwrap().iter().filter(|d| d["message"].as_str().unwrap().contains("the name is another face's"));
+            all.map(|d| d["subject"].as_str().unwrap().to_string()).collect()
+        };
+        let meshed = || {
+            write(plate(100.0, false));
+            let mut s = Session::default();
+            s.execute("geometry.open", &json!({"path": step})).unwrap();
+            s.execute("mesh.tet.generate", &json!({"size": 10})).unwrap();
+            for f in faces {
+                s.execute("model.set.create", &json!({"name": f.replace(':', "_"), "geometry": [{"body": "Plate", "face": f}]})).unwrap();
+            }
+            s
+        };
+        let mut s = meshed();
+        write(plate(120.0, false));
+        s.execute("geometry.open", &json!({"path": step})).unwrap();
+        assert_eq!(doubted(&mut s), Vec::<String>::new(), "longer: every face has its name");
+
+        let mut s = meshed();
+        write(plate(100.0, true));
+        let r = s.execute("geometry.open", &json!({"path": step})).unwrap();
+        assert!(!r["mismatched"].as_array().unwrap().is_empty(), "or this STEP writer keeps the numbers and the test shows nothing: {r}");
+        s.execute("mesh.tet.generate", &json!({"size": 10})).unwrap();
+        let first = doubted(&mut s);
+        assert_eq!(first.len(), r["mismatched"].as_array().unwrap().len(), "{first:?} {r}");
+        let file = dir.path().join("m.fc");
+        s.execute("file.save", &json!({"path": file})).unwrap();
+        let mut t = Session::default();
+        t.execute("file.open", &json!({"path": file})).unwrap();
+        assert_eq!(doubted(&mut t), first, "after a save");
+        // Defined again, with the same face: it was looked at.
+        let name = first[0].trim_start_matches("set `").trim_end_matches('`').to_string();
+        t.execute("model.set.edit", &json!({"name": name, "geometry": [{"body": "Plate", "face": name.replace('_', ":")}]})).unwrap();
+        assert_eq!(doubted(&mut t), first[1..]);
     }
 
     #[test]

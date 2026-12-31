@@ -108,7 +108,9 @@ found again where the mesh's facets tagged with it land on the new tessellation 
 whose area agrees, no other tag's mesh there), its edges and vertices through the faces they
 separate, and every definition and mesh tag follows, after the renamed definitions are checked
 to read back from a file; anything else is refused. A name that still resolves but whose mesh
-lies on another face is reported (`mismatched`). The open lists
+lies on another face is reported (`mismatched`); when that face is where it was and only its
+number went to another (a STEP file has no names, so its faces are counted), the sets naming it
+carry the reason (`Set::doubt`), and the check and every solve warn until they are defined again. The open lists
 each rename (`renamed`, and the warnings the status line shows) and marks the model changed, so
 it is saved deliberately; each definition still naming what the design lacks is listed
 (`stale.references`) and asked to be picked again, and a remesh says which seeds and size
