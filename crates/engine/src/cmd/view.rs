@@ -134,6 +134,24 @@ pub const COLOR: CommandSpec = CommandSpec {
     },
 };
 
+pub const CONTOUR_COLORS: CommandSpec = CommandSpec {
+    id: "results.colors",
+    label: "Contour Colours",
+    params: r#"{"scheme": "rainbow" | "grey" | "heat" | "cool_warm"} — the colours contour bands run through, low to high, in the viewport, its legend and pictures (fork prototype): blue through cyan, green and yellow to red (the default); white to black, evenly spaced in lightness, for black and white print; pale yellow to dark red, darkening evenly, which also reads in black and white and for the common colour-vision deficiencies; or Moreland's cool-to-warm map, blue through white to red, ParaView's default. A field with a sign keeps its blue-white-red bands centred on zero. View state: not saved, no edit. Replies {scheme, stops}"#,
+    form: Some(super::forms::CONTOUR_COLORS),
+    kind: CommandKind::Session,
+    requires: &[],
+    run: |s, p| {
+        let id: String = super::req(p, "scheme")?;
+        let scheme = fieldcraft_render::contour::Scheme::parse(&id)
+            .ok_or_else(|| crate::EngineError::invalid("scheme", "rainbow, grey, heat or cool_warm"))?;
+        s.contour_scheme = scheme;
+        let stops: Vec<String> =
+            scheme.stops(crate::view::Palette::LIGHT.contour).iter().map(|c| format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2)).collect();
+        Ok(serde_json::json!({ "scheme": scheme.id(), "stops": stops }))
+    },
+};
+
 pub const STYLE: CommandSpec = CommandSpec {
     id: "view.style",
     label: "Display Style",
@@ -367,6 +385,19 @@ mod tests {
 
     fn item(kind: ItemKind, name: &str) -> Value {
         json!({"kind": kind, "name": name})
+    }
+
+    /// The contour colour scheme is view state: it is kept on the session, makes no undo entry,
+    /// replies its stops and refuses an unknown name.
+    #[test]
+    fn contour_colors_are_view_state() {
+        let mut s = Session::default();
+        let r = s.execute("results.colors", &json!({"scheme": "grey"})).unwrap();
+        assert_eq!((r["scheme"].as_str(), r["stops"][0].as_str()), (Some("grey"), Some("#f6f6f6")));
+        assert_eq!(s.contour_scheme, fieldcraft_render::contour::Scheme::Grey);
+        assert!(!s.can_undo());
+        assert!(s.execute("results.colors", &json!({"scheme": "jet"})).is_err());
+        assert_eq!(s.contour_scheme, fieldcraft_render::contour::Scheme::Grey);
     }
 
     /// #1177: a meshed body drawn as wireframe is view state like the display style (not saved,

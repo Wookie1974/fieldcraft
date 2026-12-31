@@ -300,10 +300,19 @@ impl Tokens {
     /// while a theme file or a colour vision mode is in effect ([`apply_appearance`]), these with that
     /// theme's chrome and accent.
     pub fn get(dark: bool) -> Tokens {
-        match LIVE.get() {
+        let t = match LIVE.get() {
             Some((live_dark, tokens)) if live_dark == dark => tokens,
             _ => Tokens::own(dark),
-        }
+        };
+        t.with_scheme(SCHEME.get())
+    }
+
+    /// These tokens with the contour stops and over colour of `scheme`.
+    pub fn with_scheme(mut self, scheme: fieldcraft_render::contour::Scheme) -> Tokens {
+        let back = |c: fieldcraft_render::Rgb| Color32::from_rgb(c.0, c.1, c.2);
+        self.contour = scheme.stops(self.contour.map(rgb)).map(back);
+        self.contour_over = back(scheme.over(rgb(self.contour_over)));
+        self
     }
 
     /// FieldCraft's own Light (`dark` false) or Dark.
@@ -705,6 +714,16 @@ thread_local! {
     static LIVE: std::cell::Cell<Option<(bool, Tokens)>> = const { std::cell::Cell::new(None) };
     /// Counts the changes of [`LIVE`] ([`revision`]).
     static REVISION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// The contour colours in effect (`results.colors`, fork prototype), which [`Tokens::get`]
+    /// puts in its contour stops.
+    static SCHEME: std::cell::Cell<fieldcraft_render::contour::Scheme> = const { std::cell::Cell::new(fieldcraft_render::contour::Scheme::Rainbow) };
+}
+
+/// Put the session's contour colours in effect; a change redraws what is built in the theme's colours.
+pub fn set_contour_scheme(scheme: fieldcraft_render::contour::Scheme) {
+    if SCHEME.replace(scheme) != scheme {
+        REVISION.set(REVISION.get().wrapping_add(1));
+    }
 }
 
 /// Put `live` in effect as [`Tokens::get`]'s colours; whether that changed them.

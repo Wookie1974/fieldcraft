@@ -735,6 +735,9 @@ impl Session {
 }
 
 fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> Picture {
+    // The session's contour colours (fork prototype).
+    let schemed = Palette { contour: s.contour_scheme.stops(p.contour), contour_over: s.contour_scheme.over(p.contour_over), ..*p };
+    let p = &schemed;
     if let Some((frame, view)) = crate::external_view::visible(s) {
         let cut = section.map(|c| (Section { at: c.at.map(|x| length_si(s, x)), ..c }, toward));
         let (scene, drawn, shown) = crate::external_view::scene(frame, view, Style::ShadedEdges, Show::DEFAULT, p, s.external_bands(), cut);

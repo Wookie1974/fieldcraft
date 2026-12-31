@@ -280,6 +280,60 @@ pub fn band_color(stops: &[Rgb], k: u32, count: u32) -> Rgb {
     Rgb(mix(a.0, b.0), mix(a.1, b.1), mix(a.2, b.2))
 }
 
+/// The colour scheme of contour bands (fork prototype, round 46): the stops a one-sided field's
+/// bands run through, low to high, and the colour beyond the top.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Scheme {
+    /// Blue through cyan, green and yellow to red: the program's own stops, the default.
+    #[default]
+    Rainbow,
+    /// White to black, evenly spaced in CIELAB lightness (L* 97, 76, 55, 34, 13): reads in black and
+    /// white print.
+    Grey,
+    /// Pale yellow to dark red, darkening evenly (CIELAB L* 95 to 32, hue 95° to 20°): a sequential
+    /// map that reads in black and white print and for the common colour-vision deficiencies.
+    Heat,
+    /// Moreland's cool-to-warm map (ISVC 2009, see [`diverging_color`]), blue through white to red:
+    /// the default map of ParaView.
+    CoolWarm,
+}
+
+impl Scheme {
+    pub const ALL: [Scheme; 4] = [Scheme::Rainbow, Scheme::Grey, Scheme::Heat, Scheme::CoolWarm];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Scheme::Rainbow => "rainbow",
+            Scheme::Grey => "grey",
+            Scheme::Heat => "heat",
+            Scheme::CoolWarm => "cool_warm",
+        }
+    }
+
+    pub fn parse(id: &str) -> Option<Scheme> {
+        Scheme::ALL.into_iter().find(|s| s.id() == id)
+    }
+
+    /// The five stops: `rainbow` (the theme's own) for [`Scheme::Rainbow`], else the scheme's.
+    pub fn stops(self, rainbow: [Rgb; 5]) -> [Rgb; 5] {
+        match self {
+            Scheme::Rainbow => rainbow,
+            Scheme::Grey => [Rgb(246, 246, 246), Rgb(187, 187, 187), Rgb(132, 132, 132), Rgb(80, 80, 80), Rgb(34, 34, 34)],
+            Scheme::Heat => [Rgb(0xff, 0xf0, 0xc1), Rgb(0xff, 0xc5, 0x5d), Rgb(0xf9, 0x83, 0x3a), Rgb(0xd6, 0x41, 0x36), Rgb(0x95, 0x14, 0x31)],
+            Scheme::CoolWarm => [0.0, 0.25, 0.5, 0.75, 1.0].map(diverging_color),
+        }
+    }
+
+    /// The colour of values beyond the top band: `rainbow_over` (the theme's purple) where it stands
+    /// apart from the scheme's top, else a blue that does.
+    pub fn over(self, rainbow_over: Rgb) -> Rgb {
+        match self {
+            Scheme::Rainbow | Scheme::Grey => rainbow_over,
+            Scheme::Heat | Scheme::CoolWarm => Rgb(0x2b, 0x9a, 0x4a),
+        }
+    }
+}
+
 // The diverging map: K. Moreland, "Diverging Color Maps for Scientific Visualization", ISVC 2009
 // (LNCS 5876, pp. 92-103), the cool-to-warm map. Colours are interpolated in Msh space, the polar form of
 // CIELAB (M = |Lab|, s = acos(L/M) the saturation angle, h = atan2(b, a) the hue).
@@ -401,6 +455,35 @@ pub fn diverging_beyond(high: bool) -> Rgb {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// CIELAB lightness L* of a colour.
+    fn lightness(c: Rgb) -> f64 {
+        let m = rgb_to_msh(c);
+        m.m * m.s.cos()
+    }
+
+    /// The schemes by id, the theme's own stops for Rainbow, and the print schemes' even steps:
+    /// white to black and yellow to dark red darken from stop to stop by 15 to 25 L*, so every band
+    /// reads apart in black and white; cool-to-warm is white in the middle.
+    #[test]
+    fn contour_schemes_read_in_order() {
+        let theme = [Rgb(1, 2, 3); 5];
+        for s in Scheme::ALL {
+            assert_eq!(Scheme::parse(s.id()), Some(s));
+        }
+        assert_eq!(Scheme::parse("jet"), None);
+        assert_eq!(Scheme::Rainbow.stops(theme), theme);
+        for s in [Scheme::Grey, Scheme::Heat] {
+            let l = s.stops(theme).map(lightness);
+            for w in l.windows(2) {
+                let step = w[0] - w[1];
+                assert!((10.0..=26.0).contains(&step), "{s:?}: {l:?}");
+            }
+            assert!(lightness(s.over(Rgb(0x6e, 0x2c, 0x80))) < l[0], "{s:?}: the over colour stands apart from white");
+        }
+        assert_eq!(Scheme::CoolWarm.stops(theme)[2], Rgb(255, 255, 255));
+        assert_ne!(Scheme::Heat.over(theme[0]), Scheme::Heat.stops(theme)[4]);
+    }
 
     fn area(p: &[Vec3]) -> f64 {
         let mut n = Vec3::ZERO;

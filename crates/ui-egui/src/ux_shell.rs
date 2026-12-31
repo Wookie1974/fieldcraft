@@ -289,3 +289,63 @@ fn results_looks() {
     let _ = run(&mut app, "image", "view.image.save", json!({"path": format!("{dir}/r5-saved-image.png"), "size": [1600, 1000]}));
     eprintln!("CLICKS save image: 3 (Save Image, a name, Save)");
 }
+
+/// Round 46: the four contour colour schemes on one bracket, for Mickey to compare: a saved
+/// picture each (with its key), and the window in each.
+#[test]
+#[ignore = "fork-only walkthrough"]
+fn colour_schemes() {
+    let Ok(dir) = std::env::var("FC_UX_DIR") else { return };
+    let path = step(
+        &dir,
+        "scheme-bracket",
+        json!([
+            {"command": "sketch.create", "params": {"plane": "XZ", "name": "Profile"}},
+            {"command": "sketch.line", "params": {"points": [[0, 0], [80, 0], [80, 10], [10, 10], [10, 90], [0, 90]], "closed": true}},
+            {"command": "sketch.finish", "params": {}},
+            {"command": "solid.extrude", "params": {"distance": 50, "body_name": "Bracket"}},
+        ]),
+    );
+    let mut app = ModelApp::new(Session::default());
+    let _ = run(&mut app, "units", "model.units", json!({"system": "mm-t-s-N-MPa"}));
+    let _ = run(&mut app, "import", "geometry.open", json!({"path": path}));
+    let faces = |app: &ModelApp, want: &dyn Fn([f64; 3], [f64; 3]) -> bool| -> Vec<Value> {
+        let b = &app.session.design.as_ref().unwrap().bodies[0];
+        b.faces()
+            .iter()
+            .zip(b.face_surfaces().unwrap())
+            .filter(|(_, x)| matches!(x, Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) if want(*normal, *point)))
+            .map(|(f, _)| json!({"body": b.name, "face": f.name}))
+            .collect()
+    };
+    let back = faces(&app, &|n, p| n[0] < -0.9 && p[0].abs() < 1e-6);
+    let tip = faces(&app, &|n, p| n[0] > 0.9 && (p[0] - 80.0).abs() < 1e-6);
+    let _ = run(&mut app, "mesh", "mesh.tet.generate", json!({"size": 4, "order": "quadratic"}));
+    let _ = run(
+        &mut app,
+        "material",
+        "model.material.create",
+        json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}),
+    );
+    let _ = run(&mut app, "all", "model.set.create", json!({"name": "all", "geometry": [{"body": "Bracket"}]}));
+    let _ = run(&mut app, "section", "model.section.create", json!({"name": "S", "set": "all", "material": "Steel", "kind": {"type": "solid"}}));
+    let _ = run(&mut app, "back", "model.set.create", json!({"name": "back", "geometry": back}));
+    let _ = run(&mut app, "tip", "model.set.create", json!({"name": "tip", "geometry": tip}));
+    let _ = run(&mut app, "held", "model.boundary_condition.create", json!({"name": "Held", "type": "fixed", "target": {"set": "back"}}));
+    let _ = run(&mut app, "load", "model.load.create", json!({"name": "Load", "type": "force", "target": {"set": "tip"}, "vector": [0, 0, -2000]}));
+    let _ = run(
+        &mut app,
+        "step",
+        "model.step.create",
+        json!({"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Held"], "loads": ["Load"]}),
+    );
+    let _ = run(&mut app, "solve", "solve.static", json!({}));
+    let _ = run(&mut app, "von mises", "results.contour", json!({"step": "Load", "field": "von_mises"}));
+    let _ = run(&mut app, "deformed", "results.deformed", json!({"step": "Load", "show": true}));
+    let _ = run(&mut app, "hide", "view.hide", json!({"items": [{"kind": "load", "name": "Load"}, {"kind": "boundary_condition", "name": "Held"}]}));
+    for (k, scheme) in ["rainbow", "grey", "heat", "cool_warm"].iter().enumerate() {
+        let _ = run(&mut app, "scheme", "results.colors", json!({"scheme": scheme}));
+        shot(&mut app, &dir, &format!("s{}-{scheme}-window", k + 1));
+        let _ = run(&mut app, "image", "view.image.save", json!({"path": format!("{dir}/s{}-{scheme}-picture.png", k + 1), "size": [1200, 800]}));
+    }
+}

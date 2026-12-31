@@ -2094,7 +2094,7 @@ impl ModelApp {
                 .hash(&mut h);
         }
         format!("{:?}", self.datum_preview()).hash(&mut h);
-        (self.session.color_by, self.session.revision()).hash(&mut h);
+        (self.session.color_by, self.session.contour_scheme, self.session.revision()).hash(&mut h);
         h.finish()
     }
 
@@ -2172,6 +2172,9 @@ impl ModelApp {
 
     /// The scene the viewport draws, rebuilt when its key changes; its radius fits the camera.
     pub fn scene(&mut self) -> (u64, &Scene) {
+        // The contour colours as the session has them (`results.colors`), for a scene built
+        // outside a frame too (a capture, a test).
+        theme::set_contour_scheme(self.session.contour_scheme);
         self.display();
         self.plot();
         let key = self.scene_key();
@@ -4659,6 +4662,7 @@ impl ModelApp {
         if let Some(theme) = ctx.system_theme() {
             self.system_dark = theme == egui::Theme::Dark;
         }
+        theme::set_contour_scheme(self.session.contour_scheme);
         let applied = theme::apply_appearance(ctx, &self.appearance, self.system_dark);
         self.ui.dark = applied.dark;
         self.shown_dark = applied.dark;
@@ -6777,6 +6781,25 @@ mod tests {
         let muted = t.glyph_colors().over_results(theme::rgb(t.viewport_bottom));
         assert!(app.symbols().1.lines.iter().any(|x| x.color == muted.constraint));
         assert!(app.glyph_notes().is_empty());
+    }
+
+    /// `results.colors` recolours the window's contours at once: white to black draws every result
+    /// triangle grey, and blue to red brings the colours back.
+    #[test]
+    fn contour_colours_recolour_the_window() {
+        let mut app = solved_app();
+        app.run("results.contour", json!({"step": "Load", "field": "von_mises"})).unwrap();
+        let grey = |app: &mut ModelApp| {
+            let tris = &app.scene().1.tris;
+            (tris.iter().filter(|t| t.color.0 == t.color.1 && t.color.1 == t.color.2).count(), tris.len())
+        };
+        let (before, all) = grey(&mut app);
+        assert!(all > 0 && before < all / 2, "{before} of {all}");
+        app.run("results.colors", json!({"scheme": "grey"})).unwrap();
+        assert_eq!(grey(&mut app).0, grey(&mut app).1);
+        assert_eq!(theme::Tokens::get(app.ui.dark).contour_stops()[0], fieldcraft_render::Rgb(246, 246, 246));
+        app.run("results.colors", json!({"scheme": "rainbow"})).unwrap();
+        assert_eq!(grey(&mut app).0, before);
     }
 
     /// Zooming resizes the symbols (a layer of their own) and leaves the mesh's scene alone; the
