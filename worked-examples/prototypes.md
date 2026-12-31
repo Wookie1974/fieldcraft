@@ -58,3 +58,20 @@ The default passes the 5 % test on all three, so I propose no new default and no
 Rack (87 bodies, hex20) and a ribbed panel (quad shells), each from a solved step to a saved picture in the window: 9 clicks (Solve; Contours and the field; Deformed; hide two symbol groups; Save Image, a name, Save), 10 with the new "most" legend. Before the fixes the rack's picture showed the whole frame in the lowest colour, because one 377 MPa spot at a tied joint set the legend while 99 % of the nodes lie below 34 MPa; the automatic shape scale drew it 1553 times too large (a tenth of the whole model's size), so the beams looped; and the saved picture said nothing about the step or the scale (its step caption read a key the report does not have). Fixed as prototypes 20; pictures in the project files (r43-1, r43-2 before and after, r43-3 the panel).
 
 Also found on the way: Auto Hex could not run a second time (its earlier tie sets were in the way, an old name prefix), and was not counted as a mesher, so "mesh again" did not know it. Both fixed (15f45360).
+
+## Round 44: ready to offer
+
+**Proven and reviewed.** A tie gap is now proven on a whole model: a plate half touching a block, half 0.5 mm above it, and overhanging by 10 mm. The 543 gap nodes get the strong warning and the 156 overhang nodes the calm one; with a 1 mm tolerance only the overhang is named. A free node counts as a gap only on a face that faces the other part, within 45°. A reviewer who did not write the code went through Fit Bodies, Remove Body, Midsurface Sections, Refine Here and Auto Hex and found ten real problems; all are fixed, each with a test:
+- Refine Here made five undo steps and replayed twice from a saved file.
+- Fit Bodies replied in mm whatever units were shown, could move a face into a nearer step, and stored its distance 1000 times too small (it came out right only because two errors cancelled).
+- Remove Body hid the warning that a load now acts on an empty set, and a fit kept cutting by a removed body.
+- Auto Hex deleted a user's own tie named `tie_…`, and read sizes in the wrong units during a script replay.
+- Old fit errors stayed on the design after the fit was gone.
+
+**Clean branches on today's develop**, each as small as possible, with tests and a PR text. No PR is open; Mickey decides whether to offer them one at a time.
+
+| Branch | Holds | Depends on | Tests |
+|---|---|---|---|
+| `claude/offer-section-colours` | 5 and 6: support symbols a symbol's width apart; colour by section with a key | nothing (the saved-picture key stays out until AXKore's PR 1675 merges; patch kept) | engine, render and ui-egui pass |
+| `claude/offer-midsurface-sections` | 4 and part of 8: the Mesh stage after Midsurface; Midsurface Sections and the thin-part hint | nothing | engine and ui-egui pass |
+| `claude/offer-fit-bodies` | 1 and 2: Fit Bodies, Remove Body, with Leave Out | our PR 1656 (the overlap check), on which it is stacked | model, geometry, engine and ui-egui pass |
