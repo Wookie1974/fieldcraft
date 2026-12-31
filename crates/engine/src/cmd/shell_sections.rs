@@ -208,7 +208,9 @@ pub struct ThinPart {
 
 /// The body of the open design that is thin-walled: at most [`MAX_BODIES`] solids, none of them
 /// a midsurface already, and at least half of the body's surface on the two faces of clear walls
-/// whose span is at least [`THIN_ASPECT`] times their thickness. `None` for chunky parts,
+/// whose span is at least [`THIN_ASPECT`] times their thickness. Every solid of the design must
+/// be thin: one chunky part among them (a base plate under posts) makes it a solid model, where
+/// shells for one part are an expert's choice, not the next step. `None` for chunky parts,
 /// assemblies and surface designs.
 pub fn thin_walled(s: &Session) -> Option<ThinPart> {
     let design = s.design.as_deref()?;
@@ -220,24 +222,24 @@ pub fn thin_walled(s: &Session) -> Option<ThinPart> {
         if !super::hex::has_volume(body) {
             continue;
         }
-        let Ok(measure) = body.measure() else { continue };
+        let Ok(measure) = body.measure() else { return None };
         let area = measure.area;
         // Cheap first: walls covering most of the surface make the mean thickness (twice the
         // volume over the area) about theirs, so a part whose mean thickness is not
         // THIN_ASPECT times below its size has none to look for.
-        let Ok(size) = body.size() else { continue };
+        let Ok(size) = body.size() else { return None };
         if !(2.0 * measure.volume.abs() / area * THIN_ASPECT <= size) {
-            continue;
+            return None;
         }
         // No wall thicker than a tenth of the body's size can be THIN_ASPECT times wider than
         // thick, so the search stops there.
-        let Ok(found) = design.walls(&body.name, Some(size / THIN_ASPECT)) else { continue };
+        let Ok(found) = design.walls(&body.name, Some(size / THIN_ASPECT)) else { return None };
         let thin: Vec<_> = found.walls.iter().filter(|w| w.clear && w.aspect >= THIN_ASPECT).collect();
         let covered: f64 = thin.iter().map(|w| 2.0 * w.area).sum();
         let share = if area > 0.0 { covered / area } else { 0.0 };
         // Half or more: most of the part is walls a shell stands for.
         if thin.is_empty() || !(share >= 0.5) {
-            continue;
+            return None;
         }
         let thinnest = thin.iter().map(|w| w.thickness).fold(f64::INFINITY, f64::min);
         let thickest = thin.iter().map(|w| w.thickness).fold(0.0, f64::max);
@@ -303,6 +305,18 @@ mod tests {
         // Again: replaced, not doubled.
         s.execute("model.section.midsurface", &json!({"material": "Steel"})).unwrap();
         assert_eq!(s.model.sections().len(), 2);
+    }
+
+    /// A thin plate under a chunky post is a solid model: no suggestion for the plate.
+    #[test]
+    fn a_plate_under_a_post_gets_no_suggestion() {
+        let plate = json!({"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 400, "width": 300, "height": 10, "body_name": "Base"}});
+        let (_dir, s) = scripted(json!([plate.clone()]));
+        assert!(super::thin_walled(&s).is_some(), "the plate alone is thin");
+        let post =
+            json!({"command": "solid.box", "params": {"corner": [150, 100, 10], "length": 100, "width": 100, "height": 300, "body_name": "Post"}});
+        let (_dir, s) = scripted(json!([plate, post]));
+        assert_eq!(super::thin_walled(&s), None);
     }
 
     /// A block is no thin part.
