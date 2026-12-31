@@ -9,6 +9,7 @@ Each analysis against each kind of element: is there a check against an **exact 
 | Linear static | ● too stiff¹ | **●** | ● with IM² | **●** | ● too stiff¹ | **●** | **●** | **●** |
 | Natural frequencies | empty | **●** | ◐ with IM² | **●** | empty | **●** | **●** | **●** |
 | Buckling | wrong¹ | **◐ new** | **◐ new**, with IM² | **●** | wrong¹ | **●** | refused | refused |
+| Heat flow, temperatures | **◐ new** | **◐ new** | **●** | **●** | **◐ new** | refused | refused | refused |
 | Stress from heating | ○ | **◐ new** | **◐ new**, with IM² | **●** | ○ | not yet³ | not yet³ | not yet³ |
 | Yielding | ○ | **◐ new** | **◐ new**, with IM² | **●** | ○ | refused | refused | refused |
 | Contact, friction | ○ | **●** | **●** | **●** | empty | refused | refused | refused |
@@ -52,6 +53,8 @@ Shells with quadratic edges do not exist yet (PRs 1742 and 1743, with the Scorde
 | **Heating** | hex20 | Timoshenko's bimetal strip; bar in a linear temperature field; beam cooled from uneven heat | test `bimetal_strip_bends_as_timoshenko_says`; runs `temperature-field-free-bar`, `initial-temperature-beam` |
 | | tet10, hex8 with IM, hex20 | **NAFEMS LE11** as a solid | **new**, see below |
 | | all solids | free and held bars at one temperature | tests `free_thermal_expansion_is_stress_free`, `constrained_bar_carries_minus_e_alpha_dt` |
+| **Heat flow** | hex20, hex8 | heat through a flat wall and through a thick cylinder; hex8 also a long bar heated suddenly at one end | tests `slab_steady_conduction_…`, `thick_cylinder_radial_conduction`, `transient_conduction_into_a_semi_infinite_solid` |
+| | all solids | **NAFEMS T2, T3, T4**: radiation, heating over time, cooling by a fluid | **new**, see below |
 | **Yielding** | hex20 | plastic hinge of a cantilever. Also a panel pulled to full yield in a test, collapse load within 0.2 % ([example](../panel/README.md)) | run `plastic-hinge-cantilever` |
 | | tet10, hex8 with IM | plastic hinge of a cantilever | **new**, see below |
 | | all solids | bar pulled to 20 % strain | test `finite_strain_uniaxial_tension_follows_the_logarithmic_closed_form` |
@@ -98,6 +101,28 @@ A slender cantilever, 50 × 1 × 1, against the exact beam (`vibration_coverage.
 - **Friction:** a block of tet10 or hex20 that slips carries exactly the friction coefficient times the pressing force.
 - **Fatigue:** a bar in pure bending at 100 MPa lives 5.00 billion cycles with tet10, hex20 and hex8 with IM; the formula gives 5.00.
 
+## Heat flow, spinning, shrink fits and wood, also on 31 December
+
+`more_coverage.rs` on the same branch, 7 checks. Nothing was wrong.
+
+| Check | Published or exact | tet10 | hex20 | hex8 | tet4 | wedge6 |
+|---|---|---|---|---|---|---|
+| NAFEMS T2, a bar that radiates: temperature of its end | 927.0 K | 927.0 | 927.0 | 927.0 | 927.0 | 927.0 |
+| NAFEMS T3, one end that warms and cools: temperature inside after 32 s | 36.60 °C | 36.60 | 36.60 | 36.65 | 36.60 | 36.60 |
+| NAFEMS T4, a plate cooled by a fluid: temperature at a point of its edge | 18.3 °C | 18.27 | 18.27 | 18.21 | 18.20 | 18.19 |
+
+| Check | Exact | tet10 | hex20 | hex8 with IM |
+|---|---|---|---|---|
+| Thick cylinder, 100 degrees warmer inside: hoop stress inside | −209.8 | −208.0 | −208.7 | −209.9 |
+| the same, outside | 133.0 | 134.1 | 134.1 | 131.0 |
+| Ring that spins: hoop stress at the bore | 592.8 | 587.4 | 588.1 | 591.3 |
+| Ring shrunk on another, meshes that do not match: hoop stress at the inner bore | −214.3 | −213.2 | −213.6 | −214.3 |
+| Bar of wood (three stiffnesses): how far it bends, over the exact value | 1 | 1.000 | 1.000 | 1.000 |
+| the same bar, how far it twists | 1 | 0.994 | 0.995 | 0.992 |
+
+- **Heat flow is the one place where the simple elements are good.** Temperature does not bend, so tet4 and wedge6 are fine for it. Use tet10 if stress follows.
+- **Not possible yet:** the natural frequencies of a part under load, such as a spinning blade or a tight string. The frequency step takes the part without its stress, and the manual says so.
+
 **Left out on purpose:** tet4 and wedge6 in vibration, buckling and fatigue. They are too stiff for anything that bends, so a check would only show that again. Pyramids: meshers put them between bricks and tetrahedra, a few at a time. Friction and contact with wedge6, for the same reason.
 
 ## The gaps that matter most now
@@ -105,3 +130,4 @@ A slender cantilever, 50 × 1 × 1, against the exact beam (`vibration_coverage.
 1. **Fatigue at a notch with solids.** The life formula is proven; the stress that goes into it is that of the static step, so take its mesh advice.
 2. **Shells that yield, move far or touch** cannot be solved in a static step at all.
 3. **Beams in buckling** are refused. Draw the frame in shells.
+4. **Frequencies under load** cannot be solved. For a part that spins fast or is pulled hard, the real frequency is higher than the one shown; for one that is pressed, it is lower.
