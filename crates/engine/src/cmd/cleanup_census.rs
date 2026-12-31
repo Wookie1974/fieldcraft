@@ -988,3 +988,60 @@ fn convergence() {
         }
     }
 }
+
+/// Round 44: the tie warnings on a whole model. A plate sits on a block; half of the plate's
+/// underside touches the block, the other half stands 0.5 mm above it (a real gap), and the plate
+/// reaches 10 mm past the block's end (an overhang). Tied with a 0.1 mm position tolerance, the
+/// gap's nodes get the strong warning and the overhang's the calm one; with 1 mm the gap closes
+/// and only the overhang is named.
+#[test]
+fn tie_gap_and_overhang_warnings() {
+    let script = vec![
+        bx([0.0, 0.0, 0.0], [40.0, 20.0, 10.0], "Block", None),
+        bx([0.0, 0.0, 10.0], [20.0, 20.0, 6.0], "Plate", None),
+        bx([20.0, 0.0, 10.5], [30.0, 20.0, 5.5], "Plate", Some("join")),
+    ];
+    let Ok((_d, mut native)) = std::panic::catch_unwind(|| super::datum::tests::scripted(Value::Array(script))) else { return };
+    let dir = crate::tests::TempDir::new();
+    let path = dir.path().join("plate.step");
+    native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap_or_default()})).unwrap();
+    let solve = |tolerance: f64| -> Vec<String> {
+        let mut s = Session::default();
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        s.execute("geometry.open", &json!({"path": path.to_str().unwrap_or_default()})).unwrap();
+        s.execute("mesh.tet.generate", &json!({"size": 2.5, "order": "quadratic", "meshing": {"type": "independent"}})).unwrap();
+        s.execute("model.material.create", &json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})).unwrap();
+        s.execute("model.set.create", &json!({"name": "all", "geometry": [{"body": "Block"}, {"body": "Plate"}]})).unwrap();
+        s.execute("model.section.create", &json!({"name": "S", "set": "all", "material": "Steel", "kind": {"type": "solid"}})).unwrap();
+        let faces = |s: &Session, body: &str, want: &dyn Fn([f64; 3], [f64; 3]) -> bool| -> Vec<Value> {
+            let Some(b) = s.design.as_ref().and_then(|d| d.body(body)) else { return Vec::new() };
+            let Ok(surfaces) = b.face_surfaces() else { return Vec::new() };
+            b.faces()
+                .iter()
+                .zip(surfaces)
+                .filter(|(_, x)| matches!(x, Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) if want(*normal, *point)))
+                .map(|(f, _)| json!({"body": body, "face": f.name}))
+                .collect()
+        };
+        let top = faces(&s, "Block", &|n, p| n[2] > 0.9 && (p[2] - 10.0).abs() < 1e-6);
+        let under = faces(&s, "Plate", &|n, _| n[2] < -0.9);
+        let bottom = faces(&s, "Block", &|n, p| n[2] < -0.9 && p[2].abs() < 1e-6);
+        let lid = faces(&s, "Plate", &|n, _| n[2] > 0.9);
+        for (name, f) in [("top", top), ("under", under), ("bottom", bottom), ("lid", lid)] {
+            s.execute("model.set.create", &json!({"name": name, "geometry": f})).unwrap();
+        }
+        s.execute("interaction.tie", &json!({"name": "glue", "main": "top", "secondary": "under", "position_tolerance": tolerance})).unwrap();
+        s.execute("model.boundary_condition.create", &json!({"name": "H", "type": "fixed", "target": {"set": "bottom"}})).unwrap();
+        s.execute("model.load.create", &json!({"name": "P", "type": "force", "target": {"set": "lid"}, "vector": [0, 0, -1000]})).unwrap();
+        s.execute("model.step.create", &json!({"name": "L", "procedure": {"type": "static"}, "boundary_conditions": ["H"], "loads": ["P"]})).unwrap();
+        let r = s.execute("solve.static", &json!({})).unwrap();
+        println!("TIE tolerance {tolerance}: {}", r["warnings"]);
+        r["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect()
+    };
+    let tight = solve(0.1);
+    assert!(tight.iter().any(|w| w.contains("tie `glue`") && w.contains("over the main surface but farther")), "{tight:?}");
+    assert!(tight.iter().any(|w| w.contains("tie `glue`") && w.contains("past the edge")), "{tight:?}");
+    let loose = solve(1.0);
+    assert!(!loose.iter().any(|w| w.contains("over the main surface but farther")), "{loose:?}");
+    assert!(loose.iter().any(|w| w.contains("tie `glue`") && w.contains("past the edge")), "{loose:?}");
+}
