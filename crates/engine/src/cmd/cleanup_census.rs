@@ -644,7 +644,19 @@ fn job_rack() {
     println!("RACK    fitted {} refused {}", short(&f["fitted"], 900), short(&f["refused"], 600));
     let c = step(&mut s, "check again", "geometry.check", json!({}));
     println!("RACK    check counts {}", c["counts"]);
-    let m = step(&mut s, "Auto Hex", "mesh.hex.auto", json!({"size": 8, "order": 2}));
+    // FC_RACK_SIZE: the convergence round meshes the rack finer.
+    let size: f64 = std::env::var("FC_RACK_SIZE").ok().and_then(|v| v.parse().ok()).unwrap_or(8.0);
+    // FC_RACK_LOCAL: a local size on the probed members only (the whole rack finer is past the
+    // solver's memory cap).
+    if let Some(h) = std::env::var("FC_RACK_LOCAL").ok().and_then(|v| v.parse::<f64>().ok()) {
+        step(
+            &mut s,
+            "members finer",
+            "mesh.size.set",
+            json!({"name": "Members", "size": h, "bodies": std::env::var("FC_RACK_BODIES").map(|b| b.split(',').map(String::from).collect::<Vec<_>>()).unwrap_or_else(|_| vec!["Column0".into(), "Column1".into(), "Beam0".into()])}),
+        );
+    }
+    let m = step(&mut s, "Auto Hex", "mesh.hex.auto", json!({"size": size, "order": 2}));
     println!("RACK    auto {}", short(&m["bodies"], 600));
     step(
         &mut s,
@@ -659,8 +671,47 @@ fn job_rack() {
     let under: Vec<u32> = s.model.nodes().iter().filter(|(_, nd)| nd.xyz[2].abs() < 1e-9).map(|(l, _)| *l).collect();
     let top = s.model.nodes().values().map(|nd| nd.xyz[2] / kk).fold(f64::MIN, f64::max);
     let up: Vec<u32> = s.model.nodes().iter().filter(|(_, nd)| (nd.xyz[2] / kk - top).abs() < 1e-6).map(|(l, _)| *l).collect();
-    step(&mut s, "underside", "model.set.create", json!({"name": "under", "nodes": under}));
-    step(&mut s, "beam tops", "model.set.create", json!({"name": "top", "nodes": up}));
+    let _ = (&under, &up);
+    // Round 42: the faces picked once each, the rest by Select Similar Faces.
+    let face_where = |s: &Session, body: &str, want: &dyn Fn([f64; 3]) -> bool| -> Option<String> {
+        let b = s.design.as_ref()?.body(body)?;
+        b.faces()
+            .iter()
+            .zip(b.face_surfaces().ok()?)
+            .find(|(_, x)| matches!(x, Some(fieldcraft_geometry::FaceSurface::Plane { normal, .. }) if want(*normal)))
+            .map(|(f, _)| f.name.clone())
+    };
+    let base_under = face_where(&s, "Base", &|n| n[2] < -0.9).unwrap_or_default();
+    let beam_top = face_where(&s, "Beam0", &|n| n[2] > 0.9).unwrap_or_default();
+    let bolt_top = face_where(&s, "Bolt1", &|n| n[2] > 0.9).unwrap_or_default();
+    let u = step(&mut s, "underside: pick it, Select Similar", "geometry.faces.similar", json!({"body": "Base", "face": base_under, "set": "under"}));
+    println!("RACK    underside faces {}", u["count"]);
+    let t = step(
+        &mut s,
+        "beam tops: pick one, Select Similar",
+        "geometry.faces.similar",
+        json!({"body": "Beam0", "face": beam_top, "set": "top", "like": "near"}),
+    );
+    println!("RACK    beam tops {} on {} bodies", t["count"], t["bodies"]);
+    for name in ["Beam0", "Beam1", "Beam2", "Beam3"] {
+        if let Some(b) = s.design.as_ref().and_then(|d| d.body(name)) {
+            let ups: Vec<String> = b
+                .faces()
+                .iter()
+                .zip(b.face_surfaces().unwrap_or_default())
+                .filter_map(|(f, x)| match x {
+                    Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) if normal[2] > 0.5 => {
+                        Some(format!("{} z={:.3}", f.name, point[2]))
+                    }
+                    None => Some(format!("{} no surface", f.name)),
+                    _ => None,
+                })
+                .collect();
+            println!("RACK    {name} upward faces {ups:?}");
+        }
+    }
+    let b = step(&mut s, "bolt heads (for the count only)", "geometry.faces.similar", json!({"body": "Bolt1", "face": bolt_top}));
+    println!("RACK    bolt heads {} on {} bodies", b["count"], b["bodies"]);
     step(&mut s, "support", "model.boundary_condition.create", json!({"name": "Held", "type": "fixed", "target": {"set": "under"}}));
     step(&mut s, "load", "model.load.create", json!({"name": "Load", "type": "force", "target": {"set": "top"}, "vector": [0, 0, -20000]}));
     step(&mut s, "gravity", "model.load.create", json!({"name": "Weight", "type": "gravity", "acceleration": [0.0, 0.0, -9810.0], "set": "parts"}));
@@ -672,8 +723,62 @@ fn job_rack() {
     );
     let c = step(&mut s, "check the model", "model.check", json!({}));
     println!("RACK    model check {}", short(&c["diagnostics"], 1500));
-    let r = step(&mut s, "solve", "solve.static", json!({}));
+    // FC_RACK_FACTOR: the convergence round raises the solver's memory cap, as a user may.
+    let solve_params =
+        std::env::var("FC_RACK_FACTOR").ok().and_then(|v| v.parse::<u64>().ok()).map_or(json!({}), |n| json!({"max_factor_entries": n}));
+    let r = step(&mut s, "solve", "solve.static", solve_params);
     println!("RACK    reactions {} applied {}", r["reaction_total"], r["applied_total"]);
+    println!("RACK    solve warnings {}", r["warnings"]);
+    // Which bodies each tie with free nodes joins, and where its free nodes are.
+    for w in r["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        let Some(name) = w.strip_prefix("tie `").and_then(|x| x.split('`').next()) else { continue };
+        let Some(tie) = s.model.ties().get(name) else { continue };
+        let bodies = |set: &str| s.model.set(set).map(|x| x.geometry.iter().map(|g| g.to_string()).collect::<Vec<_>>()).unwrap_or_default();
+        let node: Option<u32> = w.split("(node ").nth(1).and_then(|x| x.split(' ').next()).and_then(|x| x.parse().ok());
+        let at = node.and_then(|n| s.model.node(n)).map(|nd| nd.xyz.map(|v| v / kk));
+        let main = s.model.resolve_set(&tie.main).ok();
+        let (lo, hi) = main.as_ref().map_or(([0.0; 3], [0.0; 3]), |m| {
+            let mut lo = [f64::MAX; 3];
+            let mut hi = [f64::MIN; 3];
+            for n in &m.nodes {
+                if let Some(nd) = s.model.node(*n) {
+                    for k in 0..3 {
+                        lo[k] = lo[k].min(nd.xyz[k] / kk);
+                        hi[k] = hi[k].max(nd.xyz[k] / kk);
+                    }
+                }
+            }
+            (lo, hi)
+        });
+        println!(
+            "RACK    tie {name}: main {} {:?} secondary {} | first free node at {at:?} | main surface spans {lo:?} .. {hi:?}",
+            tie.main,
+            bodies(&tie.main),
+            tie.secondary,
+        );
+        let _ = bodies(&tie.secondary);
+    }
+    // Convergence probes, away from corners: a column's outer face at mid height, a beam's
+    // underside at mid span, as surface nodes within 6 mm.
+    for (what, pt, on) in
+        [("Column0 outer face, mid height", [90.0, 100.0, 175.0], 0usize), ("Beam0 underside, mid span", [180.0, 100.0, 325.0], 2usize)]
+    {
+        let near: Vec<u32> = s
+            .model
+            .nodes()
+            .iter()
+            .filter(|(_, nd)| {
+                let p = nd.xyz.map(|v| v / kk);
+                (p[on] - pt[on]).abs() < 1e-6 && (0..3).map(|j| (p[j] - pt[j]).powi(2)).sum::<f64>().sqrt() <= 6.0
+            })
+            .map(|(l, _)| *l)
+            .collect();
+        let name = format!("probe_{}", what.split(' ').next().unwrap_or_default());
+        step(&mut s, "probe set", "model.set.create", json!({"name": name, "nodes": near}));
+        let r = s.execute("solve.probe", &json!({"step": "Load", "set": name})).unwrap_or_default();
+        let v: Vec<f64> = r["nodes"].as_array().into_iter().flatten().filter_map(|n| n["von_mises"].as_f64()).collect();
+        println!("RACK CONV size {size}: {what}: {:.2} MPa over {} nodes", v.iter().sum::<f64>() / v.len().max(1) as f64, v.len());
+    }
     step(&mut s, "contour", "results.contour", json!({"step": "Load", "field": "von_mises"}));
     let pic = dir.path().join("rack.png");
     step(&mut s, "picture", "view.image.save", json!({"path": pic.to_str().unwrap_or_default()}));
@@ -681,4 +786,177 @@ fn job_rack() {
         let _ = std::fs::copy(&pic, format!("{dest}/rack.png"));
     }
     println!("RACK total {:.1} s", t0.elapsed().as_secs_f64());
+}
+
+/// Round 42: mesh convergence. Each part meshed in tet10 at the default size, then at a half
+/// and a quarter of it; von Mises averaged over the nodes within `r` of probe points away from
+/// sharp corners, against the finest.
+#[test]
+#[ignore = "fork-only convergence study"]
+fn convergence() {
+    struct Case {
+        name: &'static str,
+        script: Vec<Value>,
+        /// Held where `held_at`, pulled or pushed where `load_at` is true, by this force.
+        held_at: fn([f64; 3]) -> bool,
+        load_at: fn([f64; 3]) -> bool,
+        force: [f64; 3],
+        /// A probe: a point, what it is, the surface its nodes lie on, and the hand value.
+        probes: Vec<([f64; 3], &'static str, fn([f64; 3]) -> bool, f64)>,
+    }
+    let only = std::env::var("FC_CONV").unwrap_or_default();
+    let mut cases = vec![
+        Case {
+            name: "plate-hole",
+            script: vec![bx([0.0, 0.0, 0.0], [200.0, 100.0, 10.0], "Plate", None), cyl([100.0, 50.0, -1.0], 10.0, 12.0, "Z", "Plate", Some("cut"))],
+            held_at: |p| p[0].abs() < 1e-6,
+            load_at: |p| (p[0] - 200.0).abs() < 1e-6,
+            force: [100_000.0, 0.0, 0.0],
+            // By hand: the net-section stress 100 kN / (80 × 10) = 125 MPa times Kt = 2.51 for d/W =
+            // 0.2 (Peterson, a finite plate with a central hole in tension): 313 MPa at the hole's
+            // edge.
+            probes: vec![
+                (
+                    [100.0, 60.0, 5.0],
+                    "hole edge (smooth, the peak)",
+                    |p| ((p[0] - 100.0).powi(2) + (p[1] - 50.0).powi(2)).sqrt() < 10.0 + 1e-6,
+                    313.0,
+                ),
+                // On the load's line 60 mm before the hole, in its shadow: Kirsch's σxx at r = 6a,
+                // θ = 0 is σ (1 − a²/2r² − 2a²/r² + 3a⁴/2r⁴) = 0.932 σ.
+                ([40.0, 50.0, 10.0], "plate 60 mm before the hole", |p| (p[2] - 10.0).abs() < 1e-6, 93.2),
+            ],
+        },
+        Case {
+            name: "l-bracket",
+            script: vec![bx([0.0, 0.0, 0.0], [10.0, 40.0, 120.0], "L", None), bx([0.0, 0.0, 0.0], [100.0, 40.0, 10.0], "L", Some("join"))],
+            held_at: |p| (p[2] - 120.0).abs() < 1e-6,
+            load_at: |p| (p[0] - 100.0).abs() < 1e-6,
+            force: [0.0, 0.0, -1000.0],
+            // By hand: the foot a cantilever from the upright (M = 1 kN × 45 mm, I = 40 × 10³ / 12:
+            // 67.5 MPa on its top), the upright bent by 1 kN × 95 mm (142.5 MPa) and pulled by 1 kN
+            // (2.5 MPa) on its outer face.
+            probes: vec![
+                ([0.0, 20.0, 60.0], "upright's outer face, mid height", |p| p[0].abs() < 1e-6, 145.0),
+                ([55.0, 20.0, 10.0], "foot's top, mid length", |p| (p[2] - 10.0).abs() < 1e-6, 67.5),
+            ],
+        },
+    ];
+    cases.retain(|c| only.is_empty() || only == c.name);
+    let k = crate::units::geometry().to_si(fieldcraft_model::units::Quantity::Length, 1.0).unwrap_or(f64::NAN);
+    for case in cases {
+        let Ok((_d, mut native)) = std::panic::catch_unwind(|| super::datum::tests::scripted(Value::Array(case.script.clone()))) else { continue };
+        let dir = crate::tests::TempDir::new();
+        let path = dir.path().join("part.step");
+        native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap_or_default()})).unwrap();
+        let mut results: Vec<(f64, usize, Vec<f64>)> = Vec::new();
+        let mut default_size = f64::NAN;
+        let levels: u32 = std::env::var("FC_LEVELS").ok().and_then(|v| v.parse().ok()).unwrap_or(3);
+        for level in 0..levels {
+            let mut s = Session::default();
+            s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+            s.execute("geometry.open", &json!({"path": path.to_str().unwrap_or_default()})).unwrap();
+            let p = if level == 0 {
+                json!({"order": "quadratic"})
+            } else {
+                json!({"order": "quadratic", "size": default_size / f64::from(1u32 << level)})
+            };
+            let m = match s.execute("mesh.tet.generate", &p) {
+                Ok(m) => m,
+                Err(e) => {
+                    println!("CONV {} level {level}: mesh refused {e}", case.name);
+                    break;
+                }
+            };
+            if level == 0 {
+                default_size = m["bodies"][0]["size"].as_f64().unwrap_or(f64::NAN);
+            }
+            let body = s.design.as_ref().and_then(|d| d.bodies.first()).map(|b| b.name.clone()).unwrap_or_default();
+            s.execute("model.material.create", &json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})).unwrap();
+            s.execute("model.set.create", &json!({"name": "all", "geometry": [{"body": body}]})).unwrap();
+            s.execute("model.section.create", &json!({"name": "S", "set": "all", "material": "Steel", "kind": {"type": "solid"}})).unwrap();
+            let at = |s: &Session, f: &dyn Fn([f64; 3]) -> bool| -> Vec<u32> {
+                s.model.nodes().iter().filter(|(_, n)| f(n.xyz.map(|v| v / k))).map(|(l, _)| *l).collect()
+            };
+            // The faces picked, as a user does: a force on picked nodes is shared equally between
+            // them (as documented), which on quadratic elements is not the face's load and here
+            // bent the pulled plate; on faces it is shared by area.
+            let faces_where = |s: &Session, want: &dyn Fn([f64; 3]) -> bool| -> Vec<Value> {
+                let Some(b) = s.design.as_ref().and_then(|d| d.body(&body)) else { return Vec::new() };
+                let Ok(surfaces) = b.face_surfaces() else { return Vec::new() };
+                b.faces()
+                    .iter()
+                    .zip(surfaces)
+                    .filter(|(_, x)| match x {
+                        Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) => {
+                            // Two directions in the plane: the whole plane must pass.
+                            let a = if normal[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+                            let t1 = [normal[1] * a[2] - normal[2] * a[1], normal[2] * a[0] - normal[0] * a[2], normal[0] * a[1] - normal[1] * a[0]];
+                            let t2 =
+                                [normal[1] * t1[2] - normal[2] * t1[1], normal[2] * t1[0] - normal[0] * t1[2], normal[0] * t1[1] - normal[1] * t1[0]];
+                            [[0.0; 3], t1, t2].iter().all(|t| want([point[0] + 50.0 * t[0], point[1] + 50.0 * t[1], point[2] + 50.0 * t[2]]))
+                        }
+                        _ => false,
+                    })
+                    .map(|(f, _)| json!({"body": body, "face": f.name}))
+                    .collect()
+            };
+            let held = faces_where(&s, &case.held_at);
+            let loaded = faces_where(&s, &case.load_at);
+            assert!(!held.is_empty() && !loaded.is_empty(), "faces of {}", case.name);
+            s.execute("model.set.create", &json!({"name": "held", "geometry": held})).unwrap();
+            s.execute("model.set.create", &json!({"name": "loaded", "geometry": loaded})).unwrap();
+            s.execute("model.boundary_condition.create", &json!({"name": "H", "type": "fixed", "target": {"set": "held"}})).unwrap();
+            s.execute("model.load.create", &json!({"name": "F", "type": "force", "target": {"set": "loaded"}, "vector": case.force})).unwrap();
+            s.execute("model.step.create", &json!({"name": "L", "procedure": {"type": "static"}, "boundary_conditions": ["H"], "loads": ["F"]}))
+                .unwrap();
+            if let Err(e) = s.execute("solve.static", &json!({})) {
+                println!("CONV {} level {level}: solve refused {e}", case.name);
+                break;
+            }
+            let size = if level == 0 { default_size } else { default_size / f64::from(1u32 << level) };
+            let mut values = Vec::new();
+            for (i, (pt, _, on, _)) in case.probes.iter().enumerate() {
+                // The nodes on the probe's surface within 2 mm of its point (the nearest one when
+                // none is).
+                let mut near = at(&s, &|p| on(p) && ((p[0] - pt[0]).powi(2) + (p[1] - pt[1]).powi(2) + (p[2] - pt[2]).powi(2)).sqrt() <= 2.0);
+                if near.is_empty() {
+                    let best = s.model.nodes().iter().min_by(|a, b| {
+                        let d = |n: &fieldcraft_model::Node| (0..3).map(|j| (n.xyz[j] / k - pt[j]).powi(2)).sum::<f64>();
+                        d(a.1).total_cmp(&d(b.1))
+                    });
+                    near.extend(best.map(|(l, _)| *l));
+                }
+                let name = format!("p{i}");
+                s.execute("model.set.create", &json!({"name": name, "nodes": near})).unwrap();
+                let r = s.execute("solve.probe", &json!({"step": "L", "set": name})).unwrap_or_default();
+                let v: Vec<f64> = r["nodes"].as_array().into_iter().flatten().filter_map(|n| n["von_mises"].as_f64()).collect();
+                if std::env::var("FC_DEBUG").is_ok() {
+                    for n in r["nodes"].as_array().into_iter().flatten() {
+                        println!("NODE p{i} {}", n);
+                    }
+                }
+                values.push(v.iter().sum::<f64>() / v.len().max(1) as f64);
+            }
+            println!("CONV {} level {level}: size {size:.2} mm, {} elements: {values:?}", case.name, m["elements"]);
+            results.push((size, m["elements"].as_u64().unwrap_or(0) as usize, values));
+        }
+        if let Some((_, _, fine)) = results.last().cloned() {
+            for (size, n, v) in &results {
+                let diff: Vec<String> = v
+                    .iter()
+                    .zip(&fine)
+                    .zip(&case.probes)
+                    .map(|((a, b), (_, what, _, hand))| {
+                        format!(
+                            "{what}: {a:.1} MPa, {:+.1} % on the finest, {:+.1} % on the hand value {hand}",
+                            100.0 * (a - b) / b,
+                            100.0 * (a - hand) / hand
+                        )
+                    })
+                    .collect();
+                println!("CONV {} size {size:.2} ({n} elements) vs finest: {}", case.name, diff.join("; "));
+            }
+        }
+    }
 }
