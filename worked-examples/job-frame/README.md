@@ -80,9 +80,27 @@ Flat shells (quad4), 67,560 nodes, a few seconds a step. `job.py` does all combi
 | 3 | The largest stress of a step | **the program shows too little:** 129 MPa for the emergency stop on four feet with 10 mm elements, 155 beside the pad. It leaves out the underside and averages between elements | our [PR 1940](https://github.com/tangency-labs/fieldcraft/pull/1940) for the underside |
 | 4 | Compare with the limits, one line for each combination | by hand | our [PR 1807](https://github.com/tangency-labs/fieldcraft/pull/1807), waits for a maintainer. It does not take named combinations yet |
 | 5 | Keep the natural frequencies away from the running speed | by hand | PR 1807 has a lowest or highest frequency, but not "outside this range" |
-| 6 | Foot forces of all combinations in one table, largest and smallest | a script | nobody. We offered it on #1611 |
-| 7 | Compare designs: four or eight feet, three tubes | a script that builds the model again each time | nobody |
+| 6 | Foot forces of all combinations in one table, largest and smallest | a script | ours, see below |
+| 7 | Compare designs: four or eight feet, three tubes | a script that builds the model again each time | partly [PR 1709](https://github.com/tangency-labs/fieldcraft/pull/1709) by smathles, see below |
 | 8 | The report itself | all of this page | [PR 1898](https://github.com/tangency-labs/fieldcraft/pull/1898) by AXKore: tables of the model, the steps, support forces and pictures. Changes asked for. The judgement on top stays with the engineer |
 | 9 | A colour scale in the picture | missing above | [PR 1675](https://github.com/tangency-labs/fieldcraft/pull/1675) by AXKore. Changes asked for |
 
-**What is left for us**, once those are in: let the limits of 1807 judge named combinations (4), a forbidden range for frequencies (5), both faces in the envelope (2) and the table of foot forces (6). All four are small and build on work of others that is still open, so we start none of them before it is merged.
+## The same job with our prototype
+
+The missing pieces that are ours are built on a fork branch, [`claude/load-case-tools`](https://github.com/Wookie1974/fieldcraft/tree/claude/load-case-tools), on top of all our open pull requests. There is no pull request for them yet; they build on others that are still open. `limits.py` does the job with them:
+
+```
+Resonance Modes   not_met     2.59 of    4.93 Hz   margin  -0.47   mode 2
+Strength  Stoppp  met       128.69 of  235.00 MPa  margin   0.83   top
+Strength  Typ     met       101.24 of  235.00 MPa  margin   1.32   bottom
+```
+
+| | Then |
+|---|---|
+| 2, 3, 4 | **gone.** A limit is checked in every combination, on both faces of each shell, and the row names the place and the face. The value is still the average of the elements at a node: 129 MPa where a single element has 155 |
+| 5 | **gone.** The distance of the nearest natural frequency from the running speed is a limit of its own. If the step has too few modes to know, it says so instead of passing |
+| 6 | **gone.** One table with the forces of every foot in every combination, and the largest and smallest with the step that gives them |
+| 1, 8, 9 | wait for PRs 1793, 1898 and 1675. Limits for named combinations are the one piece we have only planned, because they need the code of 1793 |
+| 7 | stays. [PR 1709](https://github.com/tangency-labs/fieldcraft/pull/1709) by smathles runs a model over the values of one input, such as a wall thickness. It does not move feet or change the shape |
+
+**So four of the nine steps remain, and one once those three pull requests are merged.**

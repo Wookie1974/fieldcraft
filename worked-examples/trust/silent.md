@@ -2,9 +2,7 @@
 
 Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**. Checked on develop 816c2382, the newest version on 30 December 2026. AI-assisted.
 
-**57 cases on today's version.** We merged our 63 open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: 15 are gone there, 17 give a warning, and 19 stay.** The 19 wait for an answer from the maintainers, for one of our drafts, or for another contributor's pull request.
-
-**Six cases are new since then,** numbers 52 to 57, found late on 30 December. Four of them are warned about by the newest commit of PR 2279, which is not in the test version yet. So in all 15 gone, 21 warned, 21 still there. The numbers of the older cases stay as they were, because the course points to them.
+**57 cases on today's version.** We merged our open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **15 are gone there, 25 give a warning, and 17 stay silent.** [Who the 17 wait for](#the-17-that-stay-silent-and-who-they-wait-for) is at the end of the tables. Numbers 52 to 57 were found last; the older cases keep their numbers because the course points to them.
 
 The most likely ones for a structural engineer come first. In most of them the solver is right and the message is missing. [Before you trust a result](README.md) has the habits that catch nearly all of them.
 
@@ -27,14 +25,14 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 2 | Bending with linear tetrahedra (tet4) | deflection 35 %, four times finer still 89 % | tet10 | PR 2214 | **warned** | ● |
 | 3 | The stress in a linear step goes far past yield | 1,004 MPa shown in a steel of 250 | compare with yield, then a nonlinear step | #2203 | still there | ● |
 | 4 | Beams are left out of the largest stress and the safety factor | 10.8 MPa shown, 100 MPa in the beam; safety 6.2 shown, 1.3 real in a platform | read the section forces of the beams | PR 1956 warns; the stress itself is still to come | **warned** | ● |
-| 5 | A shell's largest stress is that of its top face only | 58 MPa shown, 162 underneath | *Element results* in *Probe*, both faces | #1937, PR 1940 | still there (draft PR 1940) | ● |
-| 6 | The highest stress sits in a sharp corner, and grows with every finer mesh | 35 MPa, then 114 | model the fillet, or read the stress a little away | PR 1652, from another contributor; PR 2234 for fatigue | still there | ● |
+| 5 | A shell's largest stress is that of its top face only | 58 MPa shown, 162 underneath | *Element results* in *Probe*, both faces | #1937, PR 1940 | still there (draft PR 1940). A limit check (draft PR 1807) no longer passes such a shell | ● |
+| 6 | The highest stress sits in a sharp corner, and grows with every finer mesh | 35 MPa, then 114 | model the fillet, or read the stress a little away | #1652, PR 1698 from another contributor; PR 2234 for fatigue | still there | ● |
 | 7 | The moment at the clamp of a beam or a shell is missing from the reactions | 0 instead of 16,667 N mm | take it from the element at the clamp | PR 1956 | **gone** | ● |
 | 8 | A part that stands on springs shows no reaction at all | 0 of 1,000 N, and a warning about something else | force = stiffness × movement | PR 1995 | **gone** | ● |
 | 9 | A force typed in *per node* depends on the mesh | 21,000 N instead of 1,000 | *Total*, and look at the reactions | PR 2279 warns | **warned** | ● |
-| 53 | The weight of a machine modelled as a point mass is left out when gravity acts on a picked body | 0.77 N instead of 10.58 | compare the reactions with the total weight. Gravity without a set takes the point masses, but the load form asks for a set (PR 2107); so put the machine's weight on as a force | PR 2279 warns | **warned**² | ● |
-| 54 | A spring put under a face counts once per node | 1,000 N/mm became 21,000 on one mesh and 65,000 on the next | put it on a reference point coupled to the face | PR 2279 warns | **warned**² | ● |
-| 55 | A mass put on a face counts once per node | first frequency 309 or 178 Hz instead of about 1,100 | the same | PR 2279 warns | **warned**² | ● |
+| 53 | The weight of a machine modelled as a point mass is left out when gravity acts on a picked body | 0.77 N instead of 10.58 | compare the reactions with the total weight. Gravity without a set takes the point masses, but the load form asks for a set (PR 2107); so put the machine's weight on as a force | PR 2279 warns | **warned** | ● |
+| 54 | A spring put under a face counts once per node | 1,000 N/mm became 21,000 on one mesh and 65,000 on the next | put it on a reference point coupled to the face | PR 2279 warns | **warned** | ● |
+| 55 | A mass put on a face counts once per node | first frequency 309 or 178 Hz instead of about 1,100 | the same | PR 2279 warns | **warned** | ● |
 | 10 | A slender part above its buckling load looks fine in a linear step | a strut at three times its buckling load: 55 MPa, 0.1 mm | always run a buckling step for thin parts | #2203; PR 2160 for the nonlinear step | still there | ● |
 | 11 | A buckling load from a coarse mesh is too high | 5.4 times the load instead of 3.1, with two elements in each half wave of a tank | four or more per half wave, then a finer mesh | PR 2279 warns | **warned** | ● |
 | 12 | A linear step for a part that visibly bends | 399 mm shown, 241 exact | nonlinear step | #2203 | still there | ● |
@@ -48,7 +46,7 @@ The most likely ones for a structural engineer come first. In most of them the s
 | | What you see | How wrong it was | What to do today | Fix | With our open pull requests | |
 |---|---|---|---|---|---|---|
 | | **Heat** | | | | | |
-| 17 | The temperature at which a part was built is left empty. It is then 0 °C, not 20 | force 127 kN instead of 80 | type 20 °C in every material | #2217 | still there | ● |
+| 17 | The temperature at which a part was built is left empty. It is then 0 °C, not 20 | force 127 kN instead of 80 | type 20 °C in every material | #2217, PR 2218 | **warned** | ● |
 | 18 | A library steel and a typed-in steel in one model | 28.8 MPa with no load at 20 °C | the same reference temperature everywhere | PR 2218 | **warned** | ● |
 | 19 | Stress where two materials meet is an average of both | 0 shown, ±100 MPa real | read each material's own elements | #1942 | still there | ● |
 | | **Vibration** | | | | | |
@@ -65,9 +63,9 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 29 | A part strained past the end of its material curve | 6 times past it, still a normal result | compare the plastic strain with the curve | PR 2225 | **warned** | ● |
 | 30 | A shrink fit with linear elements of different size loses its overlap | force 63 %, or 0 | the same divisions on both, or order 2 | #1939, PR 1943 | still there (draft PR 1943) | ● |
 | 31 | A tie that ends in the middle of the other part's element passes the force, not the moment | 2.4 of 100 N mm arrive; only a warning about loose nodes | let mesh lines end where the tie ends | #1843 | still there | ● |
-| 56 | Both sides of a contact are the same face, picked twice by mistake | every stress 0, reaction 0, and the solve finishes | look at both surfaces in the picture; reaction | PR 2279 warns | **warned**² | ● |
+| 56 | Both sides of a contact are the same face, picked twice by mistake | every stress 0, reaction 0, and the solve finishes | look at both surfaces in the picture; reaction | PR 2279 warns | **warned** | ● |
 | | **Rubber** | | | | | |
-| 52 | Rubber, or any Poisson's ratio near 0.5, in ordinary elements | a rubber pad 40 times too stiff; at 0.49 the movement is 4 % off and the stress three times too high | *Hybrid* in the section, with tet10 or hex20 | #2303 | still there | ● |
+| 52 | Rubber, or any Poisson's ratio near 0.5, in ordinary elements | a rubber pad 40 times too stiff; at 0.49 the movement is 4 % off and the stress three times too high | *Hybrid* in the section, with tet10 or hex20 | #2303, PRs 2202 and 2214 | **warned** in linear elements³ | ● |
 | | **Shells, beams, tanks** | | | | | |
 | 32 | A ribbed plate made into shells: the ribs hang on a few nodes | 46 % too soft | count the junction edges in the reply; mesh in solids | #2193, PR 2200 | **gone**¹ | ○ |
 | 33 | A stiffened plate made into shells loses its thickest wall, here the base plate, when no largest thickness is given | 55 % of the part missing | compare the area with the drawing; type *max thickness* | PR 2281 | **warned**¹ | ○ |
@@ -89,17 +87,27 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 43 | A bent beam in an explicit step | 1.0 MPa shown, 20 or more real | section forces | PR 2127 | **gone** | ● |
 | 44 | Large assemblies: faces on the two sides of a thin plate tied together | 2,070 ties where 747 faces touch | check the number of ties | PR 2050 | **gone**¹ | ○ |
 | 45 | *Tet Mesh* joins parts that are a hair apart, or overlap a little, as if they touched | a gap of 0.1 mm or an overlap of 0.2 mm closed at size 4, not at size 3 | *Check Geometry* first | PR 2290 | **warned**¹ | ○ |
-| 46 | *Octree* on bodies that touch: the mesh is open between them | not joined at all | *Partitioned Mesh* | PR 1997 | still there (draft PR 1997) | ○ |
+| 46 | *Octree* on bodies that touch: the mesh is open between them | not joined at all | *Partitioned Mesh* | PR 1997 | **warned**¹ | ○ |
 | 47 | Curved tet10 elements on a coarse mesh | 0.3 % at 22.5° per element, up to 2 % at 45° | four or more elements per quarter circle | #1908 | still there | ● |
 | 48 | A strongly twisted strip of flat shells | bends 3 % too far on a published test strip, even with the finest mesh | finer mesh, or solids | #1077 | still there | ● |
 | 49 | The largest plastic strain names an element as a node | right value, wrong place | read it as an element | PR 1948 | **gone** | ● |
 | 50 | Files for LS-DYNA: a metal goes on hardening past its table | that solver then shows more stress | add a flat last point | PR 1945 | **gone** | ● |
 | 51 | Files for Nastran: the pressure on a pyramid does not name its face | two faces look alike | avoid pyramids at loaded faces | PR 1953 | **gone** | ● |
-| 57 | A picture saved after the model was changed shows the old result with the new load arrows | whatever was changed | solve again before *Save Image*. Tables refuse in this state | #2304 | still there | ● |
+| 57 | A picture saved after the model was changed shows the old result with the new load arrows | whatever was changed | solve again before *Save Image*. Tables refuse in this state | #2304, PR 1956 | **warned** | ● |
 
 ¹ shown by the pull request's own tests in the merged version, not by a model of this page.
 
-² with the newest commit of PR 2279 on its own; it is not in the test version yet.
+³ hex8, quad4 and tet4, when more than 5 % of the movement is lost. At a Poisson's ratio of 0.49 the movement is only 4 % off and the stress three times, and there it stays silent; so do quadratic elements very near 0.5, which move right and have wrong stresses. *Hybrid* is right in all of them.
+
+## The 17 that stay silent, and who they wait for
+
+| Waits for | Cases |
+|---|---|
+| An answer from the maintainers; we build nothing before it | 3, 10 and 12, a linear step past yield, past buckling or far moved (#2203); 13, 26 and 27, parts without contact, forgotten tightening, a joint that slips (#2274); 19, stress averaged over two materials (#1942); 38, beam offsets (#2259, finished on a fork branch); 47, curved tet10 (#1908); 48, twisted flat shells (#1077) |
+| A word on a draft of ours that is finished | 5, the underside of shells (PR 1940); 30, shrink fits with straight facets (PR 1943); 35, a beam on one shell node (PR 1941); 37, root radius of I sections (PR 2010) |
+| Other contributors | 6, stress in a sharp corner (#1652, PR 1698); 31, a tie that loses the moment (#1843, its reporter has a patch); 41, loads that do not go up and down together (PR 1893) |
+
+None of these fits as a small warning into a pull request of ours that is already open. Those that did are in: 17, 46, 52 and 57.
 
 ## Taken off the list
 
@@ -112,7 +120,7 @@ Calculation times, refused models and forms that are hard to read are not here; 
 
 ## Run it again
 
-Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
+Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56, `silent4.py` 17 and 57. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
 yield, both faces of a shell, the sharp corner, the load per node, the large movement, the reference temperature and the material curve. The `traps.py` of the [bolt](../job-bolt/README.md) and [truck](../job-truck/README.md)
 jobs, and `job.py traps` of the [hot arm](../job-hot-arm/README.md) and the [tank](../job-tank/README.md) have the rest of the ● rows; the strength of S355 was read in the program's own data file.
 When a pull request is merged, run its row again and take it off.
