@@ -44,6 +44,8 @@ A plate with a block tied to it, solved, then changed. *Marked* means: the windo
 
 [PR 2308](https://github.com/tangency-labs/fieldcraft/pull/2308) makes the check and every solve say so in the last three cases, until the mesh is made again and the faces are looked at. A SolidCraft file keeps real names for its faces and has less of the problem.
 
+A [prototype](follow.md) goes further: loads and supports follow their faces by themselves, and what is not certain is asked.
+
 **After every changed CAD file, four steps:** open it, read what the opening says, mesh **all** bodies again, and click through every support, load and tie with the picture in view. Then compare the reactions, forces **and moments**: in the last case the moment at the support was 0 instead of 20,000 N mm.
 
 ## Save, reopen, undo
