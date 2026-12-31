@@ -49,6 +49,18 @@ pub struct Design {
     /// The midsurfaces last built from [`Design::source`], which partitions and merges do not
     /// change: built once, not at every cut.
     pub(crate) built: std::sync::Arc<Vec<crate::midsurface::Built>>,
+    /// The body fits applied ([`Design::fitted`]) and the source before them.
+    pub(crate) fit: Option<std::sync::Arc<FitApplied>>,
+}
+
+/// What [`Design::fitted`] applied: the fits, and the source and bodies before them.
+#[derive(Debug)]
+pub(crate) struct FitApplied {
+    fits: Vec<fieldcraft_model::BodyFit>,
+    removed: Vec<String>,
+    source: std::sync::Arc<Vec<Shape>>,
+    opened: std::sync::Arc<Vec<Shape>>,
+    bodies: Vec<Shape>,
 }
 
 /// A feature of the design that failed to rebuild.
@@ -337,6 +349,7 @@ fn rebuild_with_body_names(doc: &Document, naming: BodyNames) -> Result<Design> 
         defeat: None,
         mids: Vec::new(),
         built: Default::default(),
+        fit: None,
     })
 }
 
@@ -402,6 +415,175 @@ fn number_split_bodies(bodies: &mut [Shape]) -> Vec<(String, String)> {
         }
     }
     renamed
+}
+
+/// The chord a face pick's triangle is tessellated to, as a fraction of the body's size.
+const PICK_CHORD: f64 = 1e-3; // unit-factors: a fraction of the body's size, not a conversion
+
+impl Design {
+    /// `tool`'s volume cut out of `body` (SolidCraft's Combine, cut, the tool kept), added to `doc`:
+    /// an overlap between two parts taken off the first.
+    fn add_overlap_cut(&self, doc: &mut solidcraft_doc::Document, body: &str, tool: &str) -> Result<std::result::Result<(), String>> {
+        if self.source_body(tool).is_none() {
+            return Err(crate::Error::Invalid(format!("no body `{tool}`")));
+        }
+        let kind = solidcraft_doc::FeatureKind::Combine {
+            target: solidcraft_doc::BodyName::from(body.to_string()),
+            tools: vec![solidcraft_doc::BodyName::from(tool.to_string())],
+            tool_features: Vec::new(),
+            operation: solidcraft_doc::Operation::Cut,
+            keep_tools: true,
+            offset: None,
+            offset_edges: Default::default(),
+            offset_faces: Vec::new(),
+            offset_radius: None,
+            placement: Vec::new(),
+        };
+        Ok(doc.add_feature(kind, Some("Fit")).map(|_| ()).map_err(|e| e.to_string()))
+    }
+
+    /// `body`'s planar `faces` each moved along its outward normal by its distance (a length in the
+    /// design's millimetres; SolidCraft's Offset Face, one feature per face), added to `doc`: a gap
+    /// to another part closed. Each face is picked at the centre of one of its triangles on this
+    /// design's `body`.
+    fn add_faces_offset(&self, doc: &mut solidcraft_doc::Document, body: &str, faces: &[(String, f64)]) -> Result<std::result::Result<(), String>> {
+        let shape = self.source_body(body).ok_or_else(|| crate::Error::Invalid(format!("no body `{body}`")))?;
+        let mesh = shape.tessellate(PICK_CHORD * shape.size()?)?;
+        let names = shape.faces();
+        for (face, distance) in faces {
+            let Some(index) = names.iter().position(|n| &n.name == face) else { return Ok(Err(format!("no face `{face}` on `{body}`"))) };
+            let Some(t) = mesh.triangles.iter().zip(&mesh.tri_face).find(|(_, g)| **g as usize == index).map(|(t, _)| t) else {
+                return Ok(Err(format!("face `{face}` has no triangles")));
+            };
+            let p = |i: u32| mesh.positions.get(i as usize).copied().unwrap_or([0.0; 3]);
+            let c = [0, 1, 2].map(|k| (p(t[0])[k] + p(t[1])[k] + p(t[2])[k]) / 3.0);
+            let kind = solidcraft_doc::FeatureKind::OffsetFace {
+                faces: vec![solidcraft_doc::FacePick::from(solidcore_record::Vec3::new(c[0], c[1], c[2]))],
+                // A bare number is in the design's own length unit, the geometry's.
+                distance: solidcraft_doc::Expr::new(format!("{distance}")),
+                body: Some(solidcraft_doc::BodyName::from(body.to_string())),
+            };
+            if let Err(e) = doc.add_feature(kind, Some("Fit")) {
+                return Ok(Err(e.to_string()));
+            }
+        }
+        Ok(Ok(()))
+    }
+
+    /// Whether body fits or removals are applied ([`Design::fitted`]).
+    pub fn is_fitted(&self) -> bool {
+        self.fit.is_some()
+    }
+
+    /// The design without its body fits ([`Design::fitted`]): the source as it was before them.
+    pub fn unfitted(&self) -> Design {
+        // The fits' own errors go with them: [`Design::fitted`] lists them again for the fits it
+        // is given.
+        let errors: Vec<FeatureError> = self.errors.iter().filter(|e| !e.feature.starts_with("fit ")).cloned().collect();
+        match &self.fit {
+            Some(a) => Design {
+                source: std::sync::Arc::clone(&a.source),
+                opened: std::sync::Arc::clone(&a.opened),
+                bodies: a.bodies.clone(),
+                fit: None,
+                errors,
+                ..self.clone()
+            },
+            None => Design { errors, ..self.clone() },
+        }
+    }
+
+    /// The design with `fits` applied to its source, from the design
+    /// before any (each fit's faces moved by their distances in mm, then its overlap cut out), as
+    /// features after the design's own, rebuilt once; the fitted bodies take the place of the
+    /// source's. A fit that cannot be applied is listed in [`Design::errors`] (`fit <name>`), and
+    /// the others still apply. The same fits again on the same design are not built twice.
+    /// Then the bodies `removed` (taken out of the model) are left out of the source.
+    pub fn fitted(&self, fits: &[fieldcraft_model::BodyFit], removed: &[String]) -> Result<Design> {
+        let base = self.unfitted();
+        if fits.is_empty() && removed.is_empty() {
+            return Ok(base);
+        }
+        if self.fit.as_deref().is_some_and(|a| a.fits == fits && a.removed == removed && std::sync::Arc::ptr_eq(&a.source, &base.source)) {
+            return Ok(self.clone());
+        }
+        let mut out = base.clone();
+        out.fit = Some(std::sync::Arc::new(FitApplied {
+            fits: fits.to_vec(),
+            removed: removed.to_vec(),
+            source: std::sync::Arc::clone(&base.source),
+            opened: std::sync::Arc::clone(&base.opened),
+            bodies: base.bodies.clone(),
+        }));
+        let mut source: Vec<Shape> = base.source.as_ref().clone();
+        // One timeline for all the fits, in order, so fits of one body add up: each fit's faces
+        // are picked on the design as the fits before it left it.
+        let history = base.history.as_deref().ok_or_else(|| crate::Error::Invalid("the design has no feature timeline".into()))?;
+        let mut doc = history.doc.clone();
+        let mut current = Design { fit: None, ..base.clone() };
+        // `source_body` reads the bodies as opened: the fitted source stands for them.
+        for f in fits {
+            // A fit on or to a body taken out of the model no longer applies: the removed body
+            // would still shape the other.
+            if let Some(gone) = [&f.body, &f.to].into_iter().find(|b| removed.contains(b)) {
+                out.errors.push(FeatureError {
+                    feature: format!("fit {}", f.name),
+                    message: format!("`{gone}` is taken out of the model, so the fit is not applied"),
+                    bodies: vec![f.body.clone()],
+                });
+                continue;
+            }
+            let offsets: Vec<(String, f64)> = f.offsets.iter().map(|o| (o.face.clone(), o.distance)).collect();
+            let mut trial = doc.clone();
+            let mut added = if offsets.is_empty() { Ok(Ok(())) } else { current.add_faces_offset(&mut trial, &f.body, &offsets) };
+            if f.cut && matches!(added, Ok(Ok(()))) {
+                added = current.add_overlap_cut(&mut trial, &f.body, &f.to);
+            }
+            let built = match added {
+                Ok(Ok(())) => current.rebuilt_keeping(&trial, &f.body),
+                Ok(Err(why)) => Ok(Err(why)),
+                Err(e) => Err(e),
+            };
+            match built {
+                Ok(Ok(d)) => {
+                    doc = trial;
+                    for b in source.iter_mut() {
+                        let fitted_here = fits.iter().any(|g| g.body == b.name);
+                        if let Some(shape) = d.source_body(&b.name).filter(|_| fitted_here) {
+                            *b = shape.clone();
+                        }
+                    }
+                    let now = std::sync::Arc::new(source.clone());
+                    current = Design { source: std::sync::Arc::clone(&now), opened: now, fit: None, ..base.clone() };
+                }
+                Ok(Err(message)) => out.errors.push(FeatureError { feature: format!("fit {}", f.name), message, bodies: vec![f.body.clone()] }),
+                Err(e @ crate::Error::Model(_)) => return Err(e),
+                Err(e) => out.errors.push(FeatureError { feature: format!("fit {}", f.name), message: e.to_string(), bodies: vec![f.body.clone()] }),
+            }
+        }
+        source.retain(|b| !removed.contains(&b.name));
+        out.bodies = source.clone();
+        out.source = std::sync::Arc::new(source);
+        out.opened = std::sync::Arc::clone(&out.source);
+        Ok(out)
+    }
+
+    /// The design `doc` builds, as long as it builds as before (no new error) and keeps `body`.
+    fn rebuilt_keeping(&self, doc: &solidcraft_doc::Document, body: &str) -> Result<std::result::Result<Design, String>> {
+        let naming = if doc.features.iter().any(|f| matches!(f.kind, solidcraft_doc::FeatureKind::Import { .. })) {
+            BodyNames::Exchange
+        } else {
+            BodyNames::Design
+        };
+        let design = rebuild_with_body_names(doc, naming)?;
+        if let Some(e) = design.errors.iter().find(|e| !self.errors.iter().any(|b| b.feature == e.feature)) {
+            return Ok(Err(format!("{} no longer builds: {}", e.feature, e.message)));
+        }
+        if design.source.iter().all(|b| b.name != body) {
+            return Ok(Err(format!("body `{body}` would be gone")));
+        }
+        Ok(Ok(design))
+    }
 }
 
 #[cfg(test)]
