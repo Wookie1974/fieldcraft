@@ -850,6 +850,7 @@ impl Model {
             defeatures: _,
             midsurfaces,
             fits,
+            joins: _,
             removed_bodies: _,
             instances,
             // Load factors and choices only: dimensionless.
@@ -1015,6 +1016,7 @@ impl Model {
         keep_list(&self.stitches, &c.stitches, &b.stitches, &mut out.stitches);
         keep_list(&self.midsurfaces, &c.midsurfaces, &b.midsurfaces, &mut out.midsurfaces);
         keep_list(&self.fits, &c.fits, &b.fits, &mut out.fits);
+        keep_list(&self.joins, &c.joins, &b.joins, &mut out.joins);
         keep_list(&self.removed_bodies, &c.removed_bodies, &b.removed_bodies, &mut out.removed_bodies);
         keep_by_id(&self.instances, &c.instances, &b.instances, &mut out.instances, |inst| inst.id.as_str());
         Ok(out)

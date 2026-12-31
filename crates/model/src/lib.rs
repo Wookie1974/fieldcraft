@@ -135,7 +135,7 @@ pub use steps::{
 };
 pub use tie::Tie;
 pub use units::DisplaySystem;
-pub use virtual_faces::{BodyFit, Defeature, FaceMerge, FaceOffset, FaceSplit, Midsurface, Stitch};
+pub use virtual_faces::{BodyFit, BodyJoin, Defeature, FaceMerge, FaceOffset, FaceSplit, Midsurface, Stitch};
 
 /// The largest node or element label. Nastran's GRID and element ids stop at 99 999 999 (eight
 /// digits in a small field), the tightest of the three formats.
@@ -316,6 +316,9 @@ pub struct Model {
     /// Body fits (fork prototype), in the order they apply.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     fits: Vec<BodyFit>,
+    /// Body joins (fork prototype), in the order they apply, after the fits.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    joins: Vec<BodyJoin>,
     /// Bodies of the design taken out of the model (fork prototype).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     removed_bodies: Vec<String>,
@@ -415,6 +418,8 @@ struct ModelData {
     midsurfaces: Vec<Midsurface>,
     #[serde(default)]
     fits: Vec<BodyFit>,
+    #[serde(default)]
+    joins: Vec<BodyJoin>,
     #[serde(default)]
     removed_bodies: Vec<String>,
     #[serde(default)]
@@ -564,6 +569,9 @@ impl TryFrom<ModelData> for Model {
         }
         for v in d.fits {
             m.set_fit(v)?;
+        }
+        for v in d.joins {
+            m.set_join(v)?;
         }
         for b in d.removed_bodies {
             m.remove_body(&b)?;
@@ -731,6 +739,7 @@ impl Model {
             defeatures: self.defeatures.clone(),
             midsurfaces: self.midsurfaces.clone(),
             fits: self.fits.clone(),
+            joins: self.joins.clone(),
             removed_bodies: self.removed_bodies.clone(),
             instances: self.instances.clone(),
             fatigue: self.fatigue.clone(),
@@ -784,7 +793,7 @@ impl Model {
     }
 
     /// Counts of each kind of definition, for summaries.
-    pub fn definition_counts(&self) -> [(&'static str, usize); 28] {
+    pub fn definition_counts(&self) -> [(&'static str, usize); 29] {
         [
             ("sets", self.sets.len()),
             ("materials", self.materials.len()),
@@ -814,6 +823,7 @@ impl Model {
             ("defeatures", self.defeatures.len()),
             ("midsurfaces", self.midsurfaces.len()),
             ("fits", self.fits.len()),
+            ("joins", self.joins.len()),
         ]
     }
 

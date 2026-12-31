@@ -447,6 +447,44 @@ impl Model {
         let i = self.fits.iter().position(|f| f.name == name).ok_or_else(|| Error::NotFound(format!("fit `{name}`")))?;
         Ok(self.fits.remove(i))
     }
+
+    /// The body joins (fork prototype, `geometry.bodies.join`), in the order they apply, after the
+    /// fits.
+    pub fn joins(&self) -> &[BodyJoin] {
+        &self.joins
+    }
+
+    /// Add a body join at the end, or replace the one of that name in its place.
+    pub fn set_join(&mut self, join: BodyJoin) -> Result<()> {
+        let name = join.name.clone();
+        check_name("join", &name)?;
+        let invalid = |m: String| context("join", &name, Error::Invalid(m));
+        let named = |s: &str| !s.trim().is_empty() && s.len() <= MAX_GEOMETRY_NAME_LEN;
+        if !named(&join.into)
+            || join.bodies.is_empty()
+            || join.bodies.len() > MAX_FIT_FACES
+            || !join.bodies.iter().all(|b| named(b) && b != &join.into)
+        {
+            return Err(invalid(format!(
+                "a body to join into and 1 to {MAX_FIT_FACES} other bodies, each named in 1 to {MAX_GEOMETRY_NAME_LEN} bytes"
+            )));
+        }
+        match self.joins.iter().position(|j| j.name == name) {
+            Some(i) => {
+                if let Some(j) = self.joins.get_mut(i) {
+                    *j = join;
+                }
+            }
+            None if self.joins.len() >= MAX_FITS => return Err(Error::Limit(format!("a model holds at most {MAX_FITS} joins"))),
+            None => self.joins.push(join),
+        }
+        Ok(())
+    }
+
+    pub fn remove_join(&mut self, name: &str) -> Result<BodyJoin> {
+        let i = self.joins.iter().position(|j| j.name == name).ok_or_else(|| Error::NotFound(format!("join `{name}`")))?;
+        Ok(self.joins.remove(i))
+    }
 }
 
 impl Model {
@@ -509,4 +547,17 @@ pub struct BodyFit {
     /// Whether the overlap with `to` is cut out of `body`.
     #[serde(default)]
     pub cut: bool,
+}
+
+/// Parts made one body on the B-rep (fork prototype, `geometry.bodies.join`): `bodies` united into
+/// `into` (SolidCraft's Combine, join), as parts welded or cast into one piece are; kept in the model
+/// and applied again whenever the design is opened.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BodyJoin {
+    pub name: String,
+    /// The body the others join, which keeps its name.
+    pub into: String,
+    /// The bodies joined into it, which are gone from the design.
+    pub bodies: Vec<String>,
 }
