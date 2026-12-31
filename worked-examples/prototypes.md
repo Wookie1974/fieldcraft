@@ -19,6 +19,7 @@ All are on fork branch `claude/prototypes` (the integration branch of our ready 
 | 13 | **Setup symbols before meshing** (supports and loads drawn on faces, edges, points) | A user sees the setup on the geometry before choosing a mesh | ~240 | nothing | nobody |
 | 14 | **Loose piece of the mesh named and shown** | A mesh piece that floats is named in the check instead of "singular at node N" | ~120 | PR 1656 | overlaps PR 1656's parts check (ours) |
 | 15 | **Small stumbles** (Absorb after a clean check, tie squares only where touched, Find Bonds says it is for the grid solve) | Three misleading messages or pictures gone | ~100 | nothing | nobody |
+| 16 | **Select Similar Faces** (pick one face, get every face like it across all bodies: the same plane facing the same way, holes of the same size; faces just off the plane are named and can be taken too; right-click menu) | On the 87-body rack the support and the load on four beam tops take two picks instead of five, and the 32 bolt heads one instead of 32; it names a beam top lying 0.2 mm off the picked plane (my earlier rack runs, picking by height, had put the whole load on that one beam) | ~250 | nothing | nobody (smathles' #1583 targets picked geometry without a set, which this would feed) |
 
 ## My order to offer
 
@@ -30,3 +31,20 @@ All are on fork branch `claude/prototypes` (the integration branch of our ready 
 6. **Details removal (3)** follows the #1903 answer.
 7. **Saved-picture legend (7)** after PR 1675 merges; **cuts (10)** only as help to JSwetz on #1265.
 8. **Setup symbols before meshing (13)** and **loose mesh piece (14)** last: useful, but they touch areas with open PRs.
+
+## Round 42: is the default mesh size good enough?
+
+Stress at the default size compared with a mesh refined until it settles, at places away from sharp corners, all loaded on picked faces:
+
+| Part | Elements | At the default size | Settled value | Off by | Hand value |
+|---|---|---|---|---|---|
+| Plate with a hole, pulled (hole edge) | tet10, size 11.2 | 308.9 MPa | 310.1 MPa (size 2.8) | −0.4 % | 313 MPa (Peterson Kt 2.51), −1.3 % |
+| Same plate, 60 mm before the hole | tet10 | 93.1 MPa | 93.2 MPa | −0.1 % | 93.2 MPa (Kirsch) |
+| L bracket, upright's outer face | tet10, size 8.1 | 138.8 MPa | 139.0 MPa (size 2.0) | −0.1 % | 145 MPa (beam theory), −4.3 % |
+| L bracket, foot's top | tet10 | 64.7 MPa | 67.1 MPa | −3.5 % | 67.5 MPa, −4.1 % |
+| Rack, beam underside at mid span | hex20, size 8 | 33.6 MPa | 32.3 MPa (beam at 2.5 and 2) | +4.1 % | (continuous beam: between 25 and 75 MPa) |
+
+The default passes the 5 % test on all three, so I propose no new default and no hint. Two things came out instead:
+
+- **Refining the rack is hard.** Size 5.6 everywhere is refused by the solver's memory limit for ties (3.2 GB), and that message gives no way round. Refining only the beam (a Local Size on it) works, but its solve at size 2.5 needs *Max factor entries* raised by hand. A convergence check on an assembly therefore takes knowledge nothing in the app points to.
+- **A force on picked nodes is not a force on the face.** My first plate run picked the end face's nodes; FieldCraft shares a total force equally between them (as documented), which on quadratic elements moved the force off the face's centre and bent the plate: 57 MPa instead of 93 on its top face, without a word. The accuracy thread confirmed it and PR 2279 now warns (case 59 on the silent-results page).
