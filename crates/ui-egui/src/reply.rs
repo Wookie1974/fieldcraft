@@ -40,7 +40,7 @@ pub(crate) const GRID_SOLVE: &str = "solve.static.grid";
 pub const NO_RERUN: [&str; 1] = ["mesh.clear"];
 
 /// Replies that only read the model, refreshed when it changes; any other reply closes then.
-pub const LIVE: [&str; 4] = ["model.check", "model.activity", "geometry.defeature.propose", "results.sparameters"];
+pub const LIVE: [&str; 5] = ["model.check", "model.activity", "geometry.defeature.propose", "results.sparameters", "geometry.follow"];
 
 /// The status line's text (after the command's label) is cut to this many characters.
 const MAX_LINE: usize = 120;
@@ -92,6 +92,17 @@ pub fn known(command: &str, v: &Value, units: &DisplaySystem) -> Option<String> 
             plural(count("boundary_conditions") as u64, "boundary condition"),
             plural(count("loads") as u64, "load")
         )),
+        "geometry.follow" => {
+            let waiting = v["waiting"].as_array().map(Vec::as_slice).unwrap_or_default();
+            let likely = waiting.iter().filter(|w| w["status"] == "likely").count() as u64;
+            let left = waiting.len() as u64 - likely;
+            Some(match (likely, left) {
+                (0, 0) => "nothing waits".to_string(),
+                (n, 0) => format!("{} for a yes", plural(n, "face")),
+                (0, n) => format!("{} to choose", plural(n, "face")),
+                (n, m) => format!("{} for a yes, {m} to choose", plural(n, "face")),
+            })
+        }
         "geometry.features" => {
             let bodies = v["bodies"].as_array().map(Vec::as_slice).unwrap_or_default();
             let n: usize = bodies.iter().map(|b| b["features"].as_array().map_or(0, Vec::len)).sum();
@@ -323,6 +334,8 @@ enum Act {
         feature: u64,
         on: bool,
     },
+    /// Settle faces that wait after a changed CAD file (`geometry.follow`'s parameters), then list what is left.
+    Follow(Value),
     /// Defeature the proposed features with the named defeature.
     Propose {
         name: String,
@@ -358,7 +371,7 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui, t: &Tokens) {
             }
             "model.check" => diagnostics(app, ui, &reply.value, &mut acts),
             // A reopened model's design brings the same notes as opening the design.
-            "geometry.open" | "file.open" => import_panel(ui, t, &reply.value),
+            "geometry.open" | "file.open" => import_panel(ui, t, &reply.value, &mut acts),
             c if SOLVES.contains(&c) => {
                 // Only a solve on a grid names faces.
                 let words = if c == GRID_SOLVE { app.face_words() } else { std::sync::Arc::default() };
@@ -373,6 +386,10 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui, t: &Tokens) {
             "results.sparameters" => crate::sparameters::show(ui, t, &reply.value, app.session.units()),
             "model.fluid_region.check" => fluid_check(ui, t, &reply.value),
             "geometry.defeature.propose" => defeature_list(ui, t, &reply.value, app.session.units(), &mut acts),
+            "geometry.follow" => {
+                let hovered = follow_list(ui, &reply.value, &mut acts);
+                app.set_feature_hover(hovered);
+            }
             "geometry.features" => {
                 let hovered = feature_graph(ui, t, &reply.value, &app.features_open, &mut acts);
                 app.set_feature_hover(hovered);
@@ -428,6 +445,7 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui, t: &Tokens) {
                 }
                 let _ = set_defeature(app, &name, features);
             }
+            Act::Follow(params) => follow(app, params),
             Act::Propose { name, features } => {
                 let mut all = defeatured(app, &name);
                 for f in features {
@@ -484,7 +502,24 @@ pub(crate) fn import_headline(notes: &[ImportNote]) -> Option<String> {
 
 /// A CAD file's import notes: each in plain words, marked to check or handled, then the reader's
 /// own lines, folded.
-fn import_panel(ui: &mut egui::Ui, t: &Tokens, v: &Value) {
+fn import_panel(ui: &mut egui::Ui, t: &Tokens, v: &Value, acts: &mut Vec<Act>) {
+    let waiting = v["follow"]["waiting"].as_u64().unwrap_or(0);
+    if waiting > 0 {
+        let text = if waiting == 1 { "Review the face that waits".to_string() } else { format!("Review the {waiting} faces that wait") };
+        if kit::button(ui, text, kit::Button::Enabled(true)).backing_on_hover_text("What they were, and what they could be now").clicked() {
+            acts.push(Act::Follow(serde_json::json!({})));
+        }
+        ui.add_space(4.0);
+    }
+    let followed = v["follow"]["followed"].as_array().map(Vec::as_slice).unwrap_or_default();
+    if !followed.is_empty() {
+        kit::section_count(ui, "fc_followed", "Followed by themselves", false, Some(followed.len()), |ui| {
+            for (i, f) in followed.iter().take(MAX_ROWS).enumerate() {
+                let line = format!("{}: {}", names(&f["named_by"]), f["why"].as_str().unwrap_or_default());
+                kit::text(ui, &line, kit::Text::Note(&format!("fc_followed:{i}")));
+            }
+        });
+    }
     let notes = import_notes(v);
     for (i, n) in notes.iter().enumerate() {
         let status = if n.check { kit::CheckStatus::Warning } else { kit::CheckStatus::Ok };
@@ -510,7 +545,7 @@ fn import_panel(ui: &mut egui::Ui, t: &Tokens, v: &Value) {
         .into_iter()
         .flatten()
         .filter(|(k, x)| {
-            !matches!(k.as_str(), "import_notes" | "warnings" | "name" | "bodies" | "model" | "related")
+            !matches!(k.as_str(), "import_notes" | "follow" | "warnings" | "name" | "bodies" | "model" | "related")
                 && !x.is_null()
                 && x.as_array().is_none_or(|a| !a.is_empty())
                 && x.as_object().is_none_or(|o| o.values().any(|y| y.as_array().is_none_or(|a| !a.is_empty())))
@@ -613,6 +648,89 @@ fn defeature_list(ui: &mut egui::Ui, t: &Tokens, v: &Value, units: &DisplaySyste
         }
     });
     more_than(ui, t, candidates.len(), MAX_ENTITIES);
+}
+
+/// Settle what `params` says of the faces that wait, and list what is left.
+fn follow(app: &mut ModelApp, params: Value) {
+    if params.as_object().is_none_or(|o| o.is_empty()) || app.run("geometry.follow", params).is_ok() {
+        let _ = app.run("geometry.follow", serde_json::json!({}));
+    }
+}
+
+/// `geometry.follow`'s parameters that move what waits (`w`) to candidate `c`.
+fn choice(w: &Value, c: &Value) -> Value {
+    let name = ["face", "edge", "vertex"].iter().find_map(|k| w["from"][k].as_str()).unwrap_or_default();
+    let mut row = c["reference"].clone();
+    row["from"] = name.into();
+    row["from_body"] = w["from"]["body"].clone();
+    serde_json::json!({"map": [row]})
+}
+
+/// The strings of a JSON list, in one line.
+fn names(v: &Value) -> String {
+    v.as_array().into_iter().flatten().filter_map(Value::as_str).map(|n| n.replace('`', "")).collect::<Vec<_>>().join(", ")
+}
+
+/// What waits after a changed CAD file: each old face (drawn where it was) with who names it and why it was not
+/// followed, and under it the new faces it could be, each to look at in the viewport and to choose. Returns the one under the pointer, to highlight.
+fn follow_list(ui: &mut egui::Ui, v: &Value, acts: &mut Vec<Act>) -> Vec<crate::selection::Item> {
+    let mut hovered = Vec::new();
+    let waiting = v["waiting"].as_array().map(Vec::as_slice).unwrap_or_default();
+    if waiting.is_empty() {
+        kit::check_status_line(ui, "fc_follow_none", "Nothing waits: every load, support and set is on a face of the design", kit::CheckStatus::Ok);
+        return hovered;
+    }
+    let likely = waiting.iter().filter(|w| w["status"] == "likely").count();
+    if likely > 0 {
+        let button = kit::button(ui, format!("Yes to the {likely} likely"), kit::Button::Enabled(true));
+        if button.backing_on_hover_text("Each moves to the one face proposed for it").clicked() {
+            acts.push(Act::Follow(serde_json::json!({"accept": "likely"})));
+        }
+        ui.add_space(4.0);
+    }
+    let place = |c: &Value| {
+        let at: Vec<String> = c.as_array().into_iter().flatten().filter_map(Value::as_f64).map(|x| crate::describe::quantity(sig3(x))).collect();
+        at.join(", ")
+    };
+    let what = |x: &Value| x["is"].as_str().unwrap_or("edge or corner").to_string();
+    for (i, w) in waiting.iter().take(MAX_ROWS).enumerate() {
+        let title = format!("{}: {} at {}", names(&w["named_by"]), what(w), place(&w["centre"]));
+        let status = if w["status"] == "likely" { kit::CheckStatus::Ok } else { kit::CheckStatus::Warning };
+        kit::check_status_line(ui, &format!("fc_follow:{i}"), &title, status);
+        kit::text(ui, w["why"].as_str().unwrap_or_default(), kit::Text::Note(&format!("fc_follow_why:{i}")));
+        let candidates = w["candidates"].as_array().map(Vec::as_slice).unwrap_or_default();
+        if candidates.is_empty() {
+            kit::text(ui, "Pick it again in its set", kit::Text::Note(&format!("fc_follow_again:{i}")));
+        } else {
+            let columns = [kit::Column::new("Could be the one at", 1.0).flex(), kit::Column::new("", 0.0).min_content_width(64.0)];
+            kit::table_custom(ui, &format!("fc_follow_table:{i}"), &columns, "", |ui, table| {
+                table.headers(ui, |_, _| false);
+                for (k, c) in candidates.iter().enumerate() {
+                    let Ok(face) = serde_json::from_value::<fieldcraft_model::GeometryRef>(c["reference"].clone()) else { continue };
+                    table.row(ui, &format!("{i}:{k}"), false, |row| {
+                        row.cell(|ui| {
+                            // Another kind of face says so; the place tells equal ones apart.
+                            let label = if c["is"] == w["is"] { place(&c["centre"]) } else { format!("{}, {}", place(&c["centre"]), what(c)) };
+                            let resp = kit::text_button(ui, &label, true).backing_on_hover_text(format!("{}: show it in the viewport", what(c)));
+                            if resp.hovered() {
+                                hovered = vec![crate::selection::Item::Geometry(face.clone())];
+                            }
+                            if resp.clicked() {
+                                acts.push(Act::Pick(face.clone()));
+                            }
+                        });
+                        row.cell(|ui| {
+                            if kit::text_button(ui, "This one", true).backing_on_hover_text("Move everything on the old face here").clicked() {
+                                acts.push(Act::Follow(choice(w, c)));
+                            }
+                        });
+                    });
+                }
+            });
+        }
+        ui.add_space(6.0);
+    }
+    hovered
 }
 
 /// The faces of `body` named `faces`, as selection items.
@@ -1825,6 +1943,67 @@ mod tests {
         set_defeature(&mut app, "Defeature", Vec::new()).unwrap();
         assert_eq!((faces(&app), app.reply.as_ref().unwrap().value["candidates"][0]["suppressed"].as_bool()), (7, Some(false)));
         assert!(app.session.model.defeatures().is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A changed STEP file: the list has what waits with its candidates, a yes to the likely moves them, a choice the
+    /// other, and what is left goes with the list.
+    #[test]
+    fn the_follow_list_settles_what_waits() {
+        let dir = std::env::temp_dir().join(format!("fieldcraft-ui-follow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let step = dir.join("bracket.step").to_string_lossy().to_string();
+        let write = |length: f64, bolts: f64, pin: f64| {
+            let hole = |base: [f64; 3], axis: &str, radius: f64| json!({"command": "solid.cylinder", "params": {"base": base, "axis": axis, "radius": radius, "height": 12, "operation": "cut", "targets": ["Bracket"]}});
+            let commands = json!({"commands": [
+                {"command": "solid.box", "params": {"body_name": "Bracket", "corner": [0, 0, 0], "length": length, "width": 60, "height": 10}},
+                {"command": "solid.box", "params": {"corner": [0, 0, 10], "length": 10, "width": 60, "height": 60, "operation": "join", "targets": ["Bracket"]}},
+                hole([bolts, 15.0, -1.0], "Z", 5.0), hole([bolts, 45.0, -1.0], "Z", 5.0), hole([-1.0, 30.0, pin], "X", 6.0),
+            ]});
+            let design = dir.join("bracket.solidcraft");
+            std::fs::write(&design, fieldcraft_geometry::script_design(&commands.to_string()).unwrap()).unwrap();
+            let mut s = fieldcraft_engine::Session::default();
+            s.execute("geometry.open", &json!({"path": design})).unwrap();
+            let _ = std::fs::remove_file(&step);
+            s.execute("geometry.export.step", &json!({"path": step})).unwrap();
+        };
+        let shot = |app: &mut ModelApp, name: &str| {
+            if let Ok(to) = std::env::var("FC_UX_DIR") {
+                let size = crate::capture::CaptureSize { width: 1500.0, height: 940.0, scale: 1.0 };
+                crate::control::capture_to(app, size, Some(&format!("{to}/{name}.png")));
+            }
+        };
+        write(100.0, 70.0, 50.0);
+        let mut app = ModelApp::new(fieldcraft_engine::Session::default());
+        app.run("geometry.open", json!({"path": step})).unwrap();
+        // The end, the first bolt hole and the pin hole, by where they are.
+        let at = |app: &ModelApp, p: [f64; 3]| {
+            let shape = &app.session.design.as_ref().unwrap().bodies[0];
+            let near = |f: &&fieldcraft_geometry::Face| shape.face_centre(&f.name).is_ok_and(|c| (0..3).all(|k| (c[k] - p[k]).abs() < 0.1));
+            json!([{"body": "Bracket", "face": shape.faces().iter().find(near).unwrap().name}])
+        };
+        for (name, p) in [("Pull", [100.0, 30.0, 5.0]), ("Bolt", [70.0, 15.0, 5.0]), ("Pin", [5.0, 30.0, 50.0])] {
+            let geometry = at(&app, p);
+            app.run("model.set.create", json!({"name": name, "geometry": geometry})).unwrap();
+        }
+        write(120.0, 80.0, 55.0);
+        app.run("geometry.open", json!({"path": step})).unwrap();
+        let left =
+            |app: &ModelApp| app.reply.as_ref().filter(|r| r.command == "geometry.follow").map(|r| r.value["waiting"].as_array().unwrap().len());
+        assert_eq!(left(&app), Some(3));
+        assert!(app.session.geometry_marks.is_some(), "drawn where they were");
+        shot(&mut app, "follow2-waiting");
+        follow(&mut app, json!({"accept": "likely"}));
+        assert_eq!(left(&app), Some(1), "two bolt holes moved: either could be it");
+        shot(&mut app, "follow3-one-left");
+        let w = app.reply.as_ref().unwrap().value["waiting"][0].clone();
+        assert_eq!(w["candidates"].as_array().map(Vec::len), Some(2));
+        assert_eq!(w["is"], "hole, 10 mm wide", "{w}");
+        follow(&mut app, choice(&w, &w["candidates"][0]));
+        assert_eq!(left(&app), Some(0));
+        assert!(app.session.geometry_marks.is_none());
+        shot(&mut app, "follow4-done");
+        assert_eq!(serde_json::to_value(&app.session.model.sets()["Pin"].geometry).unwrap(), at(&app, [5.0, 30.0, 55.0]));
         std::fs::remove_dir_all(&dir).ok();
     }
 

@@ -223,7 +223,12 @@ pub(crate) fn stale_uses(model: &Model, design: &Design) -> Vec<Stale> {
     let mut names = Names::new(design);
     let sketches = SketchNames::new(design);
     let mut out = Vec::new();
-    for u in model.name_uses().into_iter().filter(|u| !bodies_for(design, &u.reference.body).is_empty() || sketches.has(&u.reference.body)) {
+    for u in model
+        .name_uses()
+        .into_iter()
+        .filter(|u| !super::follow::waits(&u.reference))
+        .filter(|u| !bodies_for(design, &u.reference.body).is_empty() || sketches.has(&u.reference.body))
+    {
         let ok = *known.entry(u.reference.clone()).or_insert_with(|| sketches.resolves(&u.reference).unwrap_or_else(|| names.resolves(&u.reference)));
         if !ok {
             out.push(Stale { owner: u.owner, reference: u.reference });

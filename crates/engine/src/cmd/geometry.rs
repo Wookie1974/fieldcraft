@@ -208,6 +208,9 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
     }
     s.design = Some(Arc::new(design));
     s.sources.design = Some(source);
+    if !followed.waiting.is_empty() {
+        super::follow::mark(s);
+    }
     Ok(out)
 }
 

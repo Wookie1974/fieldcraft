@@ -18,6 +18,7 @@
 //! is saved with a copy of it (`file.save` with `geometry` "embed", its default then).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use fieldcraft_geometry::{Design, FaceSurface, Shape};
 use fieldcraft_model::units::Quantity;
@@ -55,7 +56,7 @@ const LISTED: usize = 8;
 pub const FOLLOW: CommandSpec = CommandSpec {
     id: "geometry.follow",
     label: "Follow Changed Faces",
-    params: r#"{"accept"?: "likely"} | {"map"?: [{"from": {"body": "Base", "face": "F1:face:4 (before the change)"}, "to": [{"body": "Base", "face": "F1:face:2"}]}]} — after a changed STEP or IGES file was opened: lists the faces, edges and vertices that sets, seeds and size controls name and that were not found again for certain (`waiting`: each with who names it, whether it is `likely`, `unsure` or `gone`, why, and the `candidates`). `accept` moves everything likely to its one candidate; `map` moves what `from` names to the faces given (one, or several that it became). What waits is no face of the design: a new mesh cannot be solved until it is settled here or picked again"#,
+    params: r#"{"accept"?: "likely"} | {"map"?: [{"from": "F1:face:4 (before the change)", "from_body": "Base", "body": "Base", "face": "F1:face:2"}]} — after a changed STEP or IGES file was opened: lists the faces, edges and vertices that sets, seeds and size controls name and that were not found again for certain (`waiting`: each with who names it, whether it is `likely`, `unsure` or `gone`, why, and the `candidates`). `accept` moves everything likely to its one candidate; each row of `map` moves what `from` names on `from_body` to a `face`, `edge` or `vertex` of the design (several rows with one `from`: to all of them). What waits is no face of the design: a new mesh cannot be solved until it is settled here or picked again"#,
     form: Some(super::forms::FOLLOW),
     kind: CommandKind::Model,
     requires: &[Requirement::Design],
@@ -436,7 +437,6 @@ fn moved(a: &Side, b: &Side, eps: f64, new_faces: &BTreeSet<u32>, gone: &BTreeSe
         {
             // Within the group, each face to the one as far from the group's middle.
             let (c, d) = (centre(a, g), centre(b, h));
-            let by = length(sub(d, c));
             for &f in g {
                 let want = a.card(f).map(|x| x.centroid).unwrap_or_default();
                 let mate = h.iter().copied().filter(|&k| {
@@ -444,10 +444,7 @@ fn moved(a: &Side, b: &Side, eps: f64, new_faces: &BTreeSet<u32>, gone: &BTreeSe
                     length(sub(sub(at, d), sub(want, c))) <= SAME_AREA * a.at.size && (a.area(f) - b.area(k)).abs() <= SAME_AREA * a.area(f)
                 });
                 let mates: Vec<u32> = mate.collect();
-                let why = format!(
-                    "moved by {:.3} % of the body's size: the one new face of its kind and size between the same neighbours",
-                    100.0 * by / a.at.size
-                );
+                let why = "moved: the one new face of its kind and size between the same neighbours".to_string();
                 out.push((
                     f,
                     match mates[..] {
@@ -556,7 +553,7 @@ fn shifted(a: &Side, b: &Side, eps: f64, fates: &mut [Fate]) {
         mates.push(g);
     }
     for (fate, g) in fates.iter_mut().zip(mates) {
-        let why = format!("the whole body moved, by {:.3} % of its size", 100.0 * length(by) / a.at.size);
+        let why = "the whole body moved".to_string();
         *fate = Fate { status: Status::Likely, to: vec![g], why };
     }
 }
@@ -571,6 +568,44 @@ pub(crate) struct Waiting {
     pub(crate) status: Status,
     why: String,
     pub(crate) candidates: Vec<GeometryRef>,
+    /// The old face's edges and middle, in the geometry's millimetres, to draw where it was.
+    outline: Vec<Vec<[f64; 3]>>,
+    at: Option<[f64; 3]>,
+    kind: Option<Kind>,
+}
+
+/// What a face is, to tell it by: its radius when it is round.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Kind {
+    Flat,
+    Hole(f64),
+    Round(f64),
+    Other,
+}
+
+impl Kind {
+    fn of(shape: &Shape, face: usize) -> Option<Kind> {
+        let surface = shape.face_surfaces().ok()?.get(face).copied()?;
+        Some(match surface {
+            Some(FaceSurface::Plane { .. }) => Kind::Flat,
+            // Whether it is a hole is on the side of its material.
+            Some(FaceSurface::Cylinder { radius, .. }) => match Side::new(shape).ok()?.cards.get(face)?.outward {
+                true => Kind::Round(radius),
+                false => Kind::Hole(radius),
+            },
+            _ => Kind::Other,
+        })
+    }
+
+    fn words(self, s: &Session) -> String {
+        let wide = |r: f64| crate::units::shown_length(s, 2.0 * r);
+        match self {
+            Kind::Flat => "flat face".into(),
+            Kind::Hole(r) => format!("hole, {} wide", wide(r)),
+            Kind::Round(r) => format!("round face, {} wide", wide(r)),
+            Kind::Other => "curved face".into(),
+        }
+    }
 }
 
 impl Waiting {
@@ -757,7 +792,11 @@ fn carry_body(model: &mut Model, old: &Shape, new: &Shape, fates: &[Fate], repor
         }
         if !named_by.is_empty() {
             let status = if fate.status.certain() { Status::Unsure } else { fate.status };
-            report.waiting.push(Waiting { was, name, status, why, candidates: to });
+            let face = was.entity.name().and_then(|n| old.face_index(n)).filter(|_| matches!(was.entity, Entity::Face(_)));
+            let outline = face.map(|f| ends.old.0.iter().filter(|e| e.faces.contains(&f)).map(|e| e.points.clone()).collect()).unwrap_or_default();
+            let at = was.entity.name().filter(|_| face.is_some()).and_then(|n| old.face_centre(n).ok());
+            let kind = face.and_then(|f| Kind::of(old, f as usize));
+            report.waiting.push(Waiting { was, name, status, why, candidates: to, outline, at, kind });
         }
     }
 }
@@ -867,6 +906,20 @@ fn settle(model: &mut Model, from: &GeometryRef, to: &[GeometryRef]) -> Result<(
     Ok(())
 }
 
+/// Draw where the faces that wait were, over the design as it is now, until nothing waits.
+pub(crate) fn mark(s: &mut Session) {
+    let named: BTreeSet<GeometryRef> = s.model.name_uses().into_iter().map(|u| u.reference).collect();
+    let marks: Vec<crate::view::GeometryMark> = s
+        .follow
+        .iter()
+        .filter(|w| named.contains(&w.name))
+        .filter_map(|w| Some((w, w.at?)))
+        .flat_map(|(w, at)| w.outline.iter().map(move |path| crate::view::GeometryMark { faces: Vec::new(), path: path.clone(), at, small: None }))
+        .collect();
+    s.geometry_marks =
+        s.design.as_ref().filter(|_| !marks.is_empty()).map(|d| Arc::new(crate::view::GeometryMarks { design: Arc::downgrade(d), marks }));
+}
+
 fn listed(s: &Session) -> Vec<Value> {
     let uses = s.model.name_uses();
     let mut open: BTreeMap<GeometryRef, BTreeSet<String>> = BTreeMap::new();
@@ -878,6 +931,7 @@ fn listed(s: &Session) -> Vec<Value> {
         .map(|(name, owners)| match known.get(name) {
             Some(w) => json!({
                 "from": name, "was": w.was, "status": w.status.name(), "why": w.why, "named_by": owners,
+                "is": w.kind.map(|k| k.words(s)), "centre": w.at.and_then(|p| shown_point(s, p)),
                 "candidates": w.candidates.iter().map(|c| candidate(s, c)).collect::<Vec<_>>(),
             }),
             None => json!({"from": name, "status": "gone", "why": "the design it was compared with is no longer open", "named_by": owners, "candidates": []}),
@@ -885,26 +939,38 @@ fn listed(s: &Session) -> Vec<Value> {
         .collect()
 }
 
-/// A candidate with where it is and how large, to tell it by.
+/// A point of the geometry in the display units.
+fn shown_point(s: &Session, p: [f64; 3]) -> Option<[f64; 3]> {
+    let mm = crate::units::geometry();
+    let shown = |x: f64| s.units().express(Quantity::Length, mm.to_si(Quantity::Length, x).ok()?).ok();
+    Some([shown(p[0])?, shown(p[1])?, shown(p[2])?])
+}
+
+/// A candidate with where it is and what, to tell it by.
 fn candidate(s: &Session, r: &GeometryRef) -> Value {
     let shape = s.design.as_deref().and_then(|d| d.body(&r.body));
-    let at = shape.zip(r.entity.name()).and_then(|(b, n)| b.face_centre(n).ok()).and_then(|p| {
-        let mm = crate::units::geometry();
-        let shown = |x: f64| s.units().express(Quantity::Length, mm.to_si(Quantity::Length, x).ok()?).ok();
-        Some([shown(p[0])?, shown(p[1])?, shown(p[2])?])
-    });
-    json!({"reference": r, "centre": at})
+    let at = shape.zip(r.entity.name()).and_then(|(b, n)| b.face_centre(n).ok()).and_then(|p| shown_point(s, p));
+    let face = shape.zip(r.entity.name()).and_then(|(b, n)| Some((b, b.face_index(n)?)));
+    let kind = face.filter(|_| matches!(r.entity, Entity::Face(_))).and_then(|(b, f)| Kind::of(b, f as usize));
+    json!({"reference": r, "centre": at, "is": kind.map(|k| k.words(s))})
 }
 
 fn follow(s: &mut Session, p: &Value) -> Result<Value> {
     #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
     struct Row {
-        from: GeometryRef,
-        to: Vec<GeometryRef>,
+        from: String,
+        from_body: String,
+        #[serde(flatten)]
+        to: GeometryRef,
     }
-    let mut rows: Vec<(GeometryRef, Vec<GeometryRef>)> =
-        super::opt::<Vec<Row>>(p, "map")?.unwrap_or_default().into_iter().map(|r| (r.from, r.to)).collect();
+    let mut rows: Vec<(GeometryRef, Vec<GeometryRef>)> = Vec::new();
+    for row in super::opt::<Vec<Row>>(p, "map")?.unwrap_or_default() {
+        let from = GeometryRef::new(row.from_body, row.to.entity.clone().with_name(&row.from))?;
+        match rows.iter_mut().find(|(f, _)| *f == from) {
+            Some((_, to)) => to.push(row.to),
+            None => rows.push((from, vec![row.to])),
+        }
+    }
     match p.get("accept").map(|v| v.as_str()) {
         None => {}
         Some(Some("likely")) => {
@@ -937,6 +1003,7 @@ fn follow(s: &mut Session, p: &Value) -> Result<Value> {
         settle(&mut s.model, &from, &to)?;
         moved.push(json!({"from": from, "to": to}));
     }
+    mark(s);
     Ok(json!({"moved": moved, "waiting": listed(s)}))
 }
 
@@ -1248,13 +1315,16 @@ mod tests {
         t.execute("file.open", &json!({"path": file})).unwrap();
         assert!(refused(&mut t).contains("waits to be settled"), "after a save");
         // Only what waits is moved, and only to a face of the design.
-        for bad in [json!({"accept": "all"}), json!({"map": [{"from": end[0], "to": end}]})] {
+        for bad in [json!({"accept": "all"}), json!({"map": [{"from": end[0]["face"], "from_body": "Part", "body": "Part", "face": end[0]["face"]}]})]
+        {
             assert!(s.execute("geometry.follow", &bad).is_err(), "{bad}");
         }
         let listed = s.execute("geometry.follow", &json!({})).unwrap();
         assert_eq!((listed["waiting"][0]["status"].as_str(), listed["waiting"][0]["candidates"].as_array().map(Vec::len)), (Some("likely"), Some(1)));
         let from = listed["waiting"][0]["from"].clone();
-        assert!(s.execute("geometry.follow", &json!({"map": [{"from": from, "to": [{"body": "Part", "face": "nothing"}]}]})).is_err());
+        assert!(
+            s.execute("geometry.follow", &json!({"map": [{"from": from["face"], "from_body": "Part", "body": "Part", "face": "nothing"}]})).is_err()
+        );
         let r = s.execute("geometry.follow", &json!({"accept": "likely"})).unwrap();
         assert_eq!(r["waiting"], json!([]));
         let want = [at(&s, "round", [75.0, 15.0, 5.0]), at(&s, "round", [70.0, 45.0, 5.0])].concat();

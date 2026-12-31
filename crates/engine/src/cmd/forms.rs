@@ -2909,8 +2909,23 @@ pub const HEX_PROJECT: &[Field] = &[
     TOLERANCE,
 ];
 
-pub const FOLLOW: &[Field] = &[choice("accept", "Accept", &[("likely", "Everything likely")])
-    .help("What a changed STEP or IGES file left waiting is listed; this moves each that is likely to its one candidate. Empty: only list.")];
+pub const FOLLOW: &[Field] = &[
+    choice("accept", "Accept", &[("likely", "Everything likely")])
+        .help("What a changed STEP or IGES file left waiting is listed; this moves each that is likely to its one candidate. Empty: only list."),
+    rows(
+        "map",
+        "Choices",
+        &[
+            text("from", "Waiting name").help("The name of what waits, as the list has it.").req(),
+            text("from_body", "Its body").help("The body it was on.").req(),
+            reference("body", "Body", C::Body).help("A body of the open design.").req(),
+            topology("face", "Face", Side3::Face, "body").help("The face it is now."),
+            topology("edge", "Edge", Side3::Edge, "body").help("The edge it is now."),
+            topology("vertex", "Vertex", Side3::Vertex, "body").help("The vertex it is now."),
+        ],
+    )
+    .help("What each waiting face, edge or vertex is now, one of them a row."),
+];
 
 pub const CLEAR_MESH: &[Field] = &[references("bodies", "Bodies", C::Body)
     .help("The bodies whose meshes go. When none is ticked: the meshes of bodies the open design no longer has because its partitions changed (model.check lists them).")

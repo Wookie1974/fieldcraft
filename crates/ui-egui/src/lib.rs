@@ -1250,6 +1250,10 @@ impl ModelApp {
                     self.set_status(line.clone(), false);
                 }
                 self.record(id, label, line, tone, study::Follow::after(id, v, changed));
+                // A changed CAD file: what its loads and supports could be on is asked at once.
+                if id == "geometry.open" && v["follow"]["waiting"].as_u64().unwrap_or(0) > 0 {
+                    let _ = self.run("geometry.follow", json!({}));
+                }
             }
             Err(e) => {
                 let message = self.in_words(&e.message);
