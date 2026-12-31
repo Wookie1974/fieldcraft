@@ -2,7 +2,7 @@
 
 Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**. Checked on develop 816c2382, the newest version on 30 December 2026. AI-assisted.
 
-**59 cases on today's version.** We merged our open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **15 are gone there, 27 give a warning, and 17 stay silent.** [Who the 17 wait for](#the-17-that-stay-silent-and-who-they-wait-for) is at the end of the tables. Numbers 52 to 59 were found last; the older cases keep their numbers because the course points to them.
+**60 cases on today's version.** We merged our open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **16 are gone there, 27 give a warning, and 17 stay silent.** [Who the 17 wait for](#the-17-that-stay-silent-and-who-they-wait-for) is at the end of the tables. Numbers 52 to 60 were found last; the older cases keep their numbers because the course points to them.
 
 The most likely ones for a structural engineer come first. In most of them the solver is right and the message is missing. [Before you trust a result](README.md) has the habits that catch nearly all of them.
 
@@ -31,6 +31,7 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 8 | A part that stands on springs shows no reaction at all | 0 of 1,000 N, and a warning about something else | force = stiffness × movement | PR 1995 | **gone** | ● |
 | 9 | A force typed in *per node* depends on the mesh | 21,000 N instead of 1,000 | *Total*, and look at the reactions | PR 2279 warns | **warned** | ● |
 | 59 | A force given in *total* on picked nodes instead of the face is shared equally, node by node. On a mesh with unequal elements it acts off the centre and bends the part | 204 and −4 MPa on the two sides of a bar pulled with 100 | pick the face. The app does that by itself; scripts and AI agents that pick nodes by their coordinates fall into it | PR 2279 warns | **warned** | ● |
+| 60 | A force given in *total* on an edge, such as the end of a sheet, is shared equally by the edge's nodes | 19 and 1 MPa on the two sides of a sheet pulled with 10, elements 1 to 8 long | an even mesh along the edge, or load a face | #2305, PR 2306 | **gone** | ● |
 | 53 | The weight of a machine modelled as a point mass is left out when gravity acts on a picked body | 0.77 N instead of 10.58 | compare the reactions with the total weight. Gravity without a set takes the point masses, but the load form asks for a set (PR 2107); so put the machine's weight on as a force | PR 2279 warns | **warned** | ● |
 | 54 | A spring put under a face counts once per node | 1,000 N/mm became 21,000 on one mesh and 65,000 on the next | put it on a reference point coupled to the face | PR 2279 warns | **warned** | ● |
 | 55 | A mass put on a face counts once per node | first frequency 309 or 178 Hz instead of about 1,100 | the same | PR 2279 warns | **warned** | ● |
@@ -124,7 +125,7 @@ Calculation times, refused models and forms that are hard to read are not here; 
 
 ## Run it again
 
-Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56, `silent4.py` 17 and 57, `silent5.py` 58, `silent6.py` 59. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
+Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56, `silent4.py` 17 and 57, `silent5.py` 58, `silent6.py` 59, `silent7.py` 60. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
 yield, both faces of a shell, the sharp corner, the load per node, the large movement, the reference temperature and the material curve. The `traps.py` of the [bolt](../job-bolt/README.md) and [truck](../job-truck/README.md)
 jobs, and `job.py traps` of the [hot arm](../job-hot-arm/README.md) and the [tank](../job-tank/README.md) have the rest of the ● rows; the strength of S355 was read in the program's own data file.
 When a pull request is merged, run its row again and take it off.

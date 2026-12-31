@@ -2,7 +2,7 @@
 
 Each analysis against each kind of element: is there a check against an **exact solution, a published benchmark or a measurement**, or not? Looked up in the tests of develop 816c2382 and the open pull requests on 31 December 2026. AI-assisted.
 
-**In one sentence:** rely on quadratic bricks (hex20) for everything except fatigue at a notch, and on quadratic tetrahedra (tet10) for the same except vibration; for thin parts on shells in linear static, frequency and buckling steps; for frames on beams in linear static and frequency steps. The rest has a gap, or cannot be solved yet.
+**In one sentence:** rely on quadratic bricks (hex20) for everything except fatigue at a notch, and on quadratic tetrahedra (tet10) for the same; for thin parts on shells in linear static, frequency and buckling steps; for frames on beams in linear static and frequency steps. The rest has a gap, or cannot be solved yet.
 
 | | tet4 | **tet10** | hex8 | **hex20** | wedge6 | shell (quad4, tri3) | beam2 | beam3 |
 |---|---|---|---|---|---|---|---|---|
@@ -13,8 +13,8 @@ Each analysis against each kind of element: is there a check against an **exact 
 | Yielding | ○ | **◐ new** | **◐ new**, with IM² | **●** | ○ | refused | refused | refused |
 | Contact, friction | ○ | **●** | **●** | **●** | empty | refused | refused | refused |
 | Large movement | ○ explicit only | **◐ new** | ● with IM² | **●** | ○ | not yet³ | not yet³ | not yet³ |
-| Forced and random vibration | empty | empty | ○ | **●** | empty | ◐ | ○ | **●** |
-| Fatigue life (from the stress of a static step) | empty | empty | ○ | empty | empty | ◐ | not possible | not possible |
+| Forced and random vibration | empty | **◐ new** | **◐ new**, with IM² | **●** | empty | **◐ new** | **◐ new** | **●** |
+| Fatigue life (from the stress of a static step) | empty | **◐ new** | **◐ new**, with IM² | **◐ new** | empty | ◐ | not possible | not possible |
 
 - **●** checked on develop where the stress varies: a published benchmark or an exact solution with bending, a hole, a curved wall
 - **○** checked only where the stress is the same everywhere. It proves the material law and the assembly, not that the element can bend
@@ -64,7 +64,9 @@ Shells with quadratic edges do not exist yet (PRs 1742 and 1743, with the Scorde
 | | hex8 | mass on a bar in random vibration, against Miles | test `solid_bar_tip_mass_psd_stress_matches_miles` |
 | | beam3 | **NAFEMS Test 5T**, sudden load. **Test 5H**, steady vibration, in PR 1951 | run `nafems-test-5t` |
 | | shells | **NAFEMS Test 13H**, steady vibration, and a plate under sudden pressure | PR 1951 |
+| | all but tet4 and wedge6 | cantilever that is shaken, struck and shaken at random | **new**, see below |
 | **Fatigue** | hex8 | bar with one stress, five kinds of loading | run `fatigue-sn-uniaxial` |
+| | tet10, hex20, hex8 with IM | bar in pure bending | **new**, see below |
 | | shells | bent strip, both faces | PR 2105 |
 
 ## Four empty cells filled on 31 December
@@ -83,9 +85,23 @@ Buckling, uneven heating, large bending and yielding in bending had no check wit
 - **The elastica** ignores that the beam also stretches and shears; that explains the 0.4 %.
 - **They found an error on the way:** the same plate with hex8 as it starts buckles at 2.8 times the real load, and nothing said so. It is case 58 of the [silent errors](silent.md), and PR 2202 now warns.
 
+## Vibration, friction and fatigue, filled later the same day
+
+A slender cantilever, 50 × 1 × 1, against the exact beam (`vibration_coverage.rs` on the same branch):
+
+| Check | tet10 | hex20 | hex8 with IM | shell | beam2 | beam3 |
+|---|---|---|---|---|---|---|
+| Shaken steadily, below and between its first three frequencies, largest error | 0.2 % | 0.3 % | 0.1 % | 0.2 % | 0.7 % | 0.6 % |
+| Struck: largest error at any moment | 0.5 % | 0.6 % | 0.5 % | 0.6 % | 0.6 % | 0.6 % |
+| Shaken at random, spread of the end's movement | −0.1 % | −0.1 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+
+- **Friction:** a block of tet10 or hex20 that slips carries exactly the friction coefficient times the pressing force.
+- **Fatigue:** a bar in pure bending at 100 MPa lives 5.00 billion cycles with tet10, hex20 and hex8 with IM; the formula gives 5.00.
+
+**Left out on purpose:** tet4 and wedge6 in vibration, buckling and fatigue. They are too stiff for anything that bends, so a check would only show that again. Pyramids: meshers put them between bricks and tetrahedra, a few at a time. Friction and contact with wedge6, for the same reason.
+
 ## The gaps that matter most now
 
-1. **Vibration with tet10:** shaking and random vibration of a solid part. Its frequencies are proven, and the response is built from them, so the risk is small.
-2. **Fatigue at a notch with solids.** The life formula is proven; the stress that goes into it is that of the static step, so take its mesh advice.
-3. **Shells that yield, move far or touch** cannot be solved in a static step at all.
-4. **Beams in buckling** are refused. Draw the frame in shells.
+1. **Fatigue at a notch with solids.** The life formula is proven; the stress that goes into it is that of the static step, so take its mesh advice.
+2. **Shells that yield, move far or touch** cannot be solved in a static step at all.
+3. **Beams in buckling** are refused. Draw the frame in shells.
