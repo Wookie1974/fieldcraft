@@ -436,6 +436,10 @@ fn job_messy_bracket() {
     };
     step(&mut s, "units", "model.units", json!({"system": "mm-t-s-N-MPa"}));
     step(&mut s, "import", "geometry.open", json!({"path": path.to_str().unwrap_or_default()}));
+    if std::env::var("FC_JOIN_CENSUS").is_ok() {
+        join_census("bracket", &s);
+        return;
+    }
     let c = step(&mut s, "check the geometry", "geometry.check", json!({}));
     println!(
         "JOB    check counts {} first {}",
@@ -615,6 +619,10 @@ fn job_rack() {
     };
     step(&mut s, "units", "model.units", json!({"system": "mm-t-s-N-MPa"}));
     let o = step(&mut s, "import", "geometry.open", json!({"path": path.to_str().unwrap_or_default()}));
+    if std::env::var("FC_JOIN_CENSUS").is_ok() {
+        join_census("rack", &s);
+        return;
+    }
     println!("RACK    bodies {}", o["bodies"].as_array().map_or(0, Vec::len));
     let c = step(&mut s, "check", "geometry.check", json!({}));
     println!(
@@ -989,6 +997,65 @@ fn convergence() {
     }
 }
 
+/// Round 45: can SolidCraft unite the pairs that overlap or nearly touch? Each pair the check
+/// shows (an overlap, or boxes within 0.5 mm) joined on its own, the smaller into the larger;
+/// the joined volume compared with the two volumes less the overlap.
+fn join_census(label: &str, s: &Session) {
+    let Some(design) = s.design.clone() else { return };
+    let bodies: Vec<&fieldcraft_geometry::Shape> = design.bodies.iter().collect();
+    let mut pairs: Vec<(String, String, f64)> = Vec::new();
+    if let Ok(found) = fieldcraft_geometry::check::interference(&bodies) {
+        for f in found.findings.iter().filter(|f| f.value > f.limit) {
+            if let Some(o) = &f.other_body {
+                pairs.push((f.body.clone(), o.clone(), f.value));
+            }
+        }
+    }
+    let boxes: Vec<(String, [f64; 3], [f64; 3])> =
+        bodies.iter().filter_map(|b| b.measure().ok().map(|m| (b.name.clone(), m.bbox_min, m.bbox_max))).collect();
+    for (i, a) in boxes.iter().enumerate() {
+        for b in boxes.get(i + 1..).unwrap_or_default() {
+            let apart = (0..3).map(|k| (b.1[k] - a.2[k]).max(a.1[k] - b.2[k])).fold(f64::MIN, f64::max);
+            if (-1e-9..=0.5).contains(&apart) && !pairs.iter().any(|(x, y, _)| (x == &a.0 && y == &b.0) || (x == &b.0 && y == &a.0)) {
+                pairs.push((a.0.clone(), b.0.clone(), 0.0));
+            }
+        }
+    }
+    let (mut ok, mut refused) = (0, 0);
+    for (a, b, overlap) in &pairs {
+        let (va, vb) = (
+            design.source_body(a).and_then(|x| x.measure().ok()).map_or(f64::NAN, |m| m.volume),
+            design.source_body(b).and_then(|x| x.measure().ok()).map_or(f64::NAN, |m| m.volume),
+        );
+        let (target, tool) = if va >= vb { (a, b) } else { (b, a) };
+        let t = std::time::Instant::now();
+        let r = design.with_bodies_joined(target, std::slice::from_ref(tool));
+        let secs = t.elapsed().as_secs_f64();
+        match r {
+            Ok(Ok(d)) => {
+                let joined = d.source_body(target).and_then(|x| x.measure().ok()).map_or(f64::NAN, |m| m.volume);
+                let gone = d.source_body(tool).is_none();
+                let expected = va + vb - overlap;
+                let pieces = d.source_body(target).map(|x| x.faces().len()).unwrap_or(0);
+                println!(
+                    "JOIN {label} {target} + {tool}: ok in {secs:.2} s, volume {joined:.1} vs {expected:.1} ({:+.3} %), tool gone {gone}, faces {pieces}",
+                    100.0 * (joined - expected) / expected
+                );
+                ok += 1;
+            }
+            Ok(Err(why)) => {
+                println!("JOIN {label} {target} + {tool}: REFUSED in {secs:.2} s: {why}");
+                refused += 1;
+            }
+            Err(e) => {
+                println!("JOIN {label} {target} + {tool}: ERROR in {secs:.2} s: {e}");
+                refused += 1;
+            }
+        }
+    }
+    println!("JOIN {label}: {} pairs, {ok} joined, {refused} refused", pairs.len());
+}
+
 /// Round 44: the tie warnings on a whole model. A plate sits on a block; half of the plate's
 /// underside touches the block, the other half stands 0.5 mm above it (a real gap), and the plate
 /// reaches 10 mm past the block's end (an overhang). Tied with a 0.1 mm position tolerance, the
@@ -1044,4 +1111,90 @@ fn tie_gap_and_overhang_warnings() {
     let loose = solve(1.0);
     assert!(!loose.iter().any(|w| w.contains("over the main surface but farther")), "{loose:?}");
     assert!(loose.iter().any(|w| w.contains("tie `glue`") && w.contains("past the edge")), "{loose:?}");
+}
+
+/// Round 45: a welded bracket three ways, against the hand calculation. A 10 mm upright plate,
+/// 80 wide and 150 tall, welded onto a 12 mm base plate held on its underside, pushed sideways by
+/// 2 kN at its top. Joined into one body, tied, and left as two loose meshes (the warning case).
+/// By hand: a cantilever from the base, I = 80 · 10³ / 12; the top moves F L³ / (3 E I) = 1.607 mm
+/// (bending only, the base taken as rigid) and the stress at mid height on the outer faces is
+/// F · 75 / (I / 5) = 112.5 MPa.
+#[test]
+#[ignore = "fork-only study"]
+fn welded_bracket_join() {
+    let script = vec![bx([0.0, 0.0, 0.0], [120.0, 80.0, 12.0], "Base", None), bx([55.0, 0.0, 12.0], [10.0, 80.0, 150.0], "Upright", None)];
+    let Ok((_d, mut native)) = std::panic::catch_unwind(|| super::datum::tests::scripted(Value::Array(script))) else { return };
+    let dir = crate::tests::TempDir::new();
+    let path = dir.path().join("bracket.step");
+    native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap_or_default()})).unwrap();
+    let k = crate::units::geometry().to_si(fieldcraft_model::units::Quantity::Length, 1.0).unwrap_or(f64::NAN);
+    for (way, size) in [("joined", 4.0), ("tied", 4.0), ("joined", 2.5), ("tied", 2.5)] {
+        let mut s = Session::default();
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        s.execute("geometry.open", &json!({"path": path.to_str().unwrap_or_default()})).unwrap();
+        let face = |s: &Session, body: &str, want: &dyn Fn([f64; 3], [f64; 3]) -> bool| -> Vec<Value> {
+            let Some(b) = s.design.as_ref().and_then(|d| d.body(body)) else { return Vec::new() };
+            let Ok(surfaces) = b.face_surfaces() else { return Vec::new() };
+            b.faces()
+                .iter()
+                .zip(surfaces)
+                .filter(|(_, x)| matches!(x, Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) if want(*normal, *point)))
+                .map(|(f, _)| json!({"body": body, "face": f.name}))
+                .collect()
+        };
+        // Supports and load first, on the parts, so the join has to carry them over.
+        let under = face(&s, "Base", &|n, p| n[2] < -0.9 && p[2].abs() < 1e-6);
+        let top = face(&s, "Upright", &|n, p| n[2] > 0.9 && (p[2] - 162.0).abs() < 1e-6);
+        s.execute("model.set.create", &json!({"name": "under", "geometry": under})).unwrap();
+        s.execute("model.set.create", &json!({"name": "top", "geometry": top})).unwrap();
+        s.execute("model.material.create", &json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})).unwrap();
+        s.execute("model.set.create", &json!({"name": "all", "geometry": [{"body": "Base"}, {"body": "Upright"}]})).unwrap();
+        s.execute("model.section.create", &json!({"name": "S", "set": "all", "material": "Steel", "kind": {"type": "solid"}})).unwrap();
+        s.execute("model.boundary_condition.create", &json!({"name": "H", "type": "fixed", "target": {"set": "under"}})).unwrap();
+        s.execute("model.load.create", &json!({"name": "F", "type": "force", "target": {"set": "top"}, "vector": [2000, 0, 0]})).unwrap();
+        if way == "joined" {
+            let r = s.execute("geometry.bodies.join", &json!({"bodies": ["Base", "Upright"]})).unwrap();
+            println!("WELD join: carried {} lost {} warnings {}", r["carried"], r["lost"], r["warnings"]);
+            s.execute("mesh.tet.generate", &json!({"size": size, "order": "quadratic"})).unwrap();
+        } else {
+            s.execute("mesh.tet.generate", &json!({"size": size, "order": "quadratic", "meshing": {"type": "independent"}})).unwrap();
+            let base_top = face(&s, "Base", &|n, p| n[2] > 0.9 && (p[2] - 12.0).abs() < 1e-6);
+            let foot = face(&s, "Upright", &|n, p| n[2] < -0.9 && (p[2] - 12.0).abs() < 1e-6);
+            s.execute("model.set.create", &json!({"name": "base_top", "geometry": base_top})).unwrap();
+            s.execute("model.set.create", &json!({"name": "foot", "geometry": foot})).unwrap();
+            s.execute("interaction.tie", &json!({"name": "weld", "main": "base_top", "secondary": "foot"})).unwrap();
+        }
+        s.execute("model.step.create", &json!({"name": "L", "procedure": {"type": "static"}, "boundary_conditions": ["H"], "loads": ["F"]})).unwrap();
+        let solved = s.execute("solve.static", &json!({"max_factor_entries": 2_000_000_000u64})).unwrap();
+        let near = |s: &Session, pt: [f64; 3], on: &dyn Fn([f64; 3]) -> bool, r: f64| -> Vec<u32> {
+            s.model
+                .nodes()
+                .iter()
+                .filter(|(_, n)| {
+                    let p = n.xyz.map(|v| v / k);
+                    on(p) && (0..3).map(|j| (p[j] - pt[j]).powi(2)).sum::<f64>().sqrt() <= r
+                })
+                .map(|(l, _)| *l)
+                .collect()
+        };
+        let tip = near(&s, [60.0, 40.0, 162.0], &|p| (p[2] - 162.0).abs() < 1e-6, 6.0);
+        let mid = near(&s, [55.0, 40.0, 87.0], &|p| (p[0] - 55.0).abs() < 1e-6, 4.0);
+        s.execute("model.set.create", &json!({"name": "tip_n", "nodes": tip})).unwrap();
+        s.execute("model.set.create", &json!({"name": "mid_n", "nodes": mid})).unwrap();
+        let mean = |r: &Value, f: &dyn Fn(&Value) -> Option<f64>| {
+            let v: Vec<f64> = r["nodes"].as_array().into_iter().flatten().filter_map(f).collect();
+            v.iter().sum::<f64>() / v.len().max(1) as f64
+        };
+        let t = s.execute("solve.probe", &json!({"step": "L", "set": "tip_n"})).unwrap();
+        let m = s.execute("solve.probe", &json!({"step": "L", "set": "mid_n"})).unwrap();
+        let ux = mean(&t, &|n| n["displacement"][0].as_f64());
+        let sz = mean(&m, &|n| n["stress"][2].as_f64());
+        println!(
+            "WELD {way} size {size}: {} elements, top moves {ux:.4} mm (hand 1.607, {:+.1} %), stress at mid height {sz:.2} MPa (hand ±112.5, {:+.1} %), warnings {}",
+            s.model.elements().len(),
+            100.0 * (ux - 1.607) / 1.607,
+            100.0 * (sz.abs() - 112.5) / 112.5,
+            short(&solved["warnings"], 300)
+        );
+    }
 }
