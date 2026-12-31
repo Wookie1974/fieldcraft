@@ -47,15 +47,6 @@ fn sections_of(s: &Session, body: &str) -> Vec<(String, String)> {
     out
 }
 
-/// A point on face `face` of `shape`: the centre of one of its triangles.
-fn face_point(shape: &fieldcraft_geometry::Shape, face: &str) -> Option<[f64; 3]> {
-    let index = shape.faces().iter().position(|f| f.name == face)?;
-    let mesh = shape.tessellate(FOUND * shape.size().ok()?).ok()?;
-    let t = mesh.triangles.iter().zip(&mesh.tri_face).find(|(_, g)| **g as usize == index).map(|(t, _)| t)?;
-    let p = |i: u32| mesh.positions.get(i as usize).copied().unwrap_or([0.0; 3]);
-    Some([0, 1, 2].map(|k| (p(t[0])[k] + p(t[1])[k] + p(t[2])[k]) / 3.0))
-}
-
 /// The face of `shape` a point lies on (its nearest triangle, within [`FOUND`] of the body's size).
 fn face_at(shape: &fieldcraft_geometry::Shape, mesh: &fieldcraft_geometry::SurfaceMesh, x: [f64; 3]) -> Option<String> {
     let reach = 2.0 * FOUND * shape.size().ok()?;
@@ -118,8 +109,128 @@ fn distance_to_triangle(x: [f64; 3], t: [[f64; 3]; 3]) -> f64 {
     at([a[0] + ab[0] * v + ac[0] * w, a[1] + ab[1] * v + ac[1] * w, a[2] + ab[2] * v + ac[2] * w])
 }
 
+/// Most bodies one join takes.
+const MAX_JOINED: usize = 1000;
+/// Most points of an old face looked for on the joined body.
+const FACE_SAMPLES: usize = 64;
+/// A face carried to faces this much larger has grown (it merged with a coplanar neighbour).
+const GROWN: f64 = 1.01;
+
+/// The tessellation of a body, its triangles' centres and areas by face.
+struct Faces {
+    centres: BTreeMap<u32, Vec<[f64; 3]>>,
+    areas: BTreeMap<u32, f64>,
+}
+
+impl Faces {
+    fn of(shape: &fieldcraft_geometry::Shape) -> Option<(fieldcraft_geometry::SurfaceMesh, Faces)> {
+        let mesh = shape.tessellate(FOUND * shape.size().ok()?).ok()?;
+        let (mut centres, mut areas): (BTreeMap<u32, Vec<[f64; 3]>>, BTreeMap<u32, f64>) = (BTreeMap::new(), BTreeMap::new());
+        for (t, g) in mesh.triangles.iter().zip(&mesh.tri_face) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| mesh.positions.get(i as usize).copied());
+            let (Some(a), Some(b), Some(c)) = (a, b, c) else { continue };
+            let (u, v) = (sub(b, a), sub(c, a));
+            let x = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+            centres.entry(*g).or_default().push([0, 1, 2].map(|k| (a[k] + b[k] + c[k]) / 3.0));
+            *areas.entry(*g).or_default() += 0.5 * dot(x, x).sqrt();
+        }
+        Some((mesh, Faces { centres, areas }))
+    }
+}
+
+/// Where an old face of a part lies on the joined body.
+enum Landing {
+    /// Wholly on these faces of the joined body (several: the joint split it).
+    On(Vec<String>),
+    /// Partly on these faces, partly buried in the joint.
+    Partly(Vec<String>),
+    /// Wholly buried.
+    Buried,
+}
+
+/// Where face `face` of `old` (its tessellation `old_faces`) lands on `shape` (`mesh`).
+fn land(
+    old: &fieldcraft_geometry::Shape,
+    old_faces: &Faces,
+    face: &str,
+    shape: &fieldcraft_geometry::Shape,
+    mesh: &fieldcraft_geometry::SurfaceMesh,
+) -> Landing {
+    let Some(index) = old.faces().iter().position(|f| f.name == face) else { return Landing::Buried };
+    let Some(points) = old_faces.centres.get(&(index as u32)) else { return Landing::Buried };
+    let step = points.len().div_ceil(FACE_SAMPLES).max(1);
+    let (mut found, mut missed) = (std::collections::BTreeSet::new(), 0usize);
+    for x in points.iter().step_by(step) {
+        match face_at(shape, mesh, *x) {
+            Some(f) => {
+                found.insert(f);
+            }
+            None => missed += 1,
+        }
+    }
+    let found: Vec<String> = found.into_iter().collect();
+    match (found.is_empty(), missed) {
+        (true, _) => Landing::Buried,
+        (false, 0) => Landing::On(found),
+        (false, _) => Landing::Partly(found),
+    }
+}
+
+/// The definitions other than sets that name one of `bodies` (by `"body"` in their stored form):
+/// seeds, size controls, mesh plans, face merges and splits, midsurfaces and defeatures (fits apply
+/// before the join and keep working).
+fn others_naming(model: &fieldcraft_model::Model, bodies: &[&String]) -> Vec<String> {
+    let Ok(stored) = serde_json::to_value(model) else { return Vec::new() };
+    fn names(v: &Value, bodies: &[&String]) -> bool {
+        match v {
+            Value::Object(o) => o.iter().any(|(k, x)| {
+                (k == "body" || k == "to" || k == "into") && x.as_str().is_some_and(|b| bodies.iter().any(|n| n.as_str() == b)) || names(x, bodies)
+            }),
+            Value::Array(a) => a.iter().any(|x| names(x, bodies)),
+            _ => false,
+        }
+    }
+    let mut out = Vec::new();
+    for kind in ["seeds", "size_controls", "mesh_plans", "face_merges", "face_splits", "midsurfaces", "defeatures"] {
+        match stored.get(kind) {
+            Some(Value::Array(list)) => {
+                for item in list.iter().filter(|x| names(x, bodies)) {
+                    let name = item.get("name").and_then(Value::as_str).unwrap_or("?");
+                    out.push(format!("{} `{name}`", kind.trim_end_matches('s').replace('_', " ")));
+                }
+            }
+            Some(Value::Object(map)) => {
+                for (name, _) in map.iter().filter(|(_, x)| names(x, bodies)) {
+                    out.push(format!("{} `{name}`", kind.trim_end_matches('s').replace('_', " ")));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A section as stored, without the set it is on: two sections alike but for their sets are one.
+fn section_data(sec: &fieldcraft_model::Section) -> Value {
+    let mut v = serde_json::to_value(sec).unwrap_or(Value::Null);
+    if let Some(o) = v.as_object_mut() {
+        o.remove("set");
+    }
+    v
+}
+
 fn join(s: &mut Session, p: &Value) -> Result<Value> {
-    let mut bodies: Vec<String> = super::req(p, "bodies")?;
+    let listed: Vec<String> = super::req(p, "bodies")?;
+    if listed.len() > MAX_JOINED {
+        return Err(EngineError::invalid("bodies", format!("at most {MAX_JOINED} bodies")));
+    }
+    // Each body once, in the order given.
+    let mut bodies: Vec<String> = Vec::new();
+    for b in listed {
+        if !bodies.contains(&b) {
+            bodies.push(b);
+        }
+    }
     let preview: bool = super::opt(p, "preview")?.unwrap_or(false);
     let design = s.design.clone().ok_or_else(|| EngineError::Params("open a design first".into()))?;
     let volume = |b: &str| -> Result<f64> {
@@ -140,7 +251,6 @@ fn join(s: &mut Session, p: &Value) -> Result<Value> {
         }
     };
     bodies.retain(|b| b != &into);
-    bodies.dedup();
     if bodies.is_empty() {
         return Err(EngineError::invalid("bodies", "at least one body besides `into`"));
     }
@@ -148,19 +258,34 @@ fn join(s: &mut Session, p: &Value) -> Result<Value> {
     for b in &bodies {
         before += volume(b)?;
     }
-    // Parts of different materials are separate pieces, never merged silently.
-    let named: Vec<(String, Vec<(String, String)>)> = std::iter::once(&into).chain(&bodies).map(|b| (b.clone(), sections_of(s, b))).collect();
-    let kinds: std::collections::BTreeSet<&(String, String)> = named.iter().flat_map(|(_, k)| k).collect();
-    if kinds.len() > 1 {
-        let list: Vec<String> = named
-            .iter()
-            .filter(|(_, k)| !k.is_empty())
-            .map(|(b, k)| format!("`{b}` is {}", k.iter().map(|(m, kind)| format!("{m} ({kind})")).collect::<Vec<_>>().join(" and ")))
-            .collect();
+    if let Some(name) = super::opt::<String>(p, "name")?
+        && s.model.joins().iter().any(|j| j.name == name)
+    {
+        return Err(EngineError::invalid("name", format!("join `{name}` exists: choose another name")));
+    }
+    let parts: Vec<&String> = std::iter::once(&into).chain(&bodies).collect();
+    // Parts of different materials, or sections that differ in anything but their sets, are
+    // separate pieces: never merged silently.
+    let sections: Vec<(&String, &fieldcraft_model::Section)> = s
+        .model
+        .sections()
+        .iter()
+        .filter(|(_, sec)| s.model.set(&sec.set).is_some_and(|set| set.geometry.iter().any(|g| parts.contains(&&g.body))))
+        .collect();
+    let distinct: std::collections::BTreeSet<String> = sections.iter().map(|(_, sec)| section_data(sec).to_string()).collect();
+    if distinct.len() > 1 {
+        let list: Vec<String> = sections.iter().map(|(n, sec)| format!("section `{n}` ({}, {})", sec.material, sec.kind.name())).collect();
         return Err(EngineError::Params(format!(
-            "{}: parts of different materials or section kinds are not one piece; tie them where they touch (Tie), or give them one section before joining",
+            "{} differ: parts of different materials or sections are not one piece; tie them where they touch (Tie), or give them one section before joining",
             list.join(", ")
         )));
+    }
+    let mut warnings = vec![
+        "a joined model is as stiff and strong through the joint as the parent metal: it does not assess the weld itself (its throat, toe or root); check the weld by hand or with a weld check".to_string(),
+    ];
+    let unsectioned: Vec<String> = parts.iter().filter(|b| sections_of(s, b).is_empty()).map(|b| format!("`{b}`")).collect();
+    if !sections.is_empty() && !unsectioned.is_empty() {
+        warnings.push(format!("{} had no section and now take(s) the joined body's", unsectioned.join(", ")));
     }
     let name: String = super::opt(p, "name")?
         .unwrap_or_else(|| (1..).map(|k| format!("Join{k}")).find(|n| s.model.joins().iter().all(|j| &j.name != n)).unwrap_or_else(|| "Join".into()));
@@ -176,49 +301,81 @@ fn join(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let shape = joined.source_body(&into).ok_or_else(|| EngineError::Params(format!("`{into}` is gone after the join")))?;
     let after = shape.measure()?.volume;
-    let mesh = shape.tessellate(FOUND * shape.size()?)?;
+    let (mesh, new_faces) = Faces::of(shape).ok_or_else(|| EngineError::Params(format!("the joined `{into}` cannot be tessellated")))?;
+    let area_of =
+        |face: &str| shape.faces().iter().position(|f| f.name == face).and_then(|i| new_faces.areas.get(&(i as u32))).copied().unwrap_or(0.0);
+    // Each old part tessellated once.
+    let mut old_faces: BTreeMap<&String, Option<Faces>> = BTreeMap::new();
+    for b in &parts {
+        old_faces.insert(b, design.source_body(b).and_then(|x| Faces::of(x).map(|(_, f)| f)));
+    }
     // What named the parts, followed onto the joined body.
     let (mut carried, mut lost): (Vec<Value>, Vec<Value>) = (Vec::new(), Vec::new());
-    let parts: Vec<&String> = std::iter::once(&into).chain(&bodies).collect();
     let mut changed: BTreeMap<String, fieldcraft_model::Set> = BTreeMap::new();
     for (set_name, set) in trial.sets() {
         if !set.geometry.iter().any(|g| parts.contains(&&g.body)) {
             continue;
         }
+        let users = trial.set_users(set_name);
         let mut new = set.clone();
         new.geometry.clear();
+        let whole: Vec<&String> = set.geometry.iter().filter(|g| g.entity == Entity::Body).map(|g| &g.body).filter(|b| parts.contains(b)).collect();
+        if !whole.is_empty() && whole.len() < parts.len() && !users.iter().all(|u| u.starts_with("section `")) {
+            warnings.push(format!(
+                "set `{set_name}` named {} and now names the whole joined `{into}`, with what uses it ({}): look at it before solving",
+                whole.iter().map(|b| format!("`{b}`")).collect::<Vec<_>>().join(", "),
+                users.join(", ")
+            ));
+        }
         for g in &set.geometry {
             if !parts.contains(&&g.body) {
                 new.geometry.push(g.clone());
                 continue;
             }
-            let moved = match &g.entity {
-                Entity::Body => Some(GeometryRef { body: into.clone(), entity: Entity::Body }),
-                Entity::Face(f) => design
-                    .source_body(&g.body)
-                    .and_then(|old| face_point(old, f))
-                    .and_then(|x| face_at(shape, &mesh, x))
-                    .map(|face| GeometryRef { body: into.clone(), entity: Entity::Face(face) }),
-                Entity::Edge(_) | Entity::Vertex(_) if g.body == into && shape_has(shape, &g.entity) => Some(g.clone()),
-                Entity::Edge(_) | Entity::Vertex(_) => None,
+            let landed = match &g.entity {
+                Entity::Body => Landing::On(Vec::new()),
+                Entity::Face(f) => match (design.source_body(&g.body), old_faces.get(&g.body).and_then(Option::as_ref)) {
+                    (Some(old), Some(faces)) => land(old, faces, f, shape, &mesh),
+                    _ => Landing::Buried,
+                },
+                // An edge or a vertex may carry another's name after the rebuild: not followed.
+                Entity::Edge(_) | Entity::Vertex(_) => Landing::Buried,
             };
-            match moved {
-                Some(m) => {
-                    if m != *g {
-                        carried.push(json!({"set": set_name, "from": g.to_string(), "to": m.to_string()}));
-                    }
-                    if !new.geometry.contains(&m) {
-                        new.geometry.push(m);
-                    }
+            let to: Vec<GeometryRef> = match (&g.entity, &landed) {
+                (Entity::Body, _) => vec![GeometryRef { body: into.clone(), entity: Entity::Body }],
+                (_, Landing::On(f) | Landing::Partly(f)) => {
+                    f.iter().map(|face| GeometryRef { body: into.clone(), entity: Entity::Face(face.clone()) }).collect()
                 }
-                None => lost.push(json!({"set": set_name, "member": g.to_string(), "users": trial.set_users(set_name)})),
+                _ => Vec::new(),
+            };
+            if to.is_empty() {
+                lost.push(json!({"set": set_name, "member": g.to_string(), "users": users}));
+                continue;
+            }
+            if let (Entity::Face(f), Some(Some(faces)), Some(old)) = (&g.entity, old_faces.get(&g.body), design.source_body(&g.body)) {
+                let old_area = old.faces().iter().position(|x| &x.name == f).and_then(|i| faces.areas.get(&(i as u32))).copied().unwrap_or(0.0);
+                let new_area: f64 = to.iter().filter_map(|r| if let Entity::Face(x) = &r.entity { Some(area_of(x)) } else { None }).sum();
+                if matches!(landed, Landing::Partly(_)) {
+                    warnings.push(format!("set `{set_name}`: {g} is partly buried in the joint; the rest of it is kept"));
+                } else if new_area > GROWN * old_area {
+                    warnings.push(format!(
+                        "set `{set_name}`: {g} merged with a face of another part and now names {:.0} % more area: look at it before solving",
+                        100.0 * (new_area / old_area.max(f64::MIN_POSITIVE) - 1.0)
+                    ));
+                }
+            }
+            let shown: Vec<String> = to.iter().map(ToString::to_string).collect();
+            if to.len() != 1 || to.first() != Some(g) {
+                carried.push(json!({"set": set_name, "from": g.to_string(), "to": shown}));
+            }
+            for m in to {
+                if !new.geometry.contains(&m) {
+                    new.geometry.push(m);
+                }
             }
         }
         changed.insert(set_name.clone(), new);
     }
-    let mut warnings = vec![
-        "a joined model is as stiff and strong through the joint as the parent metal: it does not assess the weld itself (its throat, toe or root); check the weld by hand or with a weld check".to_string(),
-    ];
     for l in &lost {
         let users: Vec<&str> = l["users"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         warnings.push(format!(
@@ -227,6 +384,11 @@ fn join(s: &mut Session, p: &Value) -> Result<Value> {
             l["member"].as_str().unwrap_or_default(),
             if users.is_empty() { String::new() } else { format!(" ({} use it: look at it before solving)", users.join(", ")) }
         ));
+    }
+    // Definitions other than sets are not followed: named, to set again.
+    let others = others_naming(&s.model, &parts);
+    if !others.is_empty() {
+        warnings.push(format!("{} name(s) the joined parts and is not carried over: define it again on the joined `{into}`", others.join(", ")));
     }
     let mut reply = json!({});
     if !preview {
@@ -252,6 +414,7 @@ fn join(s: &mut Session, p: &Value) -> Result<Value> {
         "volume": {"before": before, "after": after},
         "carried": carried,
         "lost": lost,
+        "not_carried": others,
         "applied": !preview,
         "warnings": warnings,
     });
@@ -261,15 +424,6 @@ fn join(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     Ok(out)
-}
-
-/// Whether `shape` still has the edge or vertex `entity` names.
-fn shape_has(shape: &fieldcraft_geometry::Shape, entity: &Entity) -> bool {
-    match entity {
-        Entity::Edge(e) => shape.edges().is_ok_and(|edges| edges.iter().any(|x| &x.name == e)),
-        Entity::Vertex(v) => shape.vertices().is_ok_and(|vs| vs.iter().any(|x| &x.name == v)),
-        _ => false,
-    }
 }
 
 #[cfg(test)]
@@ -289,13 +443,13 @@ mod tests {
         (dir, s)
     }
 
-    /// A base plate with an upright welded into it 2 mm deep, and, for the refusals, a rib 0.2 mm
-    /// off the upright.
+    /// A base plate with an upright welded into it 2 mm deep, and a rib against the upright on the
+    /// base, or, for the refusals, 0.2 mm off both.
     fn welded(rib_gap: f64) -> serde_json::Value {
         json!([
             {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 100, "width": 60, "height": 10, "body_name": "Base"}},
             {"command": "solid.box", "params": {"corner": [40, 0, 8], "length": 10, "width": 60, "height": 82, "body_name": "Upright"}},
-            {"command": "solid.box", "params": {"corner": [50.0 + rib_gap, 25, 10], "length": 30, "width": 10, "height": 30, "body_name": "Rib"}},
+            {"command": "solid.box", "params": {"corner": [50.0 + rib_gap, 25, 10.0 + rib_gap], "length": 30, "width": 10, "height": 30, "body_name": "Rib"}},
         ])
     }
 
@@ -345,8 +499,56 @@ mod tests {
         assert_eq!(again.model.joins(), s.model.joins());
         s.execute("edit.undo", &json!({})).unwrap();
         assert_eq!(s.design.as_ref().unwrap().bodies.len(), 3);
-        // Meshed, the joined body is one piece: nothing to tie, and the solve stands.
-        let _ = again;
+        // Meshed, the joined body is one piece: nothing holds it loose.
+        again.execute("mesh.tet.generate", &json!({"size": 8})).unwrap();
+        let c = again.execute("model.check", &json!({})).unwrap();
+        assert!(!c.to_string().contains("nothing holds"), "{c}");
+    }
+
+    /// The review's cases: three parts with one loose, a face the joint splits, sections that
+    /// differ in more than their sets, a seed on a part, a duplicate, a taken name, removing, and
+    /// a fit on a joined body.
+    #[test]
+    fn joins_refuse_or_name_what_they_cannot_carry() {
+        let (_d, mut s) = opened(welded(0.2));
+        let e = s.execute("geometry.bodies.join", &json!({"bodies": ["Base", "Upright", "Rib"]})).unwrap_err().to_string();
+        assert!(e.contains("loose pieces"), "three parts, one loose: {e}");
+        // Base's top face (z = 10) is split in two by the upright: the set names both halves.
+        let top = face(&s, "Base", |n, p| n[2] > 0.9 && (p[2] - 10.0).abs() < 1e-6);
+        s.execute("model.set.create", &json!({"name": "deck", "geometry": [{"body": "Base", "face": top}]})).unwrap();
+        let edge = s.design.as_ref().unwrap().source_body("Upright").unwrap().edges().unwrap()[0].name.clone();
+        s.execute("mesh.seed.edge", &json!({"edges": [{"body": "Upright", "edge": edge}], "count": 12})).unwrap();
+        let r = s.execute("geometry.bodies.join", &json!({"bodies": ["Upright", "Base", "Upright"], "into": "Base", "preview": true})).unwrap();
+        assert_eq!(r["bodies"], json!(["Upright"]), "each once: {r}");
+        let deck = r["carried"].as_array().unwrap().iter().find(|c| c["set"] == "deck").unwrap();
+        assert_eq!(deck["to"].as_array().unwrap().len(), 2, "split in two: {r}");
+        assert!(r["not_carried"].to_string().contains("seed"), "{r}");
+        s.execute("geometry.bodies.join", &json!({"bodies": ["Upright", "Base"], "into": "Base", "name": "Weld"})).unwrap();
+        let e = s.execute("geometry.bodies.join", &json!({"bodies": ["Base", "Rib"], "name": "Weld"})).unwrap_err().to_string();
+        assert!(e.contains("exists"), "{e}");
+        // A fit on a joined body would replay before the join: refused.
+        let e = s.execute("geometry.bodies.fit", &json!({"body": "Rib", "to": "Base"})).unwrap_err().to_string();
+        assert!(e.contains("is joined"), "{e}");
+        // A joined part alone cannot be removed; the joined body takes its parts with it.
+        let e = s.execute("geometry.body.remove", &json!({"bodies": ["Upright"]})).unwrap_err().to_string();
+        assert!(e.contains("part of `Base`"), "{e}");
+        let r = s.execute("geometry.body.remove", &json!({"bodies": ["Base"]})).unwrap();
+        assert!(r["warnings"].to_string().contains("Upright"), "{r}");
+        let names: Vec<String> = s.design.as_ref().unwrap().bodies.iter().map(|b| b.name.clone()).collect();
+        assert_eq!(names, ["Rib"], "{r}");
+        // Sections alike in material and kind but not in their formulation: refused.
+        let (_d2, mut t) = opened(welded(0.0));
+        t.execute("model.material.create", &json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})).unwrap();
+        t.execute("model.set.create", &json!({"name": "b", "geometry": [{"body": "Base"}]})).unwrap();
+        t.execute("model.set.create", &json!({"name": "u", "geometry": [{"body": "Upright"}]})).unwrap();
+        t.execute("model.section.create", &json!({"name": "B", "set": "b", "material": "Steel", "kind": {"type": "solid"}})).unwrap();
+        t.execute(
+            "model.section.create",
+            &json!({"name": "U", "set": "u", "material": "Steel", "kind": {"type": "solid"}, "formulation": {"incompatible_modes": true}}),
+        )
+        .unwrap();
+        let e = t.execute("geometry.bodies.join", &json!({"bodies": ["Base", "Upright"]})).unwrap_err().to_string();
+        assert!(e.contains("differ"), "{e}");
     }
 
     #[test]

@@ -45,15 +45,34 @@ pub const RESTORE: CommandSpec = CommandSpec {
 };
 
 fn remove(s: &mut Session, p: &Value) -> Result<Value> {
-    let bodies: Vec<String> = super::req(p, "bodies")?;
+    let mut bodies: Vec<String> = super::req(p, "bodies")?;
     if bodies.is_empty() {
         return Err(EngineError::invalid("bodies", "one body at least"));
     }
+    // A joined body goes with the parts it took in: without it they would come back loose, their
+    // sets already moved onto it (fork prototype, round 45).
+    let mut with_join = Vec::new();
+    for j in s.model.joins() {
+        if bodies.contains(&j.into) {
+            for b in &j.bodies {
+                if !bodies.contains(b) {
+                    bodies.push(b.clone());
+                    with_join.push(format!("`{b}` (joined into `{}` by join `{}`)", j.into, j.name));
+                }
+            }
+        }
+    }
     let design = s.design.clone().ok_or_else(|| EngineError::Params("open a design first".into()))?;
     for b in &bodies {
-        if design.source_body(b).is_none() {
+        // A joined part is in the design only as part of the joined body.
+        if design.source_body(b).is_none() && !s.model.joins().iter().any(|j| j.bodies.contains(b)) {
             return Err(EngineError::Params(format!("the open design has no body `{b}`")));
         }
+    }
+    if let Some((b, j)) =
+        bodies.iter().find_map(|b| s.model.joins().iter().find(|j| j.bodies.contains(b) && !bodies.contains(&j.into)).map(|j| (b, j)))
+    {
+        return Err(EngineError::Params(format!("`{b}` is part of `{}` (join `{}`): remove `{}`, or delete the join first", j.into, j.name, j.into)));
     }
     // What named them: their meshes and sets go as Leave Out takes them (a body never meshed has
     // nothing to clear, but its sets still name it by geometry: the same set rules, here).
@@ -95,6 +114,9 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
         )));
     }
     used_by["fits"] = json!(fits);
+    if !with_join.is_empty() {
+        warnings.push(json!(format!("also taken out with the joined body: {}", with_join.join(", "))));
+    }
     for b in &bodies {
         s.model.remove_body(b)?;
     }
@@ -333,6 +355,15 @@ fn fit(s: &mut Session, p: &Value) -> Result<Value> {
     let preview: bool = super::opt(p, "preview")?.unwrap_or(false);
     if body == to {
         return Err(EngineError::invalid("to", "another body than `body`"));
+    }
+    // Fits apply before joins: a fit on a joined body, made after the join, would be replayed on
+    // the parts before they are one (fork prototype, round 45).
+    if let Some(j) = s.model.joins().iter().find(|j| [&body, &to].iter().any(|b| **b == j.into || j.bodies.contains(b))) {
+        return Err(EngineError::Params(format!(
+            "`{}` is joined (join `{}`): fit the parts before joining them; delete the join, fit, and join again",
+            if body == j.into || j.bodies.contains(&body) { &body } else { &to },
+            j.name
+        )));
     }
     let design = s.design.clone().ok_or_else(|| EngineError::Params("open a design first".into()))?;
     let named = |n: &str| design.source_body(n).ok_or_else(|| EngineError::Params(format!("the open design has no body `{n}`")));
