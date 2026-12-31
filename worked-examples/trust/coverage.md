@@ -25,7 +25,7 @@ Each analysis against each kind of element: is there a check against an **exact 
 
 ¹ The checks show convergence, but on ordinary meshes these elements are far too stiff: a long bar keeps 35 % of its real deflection with tet4 and 70 % with wedge6, and a column buckles at 1.6 and 1.12 times the real load. Use them only where nothing bends.
 ² IM: *Incompatible modes* switched on. Without it hex8 bends too little (70 % of the deflection), and **a thin plate buckles at 2.8 times its real load** with 16 × 16 × 2 elements. PR 2202 warns.
-³ Other contributors' pull requests bring it, each with its own checks: heated shells and beams PR 1674, shells that move far PR 1682, beams that move far PR 1683.
+³ Other contributors' pull requests bring it, each with its own checks: heated shells and beams PR 1674 (we ran it: a tube with a warm side and a portal with a warm girder are right), shells that move far PR 1682, beams that move far PR 1683.
 
 Shells with quadratic edges do not exist yet (PRs 1742 and 1743, with the Scordelis–Lo roof as a check). Plane and axisymmetric sections are proven widely: quad8 in Lamé's cylinder, Kirsch's plate, LE1, LE7, LE11, the rotating disc and the thick cylinder that yields.
 
@@ -130,4 +130,4 @@ A slender cantilever, 50 × 1 × 1, against the exact beam (`vibration_coverage.
 1. **Fatigue at a notch with solids.** The life formula is proven; the stress that goes into it is that of the static step, so take its mesh advice.
 2. **Shells that yield, move far or touch** cannot be solved in a static step at all.
 3. **Beams in buckling** are refused. Draw the frame in shells.
-4. **Frequencies under load** cannot be solved. For a part that spins fast or is pulled hard, the real frequency is higher than the one shown; for one that is pressed, it is lower.
+4. **Frequencies under load** cannot be solved yet. PR 1801 brings them. We ran it: a plate that is pulled or pressed is right within 0.6 %. A part that spins is not: in the plane of rotation the frequency comes out too high, 7.4 instead of 4.3 for a fast blade. Its author knows. For a part that spins fast or is pulled hard, the real frequency is higher than the one shown; for one that is pressed, it is lower.
