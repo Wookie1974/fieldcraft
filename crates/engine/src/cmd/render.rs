@@ -95,7 +95,7 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
 pub(super) const BAR: Colors = Colors { background: Rgb(0x1e, 0x22, 0x28), text: Rgb(0xf2, 0xf4, 0xf7), dim: Rgb(0xb8, 0xbf, 0xc9) };
 
 /// A number of a legend or label: four significant figures, no trailing zeros.
-fn number(v: f64) -> String {
+pub(super) fn number(v: f64) -> String {
     if !v.is_finite() {
         return "–".into();
     }

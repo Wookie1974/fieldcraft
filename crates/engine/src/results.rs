@@ -946,9 +946,15 @@ pub fn deformation_unit(r: &StepResult, display: &DisplaySystem) -> f64 {
 /// one, [`auto_scale`], for a model `size` across in metres): the displacement drawn is the SI
 /// one times this and [`deformation_unit`].
 pub fn shown_scale(view: &ResultsView, r: &StepResult, pick: Pick, size: f64, display: &DisplaySystem) -> f64 {
+    shown_scale_in(None, view, r, pick, size, display)
+}
+
+/// [`shown_scale`] with the model's elements, so the automatic scale keeps shapes readable
+/// ([`auto_scale_in`]).
+pub fn shown_scale_in(model: Option<&Model>, view: &ResultsView, r: &StepResult, pick: Pick, size: f64, display: &DisplaySystem) -> f64 {
     view.scale.unwrap_or_else(|| {
         let unit = deformation_unit(r, display);
-        if unit > 0.0 { auto_scale(r, pick, size) / unit } else { 0.0 }
+        if unit > 0.0 { auto_scale_in(model, r, pick, size) / unit } else { 0.0 }
     })
 }
 
@@ -1117,9 +1123,81 @@ pub fn true_scale(r: &StepResult) -> bool {
 /// diagonal): 1 for a [`true_scale`] result, else the factor that draws the largest
 /// displacement [`AUTO_FRACTION`] of the size; 0 when nothing moves.
 pub fn auto_scale(r: &StepResult, pick: Pick, size: f64) -> f64 {
+    auto_scale_in(None, r, pick, size)
+}
+
+/// The turn the automatic deformation scale draws the element edges through, all but the
+/// steepest [`TURN_SHARE`] (fork prototype, round 43): 0.2 rad, about 11°. Drawn steeper, a slender member magnified to a tenth
+/// of the whole model's size bends into loops and the picture looks melted; at this the shape
+/// stays one an engineer reads as the part, still clearly moved.
+pub const AUTO_TURN: f64 = 0.2;
+
+/// The share of element edges the turn is kept for: a singular spot (a support's edge, a tie's
+/// end) turns a few edges far more than the rest, and shrinking the whole picture for them would
+/// hide the shape again. A display choice, like the legend's "most".
+const TURN_SHARE: f64 = 0.99;
+
+/// The steep displacement gradient along the element edges of `model` in result `r`: the one
+/// [`TURN_SHARE`] of the |u_i − u_j| / |x_i − x_j| over node pairs of each element's corners stay
+/// at or below.
+fn steepest(model: &Model, r: &StepResult, u: &[[f64; 3]]) -> f64 {
+    let nodes = r.nodes();
+    let at = |label: u32| nodes.binary_search(&label).ok().and_then(|i| u.get(i)).copied();
+    let mut all: Vec<f64> = Vec::new();
+    for e in model.elements().values() {
+        let corners = e.nodes.get(..e.kind.corner_count().min(e.nodes.len())).unwrap_or(&e.nodes);
+        for (i, a) in corners.iter().enumerate() {
+            let (Some(pa), Some(ua)) = (model.node(*a), at(*a)) else { continue };
+            for b in corners.iter().skip(i + 1) {
+                let (Some(pb), Some(ub)) = (model.node(*b), at(*b)) else { continue };
+                let dx = magnitude([pa.xyz[0] - pb.xyz[0], pa.xyz[1] - pb.xyz[1], pa.xyz[2] - pb.xyz[2]]);
+                let du = magnitude([ua[0] - ub[0], ua[1] - ub[1], ua[2] - ub[2]]);
+                if dx > 0.0 && (du / dx).is_finite() {
+                    all.push(du / dx);
+                }
+            }
+        }
+    }
+    if all.is_empty() {
+        return 0.0;
+    }
+    all.sort_by(f64::total_cmp);
+    let k = ((all.len() as f64 * TURN_SHARE).ceil() as usize).clamp(1, all.len()) - 1;
+    all.get(k).copied().unwrap_or(0.0)
+}
+
+/// `x` rounded down to 1, 2 or 5 times a power of ten, so the factor a picture states reads well.
+fn nice_down(x: f64) -> f64 {
+    if !(x.is_finite() && x > 0.0) {
+        return x;
+    }
+    let decade = 10f64.powi(libm::log10(x).floor() as i32);
+    let m = x / decade;
+    let step = if m >= 5.0 {
+        5.0
+    } else if m >= 2.0 {
+        2.0
+    } else {
+        1.0
+    };
+    step * decade
+}
+
+/// [`auto_scale`], with the elements of `model` when given: the scale is also kept to the one
+/// that turns the steepest element edge through [`AUTO_TURN`].
+pub fn auto_scale_in(model: Option<&Model>, r: &StepResult, pick: Pick, size: f64) -> f64 {
     if true_scale(r) {
         return 1.0;
     }
+    let whole = auto_scale_plain(r, pick, size);
+    let turn = match (model, displacements(r, pick)) {
+        (Some(m), Ok(u)) if !matches!(r.kind(), Kind::Harmonic(_)) => steepest(m, r, u),
+        _ => 0.0,
+    };
+    if turn > 0.0 && whole > 0.0 { nice_down(whole.min(AUTO_TURN / turn)) } else { whole }
+}
+
+fn auto_scale_plain(r: &StepResult, pick: Pick, size: f64) -> f64 {
     let largest = match r.kind() {
         Kind::Harmonic(h) => {
             harmonic::HarmonicField::Amplitude.values(h, pick).map_or(0.0, |v| v.into_iter().filter(|m| m.is_finite()).fold(0.0, f64::max))
@@ -1965,6 +2043,29 @@ pub fn view_json(v: &ResultsView, r: Option<&StepResult>, display: &DisplaySyste
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn automatic_scales_read_as_1_2_or_5() {
+        assert_eq!(nice_down(1553.0), 1000.0);
+        assert_eq!(nice_down(9.9), 5.0);
+        assert_eq!(nice_down(250.0), 200.0);
+        assert!((nice_down(0.03) - 0.02).abs() < 1e-15);
+        assert_eq!(nice_down(0.0), 0.0);
+    }
+
+    #[test]
+    fn the_automatic_shape_scale_keeps_edges_readable() {
+        let mut s = crate::Session::default();
+        s.execute("file.sample", &serde_json::json!({"name": "ibeam"})).unwrap();
+        s.execute("solve.run", &serde_json::json!({})).unwrap();
+        let Some(r) = s.results.values().next().map(|(_, r)| r.clone()) else { return };
+        let size = 1.0;
+        let plain = auto_scale(&r, Pick::default(), size);
+        let kept = auto_scale_in(Some(&s.model), &r, Pick::default(), size);
+        assert!(kept > 0.0 && kept <= plain, "{kept} {plain}");
+        let u = displacements(&r, Pick::default()).unwrap();
+        assert!(kept * steepest(&s.model, &r, u) <= AUTO_TURN * (1.0 + 1e-12), "{kept}");
+    }
     /// The legend and caption of a headless picture are drawn with a bitmap font that has only
     /// ASCII glyphs and draws anything else as `?`, so every field label is plain ASCII.
     #[test]

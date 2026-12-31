@@ -45,7 +45,7 @@ fn save(s: &mut Session, p: &Value) -> Result<Value> {
     // The key under the picture, as the window shows it beside the model: the contour's colours
     // and range, or the sections' colours when the faces are coloured by section.
     let keyed: bool = opt(p, "legend")?.unwrap_or(true);
-    let bar = if keyed { key(s, framed.shown.contour.is_some()) } else { fieldcraft_render::caption::Bar::default() };
+    let bar = if keyed { key(s, &framed.shown) } else { fieldcraft_render::caption::Bar::default() };
     let (rgba, h) =
         if bar.is_empty() { (rgba, h as usize) } else { fieldcraft_render::caption::under(rgba, w as usize, h as usize, &bar, &super::render::BAR) };
     let h = u32::try_from(h).unwrap_or(u32::MAX);
@@ -64,14 +64,32 @@ fn save(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(out)
 }
 
+/// A shape drawn at 1 within rounding is at true scale.
+const TRUE_SCALE: f64 = 1e-9; // unit-factors: a relative tolerance, not a conversion
+
 /// The key a saved picture carries: the contour's legend while one is drawn, else the sections'
 /// colours while the faces are coloured by section.
-fn key(s: &Session, contour: bool) -> fieldcraft_render::caption::Bar {
+fn key(s: &Session, shown: &crate::view::Shown) -> fieldcraft_render::caption::Bar {
     use fieldcraft_render::caption::Bar;
-    if contour {
+    if shown.contour.is_some() {
         let report = s.results_report();
-        let caption = report.get("step").and_then(Value::as_str).map(|st| format!("Step {st}"));
-        return Bar { caption, legend: super::render::contour_legend(s, &report), ..Bar::default() };
+        // What a reader of the picture needs to read it (fork prototype, round 43): the step, how
+        // far the shape is magnified, and the largest value with where it is, which a clamped
+        // legend no longer shows.
+        let step = shown.step.clone().or_else(|| report.pointer("/view/step").and_then(Value::as_str).map(str::to_string));
+        let mut caption: Vec<String> = step.map(|st| vec![format!("Step {st}")]).unwrap_or_default();
+        if shown.scale > 0.0 {
+            caption.push(if (shown.scale - 1.0).abs() < TRUE_SCALE {
+                "shape at true scale".into()
+            } else {
+                format!("shape magnified {}x", super::render::number(shown.scale))
+            });
+        }
+        let detail = shown.contour_shown.as_ref().zip(shown.contour.as_ref()).map(|(([_, hi], unit), (_, _, (node, _)))| {
+            format!("max {}{} at node {node}", super::render::number(*hi), unit.as_ref().map(|u| format!(" {u}")).unwrap_or_default())
+        });
+        let caption = (!caption.is_empty()).then(|| caption.join(" · "));
+        return Bar { caption, legend: super::render::contour_legend(s, &report), detail, ..Bar::default() };
     }
     if s.color_by == crate::section_colors::ColorBy::Section {
         let display = fieldcraft_render::DisplayMesh::from_model(&s.model);

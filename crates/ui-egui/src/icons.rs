@@ -159,6 +159,8 @@ pub const ALIASES: &[(&str, &str, &str)] = &[
     ("geometry.bodies.fit", "align", ACCENT),
     // Faces alike picked together: SolidCraft's coplanar constraint mark.
     ("geometry.faces.similar", "constraint_mate", ACCENT),
+    // Refined and compared with the last run: SolidCraft's render comparison.
+    ("mesh.refine.here", "render_compare", ACCENT),
     // Small details taken off the B-rep: SolidCraft's Delete Face.
     ("geometry.defeature.details", "delete_face", ACCENT),
     // A short edge collapsed into a point: SolidCraft's midpoint of a line.

@@ -36,6 +36,7 @@ mod instances;
 mod line_mesh;
 mod linearize;
 pub(crate) mod mesh;
+mod refine_here;
 #[cfg(test)]
 mod sections_census;
 #[cfg(test)]
@@ -175,6 +176,7 @@ pub static ALL: &[CommandSpec] = &[
     midsurface::MIDSURFACE_PROPOSE,
     fit::FIT,
     similar::SIMILAR,
+    refine_here::REFINE_HERE,
     fit::REMOVE,
     fit::RESTORE,
     shell_sections::SECTIONS,

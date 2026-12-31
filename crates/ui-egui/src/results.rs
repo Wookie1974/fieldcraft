@@ -318,8 +318,15 @@ fn trace(
 
 /// The deformation scale factor: the view's, or automatic ([`auto_scale`]), whether or not the
 /// view is deformed.
-pub fn scale(view: &ResultsView, result: &StepResult, pick: Pick, base: &DisplayMesh, units: &fieldcraft_model::DisplaySystem) -> f64 {
-    fieldcraft_engine::results::shown_scale(view, result, pick, crate::scene::Show::DEFAULT.extent(base).diagonal(), units)
+pub fn scale(
+    model: &fieldcraft_model::Model,
+    view: &ResultsView,
+    result: &StepResult,
+    pick: Pick,
+    base: &DisplayMesh,
+    units: &fieldcraft_model::DisplaySystem,
+) -> f64 {
+    fieldcraft_engine::results::shown_scale_in(Some(model), view, result, pick, crate::scene::Show::DEFAULT.extent(base).diagonal(), units)
 }
 
 type RangeKey = (Arc<StepResult>, Field, String);
@@ -451,7 +458,7 @@ pub fn prepare(session: &Session, base: &DisplayMesh, pick: Pick, bodies: &[&str
         Some(Err(error)) => (None, Some(error)),
         None => (None, None),
     };
-    Some(Prepared { scale: scale(view, result, pick, base, units), contour, flow, unavailable, waiting, flow_error })
+    Some(Prepared { scale: scale(&session.model, view, result, pick, base, units), contour, flow, unavailable, waiting, flow_error })
 }
 
 /// Whether an animation's swing multiplies `field`'s values, as it does the load: not a
@@ -829,17 +836,18 @@ pub(crate) mod tests {
         let u = r.displacement[r.nodes.binary_search(&tip).unwrap()];
         let at = p.node_position(tip).unwrap();
         assert!((at.z - 2.0 * u[2]).abs() < 1e-15 && u[2] < -0.2e-3, "{at:?} {u:?}");
-        // Automatic: the largest displacement is a tenth of the model's size.
+        // Automatic: the largest displacement at most a tenth of the model's size (fork: less
+        // where that would turn the element edges too far, rounded to 1, 2 or 5).
         s.execute("results.deformed", &json!({"scale": "auto"})).unwrap();
         let p = plot_at(&s, &base, None).unwrap();
         let largest = r.displacement.iter().map(|v| magnitude(*v)).fold(0.0, f64::max);
         let auto = AUTO_FRACTION * base.bounds.diagonal() / largest;
-        assert!((p.scale / auto - 1.0).abs() < 1e-12, "{}", p.scale);
+        assert!(p.scale > 0.0 && p.scale <= auto * (1.0 + 1e-12), "{}", p.scale);
         // Undeformed, the plot still knows the scale ticking Deformed would draw (#325).
         s.execute("results.deformed", &json!({"show": false})).unwrap();
         let p = plot_at(&s, &base, None).unwrap();
         assert_eq!(p.display.tris, base.tris);
-        assert!((p.scale / auto - 1.0).abs() < 1e-12, "{}", p.scale);
+        assert!(p.scale > 0.0 && p.scale <= auto * (1.0 + 1e-12), "{}", p.scale);
     }
 
     #[test]

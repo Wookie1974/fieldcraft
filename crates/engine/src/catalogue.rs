@@ -1105,6 +1105,14 @@ pub static CATALOGUE: &[Capability] = &[
     ready_more("results.reactions", "Reactions", Evaluate, "Values", "Reaction force and moment sums per set", &[]),
     soon("results.free_body", "Free Body", Evaluate, "Values", "M9", "Free-body forces across a cut"),
     ready("results.difference", "Difference", Evaluate, "Values", "A nodal field of one result less that of another, node by node: load cases or frames"),
+    ready(
+        "mesh.refine.here",
+        "Refine Here",
+        Evaluate,
+        "Values",
+        "Refine the mesh at the highest stress or on picked faces, mesh and solve again, and see how much the stress there changed (fork prototype)",
+    )
+    .short("Refine"),
     soon("results.extremes", "Max / Min", Evaluate, "Values", "M9", "The largest and smallest values of a field, located"),
     ready(
         "results.linearize",

@@ -19,7 +19,7 @@ use fieldcraft_render::section::{Plane, clip_scene, mesh_caps, surface_caps};
 use fieldcraft_render::{Aabb3, Camera, DisplayMesh, Lighting, Orientation, Rgb, Scene, SceneLine, ScenePoint, SceneTri, SurfaceTri, Vec3};
 use serde_json::Value;
 
-use crate::results::{Kind, deformation_unit, displacements, shown_scale};
+use crate::results::{Kind, deformation_unit, displacements};
 use crate::{EngineError, Result, Session};
 
 /// The colours of a picture.
@@ -813,7 +813,11 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
     let pick = view.pick();
     let nodes = result.nodes();
     let u = displacements(result, pick).unwrap_or(&[]);
-    let scale = if !view.deformed { 0.0 } else { shown_scale(view, result, pick, Show::DEFAULT.extent(base).diagonal(), s.units()) };
+    let scale = if !view.deformed {
+        0.0
+    } else {
+        crate::results::shown_scale_in(Some(&s.model), view, result, pick, Show::DEFAULT.extent(base).diagonal(), s.units())
+    };
     shown.scale = scale;
     let factor = scale * deformation_unit(result, s.units());
     let mut drawn = base.displaced(|label| {

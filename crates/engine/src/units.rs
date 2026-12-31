@@ -191,6 +191,7 @@ pub fn frame(id: &str) -> Frame {
         "mesh.tag.clear",
         // Runs the meshers itself, each through its own boundary.
         "mesh.hex.auto",
+        "mesh.refine.here",
     ];
     if INPUT.contains(&id) {
         Frame::Input
@@ -547,6 +548,17 @@ pub const REPLIES: &[(&str, &[(&str, Dim)])] = &[
         ],
     ),
     ("deck.openfoam", &[("/location", Dim::Length)]),
+    (
+        "mesh.refine.here",
+        &[
+            ("/size", Dim::Length),
+            ("/local_size", Dim::Length),
+            ("/at", Dim::Length),
+            ("/radius", Dim::Length),
+            ("/before", Dim::Stress),
+            ("/after", Dim::Stress),
+        ],
+    ),
     ("results.streamlines", &[("/traced/lines/*/points", Dim::Length), ("/traced/lines/*/speed", Dim::Velocity)]),
     ("results.view.save", &[("/bound", Dim::Of(Quantity::StrainRate))]),
     (

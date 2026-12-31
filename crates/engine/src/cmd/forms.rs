@@ -3879,6 +3879,17 @@ pub const SIMILAR_FACES: &[Field] = &[
     .help("What makes a face like the picked one."),
     text("set", "Set").help("Make a set of the faces found, by this name."),
 ];
+pub const REFINE_HERE: &[Field] = &[
+    reference("step", "Step", C::SolvedStep).help("The solved step to refine for; the step shown when empty.").hint("the step shown"),
+    face_rows("faces", "Faces")
+        .help("Faces to refine: click them in the view. Empty: round the highest stress, or the point below.")
+        .hint("the highest stress"),
+    xyz("at", "Point", D::Length).help("Refine round this point instead of the highest stress; click the model to place it."),
+    range("divide", "Divide by", D::None, 1.0, 100.0).help("The new size there is the element size there over this.").hint("2"),
+    positive("size", "Element size", D::Length).help("The new size there, instead of dividing.").hint("half the size there"),
+    positive("radius", "Radius", D::Length).help("How far round the point to refine.").hint("three element sizes"),
+    flag("solve", "Solve again").help("Solve the step again on the new mesh and compare the stress there.").hint("yes"),
+];
 pub const REMOVE_BODY: &[Field] = &[references("bodies", "Bodies", C::Body).help("The bodies to take out of the model, or to bring back.").req()];
 pub const FIT_BODIES: &[Field] = &[
     flag("all", "Every pair the check shows")
@@ -4940,6 +4951,8 @@ mod tests {
 
     const STATE: &[&str] = &[
         "open a design first",
+        // Refine Here runs the last mesher again: the bar was built node by node.
+        "no mesher has run",
         "has no fatigue assessment",
         "update checks are off",
         "`boundary_conditions` or `loads`",

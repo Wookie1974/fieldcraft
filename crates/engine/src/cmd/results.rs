@@ -24,7 +24,7 @@ pub const DEFORMED: CommandSpec = CommandSpec {
 pub const CONTOUR: CommandSpec = CommandSpec {
     id: "results.contour",
     label: "Contours",
-    params: r#"{"step": "Load", "field": "von_mises", "bands": 12, "range"?: {"min"?: 0, "max"?: 80} | "auto"} — contours of a nodal field: displacement, displacement_x/y/z, velocity (explicit and fluid steps), pressure (fluid steps), temperature (thermal frames), wall_heat_flux (signed face average on thermal fluid obstacles), von_mises, safety_factor (initial yield strength divided by nodal von Mises stress; static mesh results, dimensionless), max/mid/min_principal, stress_xx/yy/zz/xy/xz/yz (stresses for static steps), equivalent_plastic_strain (plastic materials: nonlinear static steps, averaged at the nodes over the plastic elements, in a frame when the step's output requests plastic_strain; explicit frames), contact_pressure, contact_gap, contact_status (0 open, 1 closed or stick, 2 slip), contact_shear, contact_slip (friction; nonlinear static steps with contact, at the contacts' secondary surfaces), amplitude, amplitude_x/y/z, phase_x/y/z (radians), displacement_imag_x/y/z (harmonic steps, at the frequency shown; their displacement fields are the real part, the response at phase 0), fatigue_log_life, fatigue_damage, fatigue_safety_factor (linear static steps with a fatigue assessment, model.fatigue.set: log₁₀ of the life in cycles or blocks, Miner damage per cycle or block, safety factor against the endurance limit; infinite life drawn in the top band); "none" turns them off; 2 to 24 bands; `range` clamps the legend (a bound left out, null or "auto" follows the field; values above `max` are drawn in the over colour), kept until the field changes"#,
+    params: r#"{"step": "Load", "field": "von_mises", "bands": 12, "range"?: {"min"?: 0, "max"?: 80} | "auto"} — contours of a nodal field: displacement, displacement_x/y/z, velocity (explicit and fluid steps), pressure (fluid steps), temperature (thermal frames), wall_heat_flux (signed face average on thermal fluid obstacles), von_mises, safety_factor (initial yield strength divided by nodal von Mises stress; static mesh results, dimensionless), max/mid/min_principal, stress_xx/yy/zz/xy/xz/yz (stresses for static steps), equivalent_plastic_strain (plastic materials: nonlinear static steps, averaged at the nodes over the plastic elements, in a frame when the step's output requests plastic_strain; explicit frames), contact_pressure, contact_gap, contact_status (0 open, 1 closed or stick, 2 slip), contact_shear, contact_slip (friction; nonlinear static steps with contact, at the contacts' secondary surfaces), amplitude, amplitude_x/y/z, phase_x/y/z (radians), displacement_imag_x/y/z (harmonic steps, at the frequency shown; their displacement fields are the real part, the response at phase 0), fatigue_log_life, fatigue_damage, fatigue_safety_factor (linear static steps with a fatigue assessment, model.fatigue.set: log₁₀ of the life in cycles or blocks, Miner damage per cycle or block, safety factor against the endurance limit; infinite life drawn in the top band); "none" turns them off; 2 to 24 bands; `range` clamps the legend (a bound left out, null or "auto" follows the field; values above `max` are drawn in the over colour), kept until the field changes; `"range": "most"` (fork prototype) sets `max` to the value 99 % of the nodes stay below, and a stress contour whose top is more than twice that warns and replies it as `most`"#,
     form: Some(super::forms::CONTOUR),
     kind: CommandKind::Session,
     requires: &[Requirement::Result],
@@ -317,6 +317,11 @@ fn contour(s: &mut Session, p: &Value) -> Result<Value> {
     // The legend's range is in the field's display unit; it is kept in SI.
     let range = match (p.get("range"), field, s.latest_result(&step)) {
         (None, ..) => None,
+        (Some(Value::String(m)), Some(f), Some((result, _))) if m == "most" => {
+            let pick = s.results_view.as_ref().filter(|v| v.step == step).map(|v| v.pick()).unwrap_or_default();
+            let values = crate::results::field_values(&s.model, result, f, pick)?;
+            Some((None, most(&values).map(|(top, _)| top)))
+        }
         (Some(r), Some(f), Some((result, _))) => {
             let input = s.input_units().clone();
             let stored = |v: f64| f.stored(result, v, &input);
@@ -354,7 +359,51 @@ fn contour(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some((lo, hi)) = range {
         (v.range_min, v.range_max) = (lo, hi);
     }
-    Ok(s.results_report())
+    let follows = v.range_max.is_none();
+    let mut report = s.results_report();
+    // A few nodes setting the whole legend (fork prototype, round 43): say so, with the value
+    // most of the model stays below, so the user can spread the colours over it.
+    if let (true, Some(f), Some((result, _))) = (follows, field.filter(|f| f.is_stress() && !f.is_signed()), s.latest_result(&step)) {
+        let pick = s.results_view.as_ref().map(|v| v.pick()).unwrap_or_default();
+        if let Ok(values) = crate::results::field_values(&s.model, result, f, pick)
+            && let Some((top, largest)) = most(&values)
+            && largest > PEAK_RATIO * top
+        {
+            let display = s.units().clone();
+            let unit = f.unit(result, &display).unwrap_or_default();
+            let shown = |x: f64| f.shown(result, x, &display);
+            report["warnings"] = json!([format!(
+                "a few nodes set the legend: {} of the {} nodes lie below {} {unit}, under half the top value {} {unit}, so most of the model shows in the lowest colours; spread them with Legend max set to \"most\" (range \"most\"), the higher values then drawn in the over colour",
+                MOST_SHARE_TEXT,
+                values.iter().filter(|x| x.is_finite()).count(),
+                super::render::number(shown(top)),
+                super::render::number(shown(largest)),
+            )]);
+            report["most"] = json!(shown(top));
+        }
+    }
+    Ok(report)
+}
+
+/// "Most of the model" for the legend: the share of the nodes whose value the legend then spans
+/// (fork prototype). A display choice, not a result: the values above it stay drawn, in the over
+/// colour, and the largest is still named.
+const MOST_SHARE: f64 = 0.99;
+const MOST_SHARE_TEXT: &str = "99 %";
+/// The hint shows when the largest value is more than this many times the one most of the model
+/// stays below: then more than half the legend's colours are spent on under 1 % of the nodes.
+const PEAK_RATIO: f64 = 2.0;
+
+/// The value [`MOST_SHARE`] of the finite `values` stay at or below, and the largest; `None`
+/// without values.
+fn most(values: &[f64]) -> Option<(f64, f64)> {
+    let mut v: Vec<f64> = values.iter().copied().filter(|x| x.is_finite()).collect();
+    if v.is_empty() {
+        return None;
+    }
+    v.sort_by(f64::total_cmp);
+    let k = ((v.len() as f64 * MOST_SHARE).ceil() as usize).clamp(1, v.len()) - 1;
+    Some((*v.get(k)?, *v.last()?))
 }
 
 /// `results.contour`'s `range`: `"auto"` or null (follow the field), or `{min?, max?}`, each a
@@ -1838,6 +1887,33 @@ fn reactions_table(r: &Value, display: &fieldcraft_model::DisplaySystem) -> Tabl
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn most_is_the_value_99_in_100_stay_below() {
+        let mut v: Vec<f64> = (1..=1000).map(f64::from).collect();
+        v.push(f64::NAN);
+        assert_eq!(most(&v), Some((990.0, 1000.0)));
+        assert_eq!(most(&[5.0]), Some((5.0, 5.0)));
+        assert_eq!(most(&[f64::NAN]), None);
+    }
+
+    #[test]
+    fn a_singular_peak_is_named_and_most_spreads_the_colours() {
+        let mut s = Session::default();
+        s.execute("file.sample", &json!({"name": "ibeam"})).unwrap();
+        s.execute("solve.run", &json!({})).unwrap();
+        let step = s.results_view.as_ref().map(|v| v.step.clone()).or_else(|| s.results.keys().next().cloned()).unwrap();
+        let r = s.execute("results.contour", &json!({"step": step, "field": "von_mises"})).unwrap();
+        let spread = s.execute("results.contour", &json!({"step": step, "field": "von_mises", "range": "most"})).unwrap();
+        let top = spread["contour"]["legend"]["max"].as_f64().unwrap();
+        let largest = r["contour"]["range"]["max"]["value"].as_f64().unwrap();
+        assert!(top <= largest, "{spread}");
+        // The hint shows exactly when the peak is more than twice what most of the model is under.
+        assert_eq!(r.get("most").is_some(), largest > PEAK_RATIO * top, "{r}");
+        // A set range: no hint.
+        let set = s.execute("results.contour", &json!({"step": step, "field": "von_mises"})).unwrap();
+        assert!(set.get("most").is_none(), "{set}");
+    }
     use crate::cmd::solve::tests::cantilever;
 
     /// #1305: a plastic bar's frames write the equivalent plastic strain at the nodes and, per
