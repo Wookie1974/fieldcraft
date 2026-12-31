@@ -454,6 +454,10 @@ pub struct Session {
     /// The colours contour bands run through (`results.colors`, fork prototype): view state, not
     /// saved.
     pub contour_scheme: fieldcraft_render::contour::Scheme,
+    /// The app viewport's aspect (width over height) and the part of it the panels leave free,
+    /// as fractions `[x0, y0, x1, y1]` (y down): a picture from the viewport's camera shows what
+    /// that part shows, filling the picture (fork prototype). `None` headless.
+    pub view_part: Option<(f64, [f64; 4])>,
     /// The bodies whose mesh is drawn as wireframe, its element edges only (`view.wireframe`),
     /// while the others are shaded. View state like the style: not saved, no edit.
     pub wireframe: std::collections::BTreeSet<String>,

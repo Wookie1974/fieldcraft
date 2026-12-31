@@ -524,3 +524,63 @@ fn later_tools() {
         shot(&mut app, &dir, "s2-flange-after-similar-faces");
     }
 }
+
+/// A few frames of the window as it runs (its logic too, which keeps the session's camera the
+/// viewport's), at the size the captures use.
+fn live_frames(app: &mut ModelApp) {
+    let ctx = egui::Context::default();
+    for _ in 0..8 {
+        let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1500.0, 940.0))), ..Default::default() };
+        let mut out = ctx.run_ui(raw, |ui| {
+            app.logic(ui.ctx());
+            app.ui(ui);
+        });
+        out.textures_delta.clear();
+    }
+}
+
+/// Round 51: saved report pictures of three shapes (a long thin bar, a flat plate, a compact
+/// block), solved, in each colour scheme, framed as the viewport's free part (after) and by the
+/// viewport's camera alone (before).
+#[test]
+#[ignore = "fork-only walkthrough"]
+fn report_framing() {
+    let Ok(dir) = std::env::var("FC_UX_DIR") else { return };
+    let shapes = [("bar", [400.0, 20.0, 20.0]), ("plate", [200.0, 150.0, 5.0]), ("block", [60.0, 50.0, 40.0])];
+    for (name, [l, w, h]) in shapes {
+        let script = json!([bx([0.0, 0.0, 0.0], [l, w, h], "Part", None)]);
+        let mut app = opened(&dir, &format!("frame-{name}"), script);
+        steel(&mut app, &["Part"]);
+        let back = faces_where(&app, "Part", &plane(|n, p| n[0] < -0.9 && p[0].abs() < 1e-6));
+        let tip = faces_where(&app, "Part", &plane(move |n, p| n[0] > 0.9 && (p[0] - l).abs() < 1e-6));
+        let _ = run(&mut app, "back", "model.set.create", json!({"name": "back", "geometry": back}));
+        let _ = run(&mut app, "tip", "model.set.create", json!({"name": "tip", "geometry": tip}));
+        let _ = run(&mut app, "held", "model.boundary_condition.create", json!({"name": "Held", "type": "fixed", "target": {"set": "back"}}));
+        let _ =
+            run(&mut app, "push", "model.load.create", json!({"name": "Push", "type": "force", "target": {"set": "tip"}, "vector": [0, 0, -200]}));
+        let _ = run(&mut app, "mesh", "mesh.tet.generate", json!({"order": "quadratic"}));
+        let _ = run(
+            &mut app,
+            "step",
+            "model.step.create",
+            json!({"name": "Load", "procedure": {"type": "static"}, "loads": ["Push"], "boundary_conditions": ["Held"]}),
+        );
+        let _ = run(&mut app, "solve", "solve.static", json!({}));
+        let _ = run(&mut app, "contour", "results.contour", json!({"step": "Load", "field": "von_mises"}));
+        // One frame of the window, so the viewport has its size and panels.
+        shot(&mut app, &dir, &format!("frame-{name}-window"));
+        live_frames(&mut app);
+        eprintln!("VIEWPART {:?} CAMERA {:?}", app.session.view_part, app.session.camera.as_ref().map(|c| (c.at.distance, c.target.clone())));
+        for scheme in fieldcraft_render::contour::Scheme::ALL {
+            let _ = run(&mut app, "scheme", "results.colors", json!({"scheme": scheme.id()}));
+            let after = format!("{dir}/frame-{name}-{}-after.png", scheme.id());
+            let _ = run(&mut app, "image", "view.image.save", json!({"path": after, "size": [1600, 1000]}));
+            if scheme == fieldcraft_render::contour::Scheme::Rainbow {
+                let part = app.session.view_part.take();
+                let before = format!("{dir}/frame-{name}-before.png");
+                let _ = run(&mut app, "image", "view.image.save", json!({"path": before, "size": [1600, 1000]}));
+                app.session.view_part = part;
+            }
+        }
+    }
+}
