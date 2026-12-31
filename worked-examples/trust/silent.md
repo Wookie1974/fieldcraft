@@ -2,7 +2,7 @@
 
 Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**. Checked on develop 816c2382, the newest version on 30 December 2026. AI-assisted.
 
-**64 cases on today's version.** We merged our open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **16 are gone there, 31 give a warning, and 16 stay silent.** [Who the 16 wait for](#the-16-that-stay-silent-and-who-they-wait-for) is at the end of the tables. Numbers 52 to 63 were found last; the older cases keep their numbers because the course points to them.
+**64 cases on today's version.** We merged our open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **16 are gone there, 31 give a warning, and 17 stay silent.** [Who the 17 wait for](#the-17-that-stay-silent-and-who-they-wait-for) is at the end of the tables. Numbers 52 to 64 were found last; the older cases keep their numbers because the course points to them.
 
 The most likely ones for a structural engineer come first. In most of them the solver is right and the message is missing. The [checklist](README.md) has the habits that catch nearly all of them.
 
@@ -83,7 +83,7 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 39 | S355 from the library | strength 510 MPa; the corrected design standard says 490, the steel standard 470 | 490, or 470 where the National Annex asks for it | PR 2004 | **gone** | ● |
 | | **Fatigue** | | | | | |
 | 40 | The life in a sharp corner | 5.2 million cycles, then 0.13 with a finer mesh | nominal or hot-spot stress | PR 2234 | **warned** | ● |
-| 64 | The stress and the life at a hole or fillet, on the brick mesh as FieldCraft makes it by itself | stress 16 % too low, **life seven times too long**: 117 million cycles for 17 | order 2, and eight elements along a quarter of the hole ([numbers](coverage.md)) | #1652, PR 1698 from another contributor, on request only | still there | ● |
+| 64 | The stress and the life at a hole or fillet with linear elements, as FieldCraft starts | stress up to 21 % too low, **life up to 14 times too long**: 244 million cycles for 17, with four bricks along a quarter of the hole | order 2, and eight elements along a quarter of the hole ([numbers](coverage.md)) | #1652, PR 1698 from another contributor, on request only | still there | ● |
 | 41 | Loads that do not go up and down together, such as a turning shaft with steady torque | the wrong place is named | by hand | #1723, PR 1893 | still there | ○ |
 
 ## Rare
@@ -108,13 +108,13 @@ The most likely ones for a structural engineer come first. In most of them the s
 
 ⁴ hex8 only. With tet4 a column buckles at 1.6 times its load, still without a word.
 
-## The 16 that stay silent, and who they wait for
+## The 17 that stay silent, and who they wait for
 
 | Waits for | Cases |
 |---|---|
 | An answer from the maintainers; we build nothing before it | 3, 10 and 12, a linear step past yield, past buckling or far moved (#2203); 13, 26 and 27, parts without contact, forgotten tightening, a joint that slips (#2274); 38, beam offsets (#2259, finished on a fork branch); 47, curved tet10 (#1908); 48, twisted flat shells (#1077) |
 | A word on a draft of ours that is finished | 5, the underside of shells (PR 1940); 30, shrink fits with straight facets (PR 1943); 35, a beam on one shell node (PR 1941); 37, root radius of I sections (PR 2010) |
-| Other contributors | 6, stress in a sharp corner (#1652, PR 1698); 31, a tie that loses the moment (#1843, its reporter has a patch); 41, loads that do not go up and down together (PR 1893) |
+| Other contributors | 6 and 64, stress in a sharp corner, and stress and life on a coarse mesh (#1652, PR 1698); 31, a tie that loses the moment (#1843, its reporter has a patch); 41, loads that do not go up and down together (PR 1893) |
 
 None of these fits as a small warning into a pull request of ours that is already open. Those that did are in: 17, 19, 46, 52, 57 and 61.
 
@@ -129,7 +129,7 @@ Calculation times, refused models and forms that are hard to read are not here; 
 
 ## Run it again
 
-Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56, `silent4.py` 17 and 57, `silent5.py` 58, `silent6.py` 59, `silent7.py` 60, `silent8.py` 62 and 63. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
+Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56, `silent4.py` 17 and 57, `silent5.py` 58, `silent6.py` 59, `silent7.py` 60, `silent8.py` 62 and 63, `notch/notch.py` 64. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
 yield, both faces of a shell, the sharp corner, the load per node, the large movement, the reference temperature and the material curve. The `traps.py` of the [bolt](../job-bolt/README.md) and [truck](../job-truck/README.md)
 jobs, and `job.py traps` of the [hot arm](../job-hot-arm/README.md) and the [tank](../job-tank/README.md) have the rest of the ● rows; the strength of S355 was read in the program's own data file.
 When a pull request is merged, run its row again and take it off.

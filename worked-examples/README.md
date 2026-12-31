@@ -19,7 +19,7 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [Does the result still belong to the model?](trust/changes.md) What happens to results, supports and loads when something is changed, a CAD file is opened again, or the model is saved and undone.
 
-[Where FieldCraft is wrong and does not say so](trust/silent.md): 63 known cases on one page, the most likely first, with the size of the error, what to do today and the pull request that fixes it.
+[Where FieldCraft is wrong and does not say so](trust/silent.md): 64 known cases on one page, the most likely first, with the size of the error, what to do today and the pull request that fixes it.
 
 ## From imported CAD to a good mesh
 
