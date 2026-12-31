@@ -154,6 +154,53 @@ pub(crate) struct TieNodes<'a, F> {
     pub faces: F,
 }
 
+/// How close to an edge's line, as a fraction of the face's width, a node counts as on it:
+/// rounding only.
+const ON_EDGE: f64 = 1e-6; // unit-factors: relative to a face's width
+
+/// The corners of a face of `n` nodes: half of a quadratic face's (tri6, quad8), all of a linear one's.
+fn corner_count(n: usize) -> usize {
+    if n > 4 { n / 2 } else { n }
+}
+
+/// Whether `x` lies over the face of corners `f` (convex, in order) and near it: its projection on
+/// the face's plane falls inside it, and it is no farther from the plane than the face is wide
+/// (the square root of its area). Farther off, a node belongs to a face of the other part that
+/// does not face this one (a beam's side above a column's top), not to a gap in the joint.
+fn over_face(f: &[Vec3], x: Vec3) -> bool {
+    let sub = |a: Vec3, b: Vec3| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let cross = |a: Vec3, b: Vec3| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let dot = |a: Vec3, b: Vec3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    if f.len() < 3 {
+        return false;
+    }
+    // Newell's normal: right for any planar or nearly planar polygon.
+    let mut n = [0.0; 3];
+    for (i, a) in f.iter().enumerate() {
+        let Some(&b) = f.get((i + 1) % f.len()) else { return false };
+        n = [n[0] + (a[1] - b[1]) * (a[2] + b[2]), n[1] + (a[2] - b[2]) * (a[0] + b[0]), n[2] + (a[0] - b[0]) * (a[1] + b[1])];
+    }
+    let twice_area = dot(n, n).sqrt();
+    if !(twice_area > 0.0) {
+        return false;
+    }
+    let off = f.first().map_or(f64::INFINITY, |a| dot(sub(x, *a), n).abs() / twice_area);
+    if off > (0.5 * twice_area).sqrt() {
+        return false;
+    }
+    // Inside when x is on the inner side of every edge, seen along the normal, and off it: a
+    // node on an edge's line belongs to a face that meets this one along that line only (a
+    // perpendicular face), which a tie cannot hold by area.
+    let width = (0.5 * twice_area).sqrt();
+    f.iter().enumerate().all(|(i, a)| {
+        f.get((i + 1) % f.len()).is_some_and(|b| {
+            let e = sub(*b, *a);
+            let length = dot(e, e).sqrt();
+            length > 0.0 && dot(cross(e, sub(x, *a)), n) / (length * twice_area) > ON_EDGE * width
+        })
+    })
+}
+
 /// The constraint rows of the ties, one per secondary node (of one tie or several) and kind in
 /// `kinds` (secondary nodes by slot, kinds in order); `dof(slot, kind)` numbers the degrees of
 /// freedom. The same mortar weights tie displacements (the translations) and temperatures (one
@@ -176,6 +223,8 @@ where
     let mut mid_sides: BTreeMap<usize, (usize, usize, usize)> = BTreeMap::new();
     let corners = |f: &TieFace| -> Vec<Vec3> { f.nodes.iter().map(|n| nodes.xyz.get(*n).copied().unwrap_or_default()).collect() };
     let label = |n: usize| nodes.labels.get(n).copied().unwrap_or(0);
+    // Per tie: its main faces' corner positions, to say where a free node lies.
+    let mut mains: BTreeMap<&str, Vec<Vec<Vec3>>> = BTreeMap::new();
     for (name, tie) in model.ties() {
         let owner = format!("tie `{name}`");
         let secondary = (nodes.faces)(&owner, &tie.secondary)?;
@@ -202,6 +251,7 @@ where
             }
         }
         let main_x: Vec<Vec<Vec3>> = main.iter().map(corners).collect();
+        mains.insert(name.as_str(), main_x.iter().map(|x| x.get(..corner_count(x.len())).unwrap_or(x).to_vec()).collect());
         let reach = |f: &TieFace| tie.position_tolerance.unwrap_or(0.5 * f.thickness);
         let boxes: Vec<Aabb> = main.iter().zip(&main_x).map(|(f, x)| bounds(x, reach(f))).collect();
         let grid = Grid::new(&boxes, GRID_CELLS_PER_FACE * boxes.len() + 64);
@@ -313,12 +363,27 @@ where
             out.push(Row { terms: row, pivot, value: 0.0, coupling: name, source: Source::Tie });
         }
     }
+    let slot_of: BTreeMap<u32, usize> = held.keys().map(|n| (label(*n), *n)).collect();
     for (name, list) in &free {
-        warnings.push(format!(
-            "tie `{name}`: {} secondary node(s) have no main face within the position tolerance and stay free (node {} first)",
-            list.len(),
-            list.first().copied().unwrap_or(0)
-        ));
+        // Past the main surface's edge (one part overhangs the other: nothing to tie to, as
+        // expected), or over it but too far off (the parts do not meet there).
+        let faces = mains.get(name).map(Vec::as_slice).unwrap_or_default();
+        let (over, past): (Vec<u32>, Vec<u32>) =
+            list.iter().partition(|l| slot_of.get(l).and_then(|n| nodes.xyz.get(*n)).is_some_and(|x| faces.iter().any(|f| over_face(f, *x))));
+        if !past.is_empty() {
+            warnings.push(format!(
+                "tie `{name}`: {} secondary node(s) lie past the edge of the main surface and stay free (node {} first): one part reaches beyond the other there, which is expected where it overhangs, and the joint itself is tied",
+                past.len(),
+                past.first().copied().unwrap_or(0)
+            ));
+        }
+        if !over.is_empty() {
+            warnings.push(format!(
+                "tie `{name}`: {} secondary node(s) lie over the main surface but farther from it than the position tolerance and stay free (node {} first): the parts do not meet there, so the joint is weaker than drawn; close the gap or raise the tie's position tolerance",
+                over.len(),
+                over.first().copied().unwrap_or(0)
+            ));
+        }
     }
     for (ties, list) in &shared {
         let names: Vec<String> = ties.iter().map(|t| format!("`{t}`")).collect();
@@ -356,6 +421,30 @@ pub fn rows<'m>(model: &'m Model, resolved: &Resolved, mesh: &Mesh, warnings: &m
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_free_node_is_over_a_face_or_past_its_edge() {
+        let square = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
+        // Over it and near: the parts do not meet there.
+        assert!(over_face(&square, [0.5, 0.5, 0.001]));
+        assert!(over_face(&square, [0.5, 0.5, -0.9]));
+        // Over it but farther than the face is wide: a face of the other part that does not
+        // face this one.
+        assert!(!over_face(&square, [0.5, 0.5, -3.0]));
+        // On an edge's line is not over it: a face meeting this one along that line only.
+        assert!(!over_face(&square, [1.0, 0.5, 0.0]));
+        assert!(!over_face(&square, [0.5, 0.0, 0.3]));
+        // Past an edge, in the plane or off it: one part overhangs the other.
+        assert!(!over_face(&square, [1.2, 0.5, 0.0]));
+        assert!(!over_face(&square, [-0.1, -0.1, 0.01]));
+        // Wound the other way, the same answers.
+        let back: Vec<Vec3> = square.iter().rev().copied().collect();
+        assert!(over_face(&back, [0.5, 0.5, 0.2]) && !over_face(&back, [1.2, 0.5, 0.0]));
+        // A quadratic face's corners are its first half.
+        assert_eq!((corner_count(8), corner_count(6), corner_count(4), corner_count(3)), (4, 3, 4, 3));
+        // No area: never over.
+        assert!(!over_face(&[[0.0; 3], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]], [1.0, 0.0, 0.0]));
+    }
 
     #[test]
     fn dual_functions_are_biorthogonal_to_the_face_s_own() {
