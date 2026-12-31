@@ -124,11 +124,20 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
     let changed = !new_model && s.sources.design.as_ref().is_some_and(|d| d.sha256() != source.sha256());
     // The model's partitions cut the design again (a new model has none), and its names are
     // brought to the design's (#605).
+    // A file without names for its faces: the names follow the faces where both designs are at hand.
+    let followed = match s.design.clone() {
+        Some(before) if changed && fieldcraft_geometry::is_exchange_file(path) => {
+            let report = super::follow::carry(&mut s.model, &before, &opened);
+            s.follow = Arc::new(report.waiting.clone());
+            report
+        }
+        _ => super::follow::Report::default(),
+    };
     let (design, names) = if new_model {
         (opened, super::names::Report::default())
     } else {
         let cut = super::datum::partitioned(&opened, &s.model)?;
-        super::names::reconcile(&mut s.model, None, &opened, cut, changed)?
+        super::names::reconcile(&mut s.model, None, &opened, cut, changed, &followed.bodies)?
     };
     if changed {
         super::replace::mark_old(&mut s.model, &design, s.design.as_deref(), |b| match s.design.as_deref() {
@@ -162,6 +171,7 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
         .chain(fallback_warning)
         .chain(design.errors.iter().map(|e| e.warning()))
         .chain(names.warnings())
+        .chain(followed.warnings())
         // One a midsurface made is the person's own asking.
         .chain(surface_bodies.iter().filter(|b| !design.midsurfaces().iter().any(|m| m.body == **b)).map(|b| surface_body_note(b)))
         .collect();
@@ -183,6 +193,7 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
         "renamed": names.json()["renamed"],
         "mismatched": names.json()["mismatched"],
         "stale": stale_json(&fit, &names),
+        "follow": followed.json(),
     });
     // Another design file (or a new model) is another document; the same file opened again after
     // an edit is the same one.

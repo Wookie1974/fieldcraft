@@ -372,6 +372,8 @@ pub struct Session {
     /// The files the design and the surfaces were read from, with the hash of what was read:
     /// what a model file records to open them again.
     pub sources: fieldcraft_io::Geometry,
+    /// What a changed CAD file left without a certain face ([`cmd::follow`]), for the names that still wait.
+    pub(crate) follow: Arc<Vec<cmd::follow::Waiting>>,
     /// Commands that changed the model, in order (a script that rebuilds it). Undo takes the
     /// last one off; redo puts it back. Its parameters are as they were given: bare numbers in
     /// `journal_header.units`, others with their units.

@@ -407,6 +407,15 @@ impl Model {
             if let Some(message) = set.doubt_message() {
                 d.warning(format!("set `{name}`"), message);
             }
+            // The old mesh has it still; on a new one the set would lack a face, and a load or support part of itself.
+            for g in set.geometry.iter().filter(|g| g.waits() && !self.classification.is_meshed(g)) {
+                let message = format!("the {g} waits to be settled: geometry.follow lists what it could be");
+                if self.set_users(name).is_empty() {
+                    d.warning(format!("set `{name}`"), message);
+                } else {
+                    d.error(format!("set `{name}`"), message);
+                }
+            }
             let (r, missing) = self.resolve_definition(set);
             for m in missing {
                 d.error(format!("set `{name}`"), m);

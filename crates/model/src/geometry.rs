@@ -133,7 +133,16 @@ fn check_geometry_name(what: &str, name: &str) -> Result<()> {
     Ok(())
 }
 
+/// What the name of an entity ends with that a changed design left without a certain place: no design has such
+/// a name, so it names nothing until it is settled.
+pub const BEFORE_THE_CHANGE: &str = " (before the change)";
+
 impl GeometryRef {
+    /// Whether the entity waits to be settled ([`BEFORE_THE_CHANGE`]).
+    pub fn waits(&self) -> bool {
+        self.entity.name().is_some_and(|n| n.contains(BEFORE_THE_CHANGE))
+    }
+
     pub fn new(body: impl Into<String>, entity: Entity) -> Result<GeometryRef> {
         let body = body.into();
         check_geometry_name("body", &body)?;
@@ -248,6 +257,13 @@ impl Classification {
     /// The tagged entities; a tag is an index into this list.
     pub fn entities(&self) -> &[GeometryRef] {
         &self.entities
+    }
+
+    /// Whether an element or node of the mesh is on `entity` (its tag can outlive its mesh).
+    pub(crate) fn is_meshed(&self, entity: &GeometryRef) -> bool {
+        let Some(tag) = self.entities.iter().position(|e| e == entity).and_then(|t| u32::try_from(t).ok()) else { return false };
+        self.nodes.values().any(|t| *t == tag)
+            || self.elements.values().any(|t| t.region == Some(tag) || t.faces.values().chain(t.edges.values()).any(|t| *t == tag))
     }
 
     pub fn entity(&self, tag: u32) -> Option<&GeometryRef> {

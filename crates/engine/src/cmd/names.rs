@@ -239,19 +239,19 @@ fn samples(corners: &[[f64; 3]]) -> Vec<[f64; 3]> {
     std::iter::once(c).chain(corners.iter().map(|p| [0.5 * (p[0] + c[0]), 0.5 * (p[1] + c[1]), 0.5 * (p[2] + c[2])])).collect()
 }
 
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub(super) fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(super) fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub(super) fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
-fn triangle_area(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
+pub(super) fn triangle_area(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
     let n = cross(sub(b, a), sub(c, a));
     0.5 * dot(n, n).sqrt()
 }
@@ -308,16 +308,16 @@ fn finite(p: [f64; 3]) -> bool {
 }
 
 /// A body's tessellation, bucketed for "which face is near this point".
-struct Located {
-    triangles: Vec<([[f64; 3]; 3], u32)>,
+pub(super) struct Located {
+    pub(super) triangles: Vec<([[f64; 3]; 3], u32)>,
     cells: HashMap<[i64; 3], Vec<usize>>,
     cell: f64,
     /// The body's size: no facet of its mesh is longer.
-    size: f64,
+    pub(super) size: f64,
     /// Area per face index.
-    areas: Vec<f64>,
+    pub(super) areas: Vec<f64>,
     /// The tessellation's own chordal tolerance.
-    tolerance: f64,
+    pub(super) tolerance: f64,
     names: Vec<String>,
 }
 
@@ -327,7 +327,7 @@ impl Located {
         self.triangles.iter().flat_map(|(t, _)| t).all(|p| p[2].abs() <= self.tolerance)
     }
 
-    fn new(shape: &Shape) -> Option<Located> {
+    pub(super) fn new(shape: &Shape) -> Option<Located> {
         let size = shape.size().ok().filter(|s| s.is_finite() && *s > 0.0)?;
         let tolerance = (size * fieldcraft_geometry::EDGE_TOLERANCE).max(1e-4);
         let mesh = shape.tessellate(tolerance).ok()?;
@@ -359,12 +359,12 @@ impl Located {
         Some(Located { triangles, cells, cell, size, areas, tolerance, names: shape.faces().iter().map(|f| f.name.clone()).collect() })
     }
 
-    fn name(&self, face: u32) -> String {
+    pub(super) fn name(&self, face: u32) -> String {
         self.names.get(face as usize).cloned().unwrap_or_default()
     }
 
     /// The face nearest `p` within `reach`, and its distance; `None` when no face is that close.
-    fn nearest(&self, p: [f64; 3], reach: f64) -> Option<(u32, f64)> {
+    pub(super) fn nearest(&self, p: [f64; 3], reach: f64) -> Option<(u32, f64)> {
         if !finite(p) || !(reach.is_finite() && reach >= 0.0) {
             return None;
         }
@@ -533,7 +533,7 @@ pub(crate) fn rename_stale(model: &mut Model, framed: Option<&Model>, design: &D
     let mut names = Names::new(design);
     let candidates = model.name_uses().into_iter().map(|u| u.reference).chain(model.classification().entities().iter().cloned());
     for r in candidates {
-        if r.entity != Entity::Body && design.body(&r.body).is_some() && !stale.contains(&r) && !names.resolves(&r) {
+        if r.entity != Entity::Body && design.body(&r.body).is_some() && !stale.contains(&r) && !super::follow::waits(&r) && !names.resolves(&r) {
             stale.insert(r);
         }
     }
@@ -781,15 +781,18 @@ impl Report {
 /// `model` is the stored model (SI) and `framed` the same in millimetres, as the geometry is: the
 /// mesh is located and the design cut by `framed`, the names move in `model`, and `framed` is
 /// made from it again after a rename. `None`: `model` is in millimetres itself (a command run in
-/// the geometry's frame). `changed`: the design's file is not what the model was last open with.
+/// the geometry's frame). `changed`: the design's file is not what the model was last open with;
+/// `followed`: the bodies whose names were brought to the design already ([`super::follow`]).
 pub(crate) fn reconcile(
     model: &mut Model,
     framed: Option<&mut Model>,
     raw: &Design,
     design: Design,
     changed: bool,
+    followed: &BTreeSet<String>,
 ) -> crate::Result<(Design, Report)> {
-    let (renamed, refused, mismatched) = rename_stale(model, framed.as_deref(), &design);
+    let (renamed, refused, mut mismatched) = rename_stale(model, framed.as_deref(), &design);
+    mismatched.retain(|m| !followed.contains(&m.reference.body));
     let design = if renamed.is_empty() {
         design
     } else if let Some(f) = framed {
@@ -836,7 +839,7 @@ mod tests {
         r["renamed"].as_array().unwrap().iter().map(|x| (name(&x["from"]), name(&x["to"]))).collect()
     }
 
-    /// The faces of a STEP body are numbered, and a notch numbers them anew: the end a plate was held at
+    /// With the design the names are of no longer at hand ([`crate::cmd::follow`] needs it). The faces of a STEP body are numbered, and a notch numbers them anew: the end a plate was held at
     /// is now the name of the loaded one. A new mesh follows the names, so the sets on them are in doubt until
     /// they are defined again, also after a save. A plate that only got longer keeps its names, and
     /// none is.
@@ -878,11 +881,13 @@ mod tests {
         };
         let mut s = meshed();
         write(plate(120.0, false));
+        s.design = None;
         s.execute("geometry.open", &json!({"path": step})).unwrap();
         assert_eq!(doubted(&mut s), Vec::<String>::new(), "longer: every face has its name");
 
         let mut s = meshed();
         write(plate(100.0, true));
+        s.design = None;
         let r = s.execute("geometry.open", &json!({"path": step})).unwrap();
         assert!(!r["mismatched"].as_array().unwrap().is_empty(), "or this STEP writer keeps the numbers and the test shows nothing: {r}");
         s.execute("mesh.tet.generate", &json!({"size": 10})).unwrap();
@@ -902,6 +907,7 @@ mod tests {
         planar.execute("mesh.planar", &json!({"body": "Plate", "face": "F1:face:0", "size": 10})).unwrap();
         planar.execute("model.set.create", &json!({"name": "top", "geometry": [{"body": "Plate", "face": "F1:face:0"}]})).unwrap();
         write(plate(120.0, false));
+        planar.design = None;
         planar.execute("geometry.open", &json!({"path": step})).unwrap();
         assert_eq!(doubted(&mut planar), Vec::<String>::new(), "planar");
         // A plate of shells carries its faces otherwise, and is told the same.
@@ -913,6 +919,7 @@ mod tests {
             shells.execute("model.set.create", &json!({"name": f.replace(':', "_"), "geometry": [{"body": "Plate", "face": f}]})).unwrap();
         }
         write(plate(100.0, true));
+        shells.design = None;
         shells.execute("geometry.open", &json!({"path": step})).unwrap();
         assert_eq!(doubted(&mut shells), first, "shells");
         // Defined again, with the same face: it was looked at.
@@ -968,8 +975,9 @@ mod tests {
         s.execute("geometry.open", &json!({"path": step})).unwrap();
         assert!(s.sources.design.as_ref().unwrap().sha256() != sha && s.model.old_meshes().is_empty());
         write(true);
+        s.design = None;
         s.execute("geometry.open", &json!({"path": step})).unwrap();
-        assert_eq!(s.model.old_meshes(), [("Plate", fieldcraft_model::OldMesh::Changed)].into());
+        assert_eq!(s.model.old_meshes(), [("Plate", fieldcraft_model::OldMesh::FileChanged)].into());
         let doubted = |s: &Session| s.model.sets().iter().filter(|(_, x)| x.doubt.is_some()).map(|(n, _)| n.clone()).collect::<Vec<_>>();
         assert_eq!(doubted(&s), ["end", "held"]);
         let grid = s.execute("solve.static.grid", &json!({"step": "S", "cell_size": 10, "degree": 2})).unwrap()["warnings"].to_string();

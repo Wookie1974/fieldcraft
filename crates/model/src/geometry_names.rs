@@ -95,6 +95,30 @@ impl Model {
         out
     }
 
+    /// Name `to` where sets and size controls name `from`: one entity that became several, or another.
+    pub fn replace_in_regions(&mut self, from: &GeometryRef, to: &[GeometryRef]) {
+        let replace = |refs: &mut Vec<GeometryRef>| {
+            if let Some(at) = refs.iter().position(|r| r == from) {
+                refs.retain(|r| r != from && !to.contains(r));
+                let at = at.min(refs.len());
+                refs.splice(at..at, to.iter().cloned());
+            }
+        };
+        self.sets.values_mut().for_each(|s| replace(&mut s.geometry));
+        for c in self.size_controls.values_mut() {
+            if let SizeRegion::Geometry(refs) = &mut c.region {
+                replace(refs);
+            }
+        }
+    }
+
+    /// Clear the doubt of the sets that name one of `settled` and nothing `waits` accepts.
+    pub fn clear_doubt(&mut self, settled: &[GeometryRef], waits: impl Fn(&GeometryRef) -> bool) {
+        for s in self.sets.values_mut().filter(|s| s.geometry.iter().any(|r| settled.contains(r)) && !s.geometry.iter().any(&waits)) {
+            s.doubt = None;
+        }
+    }
+
     /// Rename entity `from` to `to` (a face, edge or vertex of the same body, as the design names
     /// it now) in every use [`Model::name_uses`] lists and in the mesh's tags, so the mesh and
     /// every definition follow it. Only exact uses of `from` move (not the names of its pieces).

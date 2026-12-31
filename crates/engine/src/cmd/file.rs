@@ -380,6 +380,7 @@ impl Session {
         let packed = file.geometry.design.iter().chain(&file.geometry.meshes).any(|s| s.embedded().is_some());
         let mut model = file.model;
         let mut names = super::names::Report::default();
+        let mut follow = Arc::default();
         let mut import_notes = fieldcraft_geometry::ImportNotes::default();
         if let Some(stored) = &file.geometry.design {
             let (opened, source) = reopen(
@@ -393,9 +394,18 @@ impl Session {
                 &mut warnings,
             );
             let changed = source.sha256() != stored.sha256();
+            // The design the names are of, where the model's file has a copy of it.
+            let before = copy(stored).filter(|_| changed && fieldcraft_geometry::is_exchange_file(stored.path()));
+            let before = before.and_then(|bytes| open_geometry(stored.path(), bytes).ok()).map(|(d, _)| d);
+            let mut followed = super::follow::Report::default();
             design = opened.and_then(|(d, notes)| {
                 import_notes = notes;
-                match super::datum::partitioned(&d, &framed).and_then(|cut| super::names::reconcile(&mut model, Some(&mut framed), &d, cut, changed))
+                if let Some(before) = &before {
+                    followed = super::follow::carry(&mut model, before, &d);
+                    framed = frame_geometry(&model).unwrap_or_default();
+                }
+                match super::datum::partitioned(&d, &framed)
+                    .and_then(|cut| super::names::reconcile(&mut model, Some(&mut framed), &d, cut, changed, &followed.bodies))
                 {
                     Ok((cut, report)) => {
                         names = report;
@@ -427,6 +437,9 @@ impl Session {
                 );
             }
             warnings.extend(names.warnings());
+            warnings.extend(followed.warnings());
+            names.marked |= !followed.bodies.is_empty();
+            follow = Arc::new(followed.waiting);
             // A changed design that could not be applied is still to be compared with the one meshed.
             let kept = if changed && design.is_none() { stored.with_path(source.path()).unwrap_or(source) } else { source };
             sources.design = Some(kept.without_embedded());
@@ -471,6 +484,7 @@ impl Session {
             design,
             surfaces,
             sources: sources.clone(),
+            follow,
             journal: file.journal.clone(),
             journal_header: file.journal_header,
             revision: next_revision(),

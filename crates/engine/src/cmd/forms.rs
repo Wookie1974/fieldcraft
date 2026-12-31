@@ -2909,6 +2909,9 @@ pub const HEX_PROJECT: &[Field] = &[
     TOLERANCE,
 ];
 
+pub const FOLLOW: &[Field] = &[choice("accept", "Accept", &[("likely", "Everything likely")])
+    .help("What a changed STEP or IGES file left waiting is listed; this moves each that is likely to its one candidate. Empty: only list.")];
+
 pub const CLEAR_MESH: &[Field] = &[references("bodies", "Bodies", C::Body)
     .help("The bodies whose meshes go. When none is ticked: the meshes of bodies the open design no longer has because its partitions changed (model.check lists them).")
     .hint("the bodies partitions removed")];

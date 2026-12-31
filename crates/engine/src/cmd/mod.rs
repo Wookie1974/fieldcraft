@@ -16,6 +16,7 @@ mod em_results;
 mod extrude;
 mod fatigue;
 pub(crate) mod file;
+pub(crate) mod follow;
 pub(crate) mod forms;
 mod geometry;
 mod hex;
@@ -108,6 +109,7 @@ pub static ALL: &[CommandSpec] = &[
     geometry::BODIES,
     geometry::FEATURES,
     geometry::CENTRE,
+    follow::FOLLOW,
     geometry::CHECK,
     geometry::TESSELLATE,
     geometry::IMPORT_MESH,

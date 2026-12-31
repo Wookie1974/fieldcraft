@@ -291,6 +291,13 @@ pub static CATALOGUE: &[Capability] = &[
         "Import",
         "Open a SolidCraft design or CAD file (STEP, IGES, FreeCAD, Rhino) with named faces and placed bodies",
     ).short("Open"),
+    ready(
+        "geometry.follow",
+        "Follow Changed Faces",
+        Geometry,
+        "Import",
+        "After a changed STEP or IGES file: what loads, supports and sets name that was not found again for certain, and what it could be",
+    ).short("Follow"),
     ready("geometry.import.mesh", "Triangle Mesh", Geometry, "Import", "Read a triangle surface (3MF, STL, OBJ, PLY, glTF)").short("Import Mesh"),
     ready_more(
         "geometry.bodies",
