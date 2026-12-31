@@ -25,7 +25,7 @@ A base of 100 × 60 × 10 mm with two bolt holes, a wall with a pin hole, a fill
 | Chamfer along the end | the rest | end and bottom | |
 | Whole part moved by 7 mm | top, bottom, sides | the rest | |
 
-In all twenty changes, no load or support landed on a wrong face by itself. In nine of them the model was solved: displacement, stress and reactions are the same as those of a model set up from scratch on the changed part.
+In all nineteen changes, and two more on a part like a stair, no load or support landed on a wrong face by itself. In nine of them the model was solved: displacement, stress and reactions are the same as those of a model set up from scratch on the changed part.
 
 **While something waits, a new mesh is not solved.** That holds also when only one of two bolt holes waits: a bracket held by one bolt would solve and look normal.
 
