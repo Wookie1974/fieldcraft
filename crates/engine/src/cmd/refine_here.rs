@@ -45,7 +45,12 @@ fn step_of(s: &Session, p: &Value) -> Result<String> {
 
 /// Each node's von Mises stress in the step's latest result, by label.
 fn von_mises(s: &Session, step: &str) -> Result<Vec<(u32, f64)>> {
-    let (r, _) = s.latest_result(step).ok_or_else(|| EngineError::Params(format!("step `{step}` is not solved: solve it first")))?;
+    let (r, current) = s.latest_result(step).ok_or_else(|| EngineError::Params(format!("step `{step}` is not solved: solve it first")))?;
+    if !current {
+        return Err(EngineError::Params(format!(
+            "the result of step `{step}` is of an earlier model: solve it again first, so the stress compared is of this mesh"
+        )));
+    }
     let values = crate::results::field_values(&s.model, r, Field::VonMises, Pick::default())?;
     Ok(r.nodes().iter().copied().zip(values).filter(|(_, v)| v.is_finite()).collect())
 }
@@ -136,17 +141,22 @@ fn refine_here(s: &mut Session, p: &Value) -> Result<Value> {
             numbered.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")
         )));
     }
-    let display = s.units().clone();
+    // The nested commands read bare numbers in the input units (Session::run_nested).
+    let display = s.input_units().clone();
     let length = fieldcraft_model::units::Quantity::Length;
     let shown = |si: f64| display.express(length, si).map_err(|e| EngineError::Params(e.to_string()));
     let faces: Option<Vec<Value>> = super::opt(p, "faces")?;
-    let n = s.model.size_controls().len() + 1;
+    // The first number free for both the size control and its face set: an earlier refinement is
+    // never replaced.
+    let n = (1..)
+        .find(|k| !s.model.size_controls().contains_key(&format!("Refine_{k}")) && s.model.set(&format!("Refine_{k}_faces")).is_none())
+        .unwrap_or(1);
     let name = format!("Refine_{n}");
     // The region, the node its element size is read at, and the size control's region.
     let (region, at_node, control) = match faces {
         Some(faces) if !faces.is_empty() => {
             let set = format!("Refine_{n}_faces");
-            s.execute("model.set.create", &json!({"name": set, "geometry": faces}))?;
+            s.run_nested("model.set.create", &json!({"name": set, "geometry": faces}))?;
             let nodes = s.model.resolve_set(&set)?.nodes;
             let values = von_mises(s, &step)?;
             let hot = values.iter().filter(|(l, _)| nodes.contains(l)).max_by(|a, b| a.1.total_cmp(&b.1)).map(|(l, _)| *l);
@@ -188,8 +198,10 @@ fn refine_here(s: &mut Session, p: &Value) -> Result<Value> {
     if let (Some(o), Some(c)) = (size_params.as_object_mut(), control.as_object()) {
         o.extend(c.clone());
     }
-    s.execute("mesh.size.set", &size_params)?;
-    s.execute(&mesher, &mesher_params)?;
+    // One command: the size control, the mesh and the solve are steps of it (one undo step, one
+    // journal entry that replays as it ran).
+    s.run_nested("mesh.size.set", &size_params)?;
+    s.run_nested(&mesher, &mesher_params)?;
     let elements_after = s.model.elements().len();
     let mut out = json!({
         "step": step,
@@ -206,7 +218,10 @@ fn refine_here(s: &mut Session, p: &Value) -> Result<Value> {
         out["radius"] = json!(radius);
     }
     if super::opt::<bool>(p, "solve")?.unwrap_or(true) {
-        match s.execute("solve.static", &json!({"step": step})) {
+        match s
+            .run_nested("solve.static", &json!({"step": step}))
+            .map_err(|e| crate::memory_advice::advise(e, s.limits.memory, crate::machine::physical_memory()))
+        {
             Ok(_) => {
                 let after = region.peak(s, &step)?;
                 out["after"] = json!(after);
@@ -235,12 +250,28 @@ mod tests {
         assert!(s.last_mesher().is_some(), "the sample meshes its design");
         s.execute("solve.run", &json!({})).unwrap();
         let elements = s.model.elements().len();
+        let entries = s.journal.len();
         let r = s.execute("mesh.refine.here", &json!({})).unwrap();
         assert!(s.model.elements().len() > elements, "{r}");
         assert!(r["before"].as_f64().is_some() && r["after"].as_f64().is_some() && r["change"].as_f64().is_some(), "{r}");
         assert_eq!(s.model.size_controls().len(), 1, "{r}");
+        // One journal entry and one undo step; the result is current.
+        assert_eq!(s.journal.len(), entries + 1, "{:?}", s.journal);
+        assert!(s.journal.last().is_some_and(|(c, _)| c == "mesh.refine.here"), "{:?}", s.journal);
+        let step = r["step"].as_str().unwrap_or_default().to_string();
+        assert!(s.result(&step).is_some(), "the result is of the new mesh");
         // Again: a second control, and the step solved on the newer mesh.
         let again = s.execute("mesh.refine.here", &json!({})).unwrap();
         assert_eq!(s.model.size_controls().len(), 2, "{again}");
+        // Undo takes the second refinement away in one step; a third then takes its free name.
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!(s.model.size_controls().len(), 1);
+        s.execute("mesh.size.clear", &json!({"names": ["Refine_1"]})).unwrap();
+        s.execute("mesh.size.set", &json!({"name": "Refine_2", "size": 1.0, "bodies": [s.design.as_ref().unwrap().bodies[0].name.clone()]})).unwrap();
+        assert!(s.execute("mesh.refine.here", &json!({})).unwrap_err().to_string().contains("solve it again first"));
+        s.execute("solve.run", &json!({})).unwrap();
+        let third = s.execute("mesh.refine.here", &json!({"solve": false})).unwrap();
+        assert_eq!(third["size_control"], "Refine_1", "{third}");
+        assert_eq!(s.model.size_controls().len(), 2, "Refine_2 kept");
     }
 }

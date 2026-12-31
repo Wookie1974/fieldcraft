@@ -863,6 +863,31 @@ impl Session {
 
     /// Run `f` with the model expressed in `frame` (unchanged when it is SI): what the command
     /// leaves changed comes back to SI, what it left alone keeps its exact SI value.
+    /// Run command `id` as one step of the command running now (fork prototype): its numbers read
+    /// as a typed command's are (the input units, or the units they name), run in its frame,
+    /// with no journal entry, undo step or revision of its own; the outer command's own step
+    /// covers it, so undo and a replayed journal see one command. The reply in the display units.
+    pub(crate) fn run_nested(&mut self, id: &str, params: &Value) -> Result<Value> {
+        let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(id.chars().take(100).collect()))?;
+        check_keys(spec, params)?;
+        let input = self.input_units().clone();
+        let target = match units::frame(id) {
+            units::Frame::Si => units::si().clone(),
+            units::Frame::Geometry => units::geometry().clone(),
+            units::Frame::Input => input.clone(),
+        };
+        let converted = match spec.form {
+            Some(form) => units::convert_params(form, params, &input, &target)?,
+            None => params.clone(),
+        };
+        let shown = self.units().clone();
+        let mut reply = self
+            .in_frame(&target, |s| (spec.run)(s, &converted).and_then(|v| cmd::relax::after_remesh(s, id, v)))
+            .map_err(|e| e.shown(&target, &shown))?;
+        units::convert_reply(id, &mut reply, &target, &shown)?;
+        Ok(reply)
+    }
+
     fn in_frame(&mut self, frame: &fieldcraft_model::DisplaySystem, f: impl FnOnce(&mut Session) -> Result<Value>) -> Result<Value> {
         if frame == units::si() {
             return f(self);
