@@ -818,6 +818,9 @@ impl Model {
                         let advice = "for a load that is given in total, set its `distribution` to `total`";
                         d.warning_if(&subject, self.repeated(target, values.len(), advice));
                     }
+                    if let Load::Force { target: Target::Set(set), distribution: Distribution::Total, vector } = load {
+                        d.warning_if(&subject, self.off_centre(set, set_of(set), vector, &shown));
+                    }
                     nodal_loads.insert(name.clone(), values);
                 }
                 Ok(None) => {}
@@ -1176,6 +1179,66 @@ impl Model {
         let mut out = d.0;
         out.sort_by_key(|a| a.severity);
         (resolved, out)
+    }
+
+    /// What to say of a force shared equally by the picked nodes of whole faces of solids. The nodes of
+    /// a face do not all stand for as much of it, so equal shares may act off its centre and turn
+    /// the part. For a rectangular face of height h a pull at a distance e from its centre adds 6 e / h
+    /// of its even stress at the edge (S. P. Timoshenko, *Strength of Materials*, Part I, eccentric
+    /// tension and compression of a short strut); it is said from 5 % on, the accuracy commonly asked of an
+    /// analysis (O. C. Zienkiewicz, J. Z. Zhu, Int. J. Numer. Methods Eng. 24:337–357, 1987).
+    fn off_centre(&self, name: &str, set: &ResolvedSet, vector: &[f64; 3], shown: &crate::units::DisplaySystem) -> Option<String> {
+        const NOTED: f64 = 0.05;
+        const ROUND_OFF: f64 = 1e-9; // unit-factors: relative to the coordinates
+        if !set.faces.is_empty() || set.nodes.len() < 3 {
+            return None;
+        }
+        let picked = |n: &u32| set.nodes.binary_search(n).is_ok();
+        // The faces with every node picked, but for those between two elements.
+        let mut faces: BTreeMap<Vec<u32>, Option<crate::ElementFace>> = BTreeMap::new();
+        for (label, e) in self.elements.iter().filter(|(_, e)| e.kind.dimension() == 3 && e.nodes.iter().filter(|n| picked(n)).count() > 2) {
+            for (k, corners) in e.kind.faces().iter().enumerate() {
+                let nodes: Option<Vec<u32>> = corners.iter().map(|i| e.nodes.get(*i).copied().filter(|n| picked(n))).collect();
+                let (Some(mut nodes), Ok(face)) = (nodes, u8::try_from(k + 1)) else { continue };
+                nodes.sort_unstable();
+                faces.entry(nodes).and_modify(|f| *f = None).or_insert(Some(crate::ElementFace { element: *label, face }));
+            }
+        }
+        let faces: Vec<crate::ElementFace> = faces.into_values().flatten().collect();
+        let weights = self.surface_weights(&faces).ok()?;
+        let area: f64 = weights.values().sum();
+        if weights.len() != set.nodes.len() || !(area > 0.0 && area.is_finite()) {
+            return None;
+        }
+        let share = 1.0 / set.nodes.len() as f64;
+        let mut off = [0.0; 3];
+        for (n, w) in &weights {
+            let xyz = self.nodes.get(n)?.xyz;
+            off.iter_mut().zip(xyz).for_each(|(o, x)| *o += (share - w / area) * x);
+        }
+        // Along itself a force may move freely.
+        let dot = |a: &[f64; 3], b: &[f64; 3]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+        let force = dot(vector, vector);
+        if !(force > 0.0) {
+            return None;
+        }
+        // A distance that is round-off has no direction of its own.
+        let largest = weights.keys().filter_map(|n| self.nodes.get(n)).flat_map(|p| p.xyz).fold(0.0f64, |m, x| m.max(x.abs()));
+        let along = dot(&off, vector) / force;
+        off.iter_mut().zip(vector).for_each(|(o, v)| *o -= along * v);
+        let distance = dot(&off, &off).sqrt();
+        let (low, high) = weights
+            .keys()
+            .filter_map(|n| self.nodes.get(n))
+            .map(|p| dot(&p.xyz, &off) / distance)
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(x), b.max(x)));
+        (distance > ROUND_OFF * largest && 6.0 * distance > NOTED * (high - low)).then(|| {
+            let how_far = crate::units::Quantity::Length.format(distance, shown).unwrap_or_else(|_| format!("{} m", crate::units::format_number(distance)));
+            format!(
+                "is shared equally by the {} nodes of set `{name}`, which do not all stand for as much of their faces, so it acts {how_far} off the faces' centre and turns the part. Make the set from the face itself, and the force is spread evenly over it",
+                set.nodes.len()
+            )
+        })
     }
 
     /// What to say of something given in full at each of the `nodes` nodes of `target`, when their
