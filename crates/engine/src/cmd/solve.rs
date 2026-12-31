@@ -402,6 +402,55 @@ fn largest_stress(model: &fieldcraft_model::Model, r: &StaticResult) -> Value {
     largest(r.nodes.iter().zip(&r.von_mises).enumerate().filter(|(i, _)| !without.contains(i)).map(|(_, (l, v))| (*l, *v)))
 }
 
+/// The largest von Mises stress of a shell or solid that a node shared with another section hides. The
+/// stress there jumps, and the nodal stress is the average of both sides. Said when it is over the
+/// largest nodal stress by more than 5 %, the accuracy commonly asked of an analysis (O. C.
+/// Zienkiewicz, J. Z. Zhu, Int. J. Numer. Methods Eng. 24:337–357, 1987).
+fn hidden_where_sections_meet(s: &Session, r: &StaticResult) -> Option<String> {
+    const NOTED: f64 = 1.05;
+    let model = &s.model;
+    let shown = largest_stress(model, r)["value"].as_f64()?;
+    // Sections of one material and one kind (a thickness, say) are one to the stress.
+    let mut different: Vec<&fieldcraft_model::Section> = Vec::new();
+    let mut of_element: std::collections::BTreeMap<u32, usize> = std::collections::BTreeMap::new();
+    for section in model.sections().values() {
+        let k = different.iter().position(|d| d.material == section.material && d.kind == section.kind).unwrap_or_else(|| {
+            different.push(section);
+            different.len() - 1
+        });
+        of_element.extend(model.resolve_set(&section.set).ok()?.elements.into_iter().map(|e| (e, k)));
+    }
+    if different.len() < 2 {
+        return None;
+    }
+    let corners = r.elements.iter().map(|e| (e.label, &e.nodal)).chain(r.shells.iter().map(|e| (e.label, &e.stress.top)));
+    let mut at: std::collections::BTreeMap<u32, Option<usize>> = std::collections::BTreeMap::new();
+    for (label, _) in corners.clone() {
+        let (Some(e), Some(k)) = (model.element(label), of_element.get(&label)) else { continue };
+        for n in &e.nodes {
+            // `None` once two different sections have met there.
+            at.entry(*n).and_modify(|first| *first = first.filter(|f| f == k)).or_insert(Some(*k));
+        }
+    }
+    let mut worst: Option<(u32, u32, f64)> = None;
+    for (label, nodal) in corners {
+        let Some(e) = model.element(label) else { continue };
+        for (n, t) in e.nodes.iter().zip(nodal).filter(|(n, _)| at.get(n) == Some(&None)) {
+            let v = fieldcraft_fem::von_mises(t);
+            if worst.is_none_or(|(.., w)| v > w) {
+                worst = Some((label, *n, v));
+            }
+        }
+    }
+    let (element, node, v) = worst.filter(|(.., v)| *v > NOTED * shown)?;
+    let text = |v: f64| Quantity::Pressure.format(v, s.units()).unwrap_or_else(|_| format!("{v} Pa"));
+    Some(format!(
+        "the largest stress is hidden where two sections meet: element {element} has {} at node {node}, over the {} given as the largest. The stress jumps there, and a node shows the average of both sides, in contours, probes and the factor of safety too. Read the elements themselves (solve.probe with `elements`)",
+        text(v),
+        text(shown)
+    ))
+}
+
 fn run_static(s: &mut Session, p: &Value) -> Result<Value> {
     let limits = limits(s, p)?;
     let step = opt::<String>(p, "step")?;
@@ -415,6 +464,8 @@ fn run_static(s: &mut Session, p: &Value) -> Result<Value> {
         ));
     }
 
+    let hidden = hidden_where_sections_meet(s, &r);
+    r.warnings.extend(hidden);
     let summary = json!({
         "step": r.step,
         "dofs": r.stats.dofs,
@@ -6285,5 +6336,54 @@ pub(crate) mod tests {
                 Ok(reply) => panic!("{id} {p} was accepted: {reply}"),
             }
         }
+    }
+    /// Two bonded layers of E 200,000 and no Poisson's ratio, one expanding by 1e-5 more, heated by 100: ±100 MPa
+    /// where they meet and 50 outside (Timoshenko 1925). The nodes there average it to nothing and the
+    /// largest nodal stress is 50, so the solve says what an element has. Silent when the layers are
+    /// alike, though in two sections.
+    #[test]
+    fn a_stress_hidden_where_two_sections_meet_is_said() {
+        let hidden = |other: f64| {
+            let mut s = Session::default();
+            let mut script = vec![json!({"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}})];
+            for (body, z, more) in [("Low", 0.0, 0.0), ("High", 1.0, other)] {
+                let c = |x: f64, y: f64, z: f64| json!([x, y, z]);
+                let corners: Vec<Value> =
+                    [z, z + 1.0].iter().flat_map(|z| [c(0.0, 0.0, *z), c(10.0, 0.0, *z), c(10.0, 1.0, *z), c(0.0, 1.0, *z)]).collect();
+                script.extend([
+                    json!({"command": "mesh.block", "params": {"body": body, "kind": "hex8", "corners": corners, "divisions": [20, 1, 1], "faces": {"6": "x0"}}}),
+                    json!({"command": "model.set.create", "params": {"name": body, "geometry": [{"body": body}]}}),
+                    json!({"command": "model.material.create", "params": {"name": body, "elastic": {"type": "isotropic", "young": 200000, "poisson": 0},
+                        "thermal": {"expansion": 1e-5 + more, "reference_temperature": 20}}}),
+                    json!({"command": "model.section.create", "params": {"name": body, "set": body, "material": if more == 0.0 { "Low" } else { body }, "kind": {"type": "solid"}, "formulation": {"incompatible_modes": true}}}),
+                ]);
+            }
+            script.extend([
+                json!({"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "Low"}, {"body": "High"}]}}),
+                json!({"command": "model.set.create", "params": {"name": "x0", "geometry": [{"body": "Low", "face": "x0"}, {"body": "High", "face": "x0"}]}}),
+                json!({"command": "model.boundary_condition.create", "params": {"name": "plane", "type": "symmetry", "target": {"set": "x0"}, "plane": "x"}}),
+                json!({"command": "model.set.create", "params": {"name": "line", "nodes": [1]}}),
+                json!({"command": "model.boundary_condition.create", "params": {"name": "z", "type": "displacement", "target": {"set": "line"}, "values": [null, 0, 0, null, null, null]}}),
+                json!({"command": "model.set.create", "params": {"name": "side", "nodes": [22]}}),
+                json!({"command": "model.boundary_condition.create", "params": {"name": "turn", "type": "displacement", "target": {"set": "side"}, "values": [null, null, 0, null, null, null]}}),
+                json!({"command": "model.load.create", "params": {"name": "warm", "type": "temperature", "target": {"set": "all"}, "value": 120}}),
+                json!({"command": "model.step.create", "params": {"name": "Heat", "procedure": {"type": "static"}, "boundary_conditions": ["plane", "z", "turn"], "loads": ["warm"]}}),
+            ]);
+            s.run_script(&Value::Array(script)).unwrap();
+            let r = s.execute("solve.static", &json!({"step": "Heat"})).unwrap();
+            let said: Vec<String> = r["warnings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|w| w.contains("two sections meet"))
+                .map(Into::into)
+                .collect();
+            (r["max_von_mises"]["value"].as_f64().unwrap(), said)
+        };
+        let (largest, said) = hidden(1e-5);
+        eprintln!("{largest} {said:?}");
+        assert!(said.len() == 1 && largest < 80.0, "{largest} {said:?}");
+        assert_eq!(hidden(0.0).1, Vec::<String>::new());
     }
 }
