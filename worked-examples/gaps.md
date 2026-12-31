@@ -1,9 +1,9 @@
 # How close is FieldCraft to professional use?
 
-Fourteen whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
+Fifteen whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
 [stepped shaft](job-shaft/README.md), a [steel platform](job-platform/README.md) in beams and shells, a [post on a base plate](job-post/README.md) taken from a STEP assembly of
 three parts through cleanup, connection and a brick mesh, a [sheet-metal channel](job-channel/README.md) taken from a STEP solid
-to a quad shell mesh, a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields, a [bracket on a truck](job-truck/README.md) under vibration and shock, an [arm between hot and cold](job-hot-arm/README.md), an [open tank](job-tank/README.md) under water and wind, a [lifting lug](job-lug/README.md) on a pin, a [machine frame](job-frame/README.md) with all its load combinations, a [bracket from a messy supplier file](job-cleanup/README.md), cleaned up without going back to CAD, a [hub shrunk on a shaft](job-hub/README.md) and a [shelf under a shock](job-shock/README.md). December 2026, FieldCraft develop 816c2382.
+to a quad shell mesh, a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields, a [bracket on a truck](job-truck/README.md) under vibration and shock, an [arm between hot and cold](job-hot-arm/README.md), an [open tank](job-tank/README.md) under water and wind, a [lifting lug](job-lug/README.md) on a pin, a [machine frame](job-frame/README.md) with all its load combinations, a [bracket from a messy supplier file](job-cleanup/README.md), cleaned up without going back to CAD, a [hub shrunk on a shaft](job-hub/README.md), a [shelf under a shock](job-shock/README.md) and a [plastic snap-fit hook](job-clip/README.md). December 2026, FieldCraft develop 816c2382.
 
 **What can be signed today:** deflections, support forces, natural frequencies, stresses away from corners, and peak stresses in
 real fillets on a fine mesh. In the solid parts they agree with the hand calculation or published tables within about 2 %; in the
@@ -20,7 +20,7 @@ errors is on [its own page](trust/silent.md).
 | 1 | The default elements are far too stiff in bending | **wrong**, said or fixed in a PR | all | PRs 2202, 2214 warn; #2210 asks for safer defaults |
 | 2 | Stress in beams. The largest stress and the safety factor leave them out: 38 MPa shown, 177 in the columns. Their moments are missing from the reactions too | **wrong**, said or fixed in a PR | platform | PR 1956 warns beside the number and adds the moments. PRs 2319, 2326 and 2327 show each beam's forces, stress and safety factor: the columns' 1.32, by hand 1.3. Open: shear and torsion, and one number for the whole model |
 | 3 | A shell's largest stress is that of its top face only | **wrong**, said or fixed in a PR | platform, channel, tank, frame | #1937, PR 1940 |
-| 4 | A linear step goes past yield or bends far, and says nothing | **wrong, silent** | all | #2203, waits for the maintainers |
+| 4 | A linear step goes past yield or bends far, and says nothing. A nonlinear one set to small movements neither | **wrong, silent** | all, [clip](job-clip/README.md) | #2203, waits for the maintainers |
 | 5 | Contact that starts on a line or with friction does not solve: a round pin in a larger hole, pushed by a force, a tightened joint (0 of 8 models on develop, 8 of 8 with our PRs), and a hub shrunk on its shaft | no result | bolt, lug, [hub](job-hub/README.md) | PRs 2140, 2153, 2169, 2183 |
 | 6 | A nonlinear step says nothing when the tightening was left out, the joint slipped, or parts pass through each other | **wrong, silent** | bolt | #2274, waits for the maintainers |
 | 7 | Fatigue at the root of a fillet weld. It decided the bracket | not possible, no hint | bracket | first step on the fork branch `claude/weld-root`, proposed on #1785 |
@@ -128,6 +128,13 @@ Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not
 | 1 | The stress shown by an implicit dynamic step | #2349, PR 2350 |
 | 2 | A load that follows a pulse in an implicit dynamic step | #1309, PR 1634 |
 | 3 | An explicit step takes no reference points or couplings, so a device has to be modelled as a block | known limit, the manual says so |
+
+**From the snap-fit hook (large movements, sliding, friction)**: the [job](job-clip/README.md) needs our open pull requests for its friction.
+
+| | Gap | Covered by |
+|---|---|---|
+| 1 | A nonlinear step set to small movements lets a part slide and turn as far as it likes, with a wrong force and no word: 61 N that never falls, where 90 N and a snap are right | #2203 |
+| 2 | A round edge on a soft thin part needs a softer contact (*Penalty scale* 0.05), and the message does not say so | no issue |
 
 **From the tank (thin shells)**: the [job](job-tank/README.md) works on develop, in seconds per run, within 1 to 2 % of the formulas.
 

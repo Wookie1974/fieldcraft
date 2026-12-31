@@ -165,5 +165,6 @@ From the two newest jobs. Both compare with exact solutions, the first also with
 | One mass on a spring, half-sine shock, damping 0, 2 and 5 % ([job](../job-shock/README.md)) | point mass, spring | exact | within 0.6 % |
 | Shelf with a heavy device, the same shock: force at the clamp | hex20 | 1.243 and 1.280 times the still load, from its two modes | 1.245 and 1.286 |
 
+- **A tapered plastic hook bent back by 2.4 mm** ([job](../job-clip/README.md)) needs 33.2 N in hex8 with IM; a published worked example says 32.5.
 - **The friction checks need our open pull requests** (2140, 2153). Develop refuses those models.
 - **Still silent for steps in time:** the stress shown. It is [case 65](silent.md).
