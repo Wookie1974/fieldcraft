@@ -349,3 +349,178 @@ fn colour_schemes() {
         let _ = run(&mut app, "image", "view.image.save", json!({"path": format!("{dir}/s{}-{scheme}-picture.png", k + 1), "size": [1200, 800]}));
     }
 }
+
+fn cyl(base: [f64; 3], r: f64, h: f64, axis: &str, op: &str, name: Option<&str>) -> Value {
+    let mut p = json!({"base": base, "radius": r, "height": h, "axis": axis});
+    match name {
+        Some(n) => p["body_name"] = json!(n),
+        None => {
+            p["operation"] = json!(op);
+            p["targets"] = json!(["Part"]);
+        }
+    }
+    json!({"command": "solid.cylinder", "params": p})
+}
+
+fn bx(corner: [f64; 3], size: [f64; 3], name: &str, op: Option<&str>) -> Value {
+    let mut p = json!({"corner": corner, "length": size[0], "width": size[1], "height": size[2]});
+    match op {
+        Some(op) => {
+            p["operation"] = json!(op);
+            p["targets"] = json!([name]);
+        }
+        None => p["body_name"] = json!(name),
+    }
+    json!({"command": "solid.box", "params": p})
+}
+
+/// The faces of body `body` whose surface `want` picks.
+fn faces_where(app: &ModelApp, body: &str, want: &dyn Fn(&fieldcraft_geometry::FaceSurface) -> bool) -> Vec<Value> {
+    let Some(b) = app.session.design.as_ref().and_then(|d| d.body(body)) else { return Vec::new() };
+    let Ok(surfaces) = b.face_surfaces() else { return Vec::new() };
+    b.faces().iter().zip(surfaces).filter(|(_, x)| x.as_ref().is_some_and(want)).map(|(f, _)| json!({"body": body, "face": f.name})).collect()
+}
+
+fn plane(want: impl Fn([f64; 3], [f64; 3]) -> bool) -> impl Fn(&fieldcraft_geometry::FaceSurface) -> bool {
+    move |x| matches!(x, fieldcraft_geometry::FaceSurface::Plane { normal, point } if want(*normal, *point))
+}
+
+fn opened(dir: &str, name: &str, script: Value) -> ModelApp {
+    let path = step(dir, name, script);
+    let mut app = ModelApp::new(Session::default());
+    let _ = run(&mut app, "units", "model.units", json!({"system": "mm-t-s-N-MPa"}));
+    let _ = run(&mut app, "import", "geometry.open", json!({"path": path}));
+    app
+}
+
+fn steel(app: &mut ModelApp, bodies: &[&str]) {
+    let _ =
+        run(app, "material", "model.material.create", json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}));
+    let all: Vec<Value> = bodies.iter().map(|b| json!({"body": b})).collect();
+    let _ = run(app, "all", "model.set.create", json!({"name": "all", "geometry": all}));
+    let _ = run(app, "section", "model.section.create", json!({"name": "Steel_solid", "set": "all", "material": "Steel", "kind": {"type": "solid"}}));
+}
+
+/// Round 47: a before and an after picture of each later tool, on parts an engineer knows.
+#[test]
+#[ignore = "fork-only walkthrough"]
+fn later_tools() {
+    let Ok(dir) = std::env::var("FC_UX_DIR") else { return };
+    let only = std::env::var("FC_TOOL").unwrap_or_default();
+    let want = |t: &str| only.is_empty() || only == t;
+    // Auto Hex, wall sweep: a pipe tee. Before, tetrahedra; after, bricks through the wall.
+    if want("tee") {
+        let tee = json!([
+            cyl([-60.0, 0.0, 0.0], 20.0, 120.0, "X", "", Some("Part")),
+            cyl([0.0, 0.0, 0.0], 20.0, 60.0, "Z", "join", None),
+            cyl([-61.0, 0.0, 0.0], 16.0, 122.0, "X", "cut", None),
+            cyl([0.0, 0.0, 0.0], 16.0, 61.0, "Z", "cut", None),
+        ]);
+        let mut app = opened(&dir, "tee", tee.clone());
+        let _ = run(&mut app, "tet", "mesh.tet.generate", json!({"size": 4, "order": "quadratic"}));
+        shot(&mut app, &dir, "t1-tee-before-tet");
+        let mut app = opened(&dir, "tee2", tee);
+        let _ = run(&mut app, "auto", "mesh.hex.auto", json!({"size": 4, "order": 2}));
+        shot(&mut app, &dir, "t2-tee-after-auto-hex");
+    }
+    // Auto Hex, revolved with wedge15 on the axis: a stepped shaft with shoulder fillets.
+    if want("shaft") {
+        let shaft = json!([
+            cyl([0.0, 0.0, 0.0], 10.0, 40.0, "Z", "", Some("Part")),
+            cyl([0.0, 0.0, 40.0], 15.0, 40.0, "Z", "join", None),
+            cyl([0.0, 0.0, 80.0], 10.0, 30.0, "Z", "join", None),
+            {"command": "solid.fillet", "params": {"edges": [[10, 0, 40], [10, 0, 80]], "radius": 2}},
+        ]);
+        for (name, mesher, params) in [
+            ("h1-shaft-before-tet", "mesh.tet.generate", json!({"size": 3, "order": "quadratic"})),
+            ("h2-shaft-after-auto-hex", "mesh.hex.auto", json!({"size": 3, "order": 2})),
+        ] {
+            let mut app = opened(&dir, name, shaft.clone());
+            let _ = run(&mut app, "mesh", mesher, params);
+            shot(&mut app, &dir, name);
+        }
+    }
+    // Join Bodies: a welded bracket of three plates.
+    if want("join") {
+        let script = json!([
+            bx([0.0, 0.0, 0.0], [120.0, 80.0, 12.0], "Base", None),
+            bx([55.0, 0.0, 12.0], [10.0, 80.0, 100.0], "Upright", None),
+            bx([65.0, 35.0, 12.0], [40.0, 10.0, 40.0], "Rib", None),
+        ]);
+        let mut app = opened(&dir, "welded", script);
+        steel(&mut app, &["Base", "Upright", "Rib"]);
+        let under = faces_where(&app, "Base", &plane(|n, p| n[2] < -0.9 && p[2].abs() < 1e-6));
+        let top = faces_where(&app, "Upright", &plane(|n, p| n[2] > 0.9 && (p[2] - 112.0).abs() < 1e-6));
+        let _ = run(&mut app, "under", "model.set.create", json!({"name": "under", "geometry": under}));
+        let _ = run(&mut app, "top", "model.set.create", json!({"name": "top", "geometry": top}));
+        let _ = run(&mut app, "held", "model.boundary_condition.create", json!({"name": "Held", "type": "fixed", "target": {"set": "under"}}));
+        let _ =
+            run(&mut app, "push", "model.load.create", json!({"name": "Push", "type": "force", "target": {"set": "top"}, "vector": [2000, 0, 0]}));
+        let _ = run(&mut app, "check", "geometry.check", json!({}));
+        shot(&mut app, &dir, "j1-welded-before-three-parts");
+        let _ = run(&mut app, "join", "geometry.bodies.join", json!({"bodies": ["Base", "Upright", "Rib"], "into": "Base", "name": "Bracket"}));
+        let _ = run(&mut app, "mesh", "mesh.tet.generate", json!({"size": 5, "order": "quadratic"}));
+        shot(&mut app, &dir, "j2-welded-after-one-body-meshed");
+    }
+    // Refine Here: an L bracket solved at the default size, then refined at its peak.
+    if want("refine") {
+        let script = json!([
+            {"command": "sketch.create", "params": {"plane": "XY", "name": "Profile"}},
+            {"command": "sketch.line", "params": {"points": [[0, 0], [60, 0], [60, 8], [8, 8], [8, 50], [0, 50]], "closed": true}},
+            {"command": "sketch.finish", "params": {}},
+            {"command": "solid.extrude", "params": {"distance": 40, "body_name": "Part"}},
+            {"command": "solid.fillet", "params": {"edges": [[8, 8, 20]], "radius": 4}},
+        ]);
+        let mut app = opened(&dir, "lbracket", script);
+        steel(&mut app, &["Part"]);
+        let back = faces_where(&app, "Part", &plane(|n, p| n[0] < -0.9 && p[0].abs() < 1e-6));
+        let tip = faces_where(&app, "Part", &plane(|n, p| n[0] > 0.9 && (p[0] - 60.0).abs() < 1e-6));
+        let _ = run(&mut app, "back", "model.set.create", json!({"name": "back", "geometry": back}));
+        let _ = run(&mut app, "tip", "model.set.create", json!({"name": "tip", "geometry": tip}));
+        let _ = run(&mut app, "held", "model.boundary_condition.create", json!({"name": "Held", "type": "fixed", "target": {"set": "back"}}));
+        let _ =
+            run(&mut app, "push", "model.load.create", json!({"name": "Push", "type": "force", "target": {"set": "tip"}, "vector": [0, -1000, 0]}));
+        let _ = run(&mut app, "mesh", "mesh.tet.generate", json!({"order": "quadratic"}));
+        let _ = run(
+            &mut app,
+            "step",
+            "model.step.create",
+            json!({"name": "Load", "procedure": {"type": "static"}, "loads": ["Push"], "boundary_conditions": ["Held"]}),
+        );
+        let _ = run(&mut app, "solve", "solve.static", json!({}));
+        let _ = run(&mut app, "contour", "results.contour", json!({"step": "Load", "field": "von_mises"}));
+        let _ = run(&mut app, "no symbols", "results.deformed", json!({"show": false}));
+        shot(&mut app, &dir, "r1-bracket-before-default-mesh");
+        let _ = run(&mut app, "refine", "mesh.refine.here", json!({"step": "Load"}));
+        let _ = run(&mut app, "contour", "results.contour", json!({"step": "Load", "field": "von_mises"}));
+        let _ = run(&mut app, "no symbols", "results.deformed", json!({"show": false}));
+        shot(&mut app, &dir, "r2-bracket-after-refine-here");
+    }
+    // Select Similar Faces: a flange; one bolt hole picked, then all six.
+    if want("similar") {
+        let mut script = vec![
+            cyl([0.0, 0.0, 0.0], 50.0, 12.0, "Z", "", Some("Part")),
+            cyl([0.0, 0.0, 12.0], 25.0, 25.0, "Z", "join", None),
+            cyl([0.0, 0.0, -1.0], 15.0, 40.0, "Z", "cut", None),
+        ];
+        for k in 0..6 {
+            let a = std::f64::consts::PI / 3.0 * f64::from(k);
+            script.push(cyl([38.0 * a.cos(), 38.0 * a.sin(), -1.0], 5.0, 14.0, "Z", "cut", None));
+        }
+        let mut app = opened(&dir, "flange", Value::Array(script));
+        let hole = faces_where(
+            &app,
+            "Part",
+            &|x| matches!(x, fieldcraft_geometry::FaceSurface::Cylinder { origin, radius, .. } if (*radius - 5.0).abs() < 1e-6 && (origin[0] - 38.0).abs() < 1e-3 && origin[1].abs() < 1e-3),
+        );
+        let first = hole.first().cloned().unwrap_or_default();
+        let _ = run(&mut app, "one", "model.set.create", json!({"name": "picked", "geometry": hole}));
+        app.selected = Some((crate::browser::Def::Set, "picked".into()));
+        shot(&mut app, &dir, "s1-flange-before-one-hole");
+        let mut p = first.clone();
+        p["set"] = json!("holes");
+        let _ = run(&mut app, "similar", "geometry.faces.similar", p);
+        app.selected = Some((crate::browser::Def::Set, "holes".into()));
+        shot(&mut app, &dir, "s2-flange-after-similar-faces");
+    }
+}
