@@ -280,3 +280,59 @@ fn hex_auto_census() {
         println!("AUTO {out}");
     }
 }
+
+/// Round 47 study: a census part (`FC_PART`, default the cross-drilled shaft) cut by hand by the
+/// planes `FC_CUTS` (`[[offset, "xy" | "zx" | "yz", 0], …]`), to see which pieces mesh in bricks
+/// and how they join. Both parts Auto Hex leaves in tetrahedra go all hex20 this way, but the
+/// pieces that run another way (the strip along the cross hole, the countersunk slab) are meshed
+/// alone and tied to the rest, right where the hole's stress rises.
+#[test]
+#[ignore = "fork-only study"]
+fn cross_hole_by_hand() {
+    let cuts: Vec<(f64, &str, f64)> =
+        serde_json::from_str(&std::env::var("FC_CUTS").unwrap_or_else(|_| "[[56,\"xy\",0],[64,\"xy\",0],[-4,\"zx\",0],[4,\"zx\",0]]".into()))
+            .map(|v: Vec<(f64, String, f64)>| {
+                v.into_iter()
+                    .map(|(o, p, _)| {
+                        (
+                            o,
+                            if p == "xy" {
+                                "xy"
+                            } else if p == "zx" {
+                                "zx"
+                            } else {
+                                "yz"
+                            },
+                            0.0,
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    let part = std::env::var("FC_PART").unwrap_or_else(|_| "shaft-cross-hole".into());
+    let (_, _, script, size) = parts().into_iter().find(|p| p.0 == part).unwrap();
+    let (_d, mut native) = crate::cmd::datum::tests::scripted(Value::Array(script));
+    let dir = crate::tests::TempDir::new();
+    let path = dir.path().join("part.step");
+    native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap()})).unwrap();
+    let mut s = Session::default();
+    s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+    s.execute("geometry.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+    for (k, (offset, plane, _)) in cuts.iter().enumerate() {
+        s.execute("geometry.datum", &json!({"name": format!("Cut-{}", k + 1), "by": {"type": "offset", "plane": plane, "offset": offset}})).unwrap();
+    }
+    let r = s.execute("mesh.cuts.accept", &json!({}));
+    println!("ACCEPT {}", r.map(|v| v.to_string()).unwrap_or_else(|e| e.to_string()).chars().take(1500).collect::<String>());
+    let r = s.execute("mesh.cells", &json!({"default": "auto", "size": size, "order": 2}));
+    match r {
+        Ok(v) => {
+            for c in v["cells"].as_array().into_iter().flatten() {
+                println!("CELL {} {} {} {} sj {}", c["body"], c["method"], c["kind"], c["elements"], c["quality"]["min_scaled_jacobian"]);
+            }
+            for i in v["interfaces"].as_array().into_iter().flatten() {
+                println!("JOIN {} {}", i["cells"], i["joined"]);
+            }
+        }
+        Err(e) => println!("CELLS error {e}"),
+    }
+}
