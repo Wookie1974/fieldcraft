@@ -92,6 +92,16 @@ fn element_bodies(t: &Session, bodies: &[String]) -> std::collections::BTreeMap<
     out
 }
 
+/// Whether a tie is one Auto Hex (`join-N` on `find-N-main`/`find-N-secondary`) or Partitioned
+/// Mesh (`tie_X` on `tie_X_main`/`tie_X_secondary`) made: a user's own tie, whatever its name, is
+/// never replaced.
+fn made_here(name: &str, main: &str, secondary: &str) -> bool {
+    if let Some(n) = name.strip_prefix("join-") {
+        return main == format!("find-{n}-main") && secondary == format!("find-{n}-secondary");
+    }
+    name.starts_with("tie_") && main == format!("{name}_main") && secondary == format!("{name}_secondary")
+}
+
 /// Join the meshed bodies of `t` where they touch: the ties earlier runs made (`join-N`) are
 /// replaced by one tie per pair of touching mesh parts (interaction.contact.find's pairs, as
 /// interaction.tie), or, with `tie` false, left out and listed. Returns the pairs of bodies (and
@@ -103,7 +113,7 @@ fn join(t: &mut Session, bodies: &[String], tie: bool) -> Result<Vec<(String, St
         .model
         .ties()
         .iter()
-        .filter(|(n, _)| n.starts_with("join-") || n.starts_with("tie_"))
+        .filter(|(n, tie)| made_here(n, &tie.main, &tie.secondary))
         .map(|(n, tie)| (n.clone(), tie.main.clone(), tie.secondary.clone()))
         .collect();
     for (name, main, secondary) in &old {
@@ -155,8 +165,8 @@ fn auto(s: &mut Session, p: &Value) -> Result<Value> {
     if !(join_mode == "tie" || join_mode == "none") {
         return Err(EngineError::Params("`join` must be \"tie\" or \"none\"".into()));
     }
-    // This command runs in SI; the routes take the user's display units.
-    let display = s.units().clone();
+    // This command runs in SI; the routes read bare numbers in the input units.
+    let display = s.input_units().clone();
     let size = match super::opt::<f64>(p, "size")? {
         Some(si) => Some(display.express(fieldcraft_model::units::Quantity::Length, si).map_err(|e| EngineError::Params(e.to_string()))?),
         None => None,
@@ -324,7 +334,7 @@ fn auto(s: &mut Session, p: &Value) -> Result<Value> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     /// Two boxes, one on the other with meshes that do not match: both in bricks; joined by a tie by default, and with
     /// "join": "none" left loose and named in a warning with the ways to connect them.
@@ -349,5 +359,19 @@ mod tests {
                 assert!(warnings.contains("not connected") && warnings.contains("interaction.tie"), "{r}");
             }
         }
+        // Run again: its own tie is replaced, not doubled, and a user's tie named `tie_…` stays.
+        let (_d, mut s) = super::super::datum::tests::scripted(script.clone());
+        s.execute("mesh.hex.auto", &json!({"size": 5.0, "order": 1})).unwrap();
+        let base_faces: Vec<Value> =
+            s.design.as_ref().unwrap().body("Base").unwrap().faces().iter().take(1).map(|f| json!({"body": "Base", "face": f.name})).collect();
+        let post_faces: Vec<Value> =
+            s.design.as_ref().unwrap().body("Post").unwrap().faces().iter().take(1).map(|f| json!({"body": "Post", "face": f.name})).collect();
+        s.execute("model.set.create", &json!({"name": "nut", "geometry": base_faces})).unwrap();
+        s.execute("model.set.create", &json!({"name": "plate", "geometry": post_faces})).unwrap();
+        s.execute("interaction.tie", &json!({"name": "tie_bolt", "main": "nut", "secondary": "plate"})).unwrap();
+        s.execute("mesh.hex.auto", &json!({"size": 5.0, "order": 1})).unwrap();
+        let ties: Vec<&String> = s.model.ties().keys().collect();
+        assert_eq!(ties.len(), 2, "{ties:?}");
+        assert!(s.model.ties().contains_key("tie_bolt") && s.model.set("nut").is_some() && s.model.set("plate").is_some(), "{ties:?}");
     }
 }
