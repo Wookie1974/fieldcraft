@@ -681,6 +681,8 @@ pub static CATALOGUE: &[Capability] = &[
     soon("mesh.untangle", "Untangle", Mesh, "Improve", "M6", "Repair inverted elements"),
     soon("mesh.layers", "Layers", Mesh, "Improve", "M6", "Boundary padding and layers through thin walls"),
     ready_more("mesh.node.add", "Node", Mesh, "Edit", "Add a node", &["mesh.node.remove"]).short("Add Node"),
+    ready("mesh.member.line", "Beam Line", Mesh, "Edit", "A line of beam or rod elements through typed points, with sets for the section, supports and loads (fork prototype)")
+        .short("Beam Line"),
     ready_more(
         "mesh.member.create",
         "Straight Member",

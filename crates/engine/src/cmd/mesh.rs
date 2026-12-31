@@ -906,7 +906,7 @@ fn element_add(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"label": l}))
 }
 
-fn member_kind(p: &Value) -> Result<ElementKind> {
+pub(super) fn member_kind(p: &Value) -> Result<ElementKind> {
     match p.get("kind").and_then(Value::as_str) {
         Some("beam2") => Ok(ElementKind::Beam2),
         Some("rod2") => Ok(ElementKind::Rod2),
@@ -916,7 +916,7 @@ fn member_kind(p: &Value) -> Result<ElementKind> {
 
 /// The `divisions` parameter: at least `min`, adding at most `max_add` elements once the
 /// `removed` ones it replaces are gone (`removed` is at most `min`).
-fn member_divisions(p: &Value, min: usize, removed: usize, max_add: usize) -> Result<usize> {
+pub(super) fn member_divisions(p: &Value, min: usize, removed: usize, max_add: usize) -> Result<usize> {
     p.get("divisions").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).filter(|&n| n >= min && n - removed <= max_add).ok_or_else(
         || {
             EngineError::Params(if min > 1 {
@@ -930,7 +930,7 @@ fn member_divisions(p: &Value, min: usize, removed: usize, max_add: usize) -> Re
 
 /// Interpolate `count - 1` internal node coordinates between `a` and `b`, refusing
 /// divisions too fine for the stored coordinates before any model mutation.
-fn plan_internal_nodes(a: [f64; 3], b: [f64; 3], count: usize) -> Result<Vec<[f64; 3]>> {
+pub(super) fn plan_internal_nodes(a: [f64; 3], b: [f64; 3], count: usize) -> Result<Vec<[f64; 3]>> {
     if a == b {
         return Err(EngineError::Params("member ends must be distinct".into()));
     }

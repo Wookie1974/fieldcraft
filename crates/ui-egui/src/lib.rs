@@ -27,6 +27,7 @@
 #![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]
 
 pub mod appbar;
+pub mod beam_line;
 pub mod browser;
 pub mod capture;
 pub mod components;
@@ -1633,6 +1634,7 @@ impl ModelApp {
             "model.boundary_condition.create" => ("Support", Collection::BoundaryCondition),
             "model.load.create" => ("Load", Collection::Load),
             "model.step.create" => ("Step", Collection::Step),
+            beam_line::COMMAND => ("Line", Collection::Set),
             midsurface_form::COMMAND => ("Mid", Collection::Midsurface),
             _ => return None,
         };
@@ -2472,6 +2474,11 @@ impl ModelApp {
 
     /// The bounds of the sketch curves the open Line Mesh form draws; empty without that form.
     fn line_form_bounds(&self) -> Aabb3 {
+        if let Some(d) = self.dialog.as_ref().filter(|d| d.command == beam_line::COMMAND) {
+            let mut b = Aabb3::EMPTY;
+            beam_line::read(&d.text, self.session.units()).into_iter().flat_map(|l| l.points).for_each(|p| b.add(p));
+            return b;
+        }
         let form = self.dialog.as_ref().filter(|d| d.command == "mesh.line.generate");
         form.map_or(Aabb3::EMPTY, |d| self.line_bounds(&d.text))
     }
@@ -3406,12 +3413,14 @@ impl ModelApp {
         let move_key = self.dialog.as_ref().filter(|d| d.command == node_move::COMMAND).map(|d| (d.text.clone(), self.node_move_pending()));
         let hex_key = self.dialog.as_ref().filter(|d| d.command == "mesh.hex.generate").map(|d| d.text.clone());
         let mid_key = self.dialog.as_ref().filter(|d| d.command == midsurface_form::COMMAND).map(|d| d.text.clone());
+        let beam_key = self.dialog.as_ref().filter(|d| d.command == beam_line::COMMAND).map(|d| d.text.clone());
         // Only what the Line Mesh form selects redraws its curves, not its size or element kind.
         let line_key = self.dialog.as_ref().filter(|d| d.command == "mesh.line.generate").map(|d| line_selection(&d.text));
         // Over result contours the selection is an outline, as the hover is (#207).
         let fill = self.plot.1.is_none();
-        let selected =
-            hash(&|h| (scene, self.pick.generation, &set, &cut, &*merge, &relax_key, &move_key, &hex_key, &mid_key, &line_key, fill).hash(h));
+        let selected = hash(&|h| {
+            (scene, self.pick.generation, &set, &cut, &*merge, &relax_key, &move_key, &hex_key, &mid_key, &beam_key, &line_key, fill).hash(h)
+        });
         let key = hash(&|h| (selected, self.pick.hover_generation).hash(h));
         if self.pick.overlay.0 == Some(key) {
             return (key, self.pick.overlay.1.clone());
@@ -3469,11 +3478,18 @@ impl ModelApp {
             }
             // The sketch curves the open Line Mesh form meshes, framed when nothing else is drawn
             // yet (a design of sketches alone).
-            let preview = match &line_key {
+            let mut preview = match &line_key {
                 Some(selection) => (line_key_of(selection), self.line_overlay(&mut s, selection, &t)),
                 None => (0, Aabb3::EMPTY),
             };
-            if self.line_preview.1.is_empty() && !preview.1.is_empty() && self.display().bounds.is_empty() {
+            // The line and profiles the open Beam Line form makes, framed like Line Mesh's curves.
+            if let Some(line) = beam_key.as_deref().and_then(|text| beam_line::read(text, self.session.units())) {
+                let drawn = beam_line::draw(&mut s, &line, theme::rgb(t.accent), theme::rgb(t.warm), theme::rgb(t.overlay_text));
+                preview = (hash(&|h| beam_key.hash(h)), drawn);
+            }
+            // Framed again while it grows past the last framing (a Beam Line's points typed one
+            // by one start as a single point).
+            if !preview.1.is_empty() && !contains(&self.line_preview.1, &preview.1) && self.display().bounds.is_empty() {
                 // A pending Home (a new document's) stays Home.
                 self.reframe = framing::Reframe::merge(self.reframe, framing::Reframe::Fit);
             }

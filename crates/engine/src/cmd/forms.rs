@@ -3084,6 +3084,25 @@ pub const MEMBER_EXTRUDE: &[Field] = &[
         .req(),
 ];
 
+/// Beam Line (fork prototype, `member_line`).
+pub const MEMBER_LINE: &[Field] = &[
+    text("name", "Name").help("Names the line's elements and nodes as a set, and each point as a set of its own (Name-p1, Name-p2, …)."),
+    points("points", "Points", D::Length, super::member_line::MAX_POINTS)
+        .help("The points the line runs through, in order; a node already at a point is shared.")
+        .req(),
+    int("divisions", "Elements per span", 1, fieldcraft_model::MAX_ELEMENTS as i64)
+        .help("Equal-length elements between each two points.")
+        .req()
+        .def("10"),
+    choice("kind", "Element kind", &[("beam2", "Beam"), ("rod2", "Rod")])
+        .help("Beam for bending and axial stiffness; rod for axial stiffness.")
+        .req()
+        .def("\"beam2\""),
+    xyz("height", "Profile height", D::None)
+        .help("Where a beam profile's height points (an I beam's web): up by default. Shown on the line while you draw it.")
+        .def("[0, 0, 1]"),
+];
+
 pub const ELEMENT_ADD: &[Field] = &[
     int("label", "Label", 1, u32::MAX as i64).help("The element label.").req(),
     choice(

@@ -36,6 +36,7 @@ mod instances;
 mod join;
 mod line_mesh;
 mod linearize;
+pub mod member_line;
 pub(crate) mod mesh;
 mod refine_here;
 #[cfg(test)]
@@ -193,6 +194,7 @@ pub static ALL: &[CommandSpec] = &[
     mesh::MEMBER_ARRAY,
     mesh::MEMBER_SUBDIVIDE,
     mesh::MEMBER_EXTRUDE,
+    member_line::MEMBER_LINE,
     mesh::ELEMENT_REMOVE,
     replace::CLEAR,
     replace::LEAVE_OUT,
