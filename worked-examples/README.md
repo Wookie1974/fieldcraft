@@ -11,7 +11,9 @@ sources are cited, not copied.
 [Eight short checks](trust/README.md), each with a small example, for every model you build: here and at work. Read
 them first, and go through them at the end of each example. The bolted bracket and the heated plate show how.
 
-[Where FieldCraft is wrong and does not say so](trust/silent.md): 57 known cases on one page, the most likely first, with the size of the error, what to do today and the pull request that fixes it.
+[What is proven, and what is not](trust/coverage.md): every analysis against every kind of element, with the exact solution or published benchmark that checks it, and the empty cells.
+
+[Where FieldCraft is wrong and does not say so](trust/silent.md): 59 known cases on one page, the most likely first, with the size of the error, what to do today and the pull request that fixes it.
 
 ## From imported CAD to a good mesh
 
