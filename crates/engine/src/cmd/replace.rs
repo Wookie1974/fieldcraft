@@ -280,6 +280,8 @@ pub static MESHERS: &[(&str, Targets)] = &[
     ("mesh.shell", body_or_all),
     ("mesh.hex.extrude", super::extrude::extrude_body),
     ("mesh.mirror", super::mirror::image_names),
+    // Fork prototype: picks a route per body and runs the meshers above itself.
+    ("mesh.hex.auto", listed_or_all),
 ];
 
 /// `body`, or every body of the open design (the volume meshers' retired `surface` is refused,
@@ -579,6 +581,7 @@ mod tests {
             ("mesh.hex.extrude", vec![tet_other.clone()], extrude, "Box.1", "Box.2"),
             ("mesh.planar", vec![tet_other.clone()], json!({"polygon": square, "size": 2.5, "name": "Box.1"}), "Box.1", "Box.2"),
             ("mesh.shell", vec![tet_other.clone()], json!({"body": "Box.1", "size": 2.5}), "Box.1", "Box.2"),
+            ("mesh.hex.auto", vec![tet_other.clone()], json!({"bodies": ["Box.1"], "size": 2.5, "join": "none"}), "Box.1", "Box.2"),
             // The image's tets (meshed before) are replaced by the mirrored hexahedra.
             (
                 "mesh.mirror",

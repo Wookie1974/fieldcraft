@@ -92,17 +92,30 @@ fn element_bodies(t: &Session, bodies: &[String]) -> std::collections::BTreeMap<
     out
 }
 
-/// Join the meshed bodies of `t` where they touch: the ties earlier runs made (`tie_*`) are
+/// Join the meshed bodies of `t` where they touch: the ties earlier runs made (`join-N`) are
 /// replaced by one tie per pair of touching mesh parts (interaction.contact.find's pairs, as
 /// interaction.tie), or, with `tie` false, left out and listed. Returns the pairs of bodies (and
 /// whether tied) for the reply.
 fn join(t: &mut Session, bodies: &[String], tie: bool) -> Result<Vec<(String, String, usize)>> {
-    let old: Vec<String> = t.model.ties().keys().filter(|n| n.starts_with("tie_")).cloned().collect();
-    for name in &old {
+    // An earlier run's ties (`join-N`, and `tie_*` from before) and the face sets they tie, so
+    // running Auto Hex again (Refine Here does) starts from a clean slate.
+    let old: Vec<(String, String, String)> = t
+        .model
+        .ties()
+        .iter()
+        .filter(|(n, _)| n.starts_with("join-") || n.starts_with("tie_"))
+        .map(|(n, tie)| (n.clone(), tie.main.clone(), tie.secondary.clone()))
+        .collect();
+    for (name, main, secondary) in &old {
         t.execute("interaction.tie.delete", &json!({"name": name})).map_err(|e| EngineError::Params(e.to_string()))?;
-        for set in [format!("{name}_main"), format!("{name}_secondary")] {
+        for set in [main, secondary] {
             let _ = t.execute("model.set.delete", &json!({"name": set}));
         }
+    }
+    let stray: Vec<String> =
+        t.model.sets().keys().filter(|n| n.starts_with("find-") && (n.ends_with("-main") || n.ends_with("-secondary"))).cloned().collect();
+    for set in stray {
+        let _ = t.execute("model.set.delete", &json!({"name": set}));
     }
     let found = t.execute("interaction.contact.find", &json!({"create": true})).map_err(|e| EngineError::Params(e.to_string()))?;
     let owner = element_bodies(t, bodies);
@@ -299,9 +312,14 @@ fn auto(s: &mut Session, p: &Value) -> Result<Value> {
             tied.join(", ")
         ));
     }
-    Ok(
-        json!({"bodies": report, "in_bricks": in_bricks, "in_tetrahedra": report.len() - in_bricks, "joins": joins, "warnings": warnings, "worst_scaled_jacobian": worst_sj}),
-    )
+    let mut out = json!({"bodies": report, "in_bricks": in_bricks, "in_tetrahedra": report.len() - in_bricks, "joins": joins, "warnings": warnings, "worst_scaled_jacobian": worst_sj});
+    // The meshes the first run replaced and the sets that listed their labels, as every mesher says.
+    for key in ["replaced", "stale_sets"] {
+        if let Some(v) = all.get(key) {
+            out[key] = v.clone();
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
