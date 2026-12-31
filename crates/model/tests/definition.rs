@@ -1447,3 +1447,39 @@ fn masses_springs_and_contacts_that_do_not_do_what_they_seem_to_are_said() {
     m.add_contact("one-side", pair("end", "end-again")).unwrap();
     assert_eq!(said(&m, "a face cannot touch itself"), 1);
 }
+
+/// A total force on the picked nodes of a bar's end is shared equally: over one layer, or two of the same
+/// height, that is through the centre; over layers 1 and 9 high it acts at a third of (0 + 1 + 10), 1.33 below
+/// the middle. Said for a pull, not for a push along the height, nor when the set is the face.
+#[test]
+fn a_total_force_on_nodes_that_acts_off_the_faces_centre_is_said() {
+    let said = |layers: &[f64], vector: [f64; 3], faces: bool| {
+        let mut m = Model::default();
+        for (k, z) in layers.iter().enumerate() {
+            for (i, [x, y]) in [[0.0, 0.0], [50.0, 0.0], [50.0, 20.0], [0.0, 20.0]].into_iter().enumerate() {
+                m.set_node((4 * k + i + 1) as u32, [x, y, *z]).unwrap();
+            }
+        }
+        let count = layers.len() as u32 - 1;
+        for k in 0..count {
+            m.set_element(k + 1, ElementKind::Hex8, (1..=8).map(|n| 4 * k + n).collect()).unwrap();
+        }
+        let end = if faces {
+            Set { faces: (1..=count).map(|element| ElementFace { element, face: 4 }).collect(), ..Set::default() }
+        } else {
+            Set { nodes: (0..=count).flat_map(|k| [4 * k + 2, 4 * k + 3]).collect(), ..Set::default() }
+        };
+        m.add_set("end", end).unwrap();
+        m.add_load("pull", Load::Force { target: Target::Set("end".into()), vector, distribution: Distribution::Total }).unwrap();
+        m.check().iter().map(ToString::to_string).filter(|t| t.contains("off the faces' centre")).collect::<Vec<_>>()
+    };
+    let pull = [100.0, 0.0, 0.0];
+    for layers in [&[0.0, 10.0][..], &[0.0, 5.0, 10.0]] {
+        assert_eq!(said(layers, pull, false), Vec::<String>::new());
+    }
+    let uneven = [0.0, 1.0, 10.0];
+    let one = said(&uneven, pull, false);
+    assert!(one.len() == 1 && one[0].contains("by the 6 nodes of set `end`") && one[0].contains("acts 1333.33 mm off"), "{one:?}");
+    assert_eq!(said(&uneven, pull, true), Vec::<String>::new());
+    assert_eq!(said(&uneven, [0.0, 0.0, 100.0], false), Vec::<String>::new());
+}
