@@ -8,13 +8,13 @@ def build(delta,mu,turn,n=32,h=2.,inc=.05,core=.55,nl=False):
     m=Mesh(1e-4); r=d/2; k=n//8; q=core*r*math.sqrt(.5); O=1000.                                   # the hub's nodes are put 1000 mm away while the mesh is made, so that they stay its own
     Y=grade(0.,L,h,1.5,8.); Ys=Y+[L-v for v in reversed(one(-out,0.,h,1.5,12.))][1:]; A=[2*math.pi*i/n for i in range(n+1)]
     def edge(a):                                                              # the core: a square with bulging sides
-        a=(a+math.pi/4)%(2*math.pi)-math.pi/4; s=int((a+math.pi/4)//(math.pi/2)); b=a-s*math.pi/2; t=q*math.tan(math.pi/4*0+b) if 0 else q*(b/(math.pi/4)); x=q+(core*r*.88-q)*(1-(b/(math.pi/4))**2); c,z=math.cos(s*math.pi/2),math.sin(s*math.pi/2); return x*c-t*z,x*z+t*c
+        a=(a+math.pi/4)%(2*math.pi)-math.pi/4; s=int((a+math.pi/4)//(math.pi/2)); b=a-s*math.pi/2; t=q*(b/(math.pi/4)); x=q+(core*r*.88-q)*(1-(b/(math.pi/4))**2); c,z=math.cos(s*math.pi/2),math.sin(s*math.pi/2); return x*c-t*z,x*z+t*c
     P=lambda u,a,w:(edge(a)[0]+(r*math.cos(a)-edge(a)[0])*u,edge(a)[1]+(r*math.sin(a)-edge(a)[1])*u,w)
     H=m.hexes(P,[0,.4,.72,.9,1.],A,Ys,'shaft',False); nu_=4
     skin=[{"element":e,"face":4} for (i,j,z),e in H if i==nu_-1]
     side=[edge(-math.pi/4+math.pi/2*i/(2*k)) for i in range(2*k+1)]; T=[i/(2*k) for i in range(2*k+1)]     # Coons patch of the core
     def C(u,v,w):
-        i,j=round(u*2*k),round(v*2*k); f=[side[j],(-side[2*k-j][0]*1,-side[2*k-j][1]*1)]
+        i,j=round(u*2*k),round(v*2*k)
         rt=lambda p,s:(p[0]*[1,0,-1,0][s]-p[1]*[0,1,0,-1][s],p[0]*[0,1,0,-1][s]+p[1]*[1,0,-1,0][s])
         e,t_,w_,b=side[j],rt(side[2*k-i],1),rt(side[2*k-j],2),rt(side[i],3)
         c={(0,0):rt(side[2*k],2),(1,0):side[0],(1,1):side[2*k],(0,1):rt(side[2*k],1)}
