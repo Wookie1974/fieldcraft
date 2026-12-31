@@ -143,6 +143,36 @@ pub(crate) fn stale(model: &Model, design: &fieldcraft_geometry::Design) -> Vec<
         .collect()
 }
 
+/// The meshed bodies that were bodies of a design and that the open one does not have (a CAD file changed
+/// and opened again without them), each with its element count. A body no design made is not one: a
+/// block, a mirror image, a line member, an imported mesh or surface, or a cell of a partition
+/// ([`stale`] has those). A mesh read from a deck or an orphan file names bodies of its own, so with one
+/// nothing is said.
+pub(crate) fn gone(s: &Session) -> Vec<(String, usize)> {
+    let Some(design) = s.design.as_deref() else { return Vec::new() };
+    let mut own: BTreeSet<String> = s.surfaces.iter().map(|t| t.name.clone()).collect();
+    for (c, p) in s.journal.iter() {
+        if c.starts_with("deck.") || c.starts_with("mesh.import") {
+            return Vec::new();
+        }
+        if c == "mesh.mirror" {
+            own.extend(super::mirror::image_names(s, p).unwrap_or_default());
+        } else if c.starts_with("mesh.") && !MESHERS.iter().any(|(m, _)| m == c) {
+            own.extend(["body", "name", "into"].iter().filter_map(|k| p.get(k)?.as_str().map(str::to_string)));
+        }
+    }
+    let sketches = super::names::SketchNames::new(design);
+    let bodies = s.model.classification().entities().iter().filter(|g| matches!(g.entity, fieldcraft_model::geometry::Entity::Body));
+    bodies
+        .map(|g| g.body.as_str())
+        .filter(|b| design.body(b).is_none() && design.cell_source(b).is_none() && !own.contains(*b) && !sketches.has(b))
+        .filter_map(|b| {
+            let n = s.model.body_elements(b).len();
+            (n > 0).then(|| (b.to_string(), n))
+        })
+        .collect()
+}
+
 /// The bodies a meshing command fills, from its parameters, without meshing anything.
 pub type Targets = fn(&Session, &Value) -> Result<Vec<String>>;
 

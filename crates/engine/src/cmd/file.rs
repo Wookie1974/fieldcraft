@@ -378,6 +378,8 @@ impl Session {
         let embedded: BTreeMap<String, Arc<Vec<u8>>> = file.embedded.into_iter().map(|(sha, b)| (sha, Arc::new(b))).collect();
         let copy = |stored: &SourceFile| stored.embedded().and_then(|_| embedded.get(stored.sha256())).map(|b| b.as_slice());
         let packed = file.geometry.design.iter().chain(&file.geometry.meshes).any(|s| s.embedded().is_some());
+        let meshed = !file.model.elements().is_empty();
+        let mut journal = file.journal;
         let mut model = file.model;
         let mut names = super::names::Report::default();
         let mut import_notes = fieldcraft_geometry::ImportNotes::default();
@@ -420,6 +422,11 @@ impl Session {
                 );
             }
             warnings.extend(names.warnings());
+            // The mesh is of the design as it was: recorded as the opening it is, so that it stays said
+            // until the mesh is made again.
+            if design.is_some() && source.sha256() != stored.sha256() && meshed {
+                journal.push(("geometry.open".to_string(), json!({"path": source.path()})));
+            }
             sources.design = Some(source.without_embedded());
         }
         let mut surfaces = Vec::new();
@@ -462,7 +469,7 @@ impl Session {
             design,
             surfaces,
             sources: sources.clone(),
-            journal: file.journal.clone(),
+            journal,
             journal_header: file.journal_header,
             revision: next_revision(),
             saved_view: file.view.clone(),
@@ -474,7 +481,8 @@ impl Session {
             run: file.run,
             ..Session::default()
         };
-        session.populate_embedded_paths(&sources, &file.journal);
+        let journal = session.journal.clone();
+        session.populate_embedded_paths(&sources, &journal);
         let (_, failed) = super::stitch::restitch_surfaces(&mut session.surfaces, &framed);
         warnings.extend(failed.into_iter().map(|(n, why)| format!("stitch `{n}`: {why}")));
         // The results come back current when the model is still the one they were solved from.
