@@ -306,7 +306,10 @@ pub(super) fn shell(s: &mut Session, p: &Value) -> Result<Value> {
     }
     // Element edges on curves, with the B-rep edge of the element's own body they lie on.
     let edge_names: Vec<Vec<String>> = inputs.iter().zip(&shapes).map(|(i, shape)| shape.edge_names(&i.mesh)).collect();
-    let mut edge_tags: BTreeMap<(u32, usize, u32), Option<u32>> = BTreeMap::new();
+    // Per curve, the B-rep edges it may lie on (a mesh curve can run along several, as a rim
+    // round a corner of one face does); per element edge, the nearest of them to its middle.
+    let mut candidates: BTreeMap<(u32, usize, u32), Vec<usize>> = BTreeMap::new();
+    let mut edge_tags: BTreeMap<(usize, String), u32> = BTreeMap::new();
     for &(t, k, c) in &mesh.curve_edges {
         let Some(&g) = element_face.get(t as usize) else { continue };
         let Some(&(b, own)) = owner.get(g as usize) else { continue };
@@ -316,19 +319,18 @@ pub(super) fn shell(s: &mut Session, p: &Value) -> Result<Value> {
         if named.len() == 1 && mesh.curves.get(c as usize).is_some_and(|curve| curve.faces.len() == 2) {
             continue;
         }
-        let tag = if let Some(t) = edge_tags.get(&(c, b, own)) {
-            *t
-        } else {
-            let t = match (brep_edge(&mesh, c, b, Some(own), &owner, &inputs, &edge_names, 2.0 * largest), inputs.get(b)) {
-                (Some(name), Some(i)) => Some(s.model.geometry_tag(&GeometryRef::new(i.name.clone(), Entity::Edge(name))?)?),
-                _ => None,
-            };
-            edge_tags.insert((c, b, own), t);
-            t
+        let edges = candidates.entry((c, b, own)).or_insert_with(|| brep_edges(&mesh, c, b, Some(own), &owner, &inputs));
+        let Some(at) = element_edge_middle(&mesh, t, k) else { continue };
+        let (Some(name), Some(i)) = (nearest_edge(edges, b, &inputs, &edge_names, at, 2.0 * largest), inputs.get(b)) else { continue };
+        let tag = match edge_tags.get(&(b, name.clone())) {
+            Some(t) => *t,
+            None => {
+                let t = s.model.geometry_tag(&GeometryRef::new(i.name.clone(), Entity::Edge(name.clone()))?)?;
+                edge_tags.insert((b, name), t);
+                t
+            }
         };
-        if let Some(tag) = tag {
-            s.model.tag_element_edge(first_element + t, k, tag)?;
-        }
+        s.model.tag_element_edge(first_element + t, k, tag)?;
     }
     // The surface's free curves (one face along them), named by their B-rep edges: a slot where
     // another free curve runs beside it closer than an element (two faces meant to meet that do
@@ -714,12 +716,8 @@ fn spread(s: Option<Spread>) -> Value {
     })
 }
 
-/// The name of body `b`'s B-rep edge that curve `c` of the shell mesh lies on: an edge bounding
-/// exactly the body's faces along the curve whose polyline passes within `reach` of the curve's
-/// middle point, the nearest when several do. Where no edge bounds them all (three sheets of a
-/// midsurface meeting at a curve whose B-rep edges each bound one or two of them, #2193), the edge
-/// of the element's own face `own` among them. A curve on no such edge (a free edge imprinted
-/// inside a face) gets none.
+/// The name of body `b`'s B-rep edge that curve `c` of the shell mesh lies on, judged at the
+/// curve's middle point ([`brep_edges`], [`nearest_edge`]): where a curve runs along one edge.
 #[allow(clippy::too_many_arguments)]
 fn brep_edge(
     mesh: &fieldcraft_mesh::shell::ShellMesh,
@@ -732,12 +730,21 @@ fn brep_edge(
     reach: f64,
 ) -> Option<String> {
     let curve = mesh.curves.get(c as usize)?;
+    let middle = *curve.points.get(curve.points.len() / 2)?;
+    nearest_edge(&brep_edges(mesh, c, b, own, owner, inputs), b, inputs, names, middle, reach)
+}
+
+/// The B-rep edges of input body `b` that mesh curve `c` may lie on: an edge bounding exactly the
+/// body's faces along the curve; where no edge bounds them all (three sheets of a midsurface
+/// meeting at a curve whose B-rep edges each bound one or two of them, #2193), those of the
+/// element's own face `own` among them; by index into its tessellation's edges.
+fn brep_edges(mesh: &fieldcraft_mesh::shell::ShellMesh, c: u32, b: usize, own: Option<u32>, owner: &[(usize, u32)], inputs: &[Input]) -> Vec<usize> {
+    let Some(curve) = mesh.curves.get(c as usize) else { return Vec::new() };
     let mut faces: Vec<u32> = curve.faces.iter().filter_map(|g| owner.get(*g as usize)).filter(|(ob, _)| *ob == b).map(|(_, f)| *f).collect();
     faces.sort_unstable();
     faces.dedup();
-    let input = inputs.get(b)?;
-    let middle = *curve.points.get(curve.points.len() / 2)?;
-    let nearest = |fits: &dyn Fn(&[u32]) -> bool| {
+    let Some(input) = inputs.get(b) else { return Vec::new() };
+    let fitting = |fits: &dyn Fn(&[u32]) -> bool| -> Vec<usize> {
         input
             .mesh
             .edge_faces
@@ -749,15 +756,42 @@ fn brep_edge(
                 ef.dedup();
                 fits(&ef)
             })
-            .filter_map(|(e, _)| Some((polyline_distance(input.mesh.edges.get(e)?, middle), names.get(b)?.get(e)?.clone())))
-            .filter(|(d, _)| *d <= reach)
-            .min_by(|x, y| x.0.total_cmp(&y.0))
-            .map(|x| x.1)
+            .map(|(e, _)| e)
+            .collect()
     };
-    nearest(&|ef| ef == faces.as_slice()).or_else(|| {
-        let own = own.filter(|_| faces.len() > 2)?;
-        nearest(&|ef| ef.contains(&own) && ef.iter().all(|f| faces.contains(f)))
-    })
+    let same = fitting(&|ef| ef == faces.as_slice());
+    if !same.is_empty() {
+        return same;
+    }
+    match own.filter(|_| faces.len() > 2) {
+        Some(own) => fitting(&|ef| ef.contains(&own) && ef.iter().all(|f| faces.contains(f))),
+        None => Vec::new(),
+    }
+}
+
+/// The name of the edge among `edges` (of input body `b`) nearest to `at`, within `reach`.
+fn nearest_edge(edges: &[usize], b: usize, inputs: &[Input], names: &[Vec<String>], at: [f64; 3], reach: f64) -> Option<String> {
+    let input = inputs.get(b)?;
+    edges
+        .iter()
+        .filter_map(|&e| Some((polyline_distance(input.mesh.edges.get(e)?, at), names.get(b)?.get(e)?.clone())))
+        .filter(|(d, _)| *d <= reach)
+        .min_by(|x, y| x.0.total_cmp(&y.0))
+        .map(|x| x.1)
+}
+
+/// The middle of edge `k` (from 1: corners k and k + 1) of element `t` (the quadrilaterals first,
+/// then the triangles).
+fn element_edge_middle(mesh: &fieldcraft_mesh::shell::ShellMesh, t: u32, k: u8) -> Option<[f64; 3]> {
+    let q = mesh.quads.len();
+    let corners: Vec<u32> = match (t as usize).checked_sub(q) {
+        None => mesh.quads.get(t as usize)?.to_vec(),
+        Some(i) => mesh.triangles.get(i)?.to_vec(),
+    };
+    let i = usize::from(k).checked_sub(1)?;
+    let (a, z) = (*corners.get(i)?, *corners.get((i + 1) % corners.len())?);
+    let (p, r) = (mesh.points.get(a as usize)?, mesh.points.get(z as usize)?);
+    Some([(p[0] + r[0]) * 0.5, (p[1] + r[1]) * 0.5, (p[2] + r[2]) * 0.5])
 }
 
 /// The distance from `p` to the polyline `pts` (to its point when it has one; infinite when empty).
@@ -781,6 +815,42 @@ mod tests {
     use serde_json::json;
 
     use crate::Session;
+
+    /// A ribbed panel's midsurface: every rim edge of its sheets is on the shell mesh, each with
+    /// the nodes along its own length. A mesh curve running along several B-rep edges (a strip's
+    /// rim round its corner) gave all its element edges the name of the edge at its middle, so a
+    /// support on the short end edges found no node.
+    #[test]
+    fn every_rim_edge_of_a_midsurface_is_on_the_mesh() {
+        let mut script =
+            vec![json!({"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 200, "width": 150, "height": 4, "body_name": "Panel"}})];
+        for y in [35.0, 73.5, 112.0] {
+            script.push(json!({"command": "solid.box", "params": {"corner": [0.0, y, 4.0], "length": 200, "width": 3, "height": 30, "operation": "join", "targets": ["Panel"]}}));
+        }
+        let (_d, mut s) = crate::cmd::datum::tests::scripted(serde_json::Value::Array(script));
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        s.execute("geometry.midsurface", &json!({"name": "Mid", "body": "Panel"})).unwrap();
+        s.execute("mesh.shell", &json!({"kind": "quad4", "size": 10})).unwrap();
+        let design = s.design.as_ref().unwrap();
+        let mut checked = 0;
+        for b in &design.bodies {
+            for e in b.edges().unwrap() {
+                let set = fieldcraft_model::Set {
+                    geometry: vec![fieldcraft_model::GeometryRef {
+                        body: b.name.clone(),
+                        entity: fieldcraft_model::geometry::Entity::Edge(e.name.clone()),
+                    }],
+                    ..Default::default()
+                };
+                let nodes = s.model.resolve_members(&set).nodes.len();
+                // One node more than the elements along it, at the size of 10 mm.
+                let expected = (e.length / 10.0).round() as usize + 1;
+                assert!(nodes >= 2 && nodes <= expected + 1, "{} ({:.1} mm): {nodes} nodes", e.name, e.length);
+                checked += 1;
+            }
+        }
+        assert!(checked >= 20, "{checked}");
+    }
 
     /// An open cylinder (r 100, h 300) standing on a 300 × 300 patch at z = 0, as two surface
     /// bodies: the cylinder's bottom rim lies inside the patch, on none of its edges.
