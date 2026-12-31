@@ -757,15 +757,17 @@ fn coulomb_friction_sticks_below_the_cone_and_slips_on_it() {
     }
 }
 
-/// Coulomb friction on quadratic faces: hex20 blocks slipping carry μ N, every secondary node
+/// Coulomb friction on quadratic faces: hex20 and tet10 blocks slipping carry μ N, every secondary node
 /// (corners and mid-side nodes) slipping.
 #[test]
 fn quadratic_faces_slip_carrying_mu_n() {
     let mu = 0.3;
-    let (n, t, r) = sheared_blocks(ElementKind::Hex20, 0.01, 0.03, Friction::coulomb(mu), false, false);
-    eprintln!("hex20: N {n:.4} T {t:.4}");
-    assert!((t - mu * n).abs() < 1e-3 * mu * n, "T {t} vs μN {}", mu * n);
-    assert!(r.contacts[0].status.iter().all(|s| *s == Status::Slip), "{:?}", r.contacts[0].status);
+    for kind in [ElementKind::Hex20, ElementKind::Tet10] {
+        let (n, t, r) = sheared_blocks(kind, 0.01, 0.03, Friction::coulomb(mu), false, false);
+        eprintln!("{kind:?}: N {n:.4} T {t:.4}");
+        assert!((t - mu * n).abs() < 1e-3 * mu * n, "{kind:?}: T {t} vs μN {}", mu * n);
+        assert!(r.contacts[0].status.iter().all(|s| *s == Status::Slip), "{kind:?}: {:?}", r.contacts[0].status);
+    }
 }
 
 /// The node normal at the corners of a frictional contact: with the upper block's sides on the
