@@ -108,7 +108,7 @@ A slender cantilever, 50 × 1 × 1, against the exact beam (`vibration_coverage.
 | Check | Published or exact | tet10 | hex20 | hex8 | tet4 | wedge6 |
 |---|---|---|---|---|---|---|
 | NAFEMS T2, a bar that radiates: temperature of its end | 927.0 K | 927.0 | 927.0 | 927.0 | 927.0 | 927.0 |
-| NAFEMS T3, one end that warms and cools: temperature inside after 32 s | 36.60 °C | 36.60 | 36.60 | 36.65 | 36.60 | 36.60 |
+| NAFEMS T3, one end that warms and cools: temperature inside after 32 s | 36.60 °C | 36.60 | 36.60 | 36.65 | 36.65 | 36.65 |
 | NAFEMS T4, a plate cooled by a fluid: temperature at a point of its edge | 18.3 °C | 18.27 | 18.27 | 18.21 | 18.20 | 18.19 |
 
 | Check | Exact | tet10 | hex20 | hex8 with IM |
