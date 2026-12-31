@@ -15,6 +15,8 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [Does the load arrive as typed?](trust/loads.md) Every way to load and hold a part, on a coarse and uneven mesh.
 
+[Does a joint pass on what it should?](trust/joints.md) Ties, reference points, contact and connectors, and what proves each.
+
 [Is the number on the screen the right one?](trust/readouts.md) Every place where a result is read, against exact solutions.
 
 [Does the result still belong to the model?](trust/changes.md) What happens to results, supports and loads when something is changed, a CAD file is opened again, or the model is saved and undone.
