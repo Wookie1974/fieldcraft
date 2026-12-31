@@ -918,6 +918,7 @@ const SIZE_CONTROL: Numbers = &[
 
 /// The replies of the commands that work in the geometry's millimetres ([`Frame::Geometry`]).
 const GEOMETRY_REPLIES: &[(&str, Numbers)] = &[
+    ("geometry.bodies.join", &[("/volume/before", Dim::Of(Quantity::Volume)), ("/volume/after", Dim::Of(Quantity::Volume))]),
     (
         "geometry.bodies.fit",
         &[

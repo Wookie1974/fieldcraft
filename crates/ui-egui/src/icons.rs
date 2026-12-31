@@ -157,6 +157,8 @@ pub const ALIASES: &[(&str, &str, &str)] = &[
     ("model.section.compute", "compute", ACCENT),
     // Two parts made to touch: SolidCraft's Align.
     ("geometry.bodies.fit", "align", ACCENT),
+    // Parts made one body: SolidCraft's Combine.
+    ("geometry.bodies.join", "combine", ACCENT),
     // Faces alike picked together: SolidCraft's coplanar constraint mark.
     ("geometry.faces.similar", "constraint_mate", ACCENT),
     // Refined and compared with the last run: SolidCraft's render comparison.

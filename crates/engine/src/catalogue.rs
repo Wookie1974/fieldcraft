@@ -411,9 +411,17 @@ pub static CATALOGUE: &[Capability] = &[
         "Fit Bodies",
         Geometry,
         "Clean up",
-        "Make two parts that should touch touch: a small gap closed by moving the facing face, an overlap cut out, with the volume change said and a preview (fork prototype)",
+        "Separate parts that should touch made to touch: a small gap closed by moving the facing face, an overlap cut out, with the volume change said and a preview; for parts welded into one piece use Join Bodies (fork prototype)",
     )
     .short("Fit"),
+    ready(
+        "geometry.bodies.join",
+        "Join Bodies",
+        Geometry,
+        "Clean up",
+        "Parts welded or cast into one piece made one body, so the mesh shares nodes through the joint; sets follow, what is lost is named, different materials are refused. Separate pieces: Fit Bodies and a tie (fork prototype)",
+    )
+    .short("Join"),
     ready_more(
         "geometry.defeature.details",
         "Find Small Details",
@@ -827,7 +835,7 @@ pub static CATALOGUE: &[Capability] = &[
         "Tie",
         Interactions,
         "Constraints",
-        "Tie non-matching meshes together (dual mortar constraints)",
+        "Tie non-matching meshes together (dual mortar constraints): separate pieces glued where they touch; parts welded into one piece are better joined into one body (Join Bodies)",
         &["interaction.tie.edit", "interaction.tie.delete"],
     ),
     ready_more(

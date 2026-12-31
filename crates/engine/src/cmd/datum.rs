@@ -491,7 +491,7 @@ pub(crate) fn partitioned(design: &Design, model: &Model) -> Result<Design> {
     let (design, mut merges) = design.defeatured(&defeatures)?;
     // Body fits (fork prototype): `model` is in the geometry's millimetres here, as its datums are,
     // so their distances are too.
-    let design = design.fitted(model.fits(), model.removed_bodies())?;
+    let design = design.fitted(model.fits(), model.joins(), model.removed_bodies())?;
     merges.extend(model.face_merges().iter().map(|m| Merge {
         name: m.name.clone(),
         body: m.body.clone(),

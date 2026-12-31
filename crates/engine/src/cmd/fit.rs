@@ -442,6 +442,12 @@ fn fit(s: &mut Session, p: &Value) -> Result<Value> {
         "applied": !preview,
         "warnings": warnings,
     });
+    // Which tool fits: a fit cuts an overlap out of one of two separate pieces.
+    if overlap.is_some() {
+        out["hint"] = json!(format!(
+            "the overlap is cut out of `{body}`: right for separate pieces (bolted, pressed, resting); if `{body}` and `{to}` are welded or cast into one piece, join them instead (Join Bodies)"
+        ));
+    }
     // What reapplying cleared (the body's mesh) and the sets it left stale.
     if let (Some(o), Some(r)) = (out.as_object_mut(), reply.as_object()) {
         for (k, v) in r {

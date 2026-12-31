@@ -6,7 +6,7 @@ Every entry is a toolbar button. **Ready** entries run their command; **coming s
 shown greyed with the roadmap milestone that brings them (ROADMAP.md). Scripts, the command line,
 the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 
-147 ready, 46 coming soon.
+148 ready, 46 coming soon.
 
 ## Geometry
 
@@ -29,7 +29,8 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Clean up | Split Face — Split a face along a datum plane for meshing only: two faces on its surface, the cut an edge between them | ready | `geometry.face.split`, (`geometry.face.split.delete`) |
 | Clean up | Defeature — Take small holes, fillets, chamfers and bosses out for meshing, from a proposal list with each one on or off | ready | `geometry.defeature`, `geometry.defeature.propose`, `geometry.defeature.recognise`, (`geometry.defeature.delete`) |
 | Clean up | Stitch — Close an imported surface's gaps under a tolerance: open points welded, T-junctions split | ready | `geometry.stitch`, (`geometry.stitch.delete`) |
-| Clean up | Fit Bodies — Make two parts that should touch touch: a small gap closed by moving the facing face, an overlap cut out, with the volume change said and a preview (fork prototype) | ready | `geometry.bodies.fit` |
+| Clean up | Fit Bodies — Separate parts that should touch made to touch: a small gap closed by moving the facing face, an overlap cut out, with the volume change said and a preview; for parts welded into one piece use Join Bodies (fork prototype) | ready | `geometry.bodies.fit` |
+| Clean up | Join Bodies — Parts welded or cast into one piece made one body, so the mesh shares nodes through the joint; sets follow, what is lost is named, different materials are refused. Separate pieces: Fit Bodies and a tie (fork prototype) | ready | `geometry.bodies.join` |
 | Clean up | Find Small Details — Group what is small on a body into engravings, steps, grooves and small faces, and take them off the B-rep with Remove Details (fork prototype) | ready | `geometry.defeature.details`, `geometry.defeature.remove` |
 | Clean up | Remove Body — Take a duplicate or stray part out of the model: out of every mesh, check and picture, with what used it named; Restore Body brings it back (fork prototype) | ready | `geometry.body.remove`, `geometry.body.restore` |
 | Clean up | Midsurface — Turn a thin-walled solid into surfaces halfway through its walls for shell meshes, each with its thickness | ready | `geometry.midsurface`, `geometry.midsurface.propose`, (`geometry.midsurface.delete`) |
@@ -121,7 +122,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Constraints | Bond — Hold two bodies of the design to each other where their faces touch, bonded or sliding (grid solve) | ready | `interaction.bond`, `interaction.bond.edit`, `interaction.bond.delete` |
 | Constraints | Find Bonds — Find where faces of the design's bodies touch, and bond them for the grid solve (Partitioned Mesh joins a mesh's touching bodies itself) | ready | `interaction.bond.find` |
 | Constraints | Cyclic Symmetry — Model one sector of a rotationally periodic part: its low and high cuts paired node by node about the axis | ready | `model.cyclic_symmetry.create`, `model.cyclic_symmetry.delete` |
-| Constraints | Tie — Tie non-matching meshes together (dual mortar constraints) | ready | `interaction.tie`, `interaction.tie.edit`, `interaction.tie.delete` |
+| Constraints | Tie — Tie non-matching meshes together (dual mortar constraints): separate pieces glued where they touch; parts welded into one piece are better joined into one body (Join Bodies) | ready | `interaction.tie`, `interaction.tie.edit`, `interaction.tie.delete` |
 | Constraints | Coupling — Kinematic or distributing coupling of a set to a reference point | ready | `model.coupling.create`, `model.coupling.edit`, `model.coupling.delete` |
 | Constraints | Rigid Wall — A fixed rigid plane a set's nodes cannot pass, with friction, in an explicit dynamics step | ready | `interaction.rigid_wall`, `interaction.rigid_wall.edit`, `interaction.rigid_wall.delete` |
 | Contact | General Contact — Contact between everything that may touch, or self contact of a surface, with friction (explicit dynamics and nonlinear static steps) | ready | `interaction.contact.general`, `interaction.contact.edit`, `interaction.contact.delete` |

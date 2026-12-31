@@ -661,6 +661,16 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
         format!("{} against size {shown}", parts.join(", "))
     };
     let summary = if warnings.is_empty() { summary } else { format!("{summary}; {}", warnings.join("; ")) };
+    // Which tool for an overlap (fork prototype, round 45): separate pieces are fitted and tied,
+    // parts of one piece joined.
+    let overlapping = findings.iter().filter(|f| f.kind == Kind::Interference && f.value > f.limit).count();
+    let advice = (overlapping > 0).then_some(
+        "for overlapping parts that are separate pieces (bolted, pressed, resting), Fit Bodies cuts the overlap and a tie joins the meshes; parts welded or cast into one piece, Join Bodies makes one body",
+    );
+    let summary = match advice {
+        Some(a) => format!("{summary}; {a}"),
+        None => summary,
+    };
     let listed: Vec<Value> = findings
         .iter()
         .take(MAX_FINDINGS)
@@ -693,6 +703,9 @@ fn check(s: &mut Session, p: &Value) -> Result<Value> {
     }
     if overlaps.stopped.is_some() {
         out["stopped"] = json!(true);
+    }
+    if let Some(a) = advice {
+        out["advice"] = json!(a);
     }
     if !warnings.is_empty() {
         out["warnings"] = json!(warnings);

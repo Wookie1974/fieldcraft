@@ -33,6 +33,7 @@ mod image;
 mod implicit_dynamic;
 mod initial;
 mod instances;
+mod join;
 mod line_mesh;
 mod linearize;
 pub(crate) mod mesh;
@@ -175,6 +176,7 @@ pub static ALL: &[CommandSpec] = &[
     midsurface::MIDSURFACE_DELETE,
     midsurface::MIDSURFACE_PROPOSE,
     fit::FIT,
+    join::JOIN,
     similar::SIMILAR,
     refine_here::REFINE_HERE,
     fit::REMOVE,

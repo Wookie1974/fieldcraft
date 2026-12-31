@@ -3891,6 +3891,14 @@ pub const REFINE_HERE: &[Field] = &[
     flag("solve", "Solve again").help("Solve the step again on the new mesh and compare the stress there.").hint("yes"),
 ];
 pub const REMOVE_BODY: &[Field] = &[references("bodies", "Bodies", C::Body).help("The bodies to take out of the model, or to bring back.").req()];
+pub const JOIN_BODIES: &[Field] = &[
+    references("bodies", "Bodies", C::Body)
+        .help("Parts welded or cast into one piece, to make one body. Separate pieces (bolted, resting, pressed) are not joined: close their gaps with Fit Bodies and tie them.")
+        .req(),
+    reference("into", "Into", C::Body).help("The body that keeps its name.").hint("the largest of them"),
+    flag("preview", "Preview only").help("Say what would change, without changing it."),
+    text("name", "Name").help("The join's name in the model.").hint("Join1, Join2, …"),
+];
 pub const FIT_BODIES: &[Field] = &[
     flag("all", "Every pair the check shows")
         .help("Fit every overlapping pair, and every pair within the largest gap: the smaller body to the larger."),
