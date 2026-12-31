@@ -796,6 +796,11 @@ pub const CONNECTOR: &[Field] = &[
         .hint("none"),
 ];
 
+/// A support preset's twist: the rotation about one global axis it also holds (fork prototype).
+const TWIST: Field = choice("twist", "Hold twist", &[("x", "About X"), ("y", "About Y"), ("z", "About Z")])
+    .help("Also holds the rotation about this axis. A straight beam needs it at one of its supports, or it can spin about its own axis. Empty: every rotation free.")
+    .hint("rotations free");
+
 /// The target of a boundary condition, force, moment or temperature.
 const TARGET: Field = target("target", "Target").help("Where it applies: a set or a reference point.").req();
 
@@ -806,6 +811,19 @@ pub const BOUNDARY_CONDITION: &[Field] = &[
         "Type",
         &[
             variant("fixed", "Fixed", &[TARGET]),
+            // Fork prototype: presets written as the Displacement support they are (support_preset).
+            variant("pinned", "Pinned", &[TARGET, TWIST]),
+            variant(
+                "roller",
+                "Roller",
+                &[
+                    TARGET,
+                    choice("rolls_along", "Rolls along", &[("x", "X (holds Y, Z)"), ("y", "Y (holds X, Z)"), ("z", "Z (holds X, Y)")])
+                        .help("The direction the roller is free to move in; it holds the other two movements. Every rotation is free.")
+                        .req(),
+                    TWIST,
+                ],
+            ),
             variant(
                 "displacement",
                 "Displacement",
@@ -3098,9 +3116,9 @@ pub const MEMBER_LINE: &[Field] = &[
         .help("Beam for bending and axial stiffness; rod for axial stiffness.")
         .req()
         .def("\"beam2\""),
-    xyz("height", "Profile height", D::None)
-        .help("Where a beam profile's height points (an I beam's web): up by default. Shown on the line while you draw it.")
-        .def("[0, 0, 1]"),
+    choice("height", "Profile height", &[("up", "Up (Z)"), ("in_plane", "In the frame's plane"), ("x", "Along X"), ("y", "Along Y")])
+        .help("Where a beam profile's height (an I beam's web) points: up, or across each span in the plane of the points (a portal frame's columns and rafter). Drawn on the line while you fill in the form.")
+        .def("\"up\""),
 ];
 
 pub const ELEMENT_ADD: &[Field] = &[

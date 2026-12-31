@@ -19,13 +19,17 @@ use super::mesh::{member_divisions, member_kind, plan_internal_nodes};
 use super::{opt, points};
 use crate::{CommandKind, CommandSpec, EngineError, Result, Session};
 
+/// Two points closer than this fraction of the line's size are one place: a node there is
+/// shared, and two points there are refused (coordinates typed to six digits).
+const SHARE: f64 = 1e-6; // unit-factors: relative to the line's size
+
 /// At most this many points on one line.
 pub const MAX_POINTS: usize = 1000;
 
 pub const MEMBER_LINE: CommandSpec = CommandSpec {
     id: "mesh.member.line",
     label: "Beam Line",
-    params: r#"{"points": [[0, 0, 0], [3, 0, 0], [6, 0, 0]], "divisions": 10, "kind": "beam2" | "rod2", "height": [0, 0, 1], "name": "Line-1"} - a line of equal-length beam2 or rod2 elements through 2 to 1000 points, `divisions` per span; a node already at a point is shared. A beam's profile height points along `height` (default up, Z), set per element as its orientation (width = height × axis); a span along `height` is refused. With `name`, the elements and their nodes become set `name` and each point set `name-p1`, `name-p2`, …; one undo step"#,
+    params: r#"{"points": [[0, 0, 0], [3, 0, 0], [6, 0, 0]], "divisions": 10, "kind": "beam2" | "rod2", "height": "up" | "x" | "y" | "z" | "in_plane" | [x, y, z], "name": "Line-1"} - a line of equal-length beam2 or rod2 elements through 2 to 1000 points, `divisions` per span; a node already at a point is shared. A beam's profile height points along `height` (default up, Z; "in_plane": across each span in the plane of the points, as in a portal frame), set per element as its orientation (width = height × axis); a span along `height`, or "in_plane" with points on one line or out of one plane, is refused. With `name`, the elements and their nodes become set `name` and each point set `name-p1`, `name-p2`, …; one undo step"#,
     form: Some(super::forms::MEMBER_LINE),
     kind: CommandKind::Model,
     requires: &[],
@@ -44,8 +48,83 @@ pub fn width_for(a: [f64; 3], b: [f64; 3], height: [f64; 3]) -> Option<[f64; 3]>
     let (x, h) = (d.map(|c| c / len), height.map(|c| c / hl));
     let y = [h[1] * x[2] - h[2] * x[1], h[2] * x[0] - h[0] * x[2], h[0] * x[1] - h[1] * x[0]];
     let n = (y[0] * y[0] + y[1] * y[1] + y[2] * y[2]).sqrt();
-    // Within about 1° of the axis, the height is taken as along the beam (as fem's test is).
-    (n > 0.02).then(|| y.map(|c| c / n))
+    // The solver's own test of an orientation along the beam (the sine of the angle between them).
+    (n > fieldcraft_model::line_axis::ORIENTATION_PARALLEL).then(|| y.map(|c| c / n))
+}
+
+/// Where a beam's profile height points: along a direction, or in the plane of the line's points
+/// (a portal frame: columns and rafters all bend in the frame's plane).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Height {
+    Along([f64; 3]),
+    InPlane,
+}
+
+/// The `height` parameter: `[x, y, z]`, or "up" (Z, the default), "x", "y", "z" or "in_plane".
+pub fn height_of(v: Option<&Value>) -> std::result::Result<Height, String> {
+    match v {
+        None | Some(Value::Null) => Ok(Height::Along([0.0, 0.0, 1.0])),
+        Some(Value::String(t)) => match t.as_str() {
+            "up" | "z" | "" => Ok(Height::Along([0.0, 0.0, 1.0])),
+            "x" => Ok(Height::Along([1.0, 0.0, 0.0])),
+            "y" => Ok(Height::Along([0.0, 1.0, 0.0])),
+            "in_plane" => Ok(Height::InPlane),
+            _ => Err("height must be up, x, y, z, in_plane or [x, y, z]".into()),
+        },
+        Some(Value::Array(a)) => match a.as_slice() {
+            [x, y, z] => match (x.as_f64(), y.as_f64(), z.as_f64()) {
+                (Some(x), Some(y), Some(z)) if [x, y, z].iter().all(|c| c.is_finite()) => Ok(Height::Along([x, y, z])),
+                _ => Err("height must be three finite numbers".into()),
+            },
+            _ => Err("height must be three numbers".into()),
+        },
+        Some(_) => Err("height must be up, x, y, z, in_plane or [x, y, z]".into()),
+    }
+}
+
+/// Each span's element orientation (profile width) for `height`, or the span (from 1) that
+/// cannot take it and why.
+pub fn span_widths(pts: &[[f64; 3]], height: Height) -> std::result::Result<Vec<[f64; 3]>, (usize, String)> {
+    match height {
+        Height::Along(h) if h.iter().all(|c| *c == 0.0) => Err((1, "the profile height is no direction (0, 0, 0)".into())),
+        Height::Along(h) => pts
+            .windows(2)
+            .enumerate()
+            .map(|(i, w)| {
+                width_for(w[0], w[1], h).ok_or((i + 1, format!("span {} runs along the profile's height: choose another height direction", i + 1)))
+            })
+            .collect(),
+        Height::InPlane => {
+            let n = plane_normal(pts)?;
+            // Width along the plane's normal for every span: the height, axis × width, lies in
+            // the plane, across the span.
+            Ok(vec![n; pts.len().saturating_sub(1)])
+        }
+    }
+}
+
+/// The unit normal of the plane the points lie in.
+fn plane_normal(pts: &[[f64; 3]]) -> std::result::Result<[f64; 3], (usize, String)> {
+    let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let norm = |a: [f64; 3]| (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+    let first = *pts.first().ok_or((1, "a line needs points".to_string()))?;
+    let size = pts.iter().map(|p| norm(sub(*p, first))).fold(0.0, f64::max);
+    let far = pts.iter().copied().max_by(|a, b| norm(sub(*a, first)).total_cmp(&norm(sub(*b, first)))).unwrap_or(first);
+    let d = sub(far, first);
+    // The point furthest from the line first-far spans the plane with it.
+    let off = pts.iter().map(|p| cross(d, sub(*p, first))).max_by(|a, b| norm(*a).total_cmp(&norm(*b))).unwrap_or([0.0; 3]);
+    if !(size > 0.0) || norm(off) <= 1e-6 * size * size {
+        return Err((1, "the points lie on one line, so they span no plane: choose a height direction".into()));
+    }
+    let n = off.map(|c| c / norm(off));
+    if let Some(i) = pts.iter().position(|p| {
+        let v = sub(*p, first);
+        (v[0] * n[0] + v[1] * n[1] + v[2] * n[2]).abs() > 1e-6 * size
+    }) {
+        return Err((i.max(1), format!("point {} is out of the plane of the others: choose a height direction", i + 1)));
+    }
+    Ok(n)
 }
 
 fn member_line(s: &mut Session, p: &Value) -> Result<Value> {
@@ -60,8 +139,7 @@ fn member_line(s: &mut Session, p: &Value) -> Result<Value> {
     if (count + 1).saturating_mul(spans) > MAX_NODES.saturating_sub(s.model.nodes().len()) {
         return Err(EngineError::Params("the line exceeds the node limit".into()));
     }
-    let height: Option<[f64; 3]> = opt(p, "height")?;
-    let height = height.unwrap_or([0.0, 0.0, 1.0]);
+    let height = height_of(p.get("height")).map_err(|e| EngineError::invalid("height", e))?;
     let name: Option<String> = opt(p, "name")?;
     if let Some(n) = &name {
         fieldcraft_model::check_name("set", n)?;
@@ -72,24 +150,30 @@ fn member_line(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     // Every span's orientation first, so a refused one changes nothing.
-    let mut widths = Vec::with_capacity(spans);
-    for (i, w) in pts.windows(2).enumerate() {
-        if w[0] == w[1] {
-            return Err(EngineError::invalid("points", format!("points {} and {} are the same", i + 1, i + 2)));
-        }
-        widths.push(match kind {
-            ElementKind::Beam2 => Some(width_for(w[0], w[1], height).ok_or_else(|| {
-                EngineError::invalid("height", format!("span {} runs along the profile's height: choose another height direction", i + 1))
-            })?),
-            _ => None,
-        });
-    }
-    // A node already at a point (within a millionth of the line's size) is shared.
+    // Points closer than the node-sharing tolerance would share a node: refused, as is a line
+    // that comes back to a point it passed.
     let size = pts.iter().flat_map(|a| pts.iter().map(move |b| dist(*a, *b))).fold(0.0, f64::max);
+    if !(size.is_finite() && size > 0.0) {
+        return Err(EngineError::invalid("points", "the points must be finite and apart"));
+    }
+    let near = SHARE * size;
+    for (i, a) in pts.iter().enumerate() {
+        if let Some(j) = pts.iter().skip(i + 1).position(|b| dist(*a, *b) <= near) {
+            return Err(EngineError::invalid("points", format!("points {} and {} are at the same place", i + 1, i + 2 + j)));
+        }
+    }
+    let widths: Vec<Option<[f64; 3]>> = match kind {
+        ElementKind::Beam2 => span_widths(&pts, height).map_err(|(_, why)| EngineError::invalid("height", why))?.into_iter().map(Some).collect(),
+        _ => vec![None; spans],
+    };
+    // A node already at a point (within SHARE of the line's size) is shared.
+    // One pass over the mesh: only nodes near some point are candidates.
+    let candidates: Vec<(u32, [f64; 3])> =
+        s.model.nodes().iter().filter(|(_, n)| pts.iter().any(|q| dist(n.xyz, *q) <= near)).map(|(l, n)| (*l, n.xyz)).collect();
     let mut point_nodes = Vec::with_capacity(pts.len());
     let mut next = s.model.last_node_label();
     for &q in &pts {
-        let found = s.model.nodes().iter().find(|(_, n)| dist(n.xyz, q) <= 1e-6 * size).map(|(l, _)| *l);
+        let found = candidates.iter().find(|(_, x)| dist(*x, q) <= near).map(|(l, _)| *l);
         let label = match found {
             Some(l) => l,
             None => {
@@ -131,7 +215,15 @@ fn member_line(s: &mut Session, p: &Value) -> Result<Value> {
             sets.push(k);
         }
     }
-    Ok(json!({"nodes": all_nodes, "elements": elements, "points": point_nodes, "sets": sets}))
+    // Known limits of the prototype, said where they bite.
+    let warnings: Vec<&str> = if kind == ElementKind::Beam2 {
+        vec![
+            "each beam carries its own orientation from the profile height: a section's Orientation does not change these beams, and an Abaqus export refuses beams whose orientation differs from their section's",
+        ]
+    } else {
+        Vec::new()
+    };
+    Ok(json!({"nodes": all_nodes, "elements": elements, "points": point_nodes, "sets": sets, "warnings": warnings}))
 }
 
 fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -193,6 +285,9 @@ mod tests {
             json!({"points": [[0, 0, 0], [1, 0, 0]], "divisions": 2, "kind": "beam2", "height": [0, 0, 0]}),
             json!({"points": [[0, 0, 0], ["x", 0, 0]], "divisions": 2, "kind": "beam2"}),
             json!({"points": [[0, 0, 0], [1, 0, 0]], "divisions": 2, "kind": "beam2", "name": ""}),
+            json!({"points": [[0, 0, 0], [1e-9, 0, 0], [1000, 0, 0]], "divisions": 2, "kind": "beam2"}),
+            json!({"points": [[0, 0, 0], [1, 0, 0], [0, 0, 0]], "divisions": 2, "kind": "beam2"}),
+            json!({"points": [[0, 0, 0], [1e300, 0, 0]], "divisions": 2, "kind": "beam2", "height": [0, 0, 1e-300]}),
         ] {
             assert!(s.execute("mesh.member.line", &p).is_err(), "{p}");
             assert!(s.model.nodes().is_empty() && s.model.sets().is_empty(), "{p}");

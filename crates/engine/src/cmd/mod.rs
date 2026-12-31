@@ -46,6 +46,7 @@ mod shell_census;
 pub(crate) mod shell_sections;
 mod similar;
 mod step;
+pub mod support_preset;
 mod wall;
 
 pub use datum::edit_params as datum_edit_params;

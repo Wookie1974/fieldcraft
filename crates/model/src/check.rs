@@ -1238,6 +1238,16 @@ impl Model {
                 for (message, elements) in self.unheld_parts(cp, &resolved, s) {
                     d.0.push(Diagnostic { severity: Severity::Warning, subject: subject.clone(), message, elements });
                 }
+                // A straight beam its supports hold but leave free to spin (fork prototype).
+                let bcs: Vec<&BoundaryCondition> = s
+                    .boundary_conditions
+                    .iter()
+                    .filter_map(|b| self.boundary_conditions.get(b))
+                    .filter(|bc| !bc.is_thermal() && !bc.is_electromagnetic() && !bc.is_magnetostatic())
+                    .collect();
+                for (message, elements) in self.spinning_beams(&bcs, &resolved.sets, resolved.is_planar()) {
+                    d.0.push(Diagnostic { severity: Severity::Warning, subject: subject.clone(), message, elements });
+                }
             }
         }
         // Amplitudes are functions of the step time ([`crate::amplitudes`]): a step that applies

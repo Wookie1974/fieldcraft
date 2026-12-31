@@ -74,6 +74,7 @@ pub mod sections;
 pub mod seeds;
 pub mod sets;
 pub mod sizes;
+mod spin;
 pub mod steps;
 pub mod tie;
 pub mod units;

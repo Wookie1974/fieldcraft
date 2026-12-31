@@ -50,6 +50,7 @@ impl ModelApp {
             merge_preview,
             relax_preview,
             fluid_note,
+            support_note,
             node_move,
             node_drag,
             // Numbers every form opening: never reused.
@@ -199,6 +200,7 @@ impl ModelApp {
         *merge_preview = Default::default();
         *relax_preview = Default::default();
         *fluid_note = Default::default();
+        *support_note = Default::default();
         *node_move = Default::default();
         *node_drag = None;
         viewport.document_replaced();

@@ -449,6 +449,8 @@ fn form(app: &mut ModelApp, ui: &mut egui::Ui, t: &Tokens, bounds: Rect, anchor:
     let relax_note = app.relax_note().or_else(|| app.node_move_note());
     let fluid_note = app.fluid_note();
     let contact_linear_steps = app.contact_linear_steps();
+    // A support form: what the chosen kind holds, as it is filled in (fork prototype).
+    let support_note = app.support_note();
     let units = app.session.units().clone();
     // Escape closes an open menu or the command search, not the form under it.
     let escape_elsewhere = app.ui.menu.is_some() || app.ui.palette;
@@ -844,6 +846,15 @@ fn form(app: &mut ModelApp, ui: &mut egui::Ui, t: &Tokens, bounds: Rect, anchor:
             }
             if let Some(note) = &relax_note {
                 kit::status_line(ui, note, kit::StatusTone::Dim);
+            }
+            match &support_note {
+                Some(Ok(holds)) => {
+                    kit::status_line(ui, holds, kit::StatusTone::Dim);
+                }
+                Some(Err(why)) => {
+                    kit::status_line(ui, why, kit::StatusTone::Error);
+                }
+                None => {}
             }
             if let Some((note, problem)) = &fluid_note {
                 kit::status_line(ui, note, kit::StatusTone::Dim);

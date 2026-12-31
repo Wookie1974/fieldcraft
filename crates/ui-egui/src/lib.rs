@@ -653,6 +653,8 @@ type FaceWordsCache = (Option<u64>, Arc<mesher_form::FaceWords>);
 /// The open Solve Fluid form's memory estimate in a line and why the run would be refused (or
 /// why there is no estimate), by model revision and form text.
 type FluidNote = (Option<(u64, String)>, Option<(String, Option<String>)>);
+/// The support form's note, for the form text and model revision it was worked out for.
+type SupportNote = (Option<(u64, String)>, Option<std::result::Result<String, String>>);
 
 /// A screenshot asked for over the control channel.
 struct Shot {
@@ -693,6 +695,8 @@ pub struct ModelApp {
     pub(crate) hex_marks: Vec<HexMark>,
     auto_size: std::cell::RefCell<AutoSize>,
     fluid_note: std::cell::RefCell<FluidNote>,
+    /// The open support form's "holds" line, for its text and model revision (fork prototype).
+    support_note: std::cell::RefCell<SupportNote>,
     /// The open Move Nodes form's move, worked out for the view ([`node_move`]).
     node_move: std::cell::RefCell<node_move::Cache>,
     /// The Move Nodes drag in progress.
@@ -972,6 +976,7 @@ impl ModelApp {
             hex_marks: Vec::new(),
             auto_size: Default::default(),
             fluid_note: Default::default(),
+            support_note: Default::default(),
             node_move: Default::default(),
             node_drag: None,
             forms_opened: 0,
@@ -2747,6 +2752,18 @@ impl ModelApp {
     /// The open Solve Fluid form's memory estimate in a line, and why the run would be refused
     /// before it starts (or why there is no estimate), worked out once per form text and model
     /// revision.
+    /// What the open support form's chosen kind holds, or why it is refused, worked out once per
+    /// form text and model revision ([`fieldcraft_engine::cmd::support_preset::describe`]).
+    pub fn support_note(&self) -> Option<std::result::Result<String, String>> {
+        let d = self.dialog.as_ref().filter(|d| matches!(d.command, "model.boundary_condition.create" | "model.boundary_condition.edit"))?;
+        let mut cache = self.support_note.borrow_mut();
+        if !cache.0.as_ref().is_some_and(|(revision, text)| *revision == self.revision && *text == d.text) {
+            let note = serde_json::from_str::<Value>(&d.text).ok().and_then(|p| fieldcraft_engine::cmd::support_preset::describe(&self.session, &p));
+            *cache = (Some((self.revision, d.text.clone())), note);
+        }
+        cache.1.clone()
+    }
+
     pub fn fluid_note(&self) -> Option<(String, Option<String>)> {
         let d = self.dialog.as_ref().filter(|d| d.command == "solve.fluid")?;
         let mut cache = self.fluid_note.borrow_mut();

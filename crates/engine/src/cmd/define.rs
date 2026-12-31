@@ -112,11 +112,17 @@ macro_rules! attached_definition_commands {
             kind: CommandKind::Model,
             requires: $requires,
             run: |s: &mut Session, p: &Value| {
+                // A support preset (Pinned, Roller) is the Displacement support it stands for.
+                let (p, holds) = if $what == "boundary condition" { super::support_preset::expand(s, p)? } else { (p.clone(), None) };
+                let p = &p;
                 let n = name(p)?;
                 let (value, amplitude) = fields_and_amplitude::<$ty>(p, $what)?;
                 s.model.$add(n, value)?;
                 s.model.$attach(n, amplitude.as_deref())?;
-        Ok(json!({"name": n}))
+                Ok(match holds {
+            Some(h) => json!({"name": n, "holds": h, "summary": format!("Added {} {n}. {h}", $what)}),
+            None => json!({"name": n}),
+                })
             },
         };
         pub const $EDIT: CommandSpec = CommandSpec {
@@ -127,13 +133,18 @@ macro_rules! attached_definition_commands {
             kind: CommandKind::Model,
             requires: &[Requirement::$exists],
             run: |s: &mut Session, p: &Value| {
+                let (p, holds) = if $what == "boundary condition" { super::support_preset::expand(s, p)? } else { (p.clone(), None) };
+                let p = &p;
                 let n = name(p)?;
                 let (value, amplitude) = fields_and_amplitude::<$ty>(p, $what)?;
                 // Let go of the old amplitude first: the new kind may take none.
                 s.model.$attach(n, None)?;
                 s.model.$replace(n, value)?;
                 s.model.$attach(n, amplitude.as_deref())?;
-        Ok(json!({"name": n}))
+                Ok(match holds {
+            Some(h) => json!({"name": n, "holds": h, "summary": format!("Changed {} {n}. {h}", $what)}),
+            None => json!({"name": n}),
+                })
             },
         };
         pub const $DELETE: CommandSpec = CommandSpec {
@@ -610,7 +621,7 @@ attached_definition_commands!(
     BoundaryCondition,
     "boundary_condition",
     "Boundary Condition",
-    r#"{"name": "clamp", "type": "fixed", "target": {"set": "root"} | {"reference_point": "RP"}} | {"name", "type": "displacement", "target", "values": [u1, u2, u3, ur1, ur2, ur3] (null leaves a degree of freedom free)} | {"name", "type": "symmetry", "target", "plane": "x|y|z" | {"normal": [nx, ny, nz]} (the plane's normal; an inclined plane holds n · u = 0 and the rotations about its in-plane axes)} | {"name", "type": "perfect_conductor", "target": {"set": "…"} (element faces: E × n = 0)} | {"name", "type": "conductor", "target": {"set": "…"}, "conductivity": 5.8e7 (electrical conductivity: S/m in every preset, or with its unit, "58 MS/m"), "permeability": 1 (relative, default 1)} (element faces of an unmeshed metal wall: cavity steps hold it as a perfect conductor and give each mode's quality factor from the power it absorbs through its surface resistance; driven steps take it by its surface impedance) | {"name", "type": "waveguide_port", "target": {"set": "…"}, "port": 1} (the element faces of a waveguide's or a coaxial line's cross-section where a driven step's mode enters and leaves: TE₁₀ of a rectangle, TEM of a ring whose two rims are on conductors; ports numbered 1 to 64) | {"name", "type": "absorbing", "target": {"set": "…"}} (element faces of the model's outer boundary where a driven step's waves leave as into open space) | {"name", "type": "matched_layer", "target": {"set": "…"}, "reflection": 1e-6} (elements of a shell around the rest of the model's box where a driven step's waves decay; reflection between 0 and 1, at normal incidence there and back) | {"name", "type": "frictionless", "target": {"set": "…"}} (element faces, flat or curved, or a 2D model's element edges: the motion normal to them is held at zero, along them free) | {"name", "type": "cylindrical", "target": {"set": "…"}, "origin": [x, y, z] (a point on the axis), "axis": [ax, ay, az], "radial": 0, "axial": null, "tangential": 0} (each node held about the axis in any of its radial, axial and tangential displacements, at zero or a value; null or left out is free; a node on the axis holds only its axial one); "amplitude": "ramp" (optional, a displacement or a temperature: its value times the amplitude's factor at each time of an explicit dynamic or transient heat step; refused in steps without a time) — active in the steps that list it (model.step.activate)"#,
+    r#"{"name": "clamp", "type": "fixed", "target": {"set": "root"} | {"reference_point": "RP"}} | {"name", "type": "pinned", "target", "twist": "x|y|z" (optional)} (fork: holds the X, Y and Z movement, and the rotation about `twist`; written as a displacement) | {"name", "type": "roller", "target", "rolls_along": "x|y|z", "twist" (optional)} (fork: free along `rolls_along`, holds the other two movements; both refused on nodes without rotations, where they would clamp) | {"name", "type": "displacement", "target", "values": [u1, u2, u3, ur1, ur2, ur3] (null leaves a degree of freedom free)} | {"name", "type": "symmetry", "target", "plane": "x|y|z" | {"normal": [nx, ny, nz]} (the plane's normal; an inclined plane holds n · u = 0 and the rotations about its in-plane axes)} | {"name", "type": "perfect_conductor", "target": {"set": "…"} (element faces: E × n = 0)} | {"name", "type": "conductor", "target": {"set": "…"}, "conductivity": 5.8e7 (electrical conductivity: S/m in every preset, or with its unit, "58 MS/m"), "permeability": 1 (relative, default 1)} (element faces of an unmeshed metal wall: cavity steps hold it as a perfect conductor and give each mode's quality factor from the power it absorbs through its surface resistance; driven steps take it by its surface impedance) | {"name", "type": "waveguide_port", "target": {"set": "…"}, "port": 1} (the element faces of a waveguide's or a coaxial line's cross-section where a driven step's mode enters and leaves: TE₁₀ of a rectangle, TEM of a ring whose two rims are on conductors; ports numbered 1 to 64) | {"name", "type": "absorbing", "target": {"set": "…"}} (element faces of the model's outer boundary where a driven step's waves leave as into open space) | {"name", "type": "matched_layer", "target": {"set": "…"}, "reflection": 1e-6} (elements of a shell around the rest of the model's box where a driven step's waves decay; reflection between 0 and 1, at normal incidence there and back) | {"name", "type": "frictionless", "target": {"set": "…"}} (element faces, flat or curved, or a 2D model's element edges: the motion normal to them is held at zero, along them free) | {"name", "type": "cylindrical", "target": {"set": "…"}, "origin": [x, y, z] (a point on the axis), "axis": [ax, ay, az], "radial": 0, "axial": null, "tangential": 0} (each node held about the axis in any of its radial, axial and tangential displacements, at zero or a value; null or left out is free; a node on the axis holds only its axial one); "amplitude": "ramp" (optional, a displacement or a temperature: its value times the amplitude's factor at each time of an explicit dynamic or transient heat step; refused in steps without a time) — active in the steps that list it (model.step.activate)"#,
     super::forms::BOUNDARY_CONDITION,
     super::forms::BOUNDARY_CONDITION_DELETE,
     add_boundary_condition,

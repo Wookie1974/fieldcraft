@@ -362,10 +362,29 @@ fn run_all(s: &mut Session, _: &Value) -> Result<Value> {
             Some(p) => crate::solver_diagnostic::finish(s, id, &params, &p, before, Some("solve.run"), outcome),
             None => outcome,
         };
-        let summary = outcome.map_err(|e| if e.is_cancelled() { e } else { EngineError::Params(format!("step `{name}`: {e}")) })?;
+        let summary =
+            outcome.map_err(|e| if e.is_cancelled() { e } else { EngineError::Params(format!("step `{name}`: {e}{}", turn_cause(s, &name, &e))) })?;
         done.push(json!({"step": name, "procedure": procedure, "summary": summary}));
     }
     Ok(json!({"steps": done}))
+}
+
+/// A singular stiffness that the model check explains (fork prototype): a beam or frame free to
+/// turn about the line through its supports ([`fieldcraft_model`]'s spin check), as a sentence to
+/// add to the solver's error; empty otherwise.
+fn turn_cause(s: &Session, step: &str, e: &EngineError) -> String {
+    if !e.to_string().contains("singular") {
+        return String::new();
+    }
+    let subject = format!("step `{step}`");
+    let causes: Vec<String> = s
+        .model
+        .check()
+        .into_iter()
+        .filter(|d| d.subject == subject && (d.message.contains("can spin about its own axis") || d.message.contains("can turn about the line")))
+        .map(|d| d.message)
+        .collect();
+    if causes.is_empty() { String::new() } else { format!(". The model check finds a likely cause: {}", causes.join("; ")) }
 }
 
 /// A sum's component below this fraction of its terms' magnitudes is round-off.
