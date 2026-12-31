@@ -2,7 +2,7 @@
 
 Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**. Checked on develop 816c2382, the newest version on 30 December 2026. AI-assisted.
 
-**63 cases on today's version.** We merged our open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **16 are gone there, 31 give a warning, and 16 stay silent.** [Who the 16 wait for](#the-16-that-stay-silent-and-who-they-wait-for) is at the end of the tables. Numbers 52 to 63 were found last; the older cases keep their numbers because the course points to them.
+**64 cases on today's version.** We merged our open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **16 are gone there, 31 give a warning, and 16 stay silent.** [Who the 16 wait for](#the-16-that-stay-silent-and-who-they-wait-for) is at the end of the tables. Numbers 52 to 63 were found last; the older cases keep their numbers because the course points to them.
 
 The most likely ones for a structural engineer come first. In most of them the solver is right and the message is missing. The [checklist](README.md) has the habits that catch nearly all of them.
 
@@ -83,6 +83,7 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 39 | S355 from the library | strength 510 MPa; the corrected design standard says 490, the steel standard 470 | 490, or 470 where the National Annex asks for it | PR 2004 | **gone** | ● |
 | | **Fatigue** | | | | | |
 | 40 | The life in a sharp corner | 5.2 million cycles, then 0.13 with a finer mesh | nominal or hot-spot stress | PR 2234 | **warned** | ● |
+| 64 | The stress and the life at a hole or fillet, on the brick mesh as FieldCraft makes it by itself | stress 16 % too low, **life seven times too long**: 117 million cycles for 17 | order 2, and eight elements along a quarter of the hole ([numbers](coverage.md)) | #1652, PR 1698 from another contributor, on request only | still there | ● |
 | 41 | Loads that do not go up and down together, such as a turning shaft with steady torque | the wrong place is named | by hand | #1723, PR 1893 | still there | ○ |
 
 ## Rare

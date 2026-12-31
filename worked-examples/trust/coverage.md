@@ -2,7 +2,7 @@
 
 Each analysis against each kind of element: is there a check against an **exact solution, a published benchmark or a measurement**, or not? Looked up in the tests of develop 816c2382 and the open pull requests on 31 December 2026. AI-assisted.
 
-**In one sentence:** rely on quadratic bricks (hex20) for everything except fatigue at a notch, and on quadratic tetrahedra (tet10) for the same; for thin parts on shells in linear static, frequency and buckling steps; for frames on beams in linear static and frequency steps. The rest has a gap, or cannot be solved yet.
+**In one sentence:** rely on quadratic bricks (hex20) for everything, and on quadratic tetrahedra (tet10) for the same; for thin parts on shells in linear static, frequency and buckling steps; for frames on beams in linear static and frequency steps. The rest has a gap, or cannot be solved yet.
 
 | | tet4 | **tet10** | hex8 | **hex20** | wedge6 | shell (quad4, tri3) | beam2 | beam3 |
 |---|---|---|---|---|---|---|---|---|
@@ -70,6 +70,7 @@ Shells with quadratic edges do not exist yet (PRs 1742 and 1743, with the Scorde
 | | all but tet4 and wedge6 | cantilever that is shaken, struck and shaken at random | **new**, see below |
 | **Fatigue** | hex8 | bar with one stress, five kinds of loading | run `fatigue-sn-uniaxial` |
 | | tet10, hex20, hex8 with IM | bar in pure bending | **new**, see below |
+| | tet10, hex20, hex8 with IM | plate with a hole, life at its edge | **new**, see below |
 | | shells | bent strip, both faces | PR 2105 |
 
 ## Four empty cells filled on 31 December
@@ -123,11 +124,28 @@ A slender cantilever, 50 × 1 × 1, against the exact beam (`vibration_coverage.
 - **Heat flow is the one place where the simple elements are good.** Temperature does not bend, so tet4 and wedge6 are fine for it. Use tet10 if stress follows.
 - **Not possible yet:** the natural frequencies of a part under load, such as a spinning blade or a tight string. The frequency step takes the part without its stress, and the manual says so.
 
+## Fatigue life at a hole, 31 December
+
+A plate 100 mm wide with a hole of 20 mm, pulled to and fro with 60 MPa. The stress at the hole is 188.9 MPa (3.149 times the plate's; Heywood's formula, as in Peterson's *Stress Concentration Factors*), and with
+the stress-life curve used it lives 17.0 million cycles. [`notch.py`](notch/notch.py) meshes and solves it.
+
+| Elements along a quarter of the hole | tet10: stress | life, over the right one | hex20: stress | life | hex8 with IM: stress | life |
+|---|---|---|---|---|---|---|
+| 2 | +2.1 % | 0.79 | −1.7 % | 1.22 | −4.8 % | 1.73 |
+| 4 | +1.4 % | 0.86 | +0.1 % | 0.98 | **−11 %** | **3.7** |
+| 8 | +0.6 % | 0.94 | −0.4 % | 1.04 | −1.4 % | 1.17 |
+| 16 | +0.4 % | 0.95 | +0.1 % | 0.99 | +1.0 % | 0.90 |
+
+- **A life is about 11 times as sensitive as the stress**, with this curve (exponent −0.09). One per cent of stress is eleven per cent of life. So a life is never more exact than "within a factor".
+- **Take tet10 or hex20 with eight elements along a quarter of the hole.** Then the life is within 6 %.
+- **The brick mesh as FieldCraft makes it by itself** shows 159 MPa and **117 million cycles, seven times too long, and nothing says so.** It has linear bricks about as large as the hole's radius. That is case 64 of the
+  [silent errors](silent.md). The tetrahedra it makes by itself happen to hit the value here; do not count on it.
+
 **Left out on purpose:** tet4 and wedge6 in vibration, buckling and fatigue. They are too stiff for anything that bends, so a check would only show that again. Pyramids: meshers put them between bricks and tetrahedra, a few at a time. Friction and contact with wedge6, for the same reason.
 
 ## The gaps that matter most now
 
-1. **Fatigue at a notch with solids.** The life formula is proven; the stress that goes into it is that of the static step, so take its mesh advice.
+1. **Nothing says that a mesh is too coarse for a peak stress.** The elements are proven, the mesh is the user's. A life suffers most. PR 1698 by another contributor brings a study of finer and finer meshes on request.
 2. **Shells that yield, move far or touch** cannot be solved in a static step at all.
 3. **Beams in buckling** are refused. Draw the frame in shells.
 4. **Frequencies under load** cannot be solved yet. PR 1801 brings them. We ran it: a plate that is pulled or pressed is right within 0.6 %. A part that spins is not: in the plane of rotation the frequency comes out too high, 7.4 instead of 4.3 for a fast blade. Its author knows. For a part that spins fast or is pulled hard, the real frequency is higher than the one shown; for one that is pressed, it is lower.
