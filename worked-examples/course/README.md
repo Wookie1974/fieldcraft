@@ -28,7 +28,7 @@ Each session: 15 minutes of talk, 50 of work, 25 to compare numbers. **Always as
 ## Before the course
 
 - One computer for two people, FieldCraft installed. The numbers here are from develop; try exercise 2 on the version you will use.
-- For everybody: the poster lists of [eight checks](../trust/README.md) and [seven meshing steps](../meshing/README.md), on paper.
+- For everybody: the [checklist](../trust/README.md) on one page, the [eight rules](../trust/rules.md) and [seven meshing steps](../meshing/README.md), on paper.
 - The file [post.step](../job-post/post.step) for session 5.
 - The solved bracket for session 8. Make it once: `cd job-bracket; SAVE=bracket.fieldcraft FC=path/to/fieldcraft-cli python3 job.py 25`.
 - For session 8, the pages of EN 1993-1-8 and 1993-1-9 on fillet welds and weld details. **Our values are not checked against the standard yet**, see the [list](../code-values.md).
@@ -51,7 +51,7 @@ Each session: 15 minutes of talk, 50 of work, 25 to compare numbers. **Always as
 
 ### Session 2: elements that can bend
 
-**Teaches:** rules [1](../trust/README.md#1-choose-elements-that-can-bend) and [2](../trust/README.md#2-more-layers-do-not-repair-a-poor-element). Linear, quadratic, *Incompatible modes*.
+**Teaches:** rules [1](../trust/rules.md#1-choose-elements-that-can-bend) and [2](../trust/rules.md#2-more-layers-do-not-repair-a-poor-element). Linear, quadratic, *Incompatible modes*.
 
 **Exercise:** [the bar](#the-bar), once with each kind of element. Give every pair another row and collect them on the board.
 
@@ -59,7 +59,7 @@ Each session: 15 minutes of talk, 50 of work, 25 to compare numbers. **Always as
 
 ### Session 3: loads, supports, reactions
 
-**Teaches:** rule [4](../trust/README.md#4-compare-the-reactions-with-the-load-you-meant). Total or per node. Half models take half the load. Springs.
+**Teaches:** rule [4](../trust/rules.md#4-compare-the-reactions-with-the-load-you-meant). Total or per node. Half models take half the load. Springs.
 
 **Exercise:** [the same bar](#session-3-the-same-bar) with *Per node*, then the [bolted bracket](../bracket/README.md#build-it-in-the-app), 12 steps.
 
@@ -69,7 +69,7 @@ Each session: 15 minutes of talk, 50 of work, 25 to compare numbers. **Always as
 
 ### Session 4: how fine is fine enough?
 
-**Teaches:** rules [3](../trust/README.md#3-halve-the-element-size-once), [5](../trust/README.md#5-a-sharp-inner-corner-has-no-real-peak-stress) and [6](../trust/README.md#6-give-every-material-the-same-reference-temperature).
+**Teaches:** rules [3](../trust/rules.md#3-halve-the-element-size-once), [5](../trust/rules.md#5-a-sharp-inner-corner-has-no-real-peak-stress) and [6](../trust/rules.md#6-give-every-material-the-same-reference-temperature).
 
 **Exercise:** [the corner](#the-corner) with four meshes, a pair for each. Then the [heated plate](../heated-plate/README.md#build-it-in-the-app) with two.
 
@@ -99,7 +99,7 @@ Each session: 15 minutes of talk, 50 of work, 25 to compare numbers. **Always as
 
 ### Session 6: thin parts, buckling and shells
 
-**Teaches:** why a stress check is not enough for thin parts. Buckling steps. A shell has two faces, rule [7](../trust/README.md#7-read-both-faces-of-a-shell).
+**Teaches:** why a stress check is not enough for thin parts. Buckling steps. A shell has two faces, rule [7](../trust/rules.md#7-read-both-faces-of-a-shell).
 
 **Exercise:** the [stiffened plate](../plate/README.md#build-it-in-the-app), 9 steps, five blocks. It is the longest to type: let pairs share the blocks out, one reads and one types.
 
@@ -112,7 +112,7 @@ and it buckles at 3.1 times the wind.
 
 ### Session 7: when steel yields
 
-**Teaches:** rule [8](../trust/README.md#8-know-when-a-linear-step-is-not-enough). Increments. Why one pushes with a movement and not a force. Plastic strain instead of stress. The [six questions](../trust/README.md#nonlinear-steps-six-more-questions) for a nonlinear step.
+**Teaches:** rule [8](../trust/rules.md#8-know-when-a-linear-step-is-not-enough). Increments. Why one pushes with a movement and not a force. Plastic strain instead of stress. The [six questions](../trust/rules.md#nonlinear-steps-six-more-questions) for a nonlinear step.
 
 **Exercise:** the [panel](../panel/README.md#build-it-in-the-app), 9 steps. By hand first: net section × yield stress = 89,200 lbf.
 
@@ -271,7 +271,7 @@ learned the most.
 
 ## After the course
 
-- The pages to keep: [eight checks](../trust/README.md), [meshing](../meshing/README.md), [silent errors](../trust/silent.md), [what is missing](../gaps.md).
+- The pages to keep: [the checklist](../trust/README.md), [eight rules](../trust/rules.md), [meshing](../meshing/README.md), [silent errors](../trust/silent.md), [what is missing](../gaps.md).
 - To go on alone: the [portal frame](../portal/README.md), then the [shaft](../job-shaft/README.md), then a part of one's own with a hand calculation beside it.
 
 ## How each exercise was tried

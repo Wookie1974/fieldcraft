@@ -75,7 +75,7 @@ took 1.1 million unknowns for what 48,000 shell unknowns did.
 
 ## The eight rules
 
-Applied from [Before you trust a result](../trust/README.md):
+Applied from [Before you trust a result](../trust/rules.md):
 
 1. **Elements that bend:** quad4 shells, which bend through their thickness; tri3 reads low here (row above).
 2. **Layers:** shells, none needed.

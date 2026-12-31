@@ -102,7 +102,7 @@ plate, where the exact elastic stress is infinite. Neither is used in this repor
 
 ## The eight rules
 
-Applied from [Before you trust a result](../trust/README.md):
+Applied from [Before you trust a result](../trust/rules.md):
 
 1. **Elements that bend:** hex20.
 2. **Layers:** one through each wall, enough with hex20.

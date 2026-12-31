@@ -83,7 +83,7 @@ split by area and acts at 304 mm.
 
 ## The eight rules
 
-Applied from [Before you trust a result](../trust/README.md):
+Applied from [Before you trust a result](../trust/rules.md):
 
 1. **Elements that bend:** hex20.
 2. **Layers:** hex20 through the 5 mm walls; the results do not move between the 5 and 3.5 mm meshes.

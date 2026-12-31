@@ -5,7 +5,7 @@ and numbers that show why, and what FieldCraft tells you by itself. The parts ar
 taken through STEP, so they arrive as a real import does: without a feature tree. The numbers come from FieldCraft
 develop 816c2382 (December 2026). Where an open pull request changes the answer, the step says which.
 
-Read [Before you trust a result](../trust/README.md) too. It covers the element choice (its rules 1 and 2) and
+Read [Before you trust a result](../trust/rules.md) too. It covers the element choice (its rules 1 and 2) and
 mesh convergence (rule 3), and this guide does not repeat them.
 
 **The short version, for the wall:**

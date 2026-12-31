@@ -157,7 +157,7 @@ all sideways runs were repeated. The slip result had hardly changed, which shows
 
 ## The checks before trusting it
 
-From [Before you trust a result](../trust/README.md), with the five for nonlinear runs:
+From [Before you trust a result](../trust/rules.md), with the five for nonlinear runs:
 
 1. **Elements that bend:** hex8 with incompatible modes, three and more layers in the flange.
 2. **Finer mesh:** see step 2.

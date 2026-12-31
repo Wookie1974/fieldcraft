@@ -2,9 +2,9 @@
 
 Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**. Checked on develop 816c2382, the newest version on 30 December 2026. AI-assisted.
 
-**61 cases on today's version.** We merged our open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **16 are gone there, 29 give a warning, and 16 stay silent.** [Who the 16 wait for](#the-16-that-stay-silent-and-who-they-wait-for) is at the end of the tables. Numbers 52 to 61 were found last; the older cases keep their numbers because the course points to them.
+**63 cases on today's version.** We merged our open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **16 are gone there, 31 give a warning, and 16 stay silent.** [Who the 16 wait for](#the-16-that-stay-silent-and-who-they-wait-for) is at the end of the tables. Numbers 52 to 63 were found last; the older cases keep their numbers because the course points to them.
 
-The most likely ones for a structural engineer come first. In most of them the solver is right and the message is missing. [Before you trust a result](README.md) has the habits that catch nearly all of them.
+The most likely ones for a structural engineer come first. In most of them the solver is right and the message is missing. The [checklist](README.md) has the habits that catch nearly all of them.
 
 **The six habits that catch most of this page:**
 
@@ -15,7 +15,7 @@ The most likely ones for a structural engineer come first. In most of them the s
 5. Look at the moved shape at scale 1.
 6. Fill in every temperature and every unit.
 
-**Checked:** ● run again today (46 of them) · ○ measured on this same version on 28 to 30 December, not run again · ◌ from an older version or read in the code, not run again.
+**Checked:** ● run again today (48 of them) · ○ measured on this same version on 28 to 30 December, not run again · ◌ from an older version or read in the code, not run again.
 
 ## Very likely: ordinary static jobs
 
@@ -35,6 +35,8 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 53 | The weight of a machine modelled as a point mass is left out when gravity acts on a picked body | 0.77 N instead of 10.58 | compare the reactions with the total weight. Gravity without a set takes the point masses, but the load form asks for a set (PR 2107); so put the machine's weight on as a force | PR 2279 warns | **warned** | ● |
 | 54 | A spring put under a face counts once per node | 1,000 N/mm became 21,000 on one mesh and 65,000 on the next | put it on a reference point coupled to the face | PR 2279 warns | **warned** | ● |
 | 55 | A mass put on a face counts once per node | first frequency 309 or 178 Hz instead of about 1,100 | the same | PR 2279 warns | **warned** | ● |
+| 63 | A changed STEP file is opened again and meshed again. The change numbered its faces anew, and **the support and the load are on each other's faces** | 30 MPa shown, 51 real, after a small notch. The opening warns once, the solve never | after every changed CAD file look at each support and load, and compare the moment of the reactions too ([table](changes.md)) | #2307, PR 2308 | **warned** | ● |
+| 62 | A changed CAD file is opened again and not meshed again: the old shape is solved. A body that is gone from the file stays in the model | 0.093 mm shown, 0.162 real, for a plate that became 20 % longer | mesh all bodies again after opening | #2307, PR 2308 | **warned** | ● |
 | 10 | A slender part above its buckling load looks fine in a linear step | a strut at three times its buckling load: 55 MPa, 0.1 mm | always run a buckling step for thin parts | #2203; PR 2160 for the nonlinear step | still there | ● |
 | 58 | A thin plate or wall in linear bricks (hex8, the default) buckles far too late | 2.8 times the real load with 16 × 16 × 2 elements, 7.9 times with 8 × 8 × 2. Dangerous: it looks safe | *Incompatible modes* in the section, or order 2; for thin walls shells | PR 2202 | **warned**⁴ | ● |
 | 11 | A buckling load from a coarse mesh is too high | 5.4 times the load instead of 3.1, with two elements in each half wave of a tank | four or more per half wave, then a finer mesh | PR 2279 warns | **warned** | ● |
@@ -126,7 +128,7 @@ Calculation times, refused models and forms that are hard to read are not here; 
 
 ## Run it again
 
-Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56, `silent4.py` 17 and 57, `silent5.py` 58, `silent6.py` 59, `silent7.py` 60. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
+Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56, `silent4.py` 17 and 57, `silent5.py` 58, `silent6.py` 59, `silent7.py` 60, `silent8.py` 62 and 63. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
 yield, both faces of a shell, the sharp corner, the load per node, the large movement, the reference temperature and the material curve. The `traps.py` of the [bolt](../job-bolt/README.md) and [truck](../job-truck/README.md)
 jobs, and `job.py traps` of the [hot arm](../job-hot-arm/README.md) and the [tank](../job-tank/README.md) have the rest of the ● rows; the strength of S355 was read in the program's own data file.
 When a pull request is merged, run its row again and take it off.

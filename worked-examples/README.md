@@ -6,10 +6,10 @@ the scripts that build the model. Run them inside the folder with `FC` set to th
 tool, for example `FC=target/ci/fieldcraft-cli python3 beam.py`. The meshes are our own; the
 sources are cited, not copied.
 
-## Before you trust a result
+## Before you sign a result
 
-[Eight short checks](trust/README.md), each with a small example, for every model you build: here and at work. Read
-them first, and go through them at the end of each example. The bolted bracket and the heated plate show how.
+[A one-page checklist](trust/README.md) to go through before you sign a result, here and at work, and [the eight rules](trust/rules.md) behind it, each with a small example. Read
+the rules first, and go through the checklist at the end of each example. The bolted bracket and the heated plate show how.
 
 [What is proven, and what is not](trust/coverage.md): every analysis against every kind of element, with the exact solution or published benchmark that checks it, and the empty cells.
 
@@ -17,7 +17,9 @@ them first, and go through them at the end of each example. The bolted bracket a
 
 [Is the number on the screen the right one?](trust/readouts.md) Every place where a result is read, against exact solutions.
 
-[Where FieldCraft is wrong and does not say so](trust/silent.md): 61 known cases on one page, the most likely first, with the size of the error, what to do today and the pull request that fixes it.
+[Does the result still belong to the model?](trust/changes.md) What happens to results, supports and loads when something is changed, a CAD file is opened again, or the model is saved and undone.
+
+[Where FieldCraft is wrong and does not say so](trust/silent.md): 63 known cases on one page, the most likely first, with the size of the error, what to do today and the pull request that fixes it.
 
 ## From imported CAD to a good mesh
 

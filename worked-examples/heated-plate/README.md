@@ -48,7 +48,7 @@ step 3 click the face or the edge in the view instead of typing.
 of the short edge, has 11,865 psi along Y. The third is a gauge point: −5,104 psi where the test
 measured −5,000.
 
-**Check it with [the eight rules](../trust/README.md).**
+**Check it with [the eight rules](../trust/rules.md).**
 - *Rule 3, a finer mesh:* repeat step 2 with Divisions (72, 48). The centre stays at −8,672 psi, so it was good enough. The
   short edge goes from 11,865 to 12,003 psi and is still climbing by half as much each time. It ends near 12,140, 2 % above this mesh.
 - *Rule 4, reactions:* zero, and that is right. Nothing pushes on the plate, it only wants to grow.

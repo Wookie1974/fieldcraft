@@ -6,7 +6,7 @@ Every place where a result is read, against an exact solution or the solver's ow
 
 | You read | Compared with | Result | Take care |
 |---|---|---|---|
-| Largest and smallest in the legend | bent bar by hand; the solve's own reply | same number, same node | a sharp corner has no true largest value ([rule 5](README.md)) |
+| Largest and smallest in the legend | bent bar by hand; the solve's own reply | same number, same node | a sharp corner has no true largest value ([rule 5](rules.md#5-a-sharp-inner-corner-has-no-real-peak-stress)) |
 | A legend range you set yourself | switched from MPa to psi and back | converted: 80 MPa is 11,603 psi | |
 | Colours | the legend | right with PR 1958; about one band off without | read numbers with *Probe* |
 | *Probe* at a point between nodes | bent bar by hand | gives the **nearest node** and how far away it is: 30.00 at x = 50, where 29.28 is right at 51.2 | read the distance beside it |

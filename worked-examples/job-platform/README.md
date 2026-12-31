@@ -112,7 +112,7 @@ sees: PR 1956 (the warning, and the moments at the feet) and PR 1993 (the colour
 
 ## The eight rules
 
-Applied from [Before you trust a result](../trust/README.md):
+Applied from [Before you trust a result](../trust/rules.md):
 
 1. **Elements that bend:** quad4 shells carry bending; beams too.
 2. **Layers:** no solids.

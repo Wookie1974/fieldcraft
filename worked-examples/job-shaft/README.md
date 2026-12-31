@@ -113,7 +113,7 @@ So the difference is explained in part, not in full. For steel the model's 2.7 i
 
 ## The eight rules
 
-Applied from [Before you trust a result](../trust/README.md):
+Applied from [Before you trust a result](../trust/rules.md):
 
 1. **Elements that bend:** tet10.
 2. **Layers:** a solid bar, several through the thickness.
