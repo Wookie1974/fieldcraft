@@ -59,8 +59,8 @@ pub const DEFAULT_HISTORY_WIDTH: f32 = 640.0;
 pub const DEFAULT_STUDY_HEIGHT: f32 = 420.0;
 pub const DEFAULT_INSPECTOR_HEIGHT: f32 = 360.0;
 /// The room Study keeps below its header beside a tall card: its newest event, with the line and
-/// the next step's button.
-pub const STUDY_EVENT_ROOM: f32 = 132.0;
+/// the next step's button, and the ask box under it.
+pub const STUDY_EVENT_ROOM: f32 = 176.0;
 /// The picked item's card takes the larger share while it is shown above Study; Study alone is as
 /// tall as its content.
 pub const RIGHT_INSPECTOR_WEIGHT: f32 = 0.6;
