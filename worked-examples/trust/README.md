@@ -32,6 +32,7 @@ line tool: `FC=target/ci/fieldcraft-cli python3 checks.py`, or `python3 checks.p
 | Yielding | hex20, tet10 | shells and beams: not possible yet |
 | Vibration after a shock or under shaking | hex20, tet10, shells, beams; hex8 with *Incompatible modes* | tet4, wedge6, hex8 as it starts |
 | A load that arrives as typed ([table](loads.md)) | a face, a reference point, *Remote load* | a total force on an edge or on picked nodes, anything *per node* |
+| A result that reads as solved ([table](readouts.md)) | legend, *Probe*, paths, tables, exports | the largest stress of shells, and where two materials or thicknesses meet |
 | Fatigue life | the formula is checked; the stress is that of the static step | a sharp corner, a weld |
 
 **And for a nonlinear step, six more** ([below](#nonlinear-steps-six-more-questions)): is all the load there, are the bolts still tight, does anything pass through, does the joint still hold, is the stress possible, and

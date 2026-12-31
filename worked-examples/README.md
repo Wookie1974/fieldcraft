@@ -15,7 +15,9 @@ them first, and go through them at the end of each example. The bolted bracket a
 
 [Does the load arrive as typed?](trust/loads.md) Every way to load and hold a part, on a coarse and uneven mesh.
 
-[Where FieldCraft is wrong and does not say so](trust/silent.md): 60 known cases on one page, the most likely first, with the size of the error, what to do today and the pull request that fixes it.
+[Is the number on the screen the right one?](trust/readouts.md) Every place where a result is read, against exact solutions.
+
+[Where FieldCraft is wrong and does not say so](trust/silent.md): 61 known cases on one page, the most likely first, with the size of the error, what to do today and the pull request that fixes it.
 
 ## From imported CAD to a good mesh
 

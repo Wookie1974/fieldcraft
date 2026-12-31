@@ -2,7 +2,7 @@
 
 Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**. Checked on develop 816c2382, the newest version on 30 December 2026. AI-assisted.
 
-**60 cases on today's version.** We merged our open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **16 are gone there, 27 give a warning, and 17 stay silent.** [Who the 17 wait for](#the-17-that-stay-silent-and-who-they-wait-for) is at the end of the tables. Numbers 52 to 60 were found last; the older cases keep their numbers because the course points to them.
+**61 cases on today's version.** We merged our open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **16 are gone there, 29 give a warning, and 16 stay silent.** [Who the 16 wait for](#the-16-that-stay-silent-and-who-they-wait-for) is at the end of the tables. Numbers 52 to 61 were found last; the older cases keep their numbers because the course points to them.
 
 The most likely ones for a structural engineer come first. In most of them the solver is right and the message is missing. [Before you trust a result](README.md) has the habits that catch nearly all of them.
 
@@ -51,8 +51,9 @@ The most likely ones for a structural engineer come first. In most of them the s
 | | **Heat** | | | | | |
 | 17 | The temperature at which a part was built is left empty. It is then 0 °C, not 20 | force 127 kN instead of 80 | type 20 °C in every material | #2217, PR 2218 | **warned** | ● |
 | 18 | A library steel and a typed-in steel in one model | 28.8 MPa with no load at 20 °C | the same reference temperature everywhere | PR 2218 | **warned** | ● |
-| 19 | Stress where two materials meet is an average of both | 0 shown, ±100 MPa real | read each material's own elements | #1942 | still there | ● |
+| 19 | Stress where two materials or thicknesses meet is an average of both | 0 shown, ±100 MPa real | read each material's own elements | #1942, PR 1956 | **warned**, from 5 % on | ● |
 | | **Vibration** | | | | | |
+| 61 | *Displacement magnitude* of a harmonic step is the position at one moment, not how far the part swings | 0.19 mm at a resonance with 4.61 | the field *Displacement amplitude*, which the app shows first | PR 1956 | **says so** | ● |
 | 20 | A frequency sweep with too few points steps over the peak | 1.7 mm with 20 points, 7.3 with 100 | find the frequencies first, and put points there | PR 2212 | **warned** | ● |
 | 21 | A random vibration table typed without its unit, in a millimetre model | 0.002 MPa instead of 17 | write `G²/Hz` behind every value | PR 2100 | **warned** | ● |
 | 22 | The table starts above the first natural frequency | 4 MPa instead of 17 | compare the two | PR 2100 | **warned** | ● |
@@ -104,15 +105,15 @@ The most likely ones for a structural engineer come first. In most of them the s
 
 ⁴ hex8 only. With tet4 a column buckles at 1.6 times its load, still without a word.
 
-## The 17 that stay silent, and who they wait for
+## The 16 that stay silent, and who they wait for
 
 | Waits for | Cases |
 |---|---|
-| An answer from the maintainers; we build nothing before it | 3, 10 and 12, a linear step past yield, past buckling or far moved (#2203); 13, 26 and 27, parts without contact, forgotten tightening, a joint that slips (#2274); 19, stress averaged over two materials (#1942); 38, beam offsets (#2259, finished on a fork branch); 47, curved tet10 (#1908); 48, twisted flat shells (#1077) |
+| An answer from the maintainers; we build nothing before it | 3, 10 and 12, a linear step past yield, past buckling or far moved (#2203); 13, 26 and 27, parts without contact, forgotten tightening, a joint that slips (#2274); 38, beam offsets (#2259, finished on a fork branch); 47, curved tet10 (#1908); 48, twisted flat shells (#1077) |
 | A word on a draft of ours that is finished | 5, the underside of shells (PR 1940); 30, shrink fits with straight facets (PR 1943); 35, a beam on one shell node (PR 1941); 37, root radius of I sections (PR 2010) |
 | Other contributors | 6, stress in a sharp corner (#1652, PR 1698); 31, a tie that loses the moment (#1843, its reporter has a patch); 41, loads that do not go up and down together (PR 1893) |
 
-None of these fits as a small warning into a pull request of ours that is already open. Those that did are in: 17, 46, 52 and 57.
+None of these fits as a small warning into a pull request of ours that is already open. Those that did are in: 17, 19, 46, 52, 57 and 61.
 
 ## Taken off the list
 
