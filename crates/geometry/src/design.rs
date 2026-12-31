@@ -509,15 +509,19 @@ impl Design {
 
     /// The design without its body fits ([`Design::fitted`]): the source as it was before them.
     pub fn unfitted(&self) -> Design {
+        // The fits' own errors go with them: [`Design::fitted`] lists them again for the fits it
+        // is given.
+        let errors: Vec<FeatureError> = self.errors.iter().filter(|e| !e.feature.starts_with("fit ")).cloned().collect();
         match &self.fit {
             Some(a) => Design {
                 source: std::sync::Arc::clone(&a.source),
                 opened: std::sync::Arc::clone(&a.opened),
                 bodies: a.bodies.clone(),
                 fit: None,
+                errors,
                 ..self.clone()
             },
-            None => self.clone(),
+            None => Design { errors, ..self.clone() },
         }
     }
 
@@ -551,6 +555,16 @@ impl Design {
         let mut current = Design { fit: None, ..base.clone() };
         // `source_body` reads the bodies as opened: the fitted source stands for them.
         for f in fits {
+            // A fit on or to a body taken out of the model no longer applies: the removed body
+            // would still shape the other.
+            if let Some(gone) = [&f.body, &f.to].into_iter().find(|b| removed.contains(b)) {
+                out.errors.push(FeatureError {
+                    feature: format!("fit {}", f.name),
+                    message: format!("`{gone}` is taken out of the model, so the fit is not applied"),
+                    bodies: vec![f.body.clone()],
+                });
+                continue;
+            }
             let offsets: Vec<(String, f64)> = f.offsets.iter().map(|o| (o.face.clone(), o.distance)).collect();
             let mut trial = doc.clone();
             let mut added = if offsets.is_empty() { Ok(Ok(())) } else { current.add_faces_offset(&mut trial, &f.body, &offsets) };

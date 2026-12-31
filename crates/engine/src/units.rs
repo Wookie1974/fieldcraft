@@ -919,6 +919,21 @@ const SIZE_CONTROL: Numbers = &[
 /// The replies of the commands that work in the geometry's millimetres ([`Frame::Geometry`]).
 const GEOMETRY_REPLIES: &[(&str, Numbers)] = &[
     (
+        "geometry.bodies.fit",
+        &[
+            ("/gaps/*/gap", Dim::Length),
+            ("/gaps/*/area", Dim::Area),
+            ("/gaps/*/face_area", Dim::Area),
+            ("/gaps/*/volume", Dim::Of(Quantity::Volume)),
+            ("/overlap/volume", Dim::Of(Quantity::Volume)),
+            ("/volume/before", Dim::Of(Quantity::Volume)),
+            ("/volume/after", Dim::Of(Quantity::Volume)),
+            ("/volume/change", Dim::Of(Quantity::Volume)),
+            ("/moved", Dim::Length),
+            ("/fitted/*/change", Dim::Of(Quantity::Volume)),
+        ],
+    ),
+    (
         "geometry.bodies",
         &[
             ("/*/volume", Dim::Of(Quantity::Volume)),
