@@ -6,6 +6,7 @@ mod auto_study;
 pub(crate) mod beam_diagram;
 pub(crate) mod beam_stress;
 mod block;
+mod mesh_fuzz;
 pub(crate) mod bond_find;
 mod cells;
 #[cfg(test)]
