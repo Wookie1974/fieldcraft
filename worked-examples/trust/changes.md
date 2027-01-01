@@ -31,6 +31,7 @@ A plate with a block tied to it, solved, then changed. *Marked* means: the windo
 | New mesh, other size or order | everything follows its face, and the total force stays the same. Sets of picked node numbers are marked, and the solve is refused until they are picked again |
 | Set, load, support or material renamed | everything that uses it follows; same reactions |
 | Something deleted that is in use | refused, and the users are named |
+| **Changed and solved again, with the table of *Reactions* or a clicked node's values still open** | **they keep the old numbers, without a mark** ([case 70](silent.md)). Press *Reactions* again, click the node again |
 | A section deleted | accepted; the check names the elements without one, and the solve is refused |
 | A load, support, set, material or section duplicated | an equal copy, in any unit. A copied load acts only once a step lists it, and the check and the solve say when none does. Two sections on the same elements are refused |
 | A body hidden in the view | **it is still solved.** Hiding is for looking only. To leave a body out, remove its mesh and take it out of the sets |

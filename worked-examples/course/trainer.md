@@ -20,13 +20,13 @@ Belongs to [FieldCraft in two days](README.md). AI-assisted.
 
 | Session | With our pull requests | Today |
 |---|---|---|
-| 1 | No stress instead of 0 MPa for beams | say it yourself |
+| 1 | No stress picture instead of 0 MPa for beams, and *Beam Stress* gives 53.7 MPa | say it yourself |
 | 2 | A warning for elements that cannot bend | none |
 | 3 | A warning for *Per node*; springs in the reactions | none; add them by hand |
 | 4 | The form creates a temperature field | paste one line, see the example |
 | 5 | Check Geometry finds overlapping bodies | compare the mass |
 | 6 | Both faces of a shell in the app; a warning when the face that is not shown has more stress | command line; none |
-| 7 | A pin pushed by a force; bolts with friction; a warning for stress above the curve | move the pin; leave the bolts out; read the plastic strain |
+| 7 | A pin pushed by a force ([lifting lug](../job-lug/README.md)); [bolts with friction](../job-bolt/README.md); a warning for stress above the curve | move the pin; leave the bolts out; read the plastic strain |
 | 8 | A warning for a life in a sharp corner, or on a mesh that is too coarse at a hole | none |
 
 [`check.py`](check.py) solves the exercises again, except the post and the whole job, and compares them with the page: `FC=path/to/fieldcraft-cli python3 check.py`, five minutes. Last run on 1 January 2027 on all three.
@@ -57,6 +57,8 @@ shows no values; *Solve* asks nothing; a face can only be picked if it got a nam
 new blocks can lie outside the picture; and where two edges lie on each other, a click finds only one of them. All step lists now say so.
 
 **What a reader who did not know the program found** (1 January 2027, sessions 1 and 2, every number as on the page): forms that open with the last set, an *Ids* box that keeps its numbers, and a page that did not say how a form is finished. [How to read the steps](../README.md#how-to-read-the-steps) now begins with these.
+
+**What a second reader found** (the same day, on develop: the bracket, the post, the panel and the whole job, alone): every number as on the page, and the same verdict on the lifting bracket as in our report, 180,000 lifts. The steps were easy, reading the results was not: the probe table hides behind the *Results* panel, the grey box means something only in *New Set*, and the task of session 8 did not say how the welds share the moment. In LC2 two usual ways give 0.97 and about 1.1 for the flange welds, so let both groups be right and talk about it.
 
 **A trap for the trainer to know:** *New Set* starts with what was picked last. If a click misses, the set quietly holds the thing before, for example the whole body instead of an edge. The form says what it holds: *1 edge*, *1 body*. In the pin in a hole this gives a contact between the hole
 and itself, and a finished solve with every stress 0.

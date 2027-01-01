@@ -5,9 +5,7 @@ A course outline for engineers who know what a bending moment is and have not us
 **The aim is not to know every button. It is to know when not to believe the picture.** Every session has one exercise that everybody does, one number that must come out, and one trap: a result that looks finished and is wrong,
 without a warning. The numbers of the traps are those of the page [Where FieldCraft is wrong and does not say so](../trust/silent.md).
 
-Written for the FieldCraft anybody can get in January 2027. **"With our pull requests"** marks what is different in our [test version](../README.md#which-version-do-you-have). Nothing in the course depends on that version.
-
-For the trainer there is [a page of its own](trainer.md): what to prepare, how each exercise was tried, and what to expect on which version.
+Written for *develop* in January 2027, the version built from the source. [Which version do you have?](../README.md#which-version-do-you-have) What is different in the others is on [the trainer's page](trainer.md), with what to prepare and how each exercise was tried.
 
 ## The plan
 
@@ -39,17 +37,17 @@ Each session: 15 minutes of talk, 50 of work, 25 to compare numbers. **Always as
 **Expected,** each beside the hand calculation: it sinks **4.00 mm** (3.78), each end carries **18,750 N** (18,750), the mass is **0.356 t** (0.356). The missing 0.2 mm is shear, which the hand formula leaves out. A good first lesson: here the program is right and the formula is short.
 These are the habits of the [checklist](../trust/README.md): reactions, mass, one number by hand.
 
-**Trap 4.** Ask: how large is the stress? The picture says 0 MPa. By hand F L / 4 W = 54 MPa. Beams are left out of the largest stress, without a word. *With our pull requests: no stress picture for beams, and Evaluate tab,* Beam Stress*, gives 53.7 MPa.*
+**Trap 4.** Ask: how large is the stress? The picture says 0 MPa. By hand F L / 4 W = 54 MPa. Beams are left out of the largest stress, without a word.
 
 **If there is time:** *Orientation* (0, 0, 1) instead of (0, 1, 0). The beam lies on its side and sinks 17 times as far. The picture shows it, the number alone does not.
 
 ### Session 2: elements that can bend
 
-**Teaches:** rules [1](../trust/rules.md#1-choose-elements-that-can-bend) and [2](../trust/rules.md#2-more-layers-do-not-repair-a-poor-element). The [names of the elements](../README.md#ten-words): hex8 and hex20 are bricks, tet4 and tet10 four-sided pyramids. The number counts the nodes, and the larger one can bend.
+**Teaches:** rules [1](../trust/rules.md#1-choose-elements-that-can-bend) and [2](../trust/rules.md#2-more-layers-do-not-repair-a-poor-element). The [names of the elements](../README.md#the-words): hex8 and hex20 are bricks, tet4 and tet10 four-sided pyramids. The number counts the nodes, and the larger one can bend.
 
 **Exercise:** [the bar](#the-bar), once with each kind of element. Give every pair another row and collect them on the board.
 
-**Expected:** the table under the exercise. **Trap 1 and 2:** nobody was warned, and every picture looked right. *With our pull requests it warns.*
+**Expected:** the table under the exercise. **Trap 1 and 2:** nobody was warned, and every picture looked right.
 
 ### Session 3: loads, supports, reactions
 
@@ -59,7 +57,7 @@ These are the habits of the [checklist](../trust/README.md): reactions, mass, on
 
 **Expected:** 1,000 N, then 21,000 N. In the bracket the worst bolt carries 1.061 P, as in the paper from 1982.
 
-**Trap 9 and 8.** In the bracket *Reactions* shows 0 N, although 1,000 N pull. Let them add up the springs by hand. *With our pull requests: trap 9 is warned about; trap 8 is gone.*
+**Trap 9 and 8.** In the bracket *Reactions* shows 0 N, although 1,000 N pull. Let them add up the springs by hand.
 
 ### Session 4: how fine is fine enough?
 
@@ -71,9 +69,9 @@ These are the habits of the [checklist](../trust/README.md): reactions, mass, on
 
 **Trap 6 and 17.** Ask each pair for "the largest stress". Four honest answers from 35 to 83 MPa for one part. Then clear the plate's *Stress-free temperature*: no stress changes, but it moves 46 % too far.
 
-**Step 7 of the heated plate** needs one pasted line today: the form will not create a temperature field. The example says how. It does not work in the download of 23 December. *With our pull requests the form does it.*
+**Step 7 of the heated plate** needs one pasted line today: the form will not create a temperature field. The example says how.
 
-**End of day 1:** everybody writes the eight checks from memory.
+**End of day 1:** everybody writes the [eight rules](../trust/rules.md) from memory.
 
 ---
 
@@ -89,7 +87,7 @@ These are the habits of the [checklist](../trust/README.md): reactions, mass, on
 
 **Trap 6 again, this time in a real part.** The largest stress the program reports is 105 MPa with elements of 8 mm and 117 MPa with 5 mm. The hand calculation says 49. It sits where the tube meets the plate, in a sharp corner. Nobody warns.
 
-**Trap 16 to talk about:** client files with the same part in them twice, or two parts that overlap. The common volume counts twice in mass and stiffness. Compare the mass with the drawing. *With our pull requests Check Geometry finds overlapping bodies.*
+**Trap 16 to talk about:** client files with the same part in them twice, or two parts that overlap. The common volume counts twice in mass and stiffness. Compare the mass with the drawing.
 
 ### Session 6: thin parts, buckling and shells
 
@@ -102,7 +100,7 @@ These are the habits of the [checklist](../trust/README.md): reactions, mass, on
 **Trap 10.** Solve the same model once with a *Static, linear* step at 400 MPa: a stress of 400, the plate 3.9 mm shorter, and no word that the plate buckles at 174. The [tank](../job-tank/README.md) shows the same in a real job: 9 MPa, "26 times safe",
 and it buckles at 3.1 times the wind.
 
-**Trap 5,** by the trainer: `python3 checks.py 7` in the folder `trust`. 58 MPa reported, 162 MPa underneath. *With our pull requests: read both faces in the app, with Probe.*
+**Trap 5,** by the trainer: `python3 checks.py 7` in the folder `trust`. 58 MPa reported, 162 MPa underneath.
 
 ### Session 7: when steel yields
 
@@ -113,10 +111,9 @@ and it buckles at 3.1 times the wind.
 **Expected:** four times the reaction of the set *top* = 89,420 lbf.
 
 **Trap 28 and 3.** The colours go up to 55,000 psi in a metal that stops at 50,000. Then the same with a linear step: 429,000 psi. Here the program does say that a linear step ignores the yielding, because the material has a yield stress. Most linear jobs have none typed in, and then nothing is
-said. *With our pull requests trap 28 is warned about. Trap 3 stays.*
+said.
 
-**Only with our pull requests: contact with a force.** The [lifting lug](../job-lug/README.md) with the pin pushed by its load, and [preloaded bolts with friction](../job-bolt/README.md). On today's version the first is refused unless the pin is *moved*, and the
-second does not solve. A contact exercise that works today is the [pin in a hole](../lug/README.md#build-it-in-the-app); it takes a pair about an hour to type.
+**If there is time:** contact. The [pin in a hole](../lug/README.md#build-it-in-the-app) works today; it takes a pair about an hour to type.
 
 ### Session 8: one whole job, and what you may sign
 
@@ -124,8 +121,7 @@ second does not solve. A contact exercise that works today is the [pin in a hole
 
 **Exercise:** [the whole job](#the-whole-job), in groups of four.
 
-**Trap 40.** *Fatigue life* gives 2.8 million, 1.7 million, 0.9 million lifts with three meshes. All three pass or fail for the wrong reason: the part cracks at the root of a weld that is not in the model. *With our pull requests it says that the
-place is a sharp corner. It still knows nothing of the weld.*
+**Trap 40.** Evaluate tab, **Fatigue**, step *Fatigue*. It gives 2.8 million, 1.7 million, 0.9 million lifts with three meshes. All three pass or fail for the wrong reason: the part cracks at the root of a weld that is not in the model.
 
 **Last half hour:** read [the silent errors](../trust/silent.md) together, the ten on top first. Everybody marks the three most likely in their own work.
 
@@ -216,14 +212,14 @@ An L-shaped sheet, 100 × 100 mm, legs 40 mm wide, 10 mm thick, held at the top,
 
 ## The post
 
-A square tube 50 × 50 × 5 mm on a plate, with a cap, from a STEP file. 2,000 N push sideways on the cap. **By hand first:** at a height z the stress is F (304 − z) / 12,300 mm³, so 33.2 MPa at z = 100, and 49 MPa at the foot. The top moves 0.301 mm if the
+A square tube 50 × 50 × 5 mm on a plate, with a cap, from a STEP file. 2,000 N push sideways on the cap. Heights are measured from the top of the plate, which is z = 0. **By hand first:** at a height z the stress is F (304 − z) / 12,300 mm³, so 33.2 MPa at z = 100, and 49 MPa at the foot. The top moves 0.301 mm if the
 foot is rigid, 0.313 with the give of the plate.
 
 1. Check the units (see above)
 2. Geometry tab, **Open**: Design **post.step**. Three bodies: Plate, Post, Cap
 3. Geometry tab, **Check**: Element size **8**. It marks 8 short edges and 8 sliver faces: the chamfer of the plate and the round of the cap
 4. Geometry tab, **Absorb**: **From check**. The 8 slivers now belong to their neighbours, for the mesh only
-5. Mesh tab, **Partitioned Mesh** (the button is cut to *Partiti…*): Element size **8**; Order **Quadratic**. The answer: 3 cells, 3 hex, 2 interfaces tied. All bricks, and the parts are joined
+5. Mesh tab, **Partitioned Mesh** (the button is cut to *Partiti…*): Element size **8**; Order **Quadratic**. The answer: 3 cells, 3 hex, 2 interfaces tied. All bricks, and the parts are joined: the green marks on the plate are the tie
 6. Geometry tab, **Set**, 3 times:
    - Name **all**; choose **Bodies**, click the first and hold Shift for the other two
    - Name **side**; press **Faces**, click the side of the cap at x = 30, on the right in the first view
@@ -231,20 +227,23 @@ foot is rigid, 0.313 with the give of the plate.
 7. Model workspace, Materials tab, **Material**, **Custom**: Name **S355**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
 8. Materials tab, **Section**: Name **steel**; Region **all**; Material **S355**; Kind: Type **Solid**
 9. Loads & BCs tab, **Support**: Name **held**; Type **Fixed**; Set **floor**
-10. Loads & BCs tab, **Load**: Name **push**; Type **Force**; Set **side**; Force (2000, 0, 0)
+10. Loads & BCs tab, **Load**: Name **push**; Type **Force**; Target **Set**, then Set **side**; Force (2000, 0, 0)
 11. Steps tab, **Step**: Name **Push**; Procedure: Type **Static, linear**; Boundary conditions held; Loads push
 12. Steps tab, **Solve**: Step **Push**. About ten seconds
 13. Results workspace, Evaluate tab, **Reactions**: Step **Push**; Sets floor
 
-**What to read.** The reaction is −2,000 N along X. Click the right-hand side of the tube just under the cap: the card says U = 0.314 mm along X. Click it again a third of the way up, near z = 100: S zz is −33 MPa, pressed, because this side is the one it bends towards.
+14. Evaluate tab, **Probe**: Step **Push**; Points (25, 0, 300), (25, 0, 100)
+
+**What to read.** The reaction is −2,000 N along X. (Its moment, −608,048 N mm, is about the top of the plate; about the underside, 15 mm lower, it is −638,048.) The probe gives the nodes nearest to the two points, on the side of the tube the force pushes towards: just under the cap it moves **0.315 mm** along X, and near z = 100 S zz is **−32.9 MPa**, pressed.
+With the mouse: press the ball **X** first. From the first view the cap hides the top of the tube, and a click lands lower, where it moves less.
 The largest stress in the legend is 105 MPa. By hand it is 49 at the foot.
 
-**Now the finer mesh:** step 5 again with **5**. The sets, the supports and the load stay, because they hang on the faces and not on the mesh. Solve again.
+**Now the finer mesh:** write the 8 mm numbers down, they will be cleared. Then step 5 again with **5**, and answer **Replace mesh**. The sets, the supports and the load stay, because they hang on the faces and not on the mesh. Solve again, and press *Reactions* and *Probe* again: an old table stays as it was.
 
 | | 8 mm | 5 mm | By hand |
 |---|---|---|---|
 | Unknowns | 63,699 | 141,657 | |
-| Top of the tube | 0.314 mm | 0.315 mm | 0.313 mm |
+| Top of the tube | 0.315 mm | 0.315 mm | 0.313 mm |
 | Side of the tube at z = 100 | 32.9 MPa (nearest node) | 33.2 MPa | 33.2 MPa |
 | **Largest stress in the model** | **105 MPa** | **117 MPa** | 49 MPa at the foot |
 
@@ -254,8 +253,9 @@ The largest stress in the legend is 105 MPa. By hand it is 49 at the foot.
 
 The groups get [The part and its loads](../job-bracket/README.md#the-part-and-its-loads), [The rules used](../job-bracket/README.md#the-rules-used) and the solved file `bracket.fieldcraft`. **They do not get the result.**
 
-1. **By hand,** 30 minutes: stress in the arm, force in the flange, throat stress in the weld, for LC1, LC2 and Fatigue.
-2. **In the file,** 20 minutes: *File*, *Open*. After that no result shows yet: press **Next: Results** on the right, choose a *Step*, and **Run**. The *Results* panel on the right then changes from step to step. Look at the moved shape, read the reactions of each step, the deflection of *Service* and the buckling factor.
+1. **By hand,** 45 minutes: stress in the arm, force in the flange and throat stress in its two welds, for LC1, LC2 and Fatigue. Share the load cases out. *The rules used* say how the moment is shared and which weld stress counts in fatigue.
+2. **In the file,** 20 minutes: *File*, *Open*. No result shows yet: press **Next: Results** on the right, choose a *Step*, and **Run**. After that a click on a step's name under *Results* in the *Browser* is quickest. Read the reactions of each step first, then the deflection of *Service*. Read the stress in the arm 100 mm from the end plate, by clicking the top flange: the largest value in the legend sits in the sharp corner at the plate.
+   The buckling factor is under *Stability*, for the loads of LC2. *Reactions* is not offered while it is shown.
 3. **Decide,** 10 minutes: is the bracket fit for 2,000,000 lifts? One page: result first, then what was not checked.
 
 **Expected:** the [result table](../job-bracket/README.md#result) of the report. Strength 0.58 of what is allowed, deflection 1.17 to 1.18 of 2.0 mm, buckling factor about 26, all fine. **Weld root 59.4 MPa against 26.7: not fit.** A group that writes "fit, the program shows 126 MPa" has

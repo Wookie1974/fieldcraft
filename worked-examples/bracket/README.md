@@ -7,25 +7,6 @@ groups", *AISC Engineering Journal*, 2nd quarter 1982, Example 2 (elastic part).
 0.6 P to the right and 0.8 P down acts 20 in to the right of and 5 in above the group's centre. How
 much does each bolt carry?
 
-| Bolt (x, y in) | Paper, elastic | Rigid plate on springs | 1 in shell plate, springs 55 kN/mm | the same, 500 kN/mm | Solids, bolts 3 in long | Solids, 1.5 in |
-|---|---|---|---|---|---|---|
-| (−3, −3) | 0.731 | 0.731 | 0.725 | 0.681 | 0.688 | 0.684 |
-| (−3, 0) | 0.510 | 0.510 | 0.504 | 0.464 | 0.479 | 0.471 |
-| (−3, 3) | 0.888 | 0.888 | 0.881 | 0.828 | 0.844 | 0.834 |
-| (3, −3) | 0.934 | 0.934 | 0.941 | 1.005 | 0.905 | 0.963 |
-| (3, 0) | 0.773 | 0.773 | 0.766 | 0.714 | 0.740 | 0.724 |
-| (3, 3) | 1.061 | 1.061 | 1.073 | 1.173 | 1.038 | 1.117 |
-
-Forces are shares of P.
-
-**Differences.** The elastic method assumes a rigid plate. Under that assumption FieldCraft gives the
-paper's numbers. A real plate stretches, and the stiffer the bolts are against it, the more the
-corner bolts nearest the load take: about 10 % more than the hand calculation in the worst bolt. In the
-solid model the bolts also resist twisting at their fixed ends, which takes a few per cent off all
-six. The moment about the group's centre balances to eleven digits.
-
-`b.py` has the rigid and the solid model, `sh.py` the shell one.
-
 ## Build it in the app
 
 [How to read the steps](../README.md#how-to-read-the-steps).
@@ -50,7 +31,7 @@ as shares of P in thousandths. Lengths in mm (1 in = 25.4 mm).
    - Start node **5**; End node **7**; Divisions **1**; Element kind **Beam**
    - Start node **6**; End node **7**; Divisions **1**; Element kind **Beam**
 
-   Nothing shows yet, or only a dot. With the pointer over the view press F to see all of it
+   With the pointer over the view press F to see all of it
 
 4. Geometry tab, **Set**, 3 times:
    - Name **arms**; **Elements**, **Ids**: 1-6
@@ -64,15 +45,15 @@ as shares of P in thousandths. Lengths in mm (1 in = 25.4 mm).
 7. Interactions tab, **Spring**, 2 times:
    - Name **kx**; Type **Spring**; First end **Set**, **bolts**; Direction **DOF**, **1**; Stiffness **200000**
    - Name **ky**; Type **Spring**; First end **Set**, **bolts**; Direction **DOF**, **2**; Stiffness **200000**
-8. Loads & BCs tab, **Support**: Name **plane**; Type **Displacement**; Set **bolts**; U3, UR1, UR2 **0**; leave U1, U2, UR3 empty
+8. Loads & BCs tab, **Support**: Name **plane**; Type **Displacement**; Set **bolts**; U3, UR1, UR2 **0**; empty U1 and U2
 9. Loads & BCs tab, **Load**: Name **P**; Type **Force**; Set **hook**; Force (600, -800, 0)
-10. Steps tab, **Step**: Name **Pull**; Procedure: Type **Static, linear**; Boundary conditions plane; Loads P
-11. Steps tab, **Solve**. It runs at once
-12. Results workspace, Evaluate tab, **Probe**: Step **Pull**; Set **bolts**
+10. Steps tab, **Step**: Name **Pull**; Procedure: Type **Static, linear**. Support and load are ticked already; leave them
+11. Steps tab, **Solve**. The window changes to *Results*. The first picture says 0 MPa: that is the beams being left out, not a result
+12. Results workspace, Evaluate tab, **Probe**: Step **Pull**; Set **bolts**; **Run**. Fold the *Results* panel with the arrow at its right end to see the table
 
 **What to read.** Each bolt's force is its displacement times the spring stiffness: √(u_x² + u_y²) ×
 200000 N/mm. Node 6 moves by 0.005305 mm, so its bolt carries 1061 N, 1.061 P as in the paper. The
-probe table's columns are narrow; *Export CSV* in the results panel gives the numbers in full.
+table's columns can be too narrow to read the movements; the *Export* tab writes them in full as a CSV file.
 
 **Check it with [the eight rules](../trust/rules.md).**
 - *Rule 4, reactions:* **Reactions** shows 0 N, although 1000 N pull on the hook. Nothing is wrong with your model: the
@@ -87,3 +68,24 @@ probe table's columns are narrow; *Export CSV* in the results panel gives the nu
   FieldCraft warns that the modulus is not plausible. Here that is intended.
 - All springs are equal, so their stiffness does not change the shares.
 - U3, UR1 and UR2 are held so that the plate stays in its plane. The springs hold the rest.
+
+## The comparison with the source
+
+| Bolt (x, y in) | Paper, elastic | Rigid plate on springs | 1 in shell plate, springs 55 kN/mm | the same, 500 kN/mm | Solids, bolts 3 in long | Solids, 1.5 in |
+|---|---|---|---|---|---|---|
+| (−3, −3) | 0.731 | 0.731 | 0.725 | 0.681 | 0.688 | 0.684 |
+| (−3, 0) | 0.510 | 0.510 | 0.504 | 0.464 | 0.479 | 0.471 |
+| (−3, 3) | 0.888 | 0.888 | 0.881 | 0.828 | 0.844 | 0.834 |
+| (3, −3) | 0.934 | 0.934 | 0.941 | 1.005 | 0.905 | 0.963 |
+| (3, 0) | 0.773 | 0.773 | 0.766 | 0.714 | 0.740 | 0.724 |
+| (3, 3) | 1.061 | 1.061 | 1.073 | 1.173 | 1.038 | 1.117 |
+
+Forces are shares of P.
+
+**Differences.** The elastic method assumes a rigid plate. Under that assumption FieldCraft gives the
+paper's numbers. A real plate stretches, and the stiffer the bolts are against it, the more the
+corner bolts nearest the load take: about 10 % more than the hand calculation in the worst bolt. In the
+solid model the bolts also resist twisting at their fixed ends, which takes a few per cent off all
+six. The moment about the group's centre balances to eleven digits.
+
+`b.py` has the rigid and the solid model, `sh.py` the shell one.

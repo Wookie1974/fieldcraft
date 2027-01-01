@@ -1,6 +1,6 @@
 # The silent errors: who cures which
 
-For those who work on FieldCraft. The cases themselves are on [the page for users](silent.md). Checked on develop 816c2382 of 30 December 2026. After the merges of 31 December (f849ffb0) we ran them all again on our merged version: every fix and warning was still there. Cases 65 to 69, and the warnings for 5, 35 and 64, were added on 1 January 2027. AI-assisted.
+For those who work on FieldCraft. The cases themselves are on [the page for users](silent.md). Checked on develop 816c2382 of 30 December 2026. After the merges of 31 December (f849ffb0) we ran them all again on our merged version: every fix and warning was still there. Cases 65 to 70, and the warnings for 5, 35 and 64, were added on 1 January 2027. AI-assisted.
 
 The merged version is the branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check): our open pull requests that are ready, and one draft that only waits for another of them. No code from other contributors.
 
@@ -75,6 +75,7 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 | 65 | The stress of a part that bends, after an *implicit dynamic* step: a sudden load, a shock | #2349, PR 2350 warns | **warned** | ● |
 | 66 | Temperatures or stresses copied from another step (*Map Initial Field*), and then a **finer mesh**. They sit on node numbers, and the new mesh uses the same numbers for other places | #1714, PR 1715 from another contributor | still there | ● |
 | 67 | The same copy, when the step it came from was changed and solved again | asked on #1714 | still there | ● |
+| 70 | Reaction table and node values that stay after a new solve | found by the second reader, handed to the meshing thread; no issue yet | still there, in both versions | ● |
 | 69 | A post (a beam) that stands on a plate by one node, and is twisted | PR 1941 (new on 1 January) | **warned** | ● |
 | 68 | A pipe, a web or a panel in shells (`quad4`) that are longer than wide, bent in their own plane | PR 2202 (new on 1 January) | **warned** | ● |
 
@@ -84,12 +85,13 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 
 ³ hex8 only. With tet4 a column buckles at 1.6 times its load, still without a word.
 
-## The 17 that stay silent, and who they wait for
+## The 18 that stay silent, and who they wait for
 
 | Waits for | Cases |
 |---|---|
 | An answer from the maintainers; we build nothing before it | 3, 10 and 12, a linear step past yield, past buckling or far moved (#2203); 13, 26 and 27, parts without contact, forgotten tightening, a joint that slips (#2274); 38, beam offsets (#2259, finished on a fork branch); 47, curved tet10 (#1908); 48, twisted flat shells (#1077) |
 | A word on a draft of ours that is finished | 30, shrink fits with straight facets (PR 1943); 37, root radius of I sections (PR 2010) |
+| Us | 70, an open table after a new solve |
 | Other contributors | 6 and 64, stress in a sharp corner and on a coarse mesh (#1652, PR 1698; the life in both is warned of by PR 2234); 31, a tie that loses the moment (#1843, its reporter has a patch); 41, loads that do not go up and down together (PR 1893); 66 and 67, copied temperatures that no longer fit (#1714, PR 1715) |
 
 None of these fits as a small warning into a pull request of ours that is already open. Those that did are in: 5, 17, 19, 35, 46, 52, 57, 61 and the life in 64.

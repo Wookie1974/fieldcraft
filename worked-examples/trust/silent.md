@@ -1,8 +1,8 @@
 # Where FieldCraft is wrong and does not say so
 
-Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 69 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
+Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 70 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
 
-The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 16 cases, it **warns** in 36, and 17 stay **silent**. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [ten words](../README.md#ten-words).
+The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 16 cases, it **warns** in 36, and 18 stay **silent**. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
 
 ## The ten you will meet first
 
@@ -59,6 +59,7 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 62 | A changed CAD file is opened again and not meshed again: the old shape is solved. A body that is gone from the file stays in the model | 0.093 mm shown, 0.162 real, for a plate that became 20 % longer | mesh all bodies again after opening | warns |
 | 63 | A changed STEP file is opened again and meshed again. The change numbered its faces anew, and **the support and the load are on each other's faces** | 30 MPa shown, 51 real, after a small notch. The opening warns once, the solve never | after every changed CAD file look at each support and load, and compare the moment of the reactions too ([table](changes.md)) | warns |
 | 65 | The stress of a part that bends, after an *implicit dynamic* step: a sudden load, a shock | 2.3 MPa shown, about 20 real, with one good element through a 5 mm shelf; 13 with four. The movement is right | take the stress from a static step, times the ratio of the movements ([job](../job-shock/README.md)) | warns |
+| 70 | The table of *Reactions* and the values of a clicked node, left open while the model is changed and solved again | the load was halved and solved again: still 1,000 N and 0.836 mm beside a picture with 0.418. No mark | press *Reactions* again, click the node again, after every solve | silent |
 
 ## Certain jobs
 

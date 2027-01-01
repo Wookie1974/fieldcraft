@@ -40,7 +40,7 @@ One page to print and tick. It takes about ten minutes for a finished model. Lea
 
 ## The element names
 
-hex8 and hex20 are bricks, tet4 and tet10 are four-sided pyramids, quad4 and quad8 are flat pieces for sheets and shells. The number counts the nodes, the points at which the program calculates. **The larger number can bend; the smaller one is too stiff** (quad4 only when it bends in its own plane, like the web of a beam). *Incompatible modes* is a switch that lets hex8 and quad4 bend after all. More words: [ten words](../README.md#ten-words).
+hex8 and hex20 are bricks, tet4 and tet10 are four-sided pyramids, quad4 and quad8 are flat pieces for sheets and shells. The number counts the nodes, the points at which the program calculates. **The larger number can bend; the smaller one is too stiff** (quad4 only when it bends in its own plane, like the web of a beam). *Incompatible modes* is a switch that lets hex8 and quad4 bend after all. More words: [the words](../README.md#the-words).
 
 ## The five tables behind it
 

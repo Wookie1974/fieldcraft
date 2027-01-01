@@ -2,7 +2,7 @@
 
 This page explains the boxes of the [checklist](README.md). Each rule has one small example with real numbers. A solve that finishes is not yet a right answer: **in every example below today's FieldCraft gives a normal-looking result and no warning,** unless the text says so. Most of the missing warnings are in our pull requests. AI-assisted.
 
-New to the words hex8, tet10, tie? [Ten words](../README.md#ten-words).
+New to the words hex8, tet10, tie? [The words](../README.md#the-words).
 
 **For the wall:**
 

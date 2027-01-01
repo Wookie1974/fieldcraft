@@ -9,7 +9,7 @@
 tension flange crack from the root after about 180,000 lifts; 2,000,000 are asked for.
 
 **Do this:** weld the tension flange to the plate with full penetration. With fillet welds the throat would
-have to be 11.2 mm instead of 5 mm. Make the fillet welds of the lower flange 6 mm instead of 5: at 5 mm they pass or fail in LC2 depending on which standard's strength the contract takes, see [below](#which-strength-for-the-welds).
+have to be 11.2 mm instead of 5 mm. Make the fillet welds of the lower flange 6 mm instead of 5: **at 5 mm they pass or fail in LC2 depending on the strength and on the method taken** (0.97 to 1.12), see [below](#which-strength-for-the-welds).
 
 | Check | Load case | Value | Limit | Use |
 |---|---|---|---|---|
@@ -32,9 +32,9 @@ The values are the hand calculation's, except stability and deflection, which ar
 ## The part and its loads
 
 An I-shaped arm of S355 steel, 1000 mm long and 300 mm deep, flanges 150 × 15 mm, web 10 mm. It is welded to an end plate
-200 × 400 × 20 mm, which sits on a column. A 10 mm plate closes the free end and takes the hoist load.
+200 × 400 × 20 mm, which sits on a column. A 10 mm plate closes the free end and takes the hoist load, 1000 mm from the end plate and at mid-height. Steel: 7,850 kg/m³.
 
-**The welds:** fillet welds with a 5 mm throat, without penetration, on both sides of each flange and of the web, where the arm meets the end plate. They are not drawn in the model.
+**The welds:** fillet welds with a 5 mm throat, without penetration, on both sides of each flange and of the web, where the arm meets the end plate. They are not drawn in the model. Count each flange weld over the flange's width of 150 mm; the short returned ends are left out, on the safe side.
 
 | Load case | Hoist | Sideways | Own weight |
 |---|---|---|---|
@@ -53,12 +53,13 @@ hook and its eye, corrosion, impact.
 
 | Rule | Value | Read in |
 |---|---|---|
-| Fillet weld, directional method, EN 1993-1-8 | σ⊥² + 3(τ⊥² + τ∥²) ≤ (fu / (βw γM2))², σ⊥ ≤ 0.9 fu / γM2 | [Dlubal](https://www.dlubal.com/en/support-and-learning/support/knowledge-base/001469) |
+| Fillet weld, directional method, EN 1993-1-8 | σ⊥² + 3(τ⊥² + τ∥²) ≤ (fu / (βw γM2))², σ⊥ ≤ 0.9 fu / γM2. For a flange that pulls straight on its two welds the left side is √2 × force / throat area | [Dlubal](https://www.dlubal.com/en/support-and-learning/support/knowledge-base/001469) |
+| Sharing the moment | flanges and web by their stiffness, as in the arm itself. The flanges alone is simpler and gives more | |
 | Partial factors, EN 1993-1-1 and 1-8 | γM0 1.0 for the steel, γM2 1.25 for the welds | from memory |
 | βw for S355 | 0.9 | [SolidWorks help](https://help.solidworks.com/2012/English/SolidWorks/Cworks/r_Correlation_Factor_EuroCode.htm) |
 | Fatigue curve, EN 1993-1-9 | slope 3 to 5 million cycles, constant-amplitude limit 0.737 × category, γMf 1.35 | [IDEA StatiCa](https://www.ideastatica.com/support-center/support-center-knowledge-base/fatigue-analysis-according-to-en-1993-1-9) |
 | Weld toe of the cross plate, up to 50 mm long | category 80 | [TU Eindhoven](https://pure.tue.nl/ws/files/348032488/1-s2.0-S0142112323005042-main.pdf) |
-| Weld root of a loaded fillet weld, stress in the throat | category 36 | [Welding in the World](https://link.springer.com/content/pdf/10.1007/s40194-021-01237-6.pdf) |
+| Weld root of a loaded fillet weld: **force / throat area**, without the √2 above | category 36 | [Welding in the World](https://link.springer.com/content/pdf/10.1007/s40194-021-01237-6.pdf) |
 
 **Unchecked: all of the above,** and from memory the strength of S355 (355 and 490 MPa) and the load factors 1.35 and 1.5. The sources quote the standard; we did not have the standard itself open.
 Before signing, check each value in your own copy, and which edition the contract names (the 2005 editions are being replaced). What each value decides: [list](../code-values.md).
@@ -74,6 +75,8 @@ S355 has two tensile strengths, and both are right. We read them in open sources
 | 470 MPa | EN 10025-2, the lowest a mill may deliver from 3 to 100 mm; the [British National Annex](https://www.steelconstruction.info/Steel_material_properties) takes this one | **1.01** | 0.84 |
 
 The National Annex of the contract decides. A throat of 6 mm holds with all three.
+
+**The method moves it too.** These values share the moment between flanges and web by their stiffness. If the flanges alone carry it, which is also usual, the flange force is a tenth larger: 1.08 instead of 0.97 with 490 MPa, 1.12 with 470. FieldCraft's own flange force beside the weld, 2,974 N/mm on the finest mesh, agrees with the first way (2,988) and not with the second (3,314). With 6 mm every one of these combinations holds, at most 0.93. The fatigue at the root fails either way, 2.2 or 2.7 times over.
 
 ## The model
 
