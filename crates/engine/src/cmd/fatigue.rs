@@ -205,6 +205,8 @@ fn summary(model: &fieldcraft_model::Model, step: &str, a: &FatigueAssessment, e
     })
 }
 
+mod between;
+pub use between::BETWEEN;
 #[cfg(test)]
 mod cost_tests;
 #[cfg(test)]

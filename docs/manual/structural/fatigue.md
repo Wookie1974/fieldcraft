@@ -97,6 +97,55 @@ resolves already has its stress concentration in the solved stress: do not count
 | `step` | a solved step with an assessment | the step shown | |
 | `set` | set name | every node | summarise over the set's nodes only, for example to leave out the singular stress at a point support |
 
+### `results.fatigue.between`
+
+`results.fatigue` scales one linear step from zero. That leaves out a part that already has stress in it, and a
+load that is not one load times a factor. `results.fatigue.between` takes two solved states instead, and the
+stress goes from the one to the other and back:
+
+| Part | One state | The other |
+|---|---|---|
+| tightened bolt | tightened | tightened, with the working load |
+| press fit that turns | fit and torque, bent one way | the same, bent the other way |
+| after one overload | unloaded after it | loaded again to the working load |
+| two load cases | the one | the other |
+
+| Field | Value | Default | Meaning |
+|---|---|---|---|
+| `step`, `frame` | a static step, linear or nonlinear, and a frame of a nonlinear one | the step shown, its end | one state. A frame needs `stress` in the step's `output` |
+| `other_step`, `other_frame` | the same | the same step, its end | the other state, on the same mesh |
+| `set` | set name | every node | read over the set's nodes only |
+| `measure`, `mean_stress`, `stress_factor` | as in `model.fatigue.set` | —, —, 1 | |
+| `cycles` | a number | none | gives `damage_after_cycles` |
+
+An overload in one nonlinear step, with the load factor against the step's fraction going to 1.5, 0, 1 and 0:
+
+```json
+{"command": "results.fatigue.between", "params": {"step": "Overload", "frame": 15, "other_frame": 20,
+  "set": "fillet", "measure": "signed_von_mises", "mean_stress": "goodman", "cycles": 2e6}}
+```
+
+**The rule.** From the stresses **σ**₁ and **σ**₂ at a node:
+
+- `signed_von_mises`: the amplitude is the von Mises stress of ½(**σ**₁ − **σ**₂), the mean the sum of the three
+  normal stresses of ½(**σ**₁ + **σ**₂) (Sines 1959; Dowling 2013, chapter 9). In a surface stressed both ways
+  that mean is larger than the one `results.fatigue` takes, which is the von Mises stress with a sign.
+- `max_abs_principal`: both are normal stresses on one plane, the one whose normal stress changes most. Where
+  several do alike, the one with the largest mean counts.
+
+Stress the part has in both states cancels in the amplitude and stays in the mean. The curve, the corrections and
+the safety factor are those below.
+
+**Each state is the whole stress at that end.** A bolt is tightened in one step and loaded in another: the second step has
+to hold the tightening and the load together. With the load alone in it, the cycle would run from the tightened bolt to a
+loose one.
+
+**What it does not see.** Only the two ends count: a load that goes further in between has to be given as an end. A
+plane that is turned all the way round, as in a shaft that turns, is right at the surface for bending up and down;
+take the two positions half a turn apart. The reply warns when the stress changes by more than twice the yield
+strength, and when the plastic strain grows from one state to the other: then the part yields in the cycle and
+stress-life does not apply. Compare states after the part has settled.
+
 ## Theory
 
 ### Proportional loading
@@ -371,5 +420,6 @@ them: they assess the load as the assessment gives it, not the illustrative defo
 - N. E. Dowling. *Mechanical Behavior of Materials*, 4th ed. Pearson, 2013 (chapter 9).
 - R. I. Stephens, A. Fatemi, R. R. Stephens, H. O. Fuchs. *Metal Fatigue in Engineering*, 2nd ed. Wiley, 2001.
 - J. A. Bannantine, J. J. Comer, J. L. Handrock. *Fundamentals of Metal Fatigue Analysis.* Prentice Hall, 1990 (chapters 2 and 5).
+- G. Sines. *Behavior of metals under complex static and alternating stresses*, in G. Sines, J. L. Waisman (eds.), *Metal Fatigue*. McGraw-Hill, 1959.
 - R. G. Budynas, J. K. Nisbett. *Shigley's Mechanical Engineering Design*, 10th ed. McGraw-Hill, 2015 (the chapter on fatigue failure resulting from variable loading; section numbers not checked).
 - G. Kirsch. *Die Theorie der Elastizität und die Bedürfnisse der Festigkeitslehre.* Z. VDI 42:797–807, 1898.

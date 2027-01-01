@@ -159,6 +159,79 @@ pub(crate) fn worse(a: &method::Point, b: &method::Point) -> bool {
     (a.static_failure && !b.static_failure) || (a.static_failure == b.static_failure && a.damage > b.damage)
 }
 
+/// A node between two materials: the worse of them, and the smaller factors of both.
+fn worse_material(w: NodeFatigue, other: &NodeFatigue) -> NodeFatigue {
+    let least = |a: Option<f64>, b: Option<f64>| match (a, b) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    };
+    let sf = least(w.point.safety_factor, other.point.safety_factor);
+    let strength = least(w.point.strength_factor, other.point.strength_factor);
+    let above_yield = w.above_yield || other.above_yield;
+    let mut keep = if worse(&other.point, &w.point) { other.clone() } else { w };
+    // A static failure in either material bounds the node's safety factor, as it does a single
+    // material's ([`method::Point::safety_factor`]).
+    keep.point.safety_factor = sf.map(|f| strength.map_or(f, |n| f.min(n)));
+    keep.point.strength_factor = strength;
+    keep.above_yield = above_yield;
+    keep
+}
+
+/// The cycle between two states of stress at every node (`states`, in the order of `nodes`), read with the
+/// fatigue data of the materials there, at the positions `only` or all ([`method::between`]). The stress goes from
+/// one state to the other and back, whatever brought the part into them.
+pub(crate) fn evaluate_between(
+    model: &Model,
+    nodes: &[u32],
+    states: [&[[f64; 6]]; 2],
+    measure: fieldcraft_model::StressMeasure,
+    (mean_stress, stress_factor): (fieldcraft_model::MeanStress, f64),
+    only: Option<&[usize]>,
+) -> Result<(Vec<(u32, NodeFatigue)>, Vec<String>)> {
+    let (around, warnings) = node_materials(model)?;
+    let used: BTreeSet<&str> = around.values().flatten().copied().collect();
+    if used.is_empty() {
+        return Err(EngineError::Params(NO_DATA.into()));
+    }
+    let data = material_data(model, &used, mean_stress)?;
+    let all: Vec<usize>;
+    let wanted = match only {
+        Some(k) => k,
+        None => {
+            all = (0..nodes.len()).collect();
+            &all
+        }
+    };
+    let mut out = Vec::new();
+    for (done, &i) in wanted.iter().enumerate() {
+        if done.is_multiple_of(CHECK_EVERY) {
+            fieldcraft_model::progress::check()?;
+        }
+        let (Some(&label), Some(a), Some(b)) = (nodes.get(i), states[0].get(i), states[1].get(i)) else { continue };
+        let Some(materials) = around.get(&label) else { continue };
+        if a.iter().chain(b).any(|x| !x.is_finite()) {
+            continue;
+        }
+        let swing = method::between(measure, a, b);
+        // `assess` multiplies a measure by load factors: here a measure of one, and the stresses themselves.
+        let cycle = [Cycle { range: 2.0 * swing.amplitude, mean: swing.mean, count: 1.0 }];
+        let ends = (swing.mean - swing.amplitude, swing.peak);
+        let change: [f64; 6] = std::array::from_fn(|k| a[k] - b[k]);
+        let mut worst: Option<NodeFatigue> = None;
+        for name in materials {
+            let Some(f) = data.get(name) else { continue };
+            let point = method::assess(f, mean_stress, stress_factor, (1.0, false), &cycle, ends)
+                .map_err(|e| EngineError::Params(format!("material `{name}`: {e}")))?;
+            // Yielding one way and back again within the cycle, whatever stress the part has at rest.
+            let above_yield = f.yield_strength().is_some_and(|y| stress_factor * fieldcraft_fem::von_mises(&change) > 2.0 * y);
+            let node = NodeFatigue { point, material: name.to_string(), reference: swing.amplitude, above_yield };
+            worst = Some(worst.map_or_else(|| node.clone(), |w| worse_material(w, &node)));
+        }
+        out.extend(worst.map(|w| (label, w)));
+    }
+    Ok((out, warnings))
+}
+
 /// The fatigue assessment of `r`'s step evaluated at its nodes (all of them, or those at the
 /// indices `only` into [`StepResult::nodes`]; the others get `None`).
 pub fn evaluate(model: &Model, r: &StepResult, only: Option<&[usize]>) -> Result<Evaluation> {
@@ -301,25 +374,7 @@ pub(crate) fn evaluate_within(model: &Model, r: &StepResult, only: Option<&[usiz
                 .map_err(|e| EngineError::Params(format!("material `{name}`: {e}")))?;
             let above_yield = f.yield_strength().is_some_and(|y| vm > y);
             let node = NodeFatigue { point: p, material: name.to_string(), reference: m, above_yield };
-            worst = Some(match worst {
-                Some(w) => {
-                    let least = |a: Option<f64>, b: Option<f64>| match (a, b) {
-                        (Some(a), Some(b)) => Some(a.min(b)),
-                        (a, b) => a.or(b),
-                    };
-                    let sf = least(w.point.safety_factor, p.safety_factor);
-                    let strength = least(w.point.strength_factor, p.strength_factor);
-                    let above_yield = w.above_yield || above_yield;
-                    let mut keep = if worse(&p, &w.point) { node } else { w };
-                    // A static failure in either material bounds the node's safety factor, as it
-                    // does a single material's ([`method::Point::safety_factor`]).
-                    keep.point.safety_factor = sf.map(|f| strength.map_or(f, |n| f.min(n)));
-                    keep.point.strength_factor = strength;
-                    keep.above_yield = above_yield;
-                    keep
-                }
-                None => node,
-            });
+            worst = Some(worst.map_or_else(|| node.clone(), |w| worse_material(w, &node)));
         }
         *slot = worst;
     }

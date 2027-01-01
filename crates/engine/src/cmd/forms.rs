@@ -4829,6 +4829,21 @@ pub const RESULTS_FATIGUE: &[Field] = &[
     SOLVED,
     reference("set", "Set", C::Set).help("Summarise over this set's nodes only (to leave out a support's singular stress, say).").hint("every node"),
 ];
+pub const RESULTS_FATIGUE_BETWEEN: &[Field] = &[
+    SOLVED,
+    int("frame", "Frame", 0, 1_000_000_000).help("A frame of a nonlinear step, which needs stress in its output.").hint("its end"),
+    reference("other_step", "Other step", C::SolvedStep).help("The step at the other end of the cycle: the part without its working load, say.").hint("the same step"),
+    int("other_frame", "Other frame", 0, 1_000_000_000).help("A frame of the other step.").hint("its end"),
+    reference("set", "Set", C::Set).help("Read over this set's nodes only (to leave out a support's singular stress, say).").hint("every node"),
+    choice("measure", "Stress measure", STRESS_MEASURES)
+        .help("What is read of the change between the two states: its von Mises stress, with the sum of the mean normal stresses as the mean (ductile metals), or the normal stress on the plane where it changes most.")
+        .req(),
+    choice("mean_stress", "Mean stress correction", MEAN_STRESS)
+        .help("Corrects the amplitude for a tensile mean: Goodman and Gerber need the ultimate strength, Soderberg the yield strength, Smith-Watson-Topper no strength.")
+        .req(),
+    above("stress_factor", "Stress factor", D::None, 0.0, 100.0).help("Multiplies amplitude and mean alike: a stress concentration the mesh does not hold.").def("1"),
+    positive("cycles", "Cycles", D::None).help("How often the stress goes there and back: gives the damage.").hint("life only"),
+];
 pub const RESULTS_DIFFERENCE: &[Field] = &[
     SOLVED,
     reference("minus", "Minus", C::SolvedStep).req().help("The step to subtract: another load case, or the same step at another frame."),

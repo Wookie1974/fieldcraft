@@ -48,6 +48,12 @@
 //!   Fatigue 4 (1982) 31–40, their method for a repeating history: the history starts at its largest peak or deepest
 //!   valley (whichever is larger in magnitude) and runs round to it again, so every cycle closes
 //!   ([`rainflow_repeated`]).
+//! - **Two states** ([`between`]) that are not one stress times a factor, such as a tightened joint with and without
+//!   its load: the stress goes from one tensor to the other. The amplitude is the measure of half their difference.
+//!   For the von Mises stress the mean is the sum of the three mean normal stresses (G. Sines, *Behavior of metals
+//!   under complex static and alternating stresses*, in G. Sines, J. L. Waisman (eds.), *Metal Fatigue*, McGraw-Hill,
+//!   1959; Dowling, chapter 9, the effective mean stress). For the principal stress both are read on one plane, the
+//!   one whose normal stress changes most.
 //! - **Damage.** The Palmgren–Miner linear rule, D = Σ nᵢ/Nᵢ, failure at D = 1: M. A. Miner,
 //!   *Cumulative damage in fatigue*, J. Appl. Mech. 12 (1945) A159–A164.
 
@@ -119,6 +125,71 @@ fn tied(hi: f64, lo: f64) -> bool {
 pub fn sign_tie(t: &[f64; 6]) -> bool {
     let [hi, _, lo] = principal(t);
     tied(hi, lo)
+}
+
+/// What a stress that goes from one state to another does: the amplitude and the mean of the cycle, and the largest
+/// tension met at either end.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Swing {
+    pub amplitude: f64,
+    pub mean: f64,
+    pub peak: f64,
+}
+
+/// The cycle of `measure` between the stresses `a` and `b`, in either order (the module documentation has the
+/// rule). Where more than one plane sees the largest change of its normal stress, the one with the largest mean
+/// counts.
+pub fn between(measure: StressMeasure, a: &[f64; 6], b: &[f64; 6]) -> Swing {
+    let half: [f64; 6] = std::array::from_fn(|i| 0.5 * (a[i] - b[i]));
+    let mean: [f64; 6] = std::array::from_fn(|i| 0.5 * (a[i] + b[i]));
+    match measure {
+        StressMeasure::SignedVonMises => {
+            Swing { amplitude: von_mises(&half), mean: mean[0] + mean[1] + mean[2], peak: von_mises(a).max(von_mises(b)) }
+        }
+        StressMeasure::MaxAbsPrincipal => {
+            let [hi, _, lo] = principal(&half);
+            let sides = if tied(hi, lo) {
+                [Some(hi), Some(lo)]
+            } else if hi.abs() >= lo.abs() {
+                [Some(hi), None]
+            } else {
+                [Some(lo), None]
+            };
+            let on = sides.into_iter().flatten().map(|value| largest_on(&half, value, &mean)).fold(f64::NEG_INFINITY, f64::max);
+            Swing { amplitude: hi.abs().max(lo.abs()), mean: on, peak: principal(a)[0].max(principal(b)[0]) }
+        }
+    }
+}
+
+/// The largest normal stress of `t` on the planes whose normals are eigenvectors of `of` to its eigenvalue `value`.
+fn largest_on(of: &[f64; 6], value: f64, t: &[f64; 6]) -> f64 {
+    let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    let cross = |u: [f64; 3], v: [f64; 3]| [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    let times = |[xx, yy, zz, xy, xz, yz]: [f64; 6], n: [f64; 3]| [dot([xx, xy, xz], n), dot([xy, yy, yz], n), dot([xz, yz, zz], n)];
+    let unit = |v: [f64; 3]| v.map(|c| c / dot(v, v).sqrt());
+    let longest = |v: [[f64; 3]; 3]| v.into_iter().fold([0.0; 3], |best, x| if dot(x, x) > dot(best, best) { x } else { best });
+    let [xx, yy, zz, xy, xz, yz] = *of;
+    let rows = [[xx - value, xy, xz], [xy, yy - value, yz], [xz, yz, zz - value]];
+    // An eigenvector is square to all three rows. They span a plane, a line when two eigenvalues are one, or nothing
+    // when all three are. An eigenvalue carries a few units of rounding, and the product of two rows its square root.
+    let size = von_mises(of).max(value.abs());
+    let normal = longest([cross(rows[0], rows[1]), cross(rows[1], rows[2]), cross(rows[2], rows[0])]);
+    let row = longest(rows);
+    let rounding = f64::EPSILON.sqrt() * size;
+    if dot(normal, normal).sqrt() > rounding * size {
+        let n = unit(normal);
+        dot(n, times(*t, n))
+    } else if dot(row, row).sqrt() > rounding {
+        // Every normal square to the row: the larger principal stress of `t` in that plane.
+        let w = unit(row);
+        let off = if w[0].abs() < 0.6 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+        let u = unit(cross(w, off));
+        let v = cross(w, u);
+        let (uu, vv, uv) = (dot(u, times(*t, u)), dot(v, times(*t, v)), dot(u, times(*t, v)));
+        0.5 * (uu + vv) + libm::hypot(0.5 * (uu - vv), uv)
+    } else {
+        principal(t)[0]
+    }
 }
 
 /// The peaks and valleys of `series`, in order: a point between two others on a monotonic run
@@ -956,5 +1027,46 @@ mod tests {
         assert!(assess(&basquin(None), MeanStress::Soderberg, 1.0, (1.0, false), &[], (-1.0, 1.0)).is_ok());
         let bare = Properties { strength: None, ..basquin(None) };
         assert!(assess(&bare, MeanStress::Soderberg, 1.0, (1.0, false), &[], (-1.0, 1.0)).is_err(), "checked even without cycles");
+    }
+
+    /// Two states against the plain definitions. Pulled along one line the cycle is the scalar one, whichever way the
+    /// line points and in either order. A steady torque beside a bending that turns over: the von Mises amplitude is the
+    /// bending's and the torque adds no mean (Sines), and the plane of the bending sees none of it either. A steady
+    /// pull across the line adds to Sines' mean, and not to the plane's.
+    #[test]
+    fn two_states_give_the_cycle_between_them() {
+        let along = |n: [f64; 3], s: f64| [n[0] * n[0], n[1] * n[1], n[2] * n[2], n[0] * n[1], n[0] * n[2], n[1] * n[2]].map(|c| c * s);
+        let plus = |a: [f64; 6], b: [f64; 6]| -> [f64; 6] { std::array::from_fn(|i| a[i] + b[i]) };
+        let near = |x: f64, y: f64| (x - y).abs() < 1e-9 * 300.0;
+        for n in [[1.0, 0.0, 0.0], [2.0 / 3.0, -1.0 / 3.0, 2.0 / 3.0]] {
+            for m in [StressMeasure::SignedVonMises, StressMeasure::MaxAbsPrincipal] {
+                for (a, b) in [(300.0, -100.0), (-100.0, 300.0)] {
+                    let c = between(m, &along(n, a), &along(n, b));
+                    assert!(near(c.amplitude, 200.0) && near(c.mean, 100.0) && near(c.peak, 300.0), "{m:?} {n:?}: {c:?}");
+                }
+            }
+        }
+        let (x, y) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        let torque = [0.0, 0.0, 0.0, 80.0, 0.0, 0.0];
+        for (steady, sines) in [(torque, 0.0), (along(y, 50.0), 50.0)] {
+            let (a, b) = (plus(along(x, 120.0), steady), plus(along(x, -120.0), steady));
+            let (v, p) = (between(StressMeasure::SignedVonMises, &a, &b), between(StressMeasure::MaxAbsPrincipal, &a, &b));
+            assert!(near(v.amplitude, 120.0) && near(v.mean, sines), "{v:?}");
+            assert!(near(p.amplitude, 120.0) && near(p.mean, 0.0), "{p:?}");
+        }
+        // A change that is the same in every direction of a plane, or in all: the largest mean there counts.
+        let pressed = |s: f64| plus(along(x, s), along(y, s));
+        let flat = between(StressMeasure::MaxAbsPrincipal, &plus(pressed(100.0), torque), &torque);
+        assert!(near(flat.amplitude, 50.0) && near(flat.mean, 50.0 + 80.0), "{flat:?}");
+        let all = between(StressMeasure::MaxAbsPrincipal, &[130.0, 100.0, 100.0, 0.0, 0.0, 0.0], &[30.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        assert!(near(all.amplitude, 50.0) && near(all.mean, 80.0), "{all:?}");
+        // A shear that turns over changes two planes alike: the one under the steady pull counts.
+        let (a, b) = (
+            plus(torque, along([0.5f64.sqrt(), 0.5f64.sqrt(), 0.0], 60.0)),
+            plus(torque.map(|c| -c), along([0.5f64.sqrt(), 0.5f64.sqrt(), 0.0], 60.0)),
+        );
+        let shear = between(StressMeasure::MaxAbsPrincipal, &a, &b);
+        assert!(near(shear.amplitude, 80.0) && near(shear.mean, 60.0), "{shear:?}");
+        assert_eq!(between(StressMeasure::MaxAbsPrincipal, &torque, &torque).amplitude, 0.0);
     }
 }
