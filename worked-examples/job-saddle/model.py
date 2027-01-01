@@ -50,7 +50,7 @@ class Vessel:
         s.f='/tmp/vessel_%d.inp'%os.getpid(); M.write(s.f); N=lambda f:[i+1 for i,p in enumerate(M.xyz) if f(p)]; ns=lambda n,l:("model.set.create",{"name":n,"nodes":l}); sh=lambda n,t,o=0.:("model.section.create",{"name":n,"set":n,"material":"Steel","kind":{"type":"shell","thickness":t,"offset":o}})
         c=s.c=[("deck.read",{"format":"abaqus","units":"mm-t-s-N-MPa","path":s.f}),("model.material.create",{"name":"Steel","density":RHOS,"elastic":{"type":"isotropic","young":young,"poisson":NU}}),sh('wall',t),ns('mid',N(lambda p:abs(p[0])<e)),ns('side',N(lambda p:abs(p[1])<e)),
             ("model.boundary_condition.create",{"name":"mid","type":"symmetry","target":{"set":"mid"},"plane":"x"}),("model.boundary_condition.create",{"name":"side","type":"symmetry","target":{"set":"side"},"plane":"y"})]; s.bc=['mid','side']
-        if pad: T=t+pad[2]; c.append(sh('pad',T,(T/2-t/2)/T))
+        if pad: T=t+pad[2]; c.append(sh('pad',T,-(T/2-t/2)/T))
         if nozzle: c.append(sh('tube',nozzle['t']))
         if head!='disc': c.append(sh('head',t))
         else: c+=[("model.reference_point.create",{"name":"end","xyz":[L/2,0,0]}),ns('end',N(lambda p:abs(p[0]-L/2)<e)),("model.coupling.create",{"name":"end","reference_point":"end","set":"end","kind":"kinematic","dofs":[1,2,3,4,5,6]})]

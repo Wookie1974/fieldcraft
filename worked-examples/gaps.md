@@ -51,7 +51,7 @@ Ranked again on 1 January over the first nineteen jobs, with the twentieth added
 | 14 | A temperature left empty is 0 °C: a force 59 % too high | hot arm | **wrong** | a question, #2217; our PR 2218 for mixed materials |
 | 15 | Quads cover bolt holes and join ribs at a few nodes only | channel | **wrong** | our PRs 1563 and 2200 |
 | 16 | The stress after an implicit step in time: eight times too low in the shelf | shelf | **wrong** | our PR 2350 warns; the cure is a question, #2349 |
-| 17 | Shells that move far, yield, have dents or touch something | tank, vessel on saddles | refused | #1307, PR 1682 of another contributor |
+| 17 | Shells that move far, yield, have dents or touch something | tank, vessel on saddles | refused | Moving far and yielding: #1307, PR 1682 of another contributor. Touching a solid, small movements, no friction: [works on our fork](questions/shell-contact/README.md), not handed in |
 | 18 | A stiffener under a plate, drawn as a beam, loses three quarters of its stiffness | platform: its stiffeners look overloaded (0.98) and are not (2.0 with the deck) | **wrong**, on the safe side | a question, #2259; our branch `claude/beam-offset` |
 | 19 | A random vibration table without its unit, or one that starts too high | truck | **wrong** | our PR 2100 warns |
 | 20 | Life under random vibration, the g a point feels, shocks; the stress of a sweep, and a load that grows with the speed | truck, shelf, fan | by hand | others' PRs 2036, 1748, 1744, 1634; the sweep and the growing load: our branch `claude/harmonic-stress`, not handed in |
@@ -73,7 +73,7 @@ Ranked again on 1 January over the first nineteen jobs, with the twentieth added
 | 23 | The steel code: connections, welded boxes, channels, thin walls | our sheet does I sections and tubes, beside the program |
 | 24 | A soft elbow in a beam model, and the piping codes | the numbers for it can be taken from shells |
 
-**Only on our own branches,** not handed in, so nobody else knows of them: fatigue from the weld root (4), fatigue data as standards give them (8, waits for PR 2096), stress that is already there (9), a stiffener with an offset (18), the stress of a sweep (20), a gasket (26).
+**Only on our own branches,** not handed in, so nobody else knows of them: fatigue from the weld root (4), fatigue data as standards give them (8, waits for PR 2096), stress that is already there (9), a shell that lies on a solid (17), a stiffener with an offset (18), the stress of a sweep (20), a gasket (26).
 
 **Small ones found on 1 January,** none gives a wrong number: the stress along a line is refused next to a face of a bent brick, wedge or pyramid (#2391, our PR 2392); a written deck leaves out how a material grows, its strength and its fatigue data, and does not say so (#2395).
 

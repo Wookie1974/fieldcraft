@@ -1,6 +1,7 @@
 # Job: a pressure vessel on two saddles
 
 *Example report, written as for a client. The vessel is ours. FieldCraft develop 24a0926a (1 January 2027), without our open pull requests. AI-assisted.
+**Corrected on 2 January:** the plate between saddle and vessel had been put on the inside of the wall, by a wrong sign. Its numbers below are new; the conclusions stay. How it came out: [step 2b](#step-2b-the-vessel-only-lies-on-its-saddle).
 It shows a way of working; it does not replace a check by the engineer who signs, nor the calculation that a pressure vessel code asks for.*
 
 > **Not checked against a standard:** the limits below (212 MPa for the steel, 1.5 times that beside an opening, 3 times for the total) are **from memory**, after EN 13445. Nobody has looked them up. See the [list](../code-values.md).
@@ -13,12 +14,12 @@ It shows a way of working; it does not replace a check by the engineer who signs
 |---|---|---|---|
 | Wall, away from everything | below 212 MPa | 134 MPa | the same |
 | Heads, highest | below 637 MPa in all | 201 MPa | the same |
-| Beside the saddle, full, no pressure | below 637 MPa in all | 73 MPa | the same |
+| Beside the saddle, full, no pressure | below 637 MPa in all | 69 MPa | the same |
 | **Beside the nozzle, middle of the wall** | below 318 MPa | **380 MPa** | 301 MPa |
 | Nozzle, highest in solids | below 637 MPa in all | 410 MPa | lower |
 
 - **The saddle is no problem,** because of the plate welded between it and the vessel. Without that plate the wall at the saddle's upper end, its *horn*, has twice the stress: 144 MPa.
-- **Round off the corners of that plate.** At a sharp corner the pressure makes a stress that rises with every finer mesh (257, 311, 378 MPa). It is no number for a report, but a crack would start there.
+- **Round off the corners of that plate.** At a sharp corner the pressure makes a stress that rises with every finer mesh (187, 197, 230 MPa). It is no number for a report, but a crack would start there.
 
 **The client has to confirm:** 16 bar, 20 °C, water, steel P355GH, no forces from the pipe on the nozzle, and that one saddle can slide.
 
@@ -27,7 +28,7 @@ It shows a way of working; it does not replace a check by the engineer who signs
 | Could be signed, after a check by a second person | Not from this work |
 |---|---|
 | Stress in the wall and the heads, and the force on each saddle: within 2 % of the hand calculation | The calculation to the code: wall, heads, opening and saddle each have their own rules |
-| That the saddle does not decide: 73 of 637 MPa leaves room for the factor of two by which formulas and measurements differ there | The exact stress at the saddle; welds, and how often the vessel may be filled and emptied |
+| That the saddle does not decide: 69 of 637 MPa leaves room for the factor of two by which formulas and measurements differ there | The exact stress at the saddle; welds, and how often the vessel may be filled and emptied |
 | Stress at the nozzle under pressure, about 10 % | Forces from the pipe on the nozzle, a partly filled vessel, wind, earthquake |
 | | Buckling of the wall at the saddle and of the heads' rim, the saddle itself, its bolts |
 
@@ -70,10 +71,10 @@ Round the wall, outside, at the horn; full, no pressure.
 | | Zick | FieldCraft |
 |---|---|---|
 | No plate between | −99 MPa | −144 over the saddle's web; mean over its width −128 |
-| With the plate, at the plate's end | −82 MPa | −73 over the web; mean −70 |
-| The same, elements half as large | | changes by less than 4 MPa |
+| With the plate, at the plate's end | −82 MPa | −69 over the web; mean −67 |
+| The same, elements half as large | | changes by 2 MPa |
 
-**Zick's formula is a quarter to a third too low for the saddle without a plate, and 15 % on the safe side with it.** That is the known picture: Nash writes that it can be half too low.
+**Zick's formula is a quarter to a third too low for the saddle without a plate, and a fifth on the safe side with it.** That is the known picture: Nash writes that it can be half too low.
 
 ### Against measured vessels
 
@@ -87,6 +88,27 @@ Three steel vessels full of water, 0.9 and 3.7 m wide. The thesis does not say w
 
 - **This does not prove our number at the horn.** With a stiff saddle the value at the edge has no end: it grows with every finer mesh. Two measured values lie a little above our edge value, the third below our mean.
 - What it does show: **the saddle's stiffness decides, by a factor of two or more.** A stiff saddle presses on its horn. So the real saddle belongs in the model, as here, and a formula without the saddle's stiffness can only fit one kind.
+
+## Step 2b: the vessel only lies on its saddle
+
+Nobody welds every vessel down. Here it lies in a stiff cradle, touches where it wants to, and may lift. This needs a tool built from our branch `claude/shell-contact` ([what that is](../questions/shell-contact/README.md)); FieldCraft itself still refuses it.
+
+Round the wall at the horn, outside, over the middle of the saddle and at its edge; full, no pressure. Elements of 12 mm at the horn.
+
+| A stiff saddle | Without the plate | With the plate |
+|---|---|---|
+| Welded to it | −43, edge −104 | −20, edge −57 |
+| Held across, may slide | −89, edge −134 | −45, edge −60 |
+| **Only lies on it** | **−87, edge −123** | **−46, edge −59** |
+| Only lies on it, saddle 1 mm larger in radius | | −29, edge −32 |
+| Only lies on it, saddle 3 mm larger in radius | −15, edge −2 | −3, edge 3 |
+
+- **Loose gives twice the stress of welded** at the middle of the horn. Who models a loose saddle as glued is on the unsafe side.
+- **"Held across, may slide" comes within 10 %** of the loose one when the saddle fits exactly. FieldCraft can do that today: a *frictionless* support.
+- **The fit decides more than all the rest.** A saddle 3 mm wider than the vessel takes nearly all the stress off its horn. Measured vessels scatter for this reason too. The rows with a gap are from 24 mm elements.
+- The saddle carries 160.8 and 161.5 kN, the same as welded. Which side is called *main*, and a hundred times stiffer helping spring, change nothing.
+
+**What this test found in our own work:** with the plate, the loose vessel touched only at the bottom, 12 mm too low. The plate's `offset` had the wrong sign, so it lay inside the vessel. Nothing in FieldCraft shows that, and glued to its saddle the vessel looked fine. `offset` counts against the element's normal: a plate added on the side the normal points to needs a **negative** offset.
 
 ## Step 3: the nozzle
 
@@ -116,7 +138,7 @@ These are from shells, so rather too high. The code has its own simpler rule, wh
 
 | | What we did instead | |
 |---|---|---|
-| A saddle the vessel only lies on: it lifts off at some places | welded, or held radially | contact in shells is refused, [gap 17](../gaps.md#the-gaps-the-most-important-first) |
+| A saddle the vessel only lies on: it lifts off at some places | held radially; [step 2b](#step-2b-the-vessel-only-lies-on-its-saddle) with a tool of our own | contact in shells is refused, [gap 17](../gaps.md#the-gaps-the-most-important-first) |
 | A solid nozzle in a shell vessel, in one model | two models | [gap 27](../gaps.md#the-gaps-the-most-important-first) |
 | The mean and the bending part of the stress through the wall, sorted into the code's groups | read both faces, mean by script | gap 27 |
 | The rules of a vessel code | nothing | gap 27 |

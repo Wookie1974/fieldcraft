@@ -10,7 +10,7 @@ Measured on parts whose stress is known, from a formula or from a far finer mesh
 
 | Where the largest stress is | Second order (hex20, tet10, quad8, tri6) | First order (hex8, quad4; **not** tet4) | What a coarse mesh shows |
 |---|---|---|---|
-| **Hole or fillet** | 4 to 6 elements along a quarter circle | 16 along a quarter circle | quad4 with 4: 11 to 32 % too little |
+| **Hole or fillet** | 4 to 6 elements along a quarter circle: **16 to 24 round a whole hole** | 16 along a quarter circle | quad4 with 4: 11 to 32 % too little. **Six hex20 round a whole hole: about 20 % too little** ([more](#six-elements-round-a-hole)) |
 | **Bar or plate that bends, in solids** | 1 through the thickness, each at most twice as long as the part is thick | *Incompatible modes*, 2 through the thickness, as long as high (7 %) | hex8 as it starts, 1 through the thickness: 15 to 28 % too little. tet4: 66 to 78 % |
 | **Pipe elbow** | solids, 48 round the pipe | shells, 48 round the pipe and 36 along 90 degrees | [16 round the pipe](../../elbow/README.md): 19 to 38 % too little in shells |
 | **Foot of a tank or pipe wall, clamped** | not measured | shells, length up the wall at most √(radius × wall) / 25 (6 %) | length √(radius × wall) / 4: 27 % too little. Eight times as long: no better |
@@ -20,6 +20,24 @@ Measured on parts whose stress is known, from a formula or from a far finer mesh
 
 - **Two meshes that agree can both be wrong.** At the foot of a tank shells of 200, 100 and 50 mm show 26, 29 and 32 % too little: the bend at the foot is narrower than all three. Know how wide the place is before you choose the size. At a clamped foot it is about √(radius × wall).
 - Stresses a few per cent too **high** also happen, mostly with second-order triangles and two elements along a quarter of a hole: up to 18 %.
+
+## Six elements round a hole
+
+A hole with six hex20 round it looks round, because their sides are curved. The stress is still wrong. In a [block full of pinholes](https://github.com/tangency-labs/fieldcraft/pull/1556) it was 240 MPa instead of 300. A plate with one small hole, pulled, where the exact answer is three times the pull:
+
+| Elements round the whole hole | hex20 or the like, too little by | hex8, too little by |
+|---|---|---|
+| 6 | 11 to 28 % | |
+| 8 | 7 to 21 % | 23 to 34 % |
+| 12 | 3 to 12 % | 13 to 20 % |
+| **16** | **2 to 8 %** | 7 to 12 % |
+| **24** | **1 to 4 %** | 2 to 4 % |
+| 32 | 1 to 3 % | 0 to 1 % |
+
+- **For 5 %: 16 round the hole if a corner of an element sits where the stress is largest, else 24.** The smaller number in each pair is with a corner there, the larger with the middle of a side.
+- These elements are about as long outwards as they are wide. Twice as long outwards costs 2 to 15 % more, so a fine ring of long elements is not enough.
+- The hex8 here are pulled, not bent. With bending, take the 16 along a quarter from the table above.
+- [`round.py`](round.py) prints all of it in a minute.
 
 ## Can the program warn? A trial
 
