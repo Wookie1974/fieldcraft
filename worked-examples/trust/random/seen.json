@@ -38,6 +38,34 @@
     "LOOK": 3,
     "ok": 20,
     "refused": 10
+   },
+   "every kind of solid element": {
+    "ok": 33
+   },
+   "flat and round models": {
+    "ok": 33
+   },
+   "direction-dependent materials": {
+    "ok": 33
+   },
+   "tightened bolts": {
+    "REFUSED ONCE": 2,
+    "ok": 4,
+    "refused": 4
+   },
+   "numbers read out": {
+    "LOOK": 4,
+    "ok": 27,
+    "refused": 2
+   },
+   "lines that touch a face": {
+    "ok": 22,
+    "refused without reason": 11
+   },
+   "written and read back": {
+    "ok": 34,
+    "refused": 3,
+    "told": 13
    }
   },
   "full": {
@@ -81,6 +109,35 @@
     "REFUSED ONCE": 1,
     "ok": 126,
     "refused": 53
+   },
+   "every kind of solid element": {
+    "ok": 200
+   },
+   "flat and round models": {
+    "LOOK": 2,
+    "ok": 198
+   },
+   "direction-dependent materials": {
+    "ok": 200
+   },
+   "tightened bolts": {
+    "REFUSED ONCE": 10,
+    "ok": 32,
+    "refused": 18
+   },
+   "numbers read out": {
+    "LOOK": 24,
+    "ok": 162,
+    "refused": 14
+   },
+   "lines that touch a face": {
+    "ok": 136,
+    "refused without reason": 64
+   },
+   "written and read back": {
+    "ok": 194,
+    "refused": 15,
+    "told": 91
    }
   }
  },
@@ -160,6 +217,26 @@
     "LOOK": 17,
     "ok": 130,
     "refused": 53
+   }
+  }
+ },
+ "with PR 2392": {
+  "quick": {
+   "numbers read out": {
+    "LOOK": 4,
+    "ok": 29
+   },
+   "lines that touch a face": {
+    "ok": 33
+   }
+  },
+  "full": {
+   "numbers read out": {
+    "LOOK": 24,
+    "ok": 176
+   },
+   "lines that touch a face": {
+    "ok": 200
    }
   }
  }

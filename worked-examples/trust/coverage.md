@@ -239,6 +239,36 @@ Solids of all kinds, with or without a plate of shells, a beam, a stiff point wi
 - **Nonlinear steps refuse shells and beams** in every case, and say so.
 - **Heat does not strain them yet.** A warm shell stays still; the solve says so in a warning.
 
+### Every element, other materials, bolts, numbers read out, files
+
+The same method on what it had not touched ([scripts](random/README.md)). On develop f849ffb0 and on our merged version.
+
+| | Models | Held against | Found |
+|---|---|---|---|
+| Every kind of solid element (13, also pyramids, hybrid and reduced ones, mixed meshes): even pressure, even warming, weight, body force, spin, water | 500 | exact answers | right |
+| Plane stress, plane strain, round (axisymmetric) models in tri3 to quad8 | 400 | turned or moved, other units, finer, and a slice of solids | right |
+| Two layers of materials with their own stiffness along X, Y and Z | 400 | axes renamed, other units; exact when squeezed or warmed evenly | right |
+| A bolt through two plates, tightened by cooling its shank, with and without friction | 60 | turned, other units; the same force in head, plates and nut | right where it solves: develop stops in 28 of the 60, our merged version in none (PRs 2140, 2153, 2169, 2183) |
+| Numbers read out: principal and von Mises stress, stress along a line, linearized stress, safety factor, fatigue life, reactions, the CSV table | 600 | worked out anew from the stresses at the nodes; turned, other units, saved and opened again | right, but for two things below |
+| Written and read back: our own file, an Abaqus deck in its five unit systems, results as VTU. Solved again | 800 | the model before | right, or the program says what is missing |
+
+- **The moment of the reactions** is wrong on develop where shells or a coupled point meet the support. Known: [case 7](silent.md), gone with PR 1956.
+- **A line was refused** when its first point, rounded to a few digits, lay a hair beside a face of a bent 8-node brick, wedge or pyramid, and nearly always in meshes with 13-node pyramids. About one line in three of this kind. No wrong number, but none at all, and the message blames the mesh. New: [#2391](https://github.com/tangency-labs/fieldcraft/issues/2391), cured in [PR 2392](https://github.com/tangency-labs/fieldcraft/pull/2392).
+- **Where parts meet,** our merged version gives the life of the worse side, develop that of the average. Ours is the shorter one.
+
+**What an Abaqus deck of ours cannot carry,** each said by name when you write or read it:
+
+| | |
+|---|---|
+| Not written | temperatures; springs along a slanted direction; a slanted symmetry plane that holds in some steps only; buckling after another step; 13-node pyramids |
+| Written, but we cannot read it back: the whole file is refused | springs, point masses |
+| Read without it, with its name in the list | couplings |
+| Left out without a word | how much a material grows when it is warmed, its yield and ultimate strength, its fatigue data. No answer comes out wrong: warm such a part after reading and the solve warns that it does not grow |
+
+So for your own work save our own file. It keeps everything, to the last digit. A deck is for handing a model on.
+
+**Not checked:** whether our Nastran and LS-DYNA files say the same. We write them but cannot read them.
+
 ### A small effect: glued 20-node bricks beside an inclined symmetry plane
 
 The same glued part, once along the axes and once turned by 20 or 45 degrees, should move alike. With 8-node bricks and tetrahedra it does, to the last digit. With 20-node bricks it moves a little differently, when the **finer** of the two meshes is the one that follows (*secondary*):

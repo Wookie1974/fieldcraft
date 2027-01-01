@@ -5,8 +5,9 @@ Programs that put models together at random and ask for an answer that must hold
 ## Run them
 
 ```
-FC=path/to/fieldcraft-cli python3 all.py          # about half an hour
-FC=path/to/fieldcraft-cli python3 all.py quick    # about 4 minutes
+FC=path/to/fieldcraft-cli python3 all.py          # about 45 minutes
+FC=path/to/fieldcraft-cli python3 all.py quick    # about 6 minutes
+FC=... ONLY="heat,written" python3 all.py           # only the kinds with these words in their name
 FC=... python3 all.py save "develop abc123"       # and keep the counts under that name
 ```
 
@@ -18,6 +19,7 @@ FC=... python3 all.py save "develop abc123"       # and keep the counts under th
 | refused | the program says that it cannot, in every telling. Look now and then whether the reasons are still good ones |
 | CHAIN REFUSED, REFUSED ONCE, refused without reason | the same model solves when it is told another way. A fault, or a model that really stands on the edge |
 | DIFFERENT, LOOK | the answers do not agree. Look first |
+| told | the file could not carry something, and the program said what |
 | friction | jobs with friction, whose end depends on the way. Not judged |
 
 ## One kind alone
@@ -30,12 +32,19 @@ FC=... python3 all.py save "develop abc123"       # and keep the counts under th
 | `fuzz.py 0 100`, with `more` also stiff points | two and three steps against one step with the same loads |
 | `path.py 0 100` | yielding, friction, large movements: the same way in steps and in one |
 | `thin.py 0 100` | shells and beams: each step against the sum of its loads |
+| `kinds.py 0 200` | every kind of solid element, against exact answers |
+| `flat.py 0 200` | flat and round models, also against solids |
+| `ortho.py 0 200` | materials with another stiffness along each axis |
+| `bolt.py 0 60` | a bolt tightened by cooling, in contact with two plates |
+| `read.py 0 200` | what is read out afterwards, each number worked out anew |
+| `line.py 0 200` | the stress along a line that starts on a face |
+| `files.py 0 300` | written out, read back and solved again |
 | `plane.py`, `turn.py`, `sweep.py 150` | glued parts between inclined symmetry planes, against the exact movement |
 | `fric2.py 2000 2200 out.json`, `fric3.py 3000 3100 out.json`, `press.py contact` | contact: which jobs a version solves |
 | `react.py` | reactions at an inclined frictionless support ([#2390](https://github.com/tangency-labs/fieldcraft/issues/2390)) |
 
 `world.py` makes the models for the first three. To look at one model: `python3 -c "import mixed; print(mixed.judge(21))"`.
 
-**Not in them:** explicit dynamics, flow, electromagnetics, large movements of shells and beams (refused today), contact in the mixed models.
+**Not in them:** explicit dynamics, flow, electromagnetics, large movements of shells and beams (refused today), contact in the mixed models, fibres at an angle to the axes, Nastran and LS-DYNA files.
 
 **In FieldCraft's own tests:** a small version in Rust, 280 models in half a second, is ready on our branch [`claude/random-tests`](https://github.com/Wookie1974/fieldcraft/blob/claude/random-tests/crates/solver/tests/random.rs). It is not handed in.
