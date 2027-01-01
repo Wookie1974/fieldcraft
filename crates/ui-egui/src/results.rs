@@ -66,6 +66,9 @@ impl Contour {
     }
 }
 
+/// [`Plot::in_view`]: the section plane (its origin and normal, bits) and the extremes found for it.
+pub type InView = (Option<[u64; 6]>, [Option<(u32, f64)>; 2]);
+
 /// A results plot ready to draw.
 #[derive(Clone, Debug)]
 pub struct Plot {
@@ -100,7 +103,10 @@ pub struct Plot {
     /// The largest and smallest value on the part the section view keeps, with their nodes, where
     /// the contour's own Max or Min lies on the part it takes away (fork prototype): what a
     /// section is usually drawn to find, a peak away from a load or a support.
-    pub in_view: [Option<(u32, f64)>; 2],
+    /// Kept with the section plane it was found for (bits), and found again only when the plane
+    /// moves ([`crate::ModelApp::plot`]): a whole plot rebuilt per move of the plane took a
+    /// second on a million nodes.
+    pub in_view: Arc<std::sync::Mutex<InView>>,
     /// A von Mises contour of a static step with shells: the largest stress on their top and on
     /// their bottom surface, in the display unit (fork prototype: the field shows the top only).
     pub shell_faces: Option<[f64; 2]>,
@@ -568,7 +574,8 @@ pub fn plot(session: &Session, base: &DisplayMesh, bodies: &[&str], frame: Optio
     for t in &mut display.tris {
         t.wire = false;
     }
-    let in_view = in_view(session, result, contour.as_deref(), &display);
+    let plane = session.section.map(plane_bits);
+    let in_view = Arc::new(std::sync::Mutex::new((plane, in_view(session, result, contour.as_deref(), &display))));
     let shell_faces = (view.contour == Some(Field::VonMises))
         .then(|| fieldcraft_engine::results::shell_surface_peaks(result))
         .flatten()
@@ -626,6 +633,27 @@ pub fn scene(plot: &Plot, style: Style, show: crate::scene::Show, t: &Tokens, se
         contour_scene(&mut s, plot, style, show, t, session);
     }
     s
+}
+
+/// A section plane's origin and normal, bit for bit: what [`Plot::in_view`] was found for.
+pub fn plane_bits(p: fieldcraft_render::section::Plane) -> [u64; 6] {
+    [p.origin.x, p.origin.y, p.origin.z, p.normal.x, p.normal.y, p.normal.z].map(f64::to_bits)
+}
+
+impl Plot {
+    /// The extremes on the part the section view keeps ([`Plot::in_view`]).
+    pub fn kept_extremes(&self) -> [Option<(u32, f64)>; 2] {
+        self.in_view.lock().map(|g| g.1).unwrap_or([None, None])
+    }
+
+    /// Find the extremes in view again when the section plane of `session` moved.
+    pub fn follow_section(&self, session: &Session) {
+        let plane = session.section.map(plane_bits);
+        let Ok(mut g) = self.in_view.lock() else { return };
+        if g.0 != plane {
+            *g = (plane, in_view(session, &self.result, self.contour.as_deref(), &self.display));
+        }
+    }
 }
 
 /// The contour's extremes on the part the section view keeps ([`Plot::in_view`]): the largest

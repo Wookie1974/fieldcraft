@@ -611,8 +611,6 @@ struct PlotKey {
     units: String,
     /// Its fatigue field is still to be calculated, in the background.
     waiting: bool,
-    /// The section plane's origin and normal (bits), which [`results::Plot::in_view`] depends on.
-    section: Option<[u64; 6]>,
 }
 
 /// A datum form's datum and what it was worked out for (revision, command, form text).
@@ -2230,7 +2228,6 @@ impl ModelApp {
             frame,
             units: self.session.units().label(),
             waiting: view.contour.is_some_and(fieldcraft_engine::results::Field::is_fatigue) && self.session.fatigue_takes_long(&view.step),
-            section: self.session.section.map(|p| [p.origin.x, p.origin.y, p.origin.z, p.normal.x, p.normal.y, p.normal.z].map(f64::to_bits)),
         })
     }
 
@@ -2247,8 +2244,7 @@ impl ModelApp {
         let key = self.plot_key();
         if self.plot.0 != key {
             self.display();
-            // The prepared values do not depend on the frame or the section plane.
-            let still = key.as_ref().map(|k| PlotKey { frame: None, section: None, ..k.clone() });
+            let still = key.as_ref().map(|k| PlotKey { frame: None, ..k.clone() });
             let bodies: Vec<&str> = self.pick.names.iter().map(|n| n.name.as_str()).collect();
             if self.prepared.0 != still {
                 let pick = key.as_ref().map(|k| k.pick).unwrap_or_default();
@@ -2257,6 +2253,10 @@ impl ModelApp {
             let frame = key.as_ref().and_then(|k| k.frame);
             let p = key.as_ref().and_then(|_| results::plot(&self.session, &self.display.1, &bodies, frame, &self.prepared.1));
             self.plot = (key, p.map(Arc::new));
+        }
+        // The section plane moves without a new plot: only the extremes in view follow it.
+        if let Some(p) = &self.plot.1 {
+            p.follow_section(&self.session);
         }
         self.plot.1.clone()
     }
