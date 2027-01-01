@@ -96,8 +96,11 @@ impl Hand {
         hits.get(nth).copied()
     }
     fn wheel(&mut self, d: f32) {
+        self.wheel_at(d, pos2(150.0, 600.0));
+    }
+    fn wheel_at(&mut self, d: f32, at: Pos2) {
         self.frame(vec![
-            Event::PointerMoved(pos2(150.0, 600.0)),
+            Event::PointerMoved(at),
             Event::MouseWheel {
                 unit: egui::MouseWheelUnit::Point,
                 delta: vec2(0.0, d),
@@ -210,6 +213,8 @@ fn hand() {
         } else if s["enter"].is_number() {
             h.key(Key::Enter, Modifiers::NONE);
             h.settle();
+        } else if let (Some(d), Some(p)) = (s["scroll"].as_f64(), s["over"].as_array()) {
+            h.wheel_at(d as f32, pos2(p[0].as_f64().unwrap() as f32, p[1].as_f64().unwrap() as f32));
         } else if let Some(d) = s["scroll"].as_f64() {
             h.wheel(d as f32);
         } else if s["shot"].is_string() {
