@@ -314,6 +314,67 @@ mod tests {
         }
     }
 
+    /// Parts no structured route takes, for Auto Hex's other routes: a block drilled through
+    /// down and across (the holes of one radius crossing at its middle), and an L bracket with a
+    /// hole through each leg.
+    fn hard_part(i: usize, r: &mut Rng) -> Part {
+        let family = ["cross", "bracket"][i % 2];
+        let name = format!("{family}-{i}");
+        let cyl_axis = |base: [f64; 3], axis: &str, rad: f64, h: f64| json!({"command": "solid.cylinder", "params": {"base": base, "axis": axis, "radius": rad, "height": h, "operation": "cut", "targets": ["P"]}});
+        let (script, volume, small) = if family == "cross" {
+            let (l, w, h) = (r.range(30.0, 80.0), r.range(30.0, 80.0), r.range(30.0, 80.0));
+            let rad = r.range(3.0, l.min(w).min(h) / 5.0);
+            let script = vec![
+                b([0.0, 0.0, 0.0], l, w, h, "P"),
+                cyl_axis([l / 2.0, w / 2.0, -1.0], "Z", rad, h + 2.0),
+                cyl_axis([-1.0, w / 2.0, h / 2.0], "X", rad, l + 2.0),
+            ];
+            // Two holes of one radius crossing at right angles share a Steinmetz solid, 16 r³ / 3.
+            (script, l * w * h - PI * rad * rad * (h + l) + 16.0 * rad.powi(3) / 3.0, 2.0 * rad)
+        } else {
+            let (l, w, t, hgt) = (r.range(40.0, 100.0), r.range(20.0, 60.0), r.range(4.0, 12.0), r.range(30.0, 80.0));
+            let (r1, r2) = (r.range(2.5, (w / 5.0).min((l - t) / 5.0)), r.range(2.5, (w / 5.0).min(hgt / 5.0)));
+            let script = vec![
+                b([0.0, 0.0, 0.0], l, w, t, "P"),
+                join_box([0.0, 0.0, t], t, w, hgt, "P"),
+                cyl_axis([t + (l - t) / 2.0, w / 2.0, -1.0], "Z", r1, t + 2.0),
+                cyl_axis([-1.0, w / 2.0, t + hgt / 2.0], "X", r2, t + 2.0),
+            ];
+            (script, l * w * t + t * w * hgt - PI * (r1 * r1 + r2 * r2) * t, t.min(2.0 * r1))
+        };
+        Part { name, family, script, volume, area: f64::NAN, bodies: vec!["P".into()], curved: true, meet: Meet::One, small, contact: 0.0 }
+    }
+
+    /// Auto Hex on parts no structured route takes: the route each takes, the volume, a valid
+    /// mesh, one undo and save + reopen.
+    #[test]
+    #[ignore = "fork-only study: Auto Hex's other routes"]
+    fn proto_auto_hard() {
+        let n: usize = env("FC_FUZZ_N", 20);
+        let mut out = out_file("proto_auto_hard.jsonl");
+        let mut r = Rng(0xA076_1D64_78BD_642F ^ env::<u64>("FC_FUZZ_SEED", 1));
+        let mut tally: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+        for i in 0..n {
+            let p = hard_part(i, &mut r);
+            if shard_skip(i) {
+                continue;
+            }
+            let Ok((dir, base)) = open(&p.script) else {
+                writeln!(out, "{}", json!({"part": p.name, "verdict": "no-design"})).unwrap();
+                continue;
+            };
+            let size = ((p.volume.cbrt() / 6.0).max(p.small * 0.8) * 100.0).round() / 100.0;
+            let bodies = body_names(&base);
+            let rec = auto_hex(&p, &base, dir.path(), size, 0.03, &bodies);
+            *tally.entry(format!("{} {}", rec["family"].as_str().unwrap_or("?"), rec["verdict"].as_str().unwrap_or("?"))).or_default() += 1;
+            writeln!(out, "{rec}").unwrap();
+            out.flush().unwrap();
+        }
+        for (k, v) in &tally {
+            eprintln!("TALLY {k}: {v}");
+        }
+    }
+
     /// A second random stream per part (so adding picks never moves the parts).
     fn rng_for(i: usize) -> Rng {
         Rng(0xD1B5_4A32_D192_ED03 ^ (i as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15))
