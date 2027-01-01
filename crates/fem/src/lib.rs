@@ -83,6 +83,7 @@ pub mod face;
 pub mod fatigue;
 pub mod finite;
 pub mod frame;
+pub mod gasket;
 pub mod heat;
 pub mod hybrid;
 pub mod jet;

@@ -3,7 +3,7 @@
 The constitutive models a material can carry and the procedures each acts in: linear elasticity
 (isotropic, or orthotropic by engineering constants), mass density, thermal properties, von
 Mises (J2) plasticity with bilinear, tabulated or Johnson–Cook hardening, Johnson–Cook damage
-with element erosion, hyperelasticity (neo-Hookean, Mooney–Rivlin, Yeoh), and the
+with element erosion, hyperelasticity (neo-Hookean, Mooney–Rivlin, Yeoh), gaskets, and the
 specific volume of a polymer against temperature and pressure (two-domain Tait PVT). One material
 record serves every solver: each takes the parts it can use, warns about the parts it leaves out,
 and refuses by name what it cannot represent. The J2 return map is one implementation shared by
@@ -118,6 +118,18 @@ Damage and erosion need plasticity.
 
 μ = E/(2(1 + ν)) and κ = E/(3(1 − 2ν)) come from the isotropic elastic constants, which a
 hyperelastic material needs.
+
+### Gasket (`gasket`)
+
+| Field | Value | Default | Meaning |
+|---|---|---|---|
+| `normal` | a vector, not zero | `[0, 0, 1]` | the direction through the thickness |
+| `loading` | 1 to 1000 points `{"strain", "stress"}`, rising in both | — | the pressure at a closure over the thickness while it is pressed for the first time; starts at 0, 0, which is not listed |
+| `unloading` | 1 to 1000 rows `{"stress", "modulus"}`, pressures rising | — | the stiffness when it is let go from that pressure (E_G of EN 13555); linear between, held outside |
+
+A gasket needs isotropic elastic constants, which act along its plane and in shear, and goes with no
+plasticity or hyperelasticity. Its unloading modulus is at least the slope of its loading curve at the same
+pressure. Use it in nonlinear static steps with nonlinear geometry off.
 
 ### PVT behaviour (`pvt`, set by `model.material.pvt`; `null` removes it)
 
@@ -238,6 +250,25 @@ procedures use. Without a hyperelastic option an elastic material in a nonlinear
 St Venant–Kirchhoff, S = D E with E = ½(FᵀF − I), right for large rotations with small strains
 and softening without bound in large compression.
 
+### Gasket
+
+`fieldcraft_fem::gasket` takes what a gasket does through its thickness from measurement. With c the closure
+over the thickness (−ε_nn) and m the largest so far, f the loading curve and E_G the unloading modulus:
+
+```text
+c ≥ m:  p = f(c)
+c < m:  p = max(0, f(m) − E_G(f(m)) · (m − c))
+```
+
+So it is soft while it is pressed further than before, stiff when it is let go and pressed again, and
+parts from its faces at no pressure: there is no pull. EN 13555 measures both curves, and EN 1591-1 and
+Bouzid and Chaaban (1997) use them in flanges. Along the plane the stress is E times the strain in each
+direction, with no contraction, and the shears take G. The history is m at each integration point.
+
+Where the gasket parts from its faces or changes from one line to the other, the stiffness jumps and the
+iterations can go back and forth between two states. Switch the step's `line_search` on and keep
+`max_increment` at 0.1 there.
+
 ### Hybrid formulations and the material
 
 A hybrid (mixed u–p) section needs isotropic elasticity: the condensation splits
@@ -276,6 +307,7 @@ temperature at or below 0 K.
 | Johnson–Cook adiabatic heating | — | — | warning, not applied | yes |
 | Damage, erosion | warning, not applied | — | warning, not applied | yes |
 | Hyperelastic | the small-strain linear material | — | yes | yes, with nonlinear geometry and no thermal strain |
+| Gasket | elastic constants only, with a warning | — | yes, with nonlinear geometry off; refused in plane stress and in hybrid elements | refused |
 
 The linear solvers' warning reads: "material `name`: the linear solver uses its elastic
 constants only (its plasticity acts in nonlinear static steps and explicit dynamics, its damage
@@ -402,6 +434,7 @@ fibres next to the clamp), while the bar, yielded uniformly, unloads to zero str
 | Mooney–Rivlin uniaxial, equibiaxial, pure shear | theory | < 10⁻⁴ % | 10⁻⁶ rel. | `nl-mooney-rivlin-modes` |
 | Mooney–Rivlin tube inflated and stretched to λ_z = 1.5 (Rivlin's incompressible solution, ν = 0.4995) | theory | 0.62 % (3D), 0.66 % (axisymmetric) | 1 % | `nl-mooney-rivlin-tube`, `nl-mooney-rivlin-tube-axisymmetric` |
 | Yeoh uniaxial stretch λ = 2 | theory | < 10⁻⁴ % | 10⁻⁶ rel. | `nl-yeoh-uniaxial` |
+| Gasket pressed, let go and pressed further, three times, in hex8, hex20, tet4, tet10 and wedge6 | theory (its two curves by hand) | < 10⁻¹⁰ (closure) | 10⁻¹⁰ | `a_pressed_piece_follows_its_two_curves` |
 | Hybrid nearly incompressible stretch, ν = 0.4999 | theory | < 10⁻⁴ % | 10⁻⁶ rel. | `nl-hybrid-incompressible` |
 | Explicit quasi-static neo-Hookean pull against the implicit solver | theory (cross-check) | −0.092 %, 0.026 % | 0.5 % | `explicit-neo-hookean-implicit` |
 | Free thermal expansion with orthotropic α, every solid | theory | displacement < 10⁻¹², stress < 10⁻⁶ | exact | `free_thermal_expansion_is_stress_free` |
@@ -420,6 +453,7 @@ fibres next to the clamp), while the bar, yielded uniformly, unloads to zero str
 - The Johnson–Cook rate term is refused in nonlinear
   static steps; damage, erosion and adiabatic heating act in explicit dynamics only.
 - No hyperelastic plasticity; no hyperelastic thermal strain in explicit dynamics.
+- A gasket's curves are for one temperature, without creep or relaxation, and it is not written to solver decks.
 - Thermal properties are constant in temperature.
 - Shells and beams take isotropic, linear elastic, homogeneous sections only.
 - Orthotropic thermal expansion is refused in explicit dynamics.
@@ -441,6 +475,7 @@ fibres next to the clamp), while the bar, yielded uniformly, unloads to zero str
 | `crates/fem/src/plasticity.rs` | `J2::from_model`, `J2::radial_return`, `J2::update`, `J2::tangent`, Johnson–Cook flow and damage |
 | `crates/fem/src/elastoplastic.rs` | finite- and small-strain J2 material points with consistent tangents |
 | `crates/fem/src/constitutive.rs` | `MaterialModel`: St Venant–Kirchhoff, neo-Hookean, polynomial (Mooney–Rivlin, Yeoh), J2 |
+| `crates/fem/src/gasket.rs` | `GasketLaw`: pressure, stress and tangent of a gasket |
 | `crates/solver/src/system.rs` | `inelastic_warnings`; materials resolved per section |
 | `crates/explicit/src/system.rs` | the explicit solver's material and its refusals |
 
@@ -456,6 +491,8 @@ fibres next to the clamp), while the bar, yielded uniformly, unloads to zero str
 - G. A. Holzapfel. *Nonlinear Solid Mechanics.* Wiley, 2000.
 - P. J. Flory. *Thermodynamic relations for high elastic materials.* Trans. Faraday Soc. 57:829–838, 1961.
 - M. Mooney. J. Appl. Phys. 11:582–592, 1940.
+- A. Bouzid, A. Chaaban. *An accurate method of evaluating relaxation in bolted flanged connections.* J. Pressure Vessel Technol. 119(1):10–17, 1997.
+- EN 13555. *Flanges and their joints: gasket parameters and test procedures relevant to the design rules for gasketed circular flange connections.*
 - R. S. Rivlin. Phil. Trans. R. Soc. A 241:379–397, 1948.
 - O. H. Yeoh. Rubber Chem. Technol. 66(5):754–771, 1993.
 - R. Y. Chang, C. H. Chen, K. S. Su. *Modifying the Tait equation with cooling-rate effects to predict the pressure–volume–temperature behaviors of amorphous polymers: modeling and experiments.* Polym. Eng. Sci. 36(13):1789–1795, 1996. doi:[10.1002/pen.10574](https://doi.org/10.1002/pen.10574)

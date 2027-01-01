@@ -1543,6 +1543,12 @@ fn check_supported(
         if !settings.nonlinear_geometry && e.hyperelastic.is_some() {
             return Err(at(format!("a hyperelastic material without nonlinear geometry (element {})", e.label)));
         }
+        if e.gasket.is_some() && (settings.nonlinear_geometry || matches!(e.theory, Some(fieldcraft_fem::plane::Theory::PlaneStress { .. }))) {
+            return Err(at(format!(
+                "a gasket material with nonlinear geometry or in plane stress (element {}): switch nonlinear geometry off",
+                e.label
+            )));
+        }
     }
     if let Some(name) = step.loads.iter().find(|n| matches!(model.load(n), Some(Load::Centrifugal { .. }))) {
         return Err(at(format!("centrifugal loads (load `{name}`), which depend on the deformed position")));
@@ -1916,9 +1922,10 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
     let materials: Vec<MaterialModel> = mesh
         .elements
         .iter()
-        .map(|e| match &e.plastic {
-            Some(j2) => MaterialModel::Plastic(j2.clone()),
-            None => MaterialModel::from_elasticity(&e.d, e.hyperelastic.as_ref()),
+        .map(|e| match (&e.plastic, &e.gasket) {
+            (Some(j2), _) => MaterialModel::Plastic(j2.clone()),
+            (None, Some(g)) => MaterialModel::Gasket(g.clone()),
+            (None, None) => MaterialModel::from_elasticity(&e.d, e.hyperelastic.as_ref()),
         })
         .collect();
     let setup = Setup { model, resolved: &resolved, mesh: &mesh, step, sector: None };

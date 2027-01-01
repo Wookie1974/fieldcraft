@@ -51,6 +51,7 @@ use fieldcraft_model::{Elastic, Hyperelastic};
 
 use crate::dense::det3;
 use crate::elastoplastic;
+use crate::gasket::{self, GasketLaw};
 use crate::material::{Elasticity, elasticity, stress};
 use crate::plasticity::J2;
 use crate::rotation::{IDENTITY, Mat3, mul, transpose, voigt};
@@ -87,6 +88,8 @@ pub enum MaterialModel {
     },
     /// Von Mises plasticity (shared: one per material, whatever the element count).
     Plastic(Arc<J2>),
+    /// A gasket: a measured pressure against closure through its thickness, small strain only.
+    Gasket(Arc<GasketLaw>),
 }
 
 /// The 6 × 6 matrix of the symmetric fourth-order identity 𝕀 (engineering-shear columns).
@@ -173,6 +176,7 @@ impl MaterialModel {
             MaterialModel::NeoHookean { .. } => "neo-Hookean",
             MaterialModel::Polynomial { name, .. } => name,
             MaterialModel::Plastic(_) => "J2 plastic",
+            MaterialModel::Gasket(_) => "gasket",
         }
     }
 
@@ -180,6 +184,7 @@ impl MaterialModel {
     pub fn history_len(&self) -> usize {
         match self {
             MaterialModel::Plastic(_) => elastoplastic::HISTORY,
+            MaterialModel::Gasket(_) => gasket::HISTORY,
             _ => 0,
         }
     }
@@ -201,7 +206,7 @@ impl MaterialModel {
     /// Whether the strain energy splits into isochoric and volumetric parts (what mixed
     /// elements need).
     pub fn is_decoupled(&self) -> bool {
-        !matches!(self, MaterialModel::StVenantKirchhoff(_))
+        !matches!(self, MaterialModel::StVenantKirchhoff(_) | MaterialModel::Gasket(_))
     }
 
     /// The Kirchhoff stress and spatial tangent at deformation gradient `f` and (for
@@ -218,6 +223,7 @@ impl MaterialModel {
                 let t = push_forward(f);
                 Ok(Response { stress: std::array::from_fn(|a| (0..6).map(|b| t[a][b] * s[b]).sum()), tangent: sandwich(&t, d) })
             }
+            MaterialModel::Gasket(_) => Err(Error::NotSupported("a gasket material with nonlinear geometry".into())),
             MaterialModel::NeoHookean { .. } | MaterialModel::Polynomial { .. } | MaterialModel::Plastic(_) => {
                 let iso = self.isochoric(f, temperature, committed, updated)?;
                 let (p, dp) = self.volumetric(j, false).ok_or_else(|| Error::Invalid("volumetric response".into()))?;
@@ -234,7 +240,7 @@ impl MaterialModel {
             MaterialModel::NeoHookean { shear, .. } => *shear,
             MaterialModel::Plastic(j2) => return elastoplastic::finite_isochoric(j2, f, temperature, committed, updated),
             MaterialModel::Polynomial { c, .. } => return polynomial_isochoric(c, f),
-            MaterialModel::StVenantKirchhoff(_) => {
+            MaterialModel::StVenantKirchhoff(_) | MaterialModel::Gasket(_) => {
                 return Err(Error::NotSupported(format!("the isochoric–volumetric split of a {} material", self.name())));
             }
         };
@@ -265,7 +271,7 @@ impl MaterialModel {
         match self {
             MaterialModel::NeoHookean { bulk, .. } | MaterialModel::Polynomial { bulk, .. } => Some((bulk * (j - 1.0), *bulk)),
             MaterialModel::Plastic(j2) => elastoplastic::volumetric(j2, j, small),
-            MaterialModel::StVenantKirchhoff(_) => None,
+            MaterialModel::StVenantKirchhoff(_) | MaterialModel::Gasket(_) => None,
         }
     }
 
@@ -278,6 +284,7 @@ impl MaterialModel {
         updated.iter_mut().zip(committed).for_each(|(u, c)| *u = *c);
         match self {
             MaterialModel::Plastic(j2) => elastoplastic::small(j2, strain, temperature, committed, updated, bulk),
+            MaterialModel::Gasket(g) if bulk => g.response(strain, committed, updated),
             MaterialModel::StVenantKirchhoff(d) if bulk => Ok(Response { stress: stress(d, strain), tangent: **d }),
             _ => Err(Error::NotSupported(format!("the {} material at small strain{}", self.name(), if bulk { "" } else { " in mixed elements" }))),
         }

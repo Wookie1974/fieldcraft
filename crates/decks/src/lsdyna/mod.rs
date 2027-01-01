@@ -351,6 +351,9 @@ fn plan<'a>(model: &'a Model, r: &Resolved) -> Result<Plan<'a>> {
                     step.name
                 ));
             }
+            for material in model.gaskets_in_use() {
+                refused.insert(format!("step `{}`: gasket material `{material}` in a nonlinear step (not written yet)", step.name));
+            }
             for material in model.hyperelastic_in_use() {
                 refused.insert(format!(
                     "step `{}`: hyperelastic material `{material}` in a nonlinear step (LS-DYNA's rubber materials define their volumetric energy differently; not written yet)",

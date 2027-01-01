@@ -31,6 +31,7 @@ impl Quantities for Material {
             density,
             fluid,
             plastic,
+            gasket,
             damage,
             erosion,
             thermal,
@@ -46,6 +47,13 @@ impl Quantities for Material {
                 each(shear, Q::Pressure, f);
             }
             None => {}
+        }
+        if let Some(g) = gasket {
+            g.loading.iter_mut().for_each(|p| f(Q::Pressure, &mut p.stress));
+            g.unloading.iter_mut().for_each(|u| {
+                f(Q::Pressure, &mut u.stress);
+                f(Q::Pressure, &mut u.modulus);
+            });
         }
         if let Some(Strength { yield_strength, ultimate }) = strength {
             f(Q::Pressure, yield_strength);

@@ -524,6 +524,9 @@ fn check_expressible(model: &Model) -> Result<()> {
     }
     for step in model.steps() {
         if let Procedure::NonlinearStatic(n) = &step.procedure {
+            for material in model.gaskets_in_use() {
+                bad.insert(format!("step `{}`: gasket material `{material}` in a nonlinear step (not written yet)", step.name));
+            }
             if n.load_path.is_some() {
                 bad.insert(format!(
                     "step `{}`: a load path (it would be an amplitude on every load and boundary condition of the step; not written yet)",

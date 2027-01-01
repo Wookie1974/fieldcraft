@@ -213,6 +213,29 @@ const PLASTIC: Field = variants(
     ],
 ).help("Permanent deformation once the stress passes the yield stress: bilinear, a table of points, or Johnson–Cook.");
 
+const GASKET: Field = group(
+    "gasket",
+    "Gasket",
+    &[
+        rows(
+            "loading",
+            "Pressed",
+            &[positive("strain", "Closure / thickness", D::None).help("How far it has closed, over its thickness.").req(), positive("stress", "Pressure", D::Stress).help("The pressure there.").req()],
+        )
+        .help("Pressure against closure while it is pressed for the first time, from the maker's sheet. It starts at no pressure, which is not listed.")
+        .req(),
+        rows(
+            "unloading",
+            "Let go",
+            &[positive("stress", "From pressure", D::Stress).help("The pressure it had reached.").req(), positive("modulus", "Stiffness", D::Stress).help("Pressure lost per closure / thickness won back (E_G of EN 13555).").req()],
+        )
+        .help("How stiff it is when it is let go from a pressure, often many times what it was when pressed. One row is enough.")
+        .req(),
+        vector("normal", "Through the thickness", D::None, &["x", "y", "z"]).help("The direction through the gasket.").def("[0, 0, 1]"),
+    ],
+)
+.help("Soft while it is pressed, stiff when it is let go, and no pull. In nonlinear static steps with nonlinear geometry off; the elastic constants act along its plane.");
+
 const DAMAGE: Field = variants(
     "damage",
     "Damage",
@@ -421,6 +444,7 @@ pub const MATERIAL: &[Field] = &[
     positive("density", "Density", D::Density)
         .help("Mass per volume; needed for dynamics, frequencies and gravity. Steel ≈ 7850 kg/m³, aluminium ≈ 2700 kg/m³. Type a value with its unit (7850 kg/m³) to give it in another unit than the field's."),
     PLASTIC.adds(BEHAVIOUR),
+    GASKET.adds(BEHAVIOUR),
     HYPERELASTIC.adds(BEHAVIOUR),
     DAMAGE.adds(BEHAVIOUR),
     EROSION.adds(BEHAVIOUR),

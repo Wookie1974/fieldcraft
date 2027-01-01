@@ -643,6 +643,100 @@ impl Electromagnetic {
     }
 }
 
+/// Most points of a gasket's curves.
+pub const MAX_GASKET_POINTS: usize = 1000;
+
+/// One point of a gasket's loading curve: the pressure at a closure over its thickness.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GasketPoint {
+    pub strain: f64,
+    pub stress: f64,
+}
+
+/// How stiff a gasket is when it is let go from a pressure: the slope of pressure against closure over the thickness.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GasketUnloading {
+    pub stress: f64,
+    pub modulus: f64,
+}
+
+/// A gasket, in nonlinear static steps: the pressure through its thickness follows `loading` while it is pressed
+/// further than ever before, and a straight line of the slope `unloading` gives when it is let go and pressed again. No
+/// pull: where the line ends at zero the faces part. The elastic constants act along its plane and in shear.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gasket {
+    /// Through the thickness (not necessarily of unit length).
+    #[serde(default = "upright")]
+    pub normal: [f64; 3],
+    /// From no pressure at no closure, which is not listed.
+    pub loading: Vec<GasketPoint>,
+    /// At one pressure reached or more; linear between, held outside.
+    pub unloading: Vec<GasketUnloading>,
+}
+
+fn upright() -> [f64; 3] {
+    [0.0, 0.0, 1.0]
+}
+
+impl Gasket {
+    pub fn validate(&self) -> Result<()> {
+        for c in self.normal {
+            finite("the gasket's direction", c)?;
+        }
+        if self.normal == [0.0; 3] {
+            return Err(Error::Invalid("the gasket's direction must not be zero".into()));
+        }
+        for (what, n) in [("loading", self.loading.len()), ("unloading", self.unloading.len())] {
+            if n == 0 || n > MAX_GASKET_POINTS {
+                return Err(Error::Invalid(format!("a gasket's {what} curve has 1 to {MAX_GASKET_POINTS} points, got {n}")));
+            }
+        }
+        for u in &self.unloading {
+            positive("the unloading modulus of a gasket", u.modulus)?;
+            if !(finite("the pressure of an unloading modulus", u.stress)? >= 0.0) {
+                return Err(Error::Invalid(format!("the pressure of an unloading modulus must not be negative, got {}", u.stress)));
+            }
+        }
+        if self.unloading.windows(2).any(|w| matches!(w, [a, b] if b.stress <= a.stress)) {
+            return Err(Error::Invalid("the pressures of a gasket's unloading moduli must rise".into()));
+        }
+        // Held outside the pressures given.
+        let modulus = |p: f64| {
+            let mut at = self.unloading.first().map_or(0.0, |u| u.modulus);
+            for w in self.unloading.windows(2) {
+                let [a, b] = w else { continue };
+                if p >= a.stress {
+                    at = a.modulus + (b.modulus - a.modulus) * ((p - a.stress) / (b.stress - a.stress)).min(1.0);
+                }
+            }
+            at
+        };
+        let (mut strain, mut stress) = (0.0, 0.0);
+        for p in &self.loading {
+            finite("a strain of a gasket's loading curve", p.strain)?;
+            finite("a pressure of a gasket's loading curve", p.stress)?;
+            if p.strain <= strain || p.stress <= stress {
+                return Err(Error::Invalid(format!(
+                    "a gasket's loading curve rises from no pressure at no closure, in both; its point ({}, {}) does not",
+                    p.strain, p.stress
+                )));
+            }
+            let slope = (p.stress - stress) / (p.strain - strain);
+            if modulus(stress).min(modulus(p.stress)) < slope {
+                return Err(Error::Invalid(format!(
+                    "a gasket is at least as stiff when it is let go as when it is pressed: near the pressure {} its loading curve rises with {slope}, its unloading modulus is less",
+                    p.stress
+                )));
+            }
+            (strain, stress) = (p.strain, p.stress);
+        }
+        Ok(())
+    }
+}
+
 /// Explicit material strengths for post-processing, in the model's stress units.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -816,6 +910,9 @@ pub struct Material {
     /// the elastic constants alone).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plastic: Option<Plastic>,
+    /// A gasket's pressure against closure (nonlinear static steps; the other solvers use the elastic constants alone).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gasket: Option<Gasket>,
     /// Damage to failure (explicit dynamics: a failed element erodes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub damage: Option<Damage>,
@@ -888,6 +985,12 @@ impl Material {
                 return Err(Error::Invalid(format!("{} needs isotropic elastic constants", p.name())));
             }
             p.validate()?;
+        }
+        if let Some(g) = &self.gasket {
+            if !matches!(self.elastic, Some(Elastic::Isotropic { .. })) || self.plastic.is_some() || self.hyperelastic.is_some() {
+                return Err(Error::Invalid("a gasket needs isotropic elastic constants, and no plasticity or hyperelasticity".into()));
+            }
+            g.validate()?;
         }
         if let Some(Damage::JohnsonCook { d1, d2, d3, d4, d5 }) = self.damage {
             for (what, v) in [("D1", d1), ("D2", d2), ("D3", d3), ("D4", d4), ("D5", d5)] {
@@ -972,6 +1075,11 @@ impl Model {
     /// The hyperelastic materials some section uses, by name.
     pub fn hyperelastic_in_use(&self) -> std::collections::BTreeSet<&str> {
         self.sections.values().map(|s| s.material.as_str()).filter(|m| self.material(m).is_some_and(|m| m.hyperelastic.is_some())).collect()
+    }
+
+    /// The materials of the sections that act as a gasket.
+    pub fn gaskets_in_use(&self) -> std::collections::BTreeSet<&str> {
+        self.sections.values().map(|s| s.material.as_str()).filter(|m| self.material(m).is_some_and(|m| m.gasket.is_some())).collect()
     }
 
     pub fn add_material(&mut self, name: &str, material: Material) -> Result<()> {

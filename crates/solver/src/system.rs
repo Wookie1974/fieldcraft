@@ -18,6 +18,7 @@ use fieldcraft_fem::constitutive::MaterialModel;
 use fieldcraft_fem::dense::Matrix;
 use fieldcraft_fem::element::{Formulation, Solid, ThermalStrain};
 use fieldcraft_fem::finite::{Kinematics, Temperature};
+use fieldcraft_fem::gasket::GasketLaw;
 use fieldcraft_fem::pipe::PipePressure;
 use fieldcraft_fem::plane::{GENERALIZED_KINDS, Plane, Theory};
 use fieldcraft_fem::plasticity::J2;
@@ -63,6 +64,8 @@ pub struct Elem {
     /// The element's material's plasticity (nonlinear steps), shared by the elements of a
     /// section.
     pub plastic: Option<Arc<J2>>,
+    /// Its gasket law (nonlinear steps).
+    pub gasket: Option<Arc<GasketLaw>>,
 }
 
 /// An element's kernel: a solid, a 2D element, or an axisymmetric element with twist.
@@ -391,6 +394,7 @@ struct SolidEntry {
     expansion: Option<([f64; 3], f64)>,
     hyperelastic: Option<Hyperelastic>,
     plastic: Option<Arc<J2>>,
+    gasket: Option<Arc<GasketLaw>>,
 }
 
 /// What a shell or beam element is made of.
@@ -788,6 +792,12 @@ impl Mesh {
                 )),
                 None => None,
             };
+            let gasket = match (&material.gasket, elastic) {
+                (Some(g), Elastic::Isotropic { young, poisson }) => {
+                    Some(Arc::new(GasketLaw::new(g, *young, *poisson).map_err(|e| Error::Invalid(format!("material `{}`: {e}", section.material)))?))
+                }
+                _ => None,
+            };
             for &label in &set.elements {
                 let el = model.element(label).ok_or_else(|| Error::Invalid(format!("element {label} is missing")))?;
                 let (formulation, dofs) = match theory {
@@ -811,6 +821,7 @@ impl Mesh {
                     expansion,
                     hyperelastic: material.hyperelastic,
                     plastic: plastic.clone(),
+                    gasket: gasket.clone(),
                 });
             }
         }
@@ -906,6 +917,7 @@ impl Mesh {
                 expansion: e.expansion,
                 hyperelastic: e.hyperelastic,
                 plastic: e.plastic,
+                gasket: e.gasket,
             });
         }
         for (label, kind, nodes, young, area, density, expansion) in trusses {
@@ -1544,8 +1556,11 @@ fn body(f: &mut [f64], mesh: &Mesh, e: &Elem, b: [f64; 3]) -> Result<()> {
 pub fn inelastic_warnings(model: &Model) -> Vec<String> {
     let used: BTreeSet<&str> = model.sections().values().map(|s| s.material.as_str()).collect();
     used.into_iter()
-        .filter(|name| model.material(name).is_some_and(|m| m.plastic.is_some() || m.damage.is_some() || m.erosion.is_some()))
+        .filter(|name| model.material(name).is_some_and(|m| m.plastic.is_some() || m.gasket.is_some() || m.damage.is_some() || m.erosion.is_some()))
         .map(|name| {
+            if model.material(name).is_some_and(|m| m.gasket.is_some()) {
+                return format!("material `{name}`: this solver uses its elastic constants only; what it does as a gasket acts in nonlinear static steps");
+            }
             format!(
                 "material `{name}`: the linear solver uses its elastic constants only (its plasticity acts in nonlinear static steps and explicit dynamics, its damage and erosion in explicit dynamics)"
             )
