@@ -83,7 +83,7 @@ leave it cold and move the far anchor back by what the pipe would have grown (âˆ
 | No elbow element, and no softness factor for a bent piece of pipe. A beam model of a pipe is wrong in the elbows, both ways, and nothing says so | no issue; the `general` section with the softer bending is the way round |
 | The stress factors and limits of the piping codes | by hand |
 | The worst stress is on the inside face of the shell; the picture shows the outside | PR 1956 says so |
-| A pure moment as the only load: "loads and reactions differ by 1e-8 (relative 1.0e0)", which is only rounding | noted for PR 2001 |
+| A pure moment as the only load: "loads and reactions differ by 1e-8 (relative 1.0e0)", which is only rounding | found here, cured in [PR 2001](https://github.com/tangency-labs/fieldcraft/pull/2001) |
 
 ## Run it
 
