@@ -252,16 +252,23 @@ mod tests {
             }
             // Two sizes: a coarse one and one that resolves the smallest feature twice.
             let extent = p.volume.cbrt();
-            let sizes = [(extent / 4.0).max(p.small * 0.8), (p.small / 2.0).max(extent / 40.0)];
+            let mut sizes = vec![(extent / 4.0).max(p.small * 0.8), (p.small / 2.0).max(extent / 40.0)];
+            // FC_FUZZ_SIZES=a,b,… meshes at these sizes instead, every route at each (to look at one part).
+            let given: Vec<f64> = std::env::var("FC_FUZZ_SIZES").ok().map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
+            if !given.is_empty() {
+                sizes = given;
+            }
+            let every = std::env::var("FC_FUZZ_SIZES").is_ok();
             for (k, size) in sizes.into_iter().enumerate() {
+                let k = if every { 0 } else { k };
                 let size = (size * 100.0).round() / 100.0;
                 for (route, command, params) in routes(size) {
                     // The octree takes half a minute a part: the coarse size of every second part.
-                    if route == "octree" && (k > 0 || i % 2 == 1) {
+                    if route == "octree" && (k > 0 || (i % 2 == 1 && !every)) {
                         continue;
                     }
                     // Tetrahedra take seconds each (their quality passes): the fine size on every fifth part.
-                    if route.starts_with("tet") && k > 0 && i % 5 != 0 {
+                    if route.starts_with("tet") && k > 0 && i % 5 != 0 && !every {
                         continue;
                     }
                     let mut s = base.clone();
@@ -312,6 +319,18 @@ mod tests {
                             }
                             rec["lost"] = json!(lost);
                             rec["elements"] = json!(s.model.elements().len());
+                            // The mesh's box (mm), against the part's.
+                            let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+                            for n in s.model.nodes().values() {
+                                for k in 0..3 {
+                                    lo[k] = lo[k].min(n.xyz[k] * 1000.0);
+                                    hi[k] = hi[k].max(n.xyz[k] * 1000.0);
+                                }
+                            }
+                            rec["box"] = json!([lo, hi]);
+                            if std::env::var("FC_FUZZ_REPLY").is_ok() {
+                                rec["reply"] = v.clone();
+                            }
                             let tol = if p.curved { 0.03 } else { 0.005 };
                             let low = said.to_lowercase();
                             let named = ["touch", "crack", "not connected", "loose", "overlap", "apart", "tie", "join"].iter().any(|w| low.contains(w));
