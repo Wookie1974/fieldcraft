@@ -48,6 +48,8 @@ mod similar;
 mod step;
 #[cfg(test)]
 mod strip_study;
+#[cfg(test)]
+mod offset_probe;
 pub mod support_preset;
 mod wall;
 
