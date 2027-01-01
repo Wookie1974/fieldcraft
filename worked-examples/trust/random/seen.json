@@ -1,0 +1,166 @@
+{
+ "develop f849ffb0": {
+  "quick": {
+   "glued and contact, steps against one step": {
+    "CHAIN REFUSED": 2,
+    "friction": 2,
+    "ok": 12,
+    "refused": 4
+   },
+   "the same with stiff points and fields": {
+    "CHAIN REFUSED": 4,
+    "ok": 7,
+    "refused": 9
+   },
+   "yielding, the same way in steps and in one": {
+    "ok": 18,
+    "refused": 2
+   },
+   "shells and beams": {
+    "ok": 20,
+    "refused": 13
+   },
+   "glued between inclined planes": {
+    "ok": 22,
+    "refused without reason": 3
+   },
+   "friction, two and three steps": {
+    "ok": 12,
+    "stops": 8
+   },
+   "vibration": {
+    "ok": 33
+   },
+   "heat": {
+    "ok": 16
+   },
+   "solids, shells and beams, still loads": {
+    "LOOK": 3,
+    "ok": 20,
+    "refused": 10
+   }
+  },
+  "full": {
+   "glued and contact, steps against one step": {
+    "CHAIN REFUSED": 16,
+    "friction": 14,
+    "ok": 66,
+    "one step refused": 3,
+    "refused": 21
+   },
+   "the same with stiff points and fields": {
+    "CHAIN REFUSED": 14,
+    "ok": 76,
+    "refused": 30
+   },
+   "yielding, the same way in steps and in one": {
+    "ok": 109,
+    "refused": 11
+   },
+   "shells and beams": {
+    "ok": 112,
+    "refused": 88
+   },
+   "glued between inclined planes": {
+    "ok": 112,
+    "refused without reason": 38
+   },
+   "friction, two and three steps": {
+    "ok": 85,
+    "stops": 35
+   },
+   "vibration": {
+    "LOOK": 3,
+    "ok": 197
+   },
+   "heat": {
+    "ok": 100
+   },
+   "solids, shells and beams, still loads": {
+    "LOOK": 20,
+    "REFUSED ONCE": 1,
+    "ok": 126,
+    "refused": 53
+   }
+  }
+ },
+ "with PR 2386": {
+  "quick": {
+   "glued and contact, steps against one step": {
+    "friction": 2,
+    "ok": 16,
+    "refused": 2
+   },
+   "the same with stiff points and fields": {
+    "ok": 11,
+    "refused": 9
+   },
+   "yielding, the same way in steps and in one": {
+    "ok": 18,
+    "refused": 2
+   },
+   "shells and beams": {
+    "ok": 20,
+    "refused": 13
+   },
+   "glued between inclined planes": {
+    "ok": 25
+   },
+   "friction, two and three steps": {
+    "ok": 12,
+    "stops": 8
+   },
+   "vibration": {
+    "ok": 33
+   },
+   "heat": {
+    "ok": 16
+   },
+   "solids, shells and beams, still loads": {
+    "LOOK": 3,
+    "ok": 20,
+    "refused": 10
+   }
+  },
+  "full": {
+   "glued and contact, steps against one step": {
+    "CHAIN REFUSED": 3,
+    "friction": 14,
+    "ok": 84,
+    "one step refused": 3,
+    "refused": 16
+   },
+   "the same with stiff points and fields": {
+    "CHAIN REFUSED": 2,
+    "ok": 92,
+    "refused": 26
+   },
+   "yielding, the same way in steps and in one": {
+    "ok": 109,
+    "refused": 11
+   },
+   "shells and beams": {
+    "ok": 112,
+    "refused": 88
+   },
+   "glued between inclined planes": {
+    "ok": 150
+   },
+   "friction, two and three steps": {
+    "ok": 85,
+    "stops": 35
+   },
+   "vibration": {
+    "ok": 200
+   },
+   "heat": {
+    "ok": 100
+   },
+   "solids, shells and beams, still loads": {
+    "LOOK": 17,
+    "ok": 130,
+    "refused": 53
+   }
+  }
+ }
+}

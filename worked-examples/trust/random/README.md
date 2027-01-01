@@ -5,8 +5,8 @@ Programs that put models together at random and ask for an answer that must hold
 ## Run them
 
 ```
-FC=path/to/fieldcraft-cli python3 all.py          # about 15 minutes
-FC=path/to/fieldcraft-cli python3 all.py quick    # about 3 minutes
+FC=path/to/fieldcraft-cli python3 all.py          # about half an hour
+FC=path/to/fieldcraft-cli python3 all.py quick    # about 4 minutes
 FC=... python3 all.py save "develop abc123"       # and keep the counts under that name
 ```
 

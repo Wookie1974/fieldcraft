@@ -1,4 +1,4 @@
-"""Runs all the random jobs once and compares with what was seen before. `python3 all.py` takes about 10 minutes, `python3 all.py quick` about 2. Set FC to the command line tool. What differs from `seen.json` is printed; `python3 all.py save NAME` stores the run under a name."""
+"""Runs all the random jobs once and compares with what was seen before. `python3 all.py` takes about half an hour, `python3 all.py quick` about 4 minutes. Set FC to the command line tool. What differs from `seen.json` is printed; `python3 all.py save NAME` stores the run under a name."""
 import sys,json,os,io,contextlib,collections,functools; from concurrent.futures import ThreadPoolExecutor as T
 import fuzz,path,thin,plane,turn,vib,heat,mixed,fric2
 HERE=os.path.dirname(os.path.abspath(__file__)); quick='quick' in sys.argv; n=lambda a:max(4,a//6) if quick else a

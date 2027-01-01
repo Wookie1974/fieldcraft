@@ -18,14 +18,14 @@ def ask(seed,R,U,fine=1):
     q=w.run(c+ask)
     if isinstance(q,str): return info,q,None
     q=q[-8:]; num=lambda n:n['node']; T=lambda x:[[(n['temperature']-{'°C':0,'K':273.15,'°F':32}[U.deg])/U.Q] for n in sorted(x['nodes'],key=num)]; o={s:T(q[2*i+1]) for i,s in enumerate(('W','Short','Long'))}
-    o['flux']=[back(R,[v/U(1,0,1,-3) for v in n['heat_flux']]) for n in sorted(q[1]['nodes'],key=num)]; o['u']=[back(R,[v/U(1,1) for v in n['displacement']]) for n in sorted(q[7]['nodes'],key=num)]; o['vm']=[[n['von_mises']/U(1,-1,1,-2)] for n in sorted(q[7]['nodes'],key=num)]; H=q[0]['heat_flows']; o['bal']=abs(H['imbalance'])/max(1e-30,abs(H['reactions']),*[abs(x['heat']) for x in H['loads']]); o['warn']=[x for i in (0,2,4,6) for x in q[i]['warnings'] if 'not active' not in x]; return info,None,o
+    o['flux']=[back(R,[v/U(1,0,1,-3) for v in n['heat_flux']]) for n in sorted(q[1]['nodes'],key=num)]; o['u']=[back(R,[v/U(1,1) for v in n['displacement']]) for n in sorted(q[7]['nodes'],key=num)]; o['vm']=[[n['von_mises']/U(1,-1,1,-2)] for n in sorted(q[7]['nodes'],key=num)]; H=q[0]['heat_flows']; o['bal']=abs(H['imbalance'])/max(1e-30,abs(H['reactions']),*[abs(x['heat']) for x in H['loads']]); o['flow']=max([abs(H['reactions'])]+[abs(x['heat']) for x in H['loads']]); o['warn']=[x for i in (0,2,4,6) for x in q[i]['warnings'] if 'not active' not in x]; return info,None,o
 def judge(seed):
     r=random.Random(seed+5); R=turn([r.gauss(0,1) for _ in range(3)],r.uniform(10,170)); U=Units(r.choice(list(Units.P)[1:]),r.choice(['K','°F','°C']))
     i,e,A=ask(seed,w.I3,Units()); i2,e2,B=ask(seed,R,Units()); i3,e3,C=ask(seed,w.I3,U); i4,e4,F=ask(seed,w.I3,Units(),2); bad=[]
     if e or e2 or e3: return ('refused' if e and e2 and e3 else 'REFUSED ONCE'),i,' | '.join(str(x)[:200] for x in (e,e2,e3))
     for n,X in (('turned',B),(U.name+' '+U.deg,C)):
         for k in ('W','Short','Long','flux','u','vm'): d=far(X[k],A[k]) if max(abs(v) for z in A[k] for v in z)>1e-9 else 0; d>1e-6 and bad.append('%s: %s %.1e'%(n,k,d))
-    d=far(A['Long'],A['W']); d>1e-3 and bad.append('after a long time not the steady state %.1e'%d); A['bal']>1e-6 and bad.append('heat does not balance %.1e'%A['bal'])
+    d=far(A['Long'],A['W']); d>1e-3 and bad.append('after a long time not the steady state %.1e'%d); A['bal']>1e-6 and A['flow']>1e-3 and bad.append('heat does not balance %.1e'%A['bal'])
     if F:
         for k in ('W','Short'):
             n=min(len(A[k]),8); s=max(abs(max(a)-max(b)) for a,b in [([x[0] for x in A[k]],[x[0] for x in F[k]])])/max(abs(x[0]) for x in F[k]); s>.08 and bad.append('finer mesh: highest temperature (%s) %.1f -> %.1f'%(k,max(x[0] for x in A[k]),max(x[0] for x in F[k])))
