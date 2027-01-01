@@ -41,6 +41,7 @@ FC=... python3 all.py save "develop abc123"       # and keep the counts under th
 | `files.py 0 300` | written out, read back and solved again |
 | `plane.py`, `turn.py`, `sweep.py 150` | glued parts between inclined symmetry planes, against the exact movement |
 | `fric2.py 2000 2200 out.json`, `fric3.py 3000 3100 out.json`, `press.py contact` | contact: which jobs a version solves |
+| [meshing](meshing.md) (Rust, on branch `claude/mesh-fuzz`) | parts and pairs of blocks meshed by every route at two sizes: volume, area, bodies, cracks, and what is said; a pull on each |
 | `react.py` | reactions at an inclined frictionless support ([#2390](https://github.com/tangency-labs/fieldcraft/issues/2390)) |
 
 `world.py` makes the models for the first three. To look at one model: `python3 -c "import mixed; print(mixed.judge(21))"`.
