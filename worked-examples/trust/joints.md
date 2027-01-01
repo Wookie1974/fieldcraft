@@ -28,6 +28,8 @@ Today's version refuses it: "the model can move without straining". A round pin 
 
 With friction **and** yielding it stops before the full load (PR 2140). Leave the friction out then, and say so.
 
+**How sure is it?** The exact solution above is for a pin in a very wide plate. Of five lugs measured in 1974, FieldCraft meets four within 12 %. **The fifth, a pin of half the hole's size, was measured at 23.2 ksi where FieldCraft has 14.9, 36 % less, and nobody knows why** ([what we looked at](../job-lug/README.md#step-1b-a-pin-in-a-wide-plate-exact)). So do not read the 12 % as covering a pin with very much play.
+
 ## A bar glued from two halves
 
 A clamped steel bar of 200 × 10 × 10 mm is cut in the middle and tied, one half with 4 × 4 elements across, the other with 3 × 3. It should behave like one bar. All numbers are over the exact value: Timoshenko's

@@ -77,7 +77,13 @@ For a round pin in a hole of a very wide plate, same steel, no friction, the who
 | Measured, ksi | 6.5 | 13.5 | 15.0 | 16.6 | **23.2** |
 | FieldCraft | 7.3 | 14.5 | 14.7 | 14.8 | **14.9** |
 
-Four of five within 12 %, and both say that play doubles the stress. We cannot explain the fifth. To the sides the measured values of neighbouring pins differ by a factor of two, so this test is a rough one too.
+**Four of five within 12 %, the fifth 36 % too low, and we cannot explain it.** What we looked at:
+
+- **The pin's size should hardly matter a quarter of an inch under the edge.** Even a pin as thin as a line gives only 12.7 ksi there in a large plate (exact: force / (π × thickness × depth)). So no elastic lug reaches 23.2 at that place. FieldCraft's 14.7 to 14.9 for the three thinnest pins follow that.
+- **It is the only pin loaded past its own yield load** in the paper's Figure 1, 1,000 lb where 950 are given. That may be part of it, but 5 % more load does not explain 56 % more stress.
+- A gauge point read a tenth of an inch too near to the pin would do it. We have no way to know.
+
+Both agree that play doubles the stress. To the sides the measured values of neighbouring pins differ by a factor of two, so this test is a rough one too.
 
 ## Step 2: by hand, linear, and with contact
 

@@ -1,12 +1,14 @@
 # A steel beam or column against the Eurocode
 
+> **Not ready for a client as it is.** The rules on this page come from two books of worked examples, **not from the standard**. For a real job somebody has to compare them with EN 1993-1-1 in the edition of the contract, and with its National Annex, and sign for that. Until then a result of this sheet is a first look.
+
 FieldCraft knows no design code. It gives forces, moments and buckling loads; whether the member is allowed to carry them has to be worked out beside it. This page does that for the most common case, with a small calculation sheet that gives the numbers of two printed books. 1 January 2027, develop. AI-assisted.
 
 **For:** rolled I and H sections (IPE, HE, UKC), class 1 and 2, straight, bent about one or both axes, with a force along them. EN 1993-1-1 (2005).
 
 **Not for:** boxes and tubes, channels, welded girders, thin webs, twisting loads, holes, connections, fire. It stops with a message for a section of class 3 or 4.
 
-**The rules come from the two books, not from the standard,** which we could not open. They are free: [*Steel Buildings in Europe*, single-storey buildings, part 4](https://www.steelconstruction.info/File:SBE_SS4.pdf) and [SCI P364](https://www.steelconstruction.info/File:SCI_P364.pdf). Your National Annex can change factors and curves. Look it up before you sign.
+**The two books** are free: [*Steel Buildings in Europe*, single-storey buildings, part 4](https://www.steelconstruction.info/File:SBE_SS4.pdf) and [SCI P364](https://www.steelconstruction.info/File:SCI_P364.pdf). A National Annex can change the partial factors, the curves for tipping and the factors for force with bending.
 
 ## How to do it
 
