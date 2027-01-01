@@ -6,7 +6,7 @@ step=lambda n,p,l=['push'],b=['held']:("model.step.create",{"name":n,"procedure"
 def bar(L,W,H,div,force,kind='hex20'):
     c=[[0,0,0],[L,0,0],[L,W,0],[0,W,0],[0,0,H],[L,0,H],[L,W,H],[0,W,H]]
     return [U,("mesh.block",{"body":"Bar","kind":kind,"corners":c,"divisions":div,"faces":{"6":"root","4":"tip"}}),G('all','Bar'),G('root','Bar','root'),G('tip','Bar','tip'),STEEL,("model.section.create",{"name":"Bar","set":"all","material":"Steel","kind":{"type":"solid"}}),FIX,("model.load.create",{"name":"push","type":"force","target":{"set":"tip"},"vector":force})]
-def write(name,c): p=os.path.join(HERE,name+'.fieldcraft'); run(c+[("file.save",{"path":p})]); return c
+def write(name,c): p=os.path.join(HERE,name+'.fieldcraft'); os.path.exists(p) and os.remove(p); run(c+[("file.save",{"path":p})]); return c
 S={"type":"static"}; N={"type":"nonlinear_static","nonlinear_geometry":True}
 def big(r): return r['max_von_mises']['value'],r['max_displacement']['value'],r['warnings']
 def yields():
