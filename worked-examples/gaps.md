@@ -1,6 +1,6 @@
 # How close is FieldCraft to professional use?
 
-Measured on twenty whole jobs, done as for a client and checked by hand, against published tests or exact solutions. [The jobs are listed here](README.md#nineteen-whole-jobs). FieldCraft develop 24a0926a, evening of 1 January 2027; every pull request and issue below was looked up again then, and all are still open. AI-assisted.
+Measured on twenty whole jobs, done as for a client and checked by hand, against published tests or exact solutions. [The jobs are listed here](README.md#twenty-whole-jobs). FieldCraft develop 24a0926a, evening of 1 January 2027; every pull request and issue below was looked up again then, and all are still open. AI-assisted.
 
 ## Which kind of job?
 
