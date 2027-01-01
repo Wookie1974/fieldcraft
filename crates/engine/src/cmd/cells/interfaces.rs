@@ -196,7 +196,8 @@ pub(in crate::cmd) fn matching(model: &Model, a: &Side, b: &Side, tol: f64) -> M
     let nodes = |s: &Side| -> BTreeSet<u32> { s.faces.iter().filter_map(|f| model.face_nodes(*f)).flatten().collect() };
     let (na, nb) = (nodes(a), nodes(b));
     let both: BTreeSet<u32> = na.union(&nb).copied().collect();
-    let Ok(map) = fieldcraft_mesh::join::coincident_nodes(model, Some(&both), tol) else { return Match::Differ };
+    let Ok(mut map) = fieldcraft_mesh::join::coincident_nodes(model, Some(&both), tol) else { return Match::Differ };
+    same_mid_sides(model, a, b, &mut map);
     // Each element face by its nodes, a node by the survivor of its place.
     let key = |f: ElementFace| -> Option<Vec<u32>> {
         let mut k: Vec<u32> = model.face_nodes(f)?.into_iter().map(|n| map.get(&n).copied().unwrap_or(n)).collect();
@@ -222,6 +223,51 @@ pub(in crate::cmd) fn matching(model: &Model, a: &Side, b: &Side, tol: f64) -> M
             .collect(),
     )
 }
+
+/// Map, in `map` (coincident nodes to their survivors), the mid-side node of each edge of a face
+/// of `b` whose two corners are the corners of an edge of a face of `a` into that edge's mid-side
+/// node on `a`. Both are the one edge, but each body placed its mid-side node on its own face,
+/// and across a gap or an overlap those lie apart; an edge bent by more than
+/// [`MID_SIDE_APART`] of its length on one side from the other's is left alone.
+fn same_mid_sides(model: &Model, a: &Side, b: &Side, map: &mut BTreeMap<u32, u32>) {
+    let survivor = |map: &BTreeMap<u32, u32>, n: u32| map.get(&n).copied().unwrap_or(n);
+    // A quadratic face's edges: its corners in order, each followed round by its mid-side node.
+    let edges = |map: &BTreeMap<u32, u32>, f: ElementFace| -> Vec<((u32, u32), u32)> {
+        let Some(nodes) = model.face_nodes(f) else { return Vec::new() };
+        let n = match nodes.len() {
+            6 => 3,
+            8 => 4,
+            _ => return Vec::new(),
+        };
+        (0..n)
+            .filter_map(|k| {
+                let (p, q, mid) = (nodes.get(k)?, nodes.get((k + 1) % n)?, nodes.get(n + k)?);
+                let (p, q) = (survivor(map, *p), survivor(map, *q));
+                Some(((p.min(q), p.max(q)), *mid))
+            })
+            .collect()
+    };
+    let on_a: BTreeMap<(u32, u32), u32> = a.faces.iter().flat_map(|&f| edges(map, f)).collect();
+    let xyz = |n: u32| model.node(n).map(|x| x.xyz);
+    for f in &b.faces {
+        for ((p, q), mid) in edges(map, *f) {
+            let Some(&theirs) = on_a.get(&(p, q)) else { continue };
+            let (mid_b, mid_a) = (survivor(map, mid), survivor(map, theirs));
+            if mid_b == mid_a || map.contains_key(&mid) {
+                continue;
+            }
+            let (Some(x), Some(y), Some(s), Some(t)) = (xyz(mid_b), xyz(mid_a), xyz(p), xyz(q)) else { continue };
+            if norm(sub(x, y)) <= MID_SIDE_APART * norm(sub(s, t)) {
+                map.insert(mid, mid_a);
+            }
+        }
+    }
+}
+
+/// How far apart (relative to their edge's length) the two mid-side nodes of one edge may lie and
+/// still be merged by [`same_mid_sides`]: a tenth, far more than the gap or overlap a join spans
+/// across (within twice the chordal tolerance), far less than an edge folded over.
+const MID_SIDE_APART: f64 = 0.1;
 
 /// The corner positions of element face `f` (three or four, before mid-side nodes).
 fn corners(model: &Model, f: ElementFace) -> Option<Vec<[f64; 3]>> {
