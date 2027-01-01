@@ -136,7 +136,7 @@ Applied from [Before you trust a result](../trust/rules.md):
 | 6 | A report from the model | #1732, PR 1898 |
 | 7 | The torque step says "loads and reactions differ (relative 1.0e0)", which is a false alarm | PR 2001 |
 
-[All gaps of both jobs in one list](../gaps.md)
+[The gaps of all jobs, ranked](../gaps.md)
 
 ## Run it
 

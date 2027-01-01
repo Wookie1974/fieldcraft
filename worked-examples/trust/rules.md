@@ -1,42 +1,24 @@
 # The eight rules, with an example for each
 
-This page explains the boxes of the [checklist](README.md). Each is one rule, one small example with real numbers, and what FieldCraft tells you
-by itself. A solve that finishes is not yet a right answer: **in every example below FieldCraft
-develop 816c2382 (December 2026) gives a normal-looking result and no warning.**
+This page explains the boxes of the [checklist](README.md). Each rule has one small example with real numbers. A solve that finishes is not yet a right answer: **in every example below today's FieldCraft gives a normal-looking result and no warning,** unless the text says so. Most of the missing warnings are in our pull requests. AI-assisted.
 
-`checks.py` builds and solves every example. Run it in this folder with `FC` set to the command
-line tool: `FC=target/ci/fieldcraft-cli python3 checks.py`, or `python3 checks.py 5` for one rule.
+New to the words hex8, tet10, tie? [Ten words](../README.md#ten-words).
 
-**The short version, for the wall:**
+**For the wall:**
 
 1. Does anything bend? Then use quadratic elements, or incompatible modes. **Is any part of rubber, or its Poisson's ratio above 0.45? Then turn on *Hybrid* in its section,** with hex20 or tet10.
 2. More layers do not repair a poor element.
 3. Halve the element size once. Does the number you need still change?
 4. Do the reactions add up to the load you meant?
 5. Is the highest stress in a sharp corner? Then it is not a real number.
-6. Do all materials have the same reference temperature?
+6. Do all materials have the same stress-free temperature?
 7. Is it a shell? Read both faces.
 8. Is the stress past yield, or can you see the part bend without magnifying it? Then a linear step is
    not enough.
 
-**Every case we know where the program is wrong and says nothing** is on [one page](silent.md), the most likely first, with what to do today.
+For a nonlinear step there are [six more questions](#nonlinear-steps-six-more-questions).
 
-**What has been proven, for which elements** ([the whole table](coverage.md), with the check behind every cell):
-
-| You want | Rely on | Not on |
-|---|---|---|
-| Deflection, stress, contact, large bending of a solid part | hex20, tet10; hex8 with *Incompatible modes* | tet4, wedge6, hex8 as it starts |
-| Natural frequencies | the same; shells; beams | the same |
-| Buckling | hex20, tet10, shells | **hex8 as it starts: a thin plate buckles at 2.8 times its real load.** tet4: 1.6 times. Beams are refused |
-| Stress from heating | hex20, tet10, plane and axisymmetric sections | shells and beams: they do not strain with temperature yet |
-| Yielding | hex20, tet10 | shells and beams: not possible yet |
-| Vibration after a shock or under shaking | hex20, tet10, shells, beams; hex8 with *Incompatible modes* | tet4, wedge6, hex8 as it starts; **the stress shown by an *implicit dynamic* step** ([far too low](silent.md) where something bends) |
-| A load that arrives as typed ([table](loads.md)) | a face, a reference point, *Remote load* | a total force on an edge or on picked nodes, anything *per node* |
-| A result that reads as solved ([table](readouts.md)) | legend, *Probe*, paths, tables, exports | the largest stress of shells, and where two materials or thicknesses meet |
-| Fatigue life | the formula is checked; the stress is that of the static step | a sharp corner, a weld |
-
-**And for a nonlinear step, six more** ([below](#nonlinear-steps-six-more-questions)): is all the load there, are the bolts still tight, does anything pass through, does the joint still hold, is the stress possible, and
-why did it stop?
+Two pages to look things up: [what is proven for which element](coverage.md), and [where the program is wrong and says nothing](silent.md).
 
 ---
 
@@ -47,7 +29,7 @@ why did it stop?
 
 **Where.** *Order* in the mesher's form, which starts on Linear. *Incompatible modes* under *Formulation* in the Section form.
 
-**Example.** A steel bar 200 × 10 × 10 mm, held at one end, pushed down at the other. The right answer is
+**Example.** A steel bar 200 × 10 × 10 mm, held at one end, pushed down at the other. It is half as thick as the bar of the [course](../course/README.md#the-bar), so the poor elements lose even more here. The right answer is
 known from beam theory.
 
 | Elements | Unknowns | Share of the real deflection |
@@ -65,7 +47,7 @@ The stresses are too low as well, so the part looks safer than it is. The shape 
 **Incompatible modes have limits.** They help little when the elements are strongly skewed, and rubber squeezed
 by more than about 20 % can stop the solve. Use quadratic elements there.
 
-**Rubber, seals, anything that keeps its volume.** Near a Poisson's ratio of 0.5 ordinary elements cannot give way, and nothing is said. Turn on *Hybrid* under *Formulation* in the Section form; hex8, hex20, tet10, quad4, quad8 and tri6 take it. A rubber pad
+**Rubber, seals, anything that keeps its volume.** Near a Poisson's ratio of 0.5 ordinary elements cannot give way. *Hybrid* lets the program work out the pressure inside the rubber on its own. Turn on *Hybrid* under *Formulation* in the Section form; hex8, hex20, tet10, quad4, quad8 and tri6 take it. A rubber pad
 50 × 50 × 10 mm between two plates, E = 3 MPa, Poisson's ratio 0.4999, pressed by 0.1 mm:
 
 | Elements | Force |
@@ -75,10 +57,9 @@ by more than about 20 % can stop the solve. Use quadratic elements there.
 | hex20 | 400 N |
 | hex8 hybrid / hex20 hybrid / tet10 hybrid | 397 / 361 / 331 N |
 
-Look at the stress, not at the movement: at 0.49 the movement of a thick pipe is 4 % off and its hoop stress three times too high. #2303 asks for a warning.
+Look at the stress, not at the movement: at 0.49 the movement of a thick pipe is 4 % off and its hoop stress three times too high.
 
-**FieldCraft today:** no warning. #2202 (hex8, quad4) and #2214 (tet4) make a linear static step say how much is
-lost at least, and #2202 a frequency step as well. #2210 asks whether the better elements should be the default.
+*No warning today. With our pull requests the solve says how much is lost at least.*
 
 ## 2. More layers do not repair a poor element
 
@@ -94,8 +75,6 @@ cannot, three layers do not help.
 | 3 | 60 % | 98 % |
 
 What hurts hex8 is that the elements are long for their height. More layers do not shorten them.
-
-**FieldCraft today:** no warning. #2202 warns here too.
 
 ## 3. Halve the element size once
 
@@ -130,8 +109,7 @@ middle of its short edge:
 After the second mesh you can already say: about 11,865 + 276 = 12,141. The finest mesh is heading for 12,143.
 If the changes do not shrink, you are in rule 5.
 
-**FieldCraft today:** you do this by hand. #1698, from another contributor, adds a command that does it and says
-whether the stress settles.
+*You do this by hand today.*
 
 ## 4. Compare the reactions with the load you meant
 
@@ -140,7 +118,7 @@ ten seconds and finds wrong units, a load on too many faces, and a load that act
 
 **Where.** Results workspace, Evaluate tab, **Reactions**.
 
-**Example.** A load of 1,000 N on the end of a bar. The Load form has a field *Distribution*:
+**Example.** A load of 1,000 N on the end of a bar, here the one of the course, 200 × 20 × 20 mm. The Load form has a field *Distribution*:
 
 | Distribution | Reaction | Deflection |
 |---|---|---|
@@ -161,14 +139,14 @@ On paper each support carries 500 N, so the reaction shows the mistake at once. 
 
 **Parts on springs or bushings.** Today their forces are missing from the reactions, so a part that stands only on
 springs shows zero. The [bolted bracket](../bracket/README.md) does. Work the spring forces out yourself: stiffness times
-the movement of the node. #1995 lists them with the reactions.
+the movement of the node.
 
 **A part that nothing pushes** has zero reactions, and that is right. The heated plate is one.
 
 **What it does not find.** The reactions always balance the load that was *entered*. They say nothing about
 the stress, and the 35 % bar of rule 1 has perfect reactions.
 
-**FieldCraft today:** it compares the reactions with the entered load by itself, and warns if they differ. It cannot know the load you meant.
+*The program compares the reactions with the load that was entered, and warns if they differ. It cannot know the load you meant.*
 
 ## 5. A sharp inner corner has no real peak stress
 
@@ -194,20 +172,19 @@ deflection is settled all along. So the model is fine, and only that one number 
 Model the fillet, or give *Fatigue* a set without the corner. A weld needs a rule for welds: the
 [lifting bracket](../job-bracket/README.md) shows one.
 
-**FieldCraft today:** no warning. #1698 is meant to recognise a climbing stress. #2234 makes *Fatigue* say when the
-shortest life is read in a sharp corner.
+*No warning today. With our pull requests* Fatigue *says when the shortest life is read in a sharp corner.*
 
 ## 6. Give every material the same reference temperature
 
-**Rule.** When temperatures act in the model, type in the *Reference temperature* of every material. It is
+**Rule.** When temperatures act in the model, type in the *Stress-free temperature* of every material. It is
 the temperature at which the part has no thermal stress, usually the one it was put together at.
 
-**Where.** *Thermal* in the Material form.
+**Where.** Material form, **+ Add behaviour**, *Thermal*. (In the download of 23 December and in some pages it is called *Reference temperature*.)
 
 **Example.** Two steel bars bonded along their length. One steel has 20 °C, as the material library sets it. The other
 was typed in and the field left empty, which means 0 °C. The whole part is at 20 °C and nothing loads it.
 
-| Reference temperatures | Largest stress |
+| Stress-free temperatures | Largest stress |
 |---|---|
 | 20 °C and left empty | **28.8 MPa** |
 | 20 °C and 20 °C | 0.0 MPa |
@@ -216,7 +193,7 @@ was typed in and the field left empty, which means 0 °C. The whole part is at 2
 all, because the plate is free to grow. But it moves 0.0350 in instead of 0.0240, 46 % too far. If the part were
 held, the stress would be wrong as well.
 
-**FieldCraft today:** no warning. #2218 adds one, with both temperatures. #2217 asks whether both defaults should be 20 °C.
+*No warning today. With our pull requests there is one, with both temperatures.*
 
 ## 7. Read both faces of a shell
 
@@ -224,9 +201,9 @@ held, the stress would be wrong as well.
 largest value FieldCraft reports, and the colours, are those of the **top** face only. Which face is the
 top depends on the order of the element's nodes, not on what you see from above.
 
-**Where.** Evaluate tab, **Probe**, field *Elements*: type the number of an element at the place you care about. The panel
-*Probe Results* lists its top, middle and bottom. **This works from #2111 on.** Until then the form has a switch there that ends
-in an error, and the app cannot show the underside in a readable way. Use the command line: `checks.py` shows how, in `rule7`.
+**Where.** With our pull requests: Evaluate tab, **Probe**, field *Elements*: type the number of an element at the place you care about. The panel
+*Probe Results* lists its top, middle and bottom. On today's version the app cannot show the underside in a readable way, and the switch for it ends
+in an error. Use the command line: `checks.py` shows how, in `rule7`.
 
 **Example.** A plate 120 × 30 × 3 mm, held at one end, pulled along and pushed up a little at the other. By hand, the
 pull gives 50 MPa and the bending 100 MPa: −50 on top and 150 underneath.
@@ -239,11 +216,10 @@ pull gives 50 MPa and the bending 100 MPa: −50 on top and 150 underneath.
 
 (At the held end the plate cannot narrow, so the values differ a little from the hand calculation.)
 
-**FieldCraft today:** no warning. #1940 makes the solve report the larger face, and #1937 asks whether the colours should
-show it too. #2111 lets the Probe form read it. #2105 does it for fatigue.
+*No warning today. With our pull requests the solve says when the face that is not shown has the larger stress.*
 
 **Where a thin sheet meets a thick one,** the stress at the shared nodes is the average of the two, so the joint itself
-reads too low (about 40 % in a sheet that goes from 4 to 8 mm). Probe the elements of the thin side. See #1942.
+reads too low (about 40 % in a sheet that goes from 4 to 8 mm). Probe the elements of the thin side.
 
 ## 8. Know when a linear step is not enough
 
@@ -260,19 +236,18 @@ step reports 1,004 MPa. In reality the bar has collapsed: a solid square bar giv
 holds the stress constant. A bar whose table ends at 0.05 with 360 MPa, stretched by 30 %, reports 360 MPa and a plastic
 strain of **0.298**, six times past the data. Compare the largest plastic strain with the last point of your table.
 
-**Example, movement.** A strip 400 mm long and 2 mm thick, pushed down at its end. The exact values are those of
+**Example, movement.** A steel strip 400 mm long, 10 mm wide and 2 mm thick, pushed down at its end. The exact values are those of
 Bisshopp and Drucker (1945).
 
 | Load | Linear step | Nonlinear step | Exact |
 |---|---|---|---|
-| 1 | 133 mm | 120 mm | 121 mm |
-| 2 | 266 mm | 197 mm | 198 mm |
-| 3 | **399 mm** | 240 mm | 241 mm |
+| 8.75 N | 133 mm | 120 mm | 121 mm |
+| 17.5 N | 266 mm | 197 mm | 198 mm |
+| 26.25 N | **399 mm** | 240 mm | 241 mm |
 
-At load 3 the linear step moves the end down by the whole length of the strip.
+At 26.25 N the linear step moves the end down by the whole length of the strip.
 
-**FieldCraft today:** no warning. If the material has plasticity, a linear step says that it uses the elastic constants only,
-whether or not anything yields. #2203 proposes both warnings. Past the end of a material curve there is no warning either; #2225 adds one.
+*No warning today, except that a linear step says it uses the elastic constants only when the material has* Plasticity. *With our pull requests the end of a material curve is warned about; yield and large movements still are not.*
 
 ---
 
@@ -293,7 +268,7 @@ A nonlinear step that ends without an error has found a balance. That is all it 
 
 **Before the first run:** compare the volume or the mass of each part with a hand calculation. A wrongly joined node in our own script showed up only there.
 
-**FieldCraft today:** it says nothing on 1 to 5. #2225 adds a warning for 5. #2274 asks about 2, 3 and 4.
+*Today the program says nothing on 1 to 5.*
 
 ---
 
@@ -322,5 +297,4 @@ These were tried too, and it catches them:
 - a tie whose nodes find no partner: the solve names how many stay loose
 - a transient heat step whose mesh and time step give impossible temperatures: the solve says which
 
-The numbers were checked with `checks.py` on 816c2382. When one of the pull requests above is merged, the line
-"FieldCraft today" changes.
+`checks.py` builds and solves every example of this page: run it in this folder with `FC` set to the command line tool, `FC=path/to/fieldcraft-cli python3 checks.py`, or `python3 checks.py 5` for one rule. Last run on develop f849ffb0 and on our test version.

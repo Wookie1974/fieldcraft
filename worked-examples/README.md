@@ -22,7 +22,7 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [Does the result still belong to the model?](trust/changes.md) What happens to results, supports and loads when something is changed, a CAD file is opened again, or the model is saved and undone.
 
-[Where FieldCraft is wrong and does not say so](trust/silent.md): 68 known cases on one page, the most likely first, with the size of the error, what to do today and the pull request that fixes it.
+[Where FieldCraft is wrong and does not say so](trust/silent.md): 68 known cases on one page, with the ten most likely on top, the size of each error and what to do.
 
 ## From imported CAD to a good mesh
 
@@ -33,7 +33,7 @@ and the mesh quality. With the parts and numbers from our meshing rounds.
 ## A two-day course
 
 [FieldCraft in two days](course/README.md): eight sessions for engineers who are new to the program. What each teaches, one exercise, the number that must come out, and one result that looks finished and is wrong.
-It uses the examples on this page, and marks what works only with our open pull requests.
+It uses the examples on this page, and marks what is different with our open pull requests. With [a page for the trainer](course/trainer.md).
 
 ## Seventeen whole jobs
 
@@ -85,7 +85,7 @@ with our open PRs it does. With five results that look finished but are not.
 
 [Bracket from a messy supplier file](job-cleanup/README.md): an overlap, a gap, a duplicate, a loose bolt, a speck, small fillets and an engraved part number, cleaned up inside FieldCraft (with fork prototypes) in 25 steps and solved in hex20. The upright's stress matches the hand calculation within 2 %; what still sends a user back, or makes them hesitate, is listed.
 
-[How close is FieldCraft to professional use?](gaps.md) What could be signed, and the ranked list of what is missing.
+[How close is FieldCraft to professional use?](gaps.md) Which kinds of job are ready today, which with our open pull requests, which not; and the ranked list of what is missing.
 
 [Values from design codes that nobody has looked up yet](code-values.md): 25 values in one table, which conclusion hangs on each, and whether 10 or 20 % would change it. For one sitting with the standards on the desk.
 
@@ -104,19 +104,57 @@ with our open PRs it does. With five results that look finished but are not.
 
 ### How to read the steps
 
-Each line names the tab, the button and the fields. Fields that are not named stay as they are. The app opens in the *Mesh* workspace; the large button at the top left changes to *Model* and *Results*.
+Each line names the tab, the button and the fields. Fields that are not named stay as they are. The app opens in the *Mesh* workspace; "Model workspace" means: press the large button at the top left and choose **Model**.
 
-- **Buttons.** Some words are cut short (*Straight Memb…*), and some buttons sit in the menu under their group's name (*Volume*, *Edit*). If you cannot find one, press Ctrl+K and type its name.
-- **Picking.** Click with the left button; hold Shift to add to what is picked. A drag with the middle button turns the model, F brings all of it into the picture, and the balls and rings of the axis cross look along an axis. *Set* starts with **Faces**: for a body, an edge or a corner choose
-  **Bodies**, **Edges** or **Vertices** first. A face or edge of a *Mesh Block* can be picked only if it was given a name there.
-  The form starts with what was picked last: look at the grey box, it has to say what you have just clicked (*1 edge*, *1 body*).
-- **Mesh Block.** Press **Add point** once for every corner and keep the order given. The boxes are so narrow that they show the unit instead of what you typed (#2111 cures it), so read each number aloud while you type. *Face names* and *Curved and named edges* open with their tick box; the second needs
+**How a form works.** These four things cost a newcomer the most time:
+
+1. **Finish it** with the button at its lower end: **Run**, **Create**, **Add** or **Apply**. Until then nothing has happened.
+2. **It opens with what was picked last.** *New Set* lists the last face or body in its grey box. *Support* and *Load* may already name a set, and it can be the wrong one. Choose the set yourself, every time.
+3. **The *Ids* box keeps the numbers of the last set.** Click in it, press Ctrl+A, then type. If you only click and type, 1 after 1-20 becomes 1-201.
+4. **Read the grey box before you press the button:** *1 node*, *1 face*, *1 body*. If it says something else, the set is wrong, and *Create* still works.
+
+**More that helps:**
+
+- **Zero is not empty.** In a support 0 means held, and an empty box means free. The boxes start with 0: delete it where the step says *empty*. U1, U2, U3 are movements along X, Y, Z; UR1, UR2, UR3 are turns about them.
+- **Buttons.** Some words are cut short (*Straight Memb…*), and some buttons sit in the menu under their group's name (*Volume*, *Edit*, *Run*). If you cannot find one, press Ctrl+K and type its name.
+- **Picking.** The form *Set* starts with **Faces**, later with what you used last. Press **Faces**, **Bodies**, **Edges** or **Vertices** first; a click on the wrong kind does nothing. Hold Shift to add to what is picked. A face or edge of a *Mesh Block* can be picked only if it was given a name there.
+- **Looking.** A drag with the middle button turns the model, F brings all of it into the picture, the balls and rings of the axis cross look along an axis, and the little house brings the first view back.
+- **Mesh Block.** Press **Add point** once for every corner and keep the order given: the first is corner 1, and *Divisions* 1-2 runs from corner 1 to corner 2. In narrow boxes you may see the unit instead of your number, so read each one aloud while you type. *Face names* and *Curved and named edges* open with their tick box; the second needs
   **+ Add** for each edge. Two-dimensional elements have *(2D)* behind their name.
 - **Material** opens the library. **Custom** gives the empty form, and **+ Add behaviour** adds *Thermal* or *Plasticity* to it.
 - **Supports and loads:** if the form shows *Target* empty, choose **Set** there first; then the field *Set* appears.
-- **Lists** can be longer than they look: scroll in them.
-- **To read a value** of a solid or shell, click the point in the solved picture. The largest value of what the picture shows stands in its legend; *Contours* in the *Results* panel changes it, for example to **Displacement magnitude**. Beams do not answer to a click. The form *Probe* takes a set, typed
-  coordinates or node numbers (**Labels**); its answer opens at the top right, with narrow columns.
+- **Step:** leave the *Output* boxes empty; you get movement, reactions, stress and strain.
+- **To read a value** of a solid or shell, click the point in the solved picture. The largest value stands in the legend; *Contours* in the *Results* panel changes what is shown. Beams do not answer to a click. The form *Probe* takes a set, typed coordinates or node numbers (**Labels**); its answer opens at the top right.
+- **Warnings** of a solve pass by at the lower edge and stay under **Activity** on the right, behind *Results*. Look there after every solve.
+
+### Which version do you have?
+
+The window says *v0.11.0* in all of them. The pages are written for the first two; **"with our pull requests"** marks what differs in the third.
+
+| Version | How to recognise it |
+|---|---|
+| The newest download, of [23 December](https://github.com/tangency-labs/fieldcraft/releases/tag/v0.11.0-nightly.20261223.356.1) | no *Mass Properties* when you search for it (Ctrl+K), and *Fatigue* is grey |
+| *Develop*, the version the programmers work on, built from the source | has both. After the solve of the runway beam the first picture says 0 MPa |
+| Our test version: develop with the changes we have handed in and that are still being read (branch `claude/all-ready-check`) | after the same solve it shows the movement, and *Evaluate* has a button **Beam Stress** |
+
+### Ten words
+
+| | |
+|---|---|
+| **Node, element** | The mesh is made of small blocks, the elements. Their corners are the nodes. Everything is worked out at the nodes |
+| **hex8, hex20** | bricks with 8 nodes (corners only) or 20 (also in the middle of every edge) |
+| **tet4, tet10** | four-sided pyramids (tetrahedra) with 4 or 10 nodes |
+| **quad4, quad8** | flat four-sided pieces for sheets and shells, with 4 or 8 nodes |
+| **Linear, quadratic** | Linear elements have nodes at the corners only, and their edges stay straight. So they are too stiff when something bends. Quadratic ones, with the larger number, can bend |
+| **Incompatible modes** | a switch that lets hex8 and quad4 bend after all |
+| **Hybrid** | a switch for rubber, which keeps its volume when it is squeezed |
+| **Set** | a name for a place: a face, a body, a few nodes |
+| **Reference point, coupling** | one point that stands for a whole face: what is done to the point is passed on to the face |
+| **Tie** | two parts glued together, although their meshes do not match |
+
+A number with # in front, such as #2202, is a question or a change on FieldCraft's own list. You can skip it.
+
+### The examples
 
 | Example | Source | Models | Result |
 |---|---|---|---|

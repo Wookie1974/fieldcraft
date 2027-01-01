@@ -153,7 +153,7 @@ Applied from [Before you trust a result](../trust/rules.md):
 | 5 | Section classes and the member check | no issue |
 | 6 | Load combinations, limits in one table, a report | #1779, #1783, #1732 |
 
-[All gaps of all jobs in one list](../gaps.md)
+[The gaps of all jobs, ranked](../gaps.md)
 
 ## Run it
 

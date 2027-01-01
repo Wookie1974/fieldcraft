@@ -70,14 +70,14 @@ FieldCraft is within 2.5 MPa of it everywhere. Half of that is real: the exact s
 **The elements FieldCraft starts with say "endless life" at 500 bar.** quad4, four elements along half of the fillet: a safety of 1.05, where 0.94 is right. Nothing was said. [PR 2234](https://github.com/tangency-labs/fieldcraft/pull/2234) now warns:
 "the least safety factor is read where the mesh is too coarse for it". It is [case 64](../trust/silent.md).
 
-**With *Large displacements* off, the step does not stop at the pressure the cylinder cannot hold.** At 1,400 bar it ends as if all were well, and the bore has grown by 140 metres. Look at the movement, or leave the switch on: then it stops at 1,333 bar and says so. It belongs
+**With *Nonlinear geometry* off, the step does not stop at the pressure the cylinder cannot hold.** At 1,400 bar it ends as if all were well, and the bore has grown by 140 metres. Look at the movement, or leave the switch on: then it stops at 1,333 bar and says so. It belongs
 to [case 12](../trust/silent.md).
 
 ## What got in the way
 
 | | |
 |---|---|
-| *Fatigue* cannot add a stress that is already in the part: an overload, a weld, a shrink fit | no issue yet; worked out by hand from two results of one step |
+| *Fatigue* cannot add a stress that is already in the part: an overload, a weld, a shrink fit | worked out by hand from two results of one step. Our branch [`claude/fatigue-between`](https://github.com/Wookie1974/fieldcraft/tree/claude/fatigue-between) has it as a command now: 1.060, 0.731 and 0.732 for the three rows 0 to 500 bar by itself, after 750 and after 900 bar ([`between.py`](between.py)) |
 | After unloading, the step warned "loads and reactions differ by 7e-7 (relative 1.0e0)", which is only rounding | found here, cured in [PR 2001](https://github.com/tangency-labs/fieldcraft/pull/2001) |
 | The pressure at which the part gives way is the one at which the step stops. It has to be read from an error message | known limit |
 

@@ -43,7 +43,7 @@ that at the end, lead-in 30Â°, stiffness 1,815 MPa at 2 % strain, friction 0.5 Ã
 
 ## A trap: *small movements*
 
-The same step without *Large displacements* gives **61 N and never lets go**: after the crest it still shows 61 N, where the hook has long snapped over. Nothing is said. It looks right, because it nearly matches the guide's 59, which makes the
+The same step without *Nonlinear geometry* gives **61 N and never lets go**: after the crest it still shows 61 N, where the hook has long snapped over. Nothing is said. It looks right, because it nearly matches the guide's 59, which makes the
 same mistake. It belongs to [case 12](../trust/silent.md), a step whose part moves too far for it.
 
 ## What got in the way
