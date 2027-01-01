@@ -193,6 +193,22 @@ From the two newest jobs. Both compare with exact solutions, the first also with
 - **The friction checks need our open pull requests** (2140, 2153). Develop refuses those models.
 - **Still silent for steps in time:** the stress shown. It is [case 65](silent.md).
 
+## Two and three steps put together at random, 1 January 2027
+
+Two or three blocks with meshes that do not match, glued or in contact. From step to step the loads, supports and temperatures change, supports move, go and come back. Where the end does not depend on the way, the last step must end where one single step ends ([scripts](../questions/steps)).
+
+| | develop 24a0926a | with our pull requests |
+|---|---|---|
+| Glued, and contact without friction, 550 jobs | no wrong number | no wrong number |
+| Glued, with a symmetry plane through the joint | right models refused | solved (PR 2386) |
+| Glued 20-node bricks beside an inclined symmetry plane, 160 models, one step | 39 refused | all solved and exact (PR 2386) |
+| Contact with friction 0.3, 200 jobs | **141 solved** | **all 200 solved** (2140, 2153, 2169, 2183) |
+
+- **What was refused said so.** We found no job that ended with a wrong number and no word.
+- **With friction only the forces were checked:** they balance, and no contact carries more than friction allows. The movements depend on the way, so one step is no measure for them. Where both versions solve, they agree within 0.1 %.
+- **Another user's model** of a tightened bolt ([PR 2169](https://github.com/tangency-labs/fieldcraft/pull/2169)): develop stops in four of six cases, with our pull requests all six solve.
+- **Not in it:** large movements with friction, yielding, shells and beams, bolts tightened by a cut.
+
 ## Steps in sequence, axisymmetric parts, wood and fibres, 1 January 2027
 
 Looked for errors where no table had a check yet. The scripts are small and not kept as tests. All on our merged version.

@@ -121,7 +121,7 @@ The round model has the same joint without holes, so it can be meshed eight time
 | | |
 |---|---|
 | No gasket material: soft when pressed, stiff when let go, with the maker's curve | our trial branch `claude/gasket` has one, not handed in; nobody has an issue for it yet |
-| A second step was refused when glued parts meet a symmetry plane | our fix, [PR 2386](https://github.com/tangency-labs/fieldcraft/pull/2386) |
+| A second step was refused when glued parts meet a symmetry plane. In a sector of 30, 45 or 60 degrees glued 20-node bricks can be refused even in one step | our fix for both, [PR 2386](https://github.com/tangency-labs/fieldcraft/pull/2386) |
 | No tightening of a bolt to a force | PR 1736 of another contributor |
 | The solids with a gasket that can slide and lift off: over the default limit of 400 million matrix entries at 200,000 unknowns. With the limit doubled it was still in its first step after 14 minutes, with 9 GB, on a busy computer. We stopped it there | the round model answers that question |
 | *Partition* cuts by a plane only, not by a circle | worked round in the CAD file |
