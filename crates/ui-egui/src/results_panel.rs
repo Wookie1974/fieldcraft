@@ -207,7 +207,13 @@ fn extreme_lines(plot: &Plot) -> Option<[(String, u32); 2]> {
     let line = |what: &str, (node, v): (u32, f64), kept: Option<(u32, f64)>| match kept {
         // The section takes the extreme away: the one in view, and the whole part's after it.
         Some((k, kv)) => (
-            format!("{what} in view {} {} (whole part {} {})", with_unit(number_in(kv, scale), unit.as_deref()), at(k), number_in(v, scale), at(node)),
+            format!(
+                "{what} in view {} {} (whole part {} {})",
+                with_unit(number_in(kv, scale), unit.as_deref()),
+                at(k),
+                number_in(v, scale),
+                at(node)
+            ),
             k,
         ),
         None => (format!("{what} {} {}", with_unit(number_in(v, scale), unit.as_deref()), at(node)), node),

@@ -330,6 +330,8 @@ enum Act {
     },
     /// Switch a linear static step to a small-sliding, one-increment nonlinear static step.
     MakeStepNonlinear(String),
+    /// Turn the section view off.
+    SectionOff,
 }
 
 /// The reply's section of the context panel.
@@ -346,6 +348,14 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui, t: &Tokens) {
                 .clicked()
         {
             acts.push(Act::Rerun);
+        }
+        // A section view is turned off where it was made, not through its form again with Off
+        // ticked.
+        if reply.command == "view.section"
+            && app.session.section.is_some()
+            && kit::button(ui, "Turn off", kit::Button::Normal).backing_on_hover_text("Show the whole model again").clicked()
+        {
+            acts.push(Act::SectionOff);
         }
         ui.add_space(4.0);
         kit::status_line(ui, &summary_in(&reply.command, &reply.value, app.session.units()), kit::StatusTone::Dim);
@@ -407,6 +417,9 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui, t: &Tokens) {
             }
             Act::Rerun => {
                 let _ = app.run(&reply.command, reply.params.clone());
+            }
+            Act::SectionOff => {
+                let _ = app.run("view.section", serde_json::json!({"off": true}));
             }
             Act::Pick(g) => app.select([crate::selection::Item::Geometry(g)], crate::selection::Mode::Replace),
             Act::Open(key) => {
@@ -1990,6 +2003,32 @@ mod tests {
         let button = solidcraft_ui_registry::rect_of("dialog:button::Run again").expect("the Run again button");
         let height = solidcraft_theme::Tokens::get().control_height;
         assert!(button.height() >= height - 0.5, "Run again is {} pt tall, the kit's buttons {height}", button.height());
+    }
+
+    /// A section view is turned off from its own panel.
+    #[test]
+    fn a_section_view_is_turned_off_from_its_panel() {
+        let mut app = ModelApp::new(fieldcraft_engine::Session::default());
+        app.run("file.sample", json!({"name": "cantilever"})).unwrap();
+        app.run("view.section", json!({"plane": "x"})).unwrap();
+        assert!(app.session.section.is_some());
+        let t = Tokens::get(false);
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| show(&mut app, ui, &t));
+        out.textures_delta.clear();
+        let at = solidcraft_ui_registry::rect_of("dialog:button::Turn off").expect("the Turn off button").center();
+        for pressed in [true, false] {
+            let raw = egui::RawInput {
+                events: vec![
+                    egui::Event::PointerMoved(at),
+                    egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE },
+                ],
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(raw, |ui| show(&mut app, ui, &t));
+            out.textures_delta.clear();
+        }
+        assert!(app.session.section.is_none(), "the whole model shows again");
     }
 
     #[test]
