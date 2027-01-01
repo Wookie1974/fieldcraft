@@ -1,9 +1,9 @@
 # How close is FieldCraft to professional use?
 
-Fifteen whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
+Sixteen whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
 [stepped shaft](job-shaft/README.md), a [steel platform](job-platform/README.md) in beams and shells, a [post on a base plate](job-post/README.md) taken from a STEP assembly of
 three parts through cleanup, connection and a brick mesh, a [sheet-metal channel](job-channel/README.md) taken from a STEP solid
-to a quad shell mesh, a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields, a [bracket on a truck](job-truck/README.md) under vibration and shock, an [arm between hot and cold](job-hot-arm/README.md), an [open tank](job-tank/README.md) under water and wind, a [lifting lug](job-lug/README.md) on a pin, a [machine frame](job-frame/README.md) with all its load combinations, a [bracket from a messy supplier file](job-cleanup/README.md), cleaned up without going back to CAD, a [hub shrunk on a shaft](job-hub/README.md), a [shelf under a shock](job-shock/README.md) and a [plastic snap-fit hook](job-clip/README.md). December 2026, FieldCraft develop 816c2382.
+to a quad shell mesh, a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields, a [bracket on a truck](job-truck/README.md) under vibration and shock, an [arm between hot and cold](job-hot-arm/README.md), an [open tank](job-tank/README.md) under water and wind, a [lifting lug](job-lug/README.md) on a pin, a [machine frame](job-frame/README.md) with all its load combinations, a [bracket from a messy supplier file](job-cleanup/README.md), cleaned up without going back to CAD, a [hub shrunk on a shaft](job-hub/README.md), a [shelf under a shock](job-shock/README.md), a [plastic snap-fit hook](job-clip/README.md) and a [hydraulic cylinder](job-cylinder/README.md) from working pressure to bursting and fatigue. December 2026, FieldCraft develop 816c2382; the cylinder on 1 January 2027.
 
 **What can be signed today:** deflections, support forces, natural frequencies, stresses away from corners, and peak stresses in
 real fillets on a fine mesh. In the solid parts they agree with the hand calculation or published tables within about 2 %; in the
@@ -12,20 +12,20 @@ platform, a structure of thin plates, stresses within 8 %, sway and buckling wit
 **What cannot be signed from the program alone:** a weld, a fatigue life, a frame drawn with beams, and a joint that holds by friction (on develop it does not solve). The bracket, the shaft and the platform
 were each decided by a number worked out beside it.
 
-The gaps across all jobs, the most important first (25 came last and belongs beside 9). Ranked by how likely a structural engineer is to meet it and by what it does: a wrong number nobody notices comes before a missing function. The full list of silent
+The gaps across all jobs, the most important first (25 came last and belongs beside 9, 26 beside 20). Ranked by how likely a structural engineer is to meet it and by what it does: a wrong number nobody notices comes before a missing function. The full list of silent
 errors is on [its own page](trust/silent.md).
 
 | | Gap | What it does | Which job | Covered by |
 |---|---|---|---|---|
 | 1 | The default elements are far too stiff in bending | **wrong**, said or fixed in a PR | all | PRs 2202, 2214 warn; #2210 asks for safer defaults |
 | 2 | Stress in beams. The largest stress and the safety factor leave them out: 38 MPa shown, 177 in the columns. Their moments are missing from the reactions too | **wrong**, said or fixed in a PR | platform | PR 1956 warns beside the number and adds the moments. PRs 2319, 2326 and 2327 show each beam's forces, stress and safety factor: the columns' 1.32, by hand 1.3. Open: shear and torsion, and one number for the whole model |
-| 3 | A shell's largest stress is that of its top face only | **wrong**, said or fixed in a PR | platform, channel, tank, frame | #1937, PR 1940 |
-| 4 | A linear step goes past yield or bends far, and says nothing. A nonlinear one set to small movements neither | **wrong, silent** | all, [clip](job-clip/README.md) | #2203, waits for the maintainers |
+| 3 | A shell's largest stress is that of its top face only | **wrong**, said or fixed in a PR | platform, channel, tank, frame | PR 1956 warns; #1937, draft PR 1940 shows the right number |
+| 4 | A linear step goes past yield or bends far, and says nothing. A nonlinear one set to small movements neither | **wrong, silent** | all, [clip](job-clip/README.md), [cylinder](job-cylinder/README.md) | #2203, waits for the maintainers |
 | 5 | Contact that starts on a line or with friction does not solve: a round pin in a larger hole, pushed by a force, a tightened joint (0 of 8 models on develop, 8 of 8 with our PRs), and a hub shrunk on its shaft | no result | bolt, lug, [hub](job-hub/README.md) | PRs 2140, 2153, 2169, 2183 |
 | 6 | A nonlinear step says nothing when the tightening was left out, the joint slipped, or parts pass through each other | **wrong, silent** | bolt | #2274, waits for the maintainers |
 | 7 | Fatigue at the root of a fillet weld. It decided the bracket | not possible, no hint | bracket | first step on the fork branch `claude/weld-root`, proposed on #1785 |
 | 8 | Weld strength in the throat, and fatigue at the weld toe | by hand | bracket, post | #2145, PR 2146; #1785, PR 1817 |
-| 9 | Fatigue life read in a sharp corner | **wrong**, said or fixed in a PR | bracket | PR 2234 |
+| 9 | Fatigue life read in a sharp corner, or at a hole or fillet on a mesh that is too coarse: up to 14 times too long, or "endless" | **wrong**, said or fixed in a PR | bracket, [cylinder](job-cylinder/README.md) | PR 2234 warns of both |
 | 10 | A temperature left empty is 0 °C: a force 59 % too high | **wrong**, said or fixed in a PR | hot arm | #2217, a question to the maintainers; PR 2218 for mixed materials |
 | 11 | Quad shell meshes cover bolt holes, and join ribs at only a few nodes | **wrong**, said or fixed in a PR | channel | PRs 1563, 2200 |
 | 12 | Load combinations with their factors; limits and use for every load case in one table | by hand. The [frame](job-frame/README.md) needed 28 loads typed for 12 combinations, and a script to find the worst one | all | #1779, PR 1793; #1783, PR 1807; the worst of all steps: #1611, PR 1670, top face of shells only. A forbidden frequency range, both shell faces and the support forces of all steps in one table are built on the fork branch `claude/load-case-tools` |
@@ -42,8 +42,9 @@ errors is on [its own page](trust/silent.md).
 | 23 | Friction with large displacements in a tightened joint | no result | bolt | #2168: cause known, the cure is a choice for the maintainers |
 | 24 | Buckling and section class rules of the standard | by hand | bracket, platform | no issue; an outline exists |
 | 25 | The stress of a bent part after an implicit dynamic step is far too low: eight times in the shelf | **wrong**, said or fixed in a PR | [shelf](job-shock/README.md) | #2349, PR 2350 warns |
+| 26 | Fatigue of a part that already has stress in it: after an overload, beside a weld, in a shrink fit. *Fatigue* reads one linear step and takes the part as free of stress | by hand, from two states of a nonlinear step | [cylinder](job-cylinder/README.md) | no issue yet |
 
-Of the 25, only number 24 has nobody working on it. Eleven are wrong numbers without a word on develop: for 9 an open pull request brings a fix or a warning, 2 wait for an answer from the maintainers. Most of the distance is review and merging, not new work.
+Of the 26, numbers 24 and 26 have nobody working on them. Eleven are wrong numbers without a word on develop: for 9 an open pull request brings a fix or a warning, 2 wait for an answer from the maintainers. Most of the distance is review and merging, not new work.
 
 **The meshing route** (from the post and channel jobs): import, check, absorb, mesh in bricks and join the parts all
 worked; from a sheet-metal solid to quad shells worked with one workaround. Every number agreed with the hand calculation.
@@ -135,6 +136,12 @@ Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not
 |---|---|---|
 | 1 | A nonlinear step set to small movements lets a part slide and turn as far as it likes, with a wrong force and no word: 61 N that never falls, where 90 N and a snap are right | #2203 |
 | 2 | A round edge on a soft thin part needs a softer contact (*Penalty scale* 0.05), and the message does not say so | no issue |
+
+**From the hydraulic cylinder (pressure, yielding, life)**: the [job](job-cylinder/README.md) works on develop, in seconds per run, within 1 % of the exact solutions.
+
+- The pressure at which the part gives way is the one at which the step stops, and has to be read from an error message.
+- With *Large displacements* off the step goes on past that pressure and ends normally, with movements of metres (#2203).
+- After unloading it warned of a difference between loads and reactions that is only rounding (PR 2001 cures it).
 
 **From the tank (thin shells)**: the [job](job-tank/README.md) works on develop, in seconds per run, within 1 to 2 % of the formulas.
 

@@ -110,7 +110,7 @@ For the anchors, with the higher of the two: 1.5 × 37.8 − 0.9 × 3.7 = 53 N/m
 |---|---|
 | Buckling with dents, large movements (what the standard calls GMNIA) | #1307, PR 1682, from another contributor |
 | Pressure that follows a formula round the tank: it took 90 separate loads | no issue |
-| A largest stress for both faces of a shell | #1937, PR 1940 |
+| A largest stress for both faces of a shell | PR 1956 warns; #1937, draft PR 1940 |
 | Pictures without the load arrows | no issue |
 
 ## Run it

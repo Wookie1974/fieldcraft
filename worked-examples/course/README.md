@@ -273,11 +273,12 @@ learned the most.
 
 - The pages to keep: [the checklist](../trust/README.md), [eight rules](../trust/rules.md), [meshing](../meshing/README.md), [silent errors](../trust/silent.md), [what is missing](../gaps.md).
 - Three jobs for a second course: a [hub shrunk on a shaft](../job-hub/README.md) (contact, and a peak that is no result), a [shelf under a shock](../job-shock/README.md) (a still load is not enough), and a [plastic snap-fit hook](../job-clip/README.md) (large movements). The first and the last need the merged version.
+- And one on paper and screen together: the [hydraulic cylinder](../job-cylinder/README.md), where a nonlinear step and a hand calculation give the life after an overload.
 - To go on alone: the [portal frame](../portal/README.md), then the [shaft](../job-shaft/README.md), then a part of one's own with a hand calculation beside it.
 
 ## How each exercise was tried
 
-All on the version of 30 December, on a server without a screen. **Clicks:** a script presses the buttons by the words on them, types into the fields and picks on the model, in the app's own window code, in a window of 1500 × 940 points. **Nobody has done them with a hand on the mouse yet.** The first trainee should have someone beside them.
+On the version of 30 December, and ten of them again on 1 January 2027 on the merged version, on a server without a screen. **Clicks:** a script presses the buttons by the words on them, types into the fields and picks on the model, in the app's own window code, in a window of 1500 × 940 points. **Nobody has done them with a hand on the mouse yet.** The first trainee should have someone beside them.
 
 | Exercise | Tried | Result |
 |---|---|---|
@@ -293,6 +294,8 @@ All on the version of 30 December, on a server without a screen. **Clicks:** a s
 | The whole job | clicks in the solved file (coarsest mesh) | 1.186 mm in all directions together, 60,584 N, buckling factor 26.28 |
 | Portal frame, for going on alone | clicks | 113.5 kN sideways |
 | The other meshes and elements in the tables | command line | as in the tables |
+
+**On the merged version** the first nine and the portal frame gave the same numbers, the post among them. Two things differ on the screen: the heated plate needs no typed line (*Load*, *Temperature field* takes the formula, with *in* and *°F* typed into its unit fields), and *Reference temperature* is called *Stress-free temperature*.
 
 **What the clicks found that the forms did not:** the *Units* button sits in a menu, and the systems have other names than in the text; *Material* opens the library and not an empty form; an I profile is called *I-beam*; a beam made of nodes is not in the picture until one asks for it; a click on a beam
 shows no values; *Solve* asks nothing; a face can only be picked if it got a name in *Mesh Block*; a nonlinear step is called *Static, nonlinear*;
@@ -310,6 +313,6 @@ and itself, and a finished solve with every stress 0.
 | 3 | A warning for *Per node*; springs in the reactions | none; add them by hand |
 | 4 | The form creates a temperature field | paste one line, see the example |
 | 5 | Check Geometry finds overlapping bodies | compare the mass |
-| 6 | Both faces of a shell in the app | command line |
+| 6 | Both faces of a shell in the app; a warning when the face that is not shown has more stress | command line; none |
 | 7 | A pin pushed by a force; bolts with friction; a warning for stress above the curve | move the pin; leave the bolts out; read the plastic strain |
-| 8 | A warning for a life in a sharp corner | none |
+| 8 | A warning for a life in a sharp corner, or on a mesh that is too coarse at a hole | none |

@@ -35,7 +35,7 @@ and the mesh quality. With the parts and numbers from our meshing rounds.
 [FieldCraft in two days](course/README.md): eight sessions for engineers who are new to the program. What each teaches, one exercise, the number that must come out, and one result that looks finished and is wrong.
 It uses the examples on this page, and marks what works only with our open pull requests.
 
-## Fifteen whole jobs
+## Sixteen whole jobs
 
 [Welded lifting bracket](job-bracket/README.md): one job as a client would get it. Three load cases, strength, deflection
 and fatigue to the Eurocodes, a hand calculation beside every number, and what FieldCraft could not do. The strength is
@@ -66,6 +66,8 @@ smaller. On develop a pin pushed by a force does not solve; with our open pull r
 [Shelf under a shock](job-shock/README.md): a half-sine pulse, against the exact mass on a spring. The shock does 1.7 times what the still load does, so the thin shelf yields. The stress picture of the dynamic step is far too low.
 
 [Plastic snap-fit hook](job-clip/README.md): pushed over a round edge until it snaps in, after a published worked example. The force to bend it agrees; the push is half as large again as the design guide says, because the hook turns.
+
+[Hydraulic cylinder with a flat bottom](job-cylinder/README.md): pressure, yielding, bursting and life, against the exact solutions for a thick tube. One overload makes it last, and that part of the sum has to be done by hand.
 
 [Open steel tank, full of water and empty in the wind](job-tank/README.md): thin shells and buckling. The stress is tiny, and the wall still buckles without a ring at the top. The foot pulls 15 times
 harder than the usual simple calculation says, exactly as shell theory has it.

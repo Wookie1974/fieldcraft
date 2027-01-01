@@ -1,8 +1,8 @@
 # Where FieldCraft is wrong and does not say so
 
-Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**. Checked on develop 816c2382 of 30 December 2026. After the merges of 31 December (f849ffb0) we ran them all again on our merged version: every fix and warning was still there. Cases 65 to 67 were found in the night after. AI-assisted.
+Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**. Checked on develop 816c2382 of 30 December 2026. After the merges of 31 December (f849ffb0) we ran them all again on our merged version: every fix and warning was still there. Cases 65 to 67 were found in the night after. On 1 January cases 5 and 35, and the life in case 64, got a warning; we ran them again on the merged version. AI-assisted.
 
-**67 cases on today's version.** We merged our open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **16 are gone there, 32 give a warning, and 19 stay silent.** [Who the 19 wait for](#the-19-that-stay-silent-and-who-they-wait-for) is at the end of the tables. Numbers 52 to 64 were found last; the older cases keep their numbers because the course points to them.
+**67 cases on today's version.** We merged our open pull requests that are ready, and one draft that only waits for another of them, into one test version (branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), no code from other contributors), and ran the cases again: **16 are gone there, 34 give a warning, and 17 stay silent.** [Who the 17 wait for](#the-17-that-stay-silent-and-who-they-wait-for) is at the end of the tables. Numbers 52 to 64 were found last; the older cases keep their numbers because the course points to them.
 
 The most likely ones for a structural engineer come first. In most of them the solver is right and the message is missing. The [checklist](README.md) has the habits that catch nearly all of them.
 
@@ -25,7 +25,7 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 2 | Bending with linear tetrahedra (tet4) | deflection 35 %, four times finer still 89 % | tet10 | PR 2214 | **warned** | ● |
 | 3 | The stress in a linear step goes far past yield | 1,004 MPa shown in a steel of 250 | compare with yield, then a nonlinear step | #2203 | still there | ● |
 | 4 | Beams are left out of the largest stress and the safety factor | 10.8 MPa shown, 100 MPa in the beam; safety 6.2 shown, 1.3 real in a platform | read the section forces of the beams | PR 1956 warns, also in the legend; PR 2327 gives each beam's stress and factor (1.32 for the columns) | **warned** | ● |
-| 5 | A shell's largest stress is that of its top face only | 58 MPa shown, 162 underneath | *Element results* in *Probe*, both faces | #1937, PR 1940 | still there (draft PR 1940). A limit check (draft PR 1807) no longer passes such a shell | ● |
+| 5 | A shell's largest stress is that of its top face only | 58 MPa shown, 162 underneath | *Element results* in *Probe*, both faces | PR 1956 (the warning, new on 1 January); #1937, draft PR 1940 (the number) | **warned** | ● |
 | 6 | The highest stress sits in a sharp corner, and grows with every finer mesh | 35 MPa, then 114 | model the fillet, or read the stress a little away | #1652, PR 1698 from another contributor; PR 2234 for fatigue | still there | ● |
 | 7 | The moment at the clamp of a beam or a shell is missing from the reactions | 0 instead of 16,667 N mm | take it from the element at the clamp | PR 1956 | **gone** | ● |
 | 8 | A part that stands on springs shows no reaction at all | 0 of 1,000 N, and a warning about something else | force = stiffness × movement | PR 1995 | **gone** | ● |
@@ -77,14 +77,14 @@ The most likely ones for a structural engineer come first. In most of them the s
 | 32 | A ribbed plate made into shells: the ribs hang on a few nodes | 46 % too soft | count the junction edges in the reply; mesh in solids | #2193, PR 2200 | **gone**¹ | ○ |
 | 33 | A stiffened plate made into shells loses its thickest wall, here the base plate, when no largest thickness is given | 55 % of the part missing | compare the area with the drawing; type *max thickness* | PR 2281 | **warned**¹ | ○ |
 | 34 | A quad shell mesh covers bolt holes with flat elements | three of four holes gone at one size | look at every hole in the mesh | PR 1563 | **gone**¹ | ○ |
-| 35 | A beam that goes on from one shell node | 12 to 157 times too soft, worse with every finer mesh | a coupling over the whole edge | #1938, PR 1941 | still there (draft PR 1941) | ● |
+| 35 | A beam that goes on from one shell node | 12 to 157 times too soft, worse with every finer mesh | a coupling over the whole edge | PR 1941 (no longer a draft) | **warned** | ● |
 | 36 | Water pressure with the level part-way up an element | 0 instead of 50 N, 1,076 instead of 1,250 | a mesh line at the water level | PR 1934 | **gone** | ● |
 | 37 | Rolled I sections without their root radius | area and bending 3 to 5 % low, torsion 19 to 29 % | table values as a general section | #2005, PR 2010 | still there (draft PR 2010) | ● |
 | 38 | A stiffener drawn as a beam under a plate, without its offset | bends 3 to 4 times too far | draw it in shells | #2259 | still there | ● |
 | 39 | S355 from the library | strength 510 MPa; the corrected design standard says 490, the steel standard 470 | 490, or 470 where the National Annex asks for it | PR 2004 | **gone** | ● |
 | | **Fatigue** | | | | | |
 | 40 | The life in a sharp corner | 5.2 million cycles, then 0.13 with a finer mesh | nominal or hot-spot stress | PR 2234 | **warned** | ● |
-| 64 | The stress and the life at a hole or fillet with linear elements, as FieldCraft starts | stress up to 21 % too low, **life up to 14 times too long**: 244 million cycles for 17, with four bricks along a quarter of the hole | order 2, and eight elements along a quarter of the hole ([numbers](coverage.md)) | #1652, PR 1698 from another contributor, on request only | still there | ● |
+| 64 | The stress and the life at a hole or fillet with linear elements, as FieldCraft starts | stress up to 21 % too low, **life up to 14 times too long**: 244 million cycles for 17, with four bricks along a quarter of the hole | order 2, and eight elements along a quarter of the hole ([numbers](coverage.md)) | the life: PR 2234 (new on 1 January); the stress: #1652, PR 1698 from another contributor, on request only | life **warned**, stress still there | ● |
 | 41 | Loads that do not go up and down together, such as a turning shaft with steady torque | the wrong place is named | by hand | #1723, PR 1893 | still there | ○ |
 
 ## Rare
@@ -111,15 +111,33 @@ The most likely ones for a structural engineer come first. In most of them the s
 
 ⁴ hex8 only. With tet4 a column buckles at 1.6 times its load, still without a word.
 
-## The 19 that stay silent, and who they wait for
+## The 17 that stay silent, and who they wait for
 
 | Waits for | Cases |
 |---|---|
 | An answer from the maintainers; we build nothing before it | 3, 10 and 12, a linear step past yield, past buckling or far moved (#2203); 13, 26 and 27, parts without contact, forgotten tightening, a joint that slips (#2274); 38, beam offsets (#2259, finished on a fork branch); 47, curved tet10 (#1908); 48, twisted flat shells (#1077) |
-| A word on a draft of ours that is finished | 5, the underside of shells (PR 1940); 30, shrink fits with straight facets (PR 1943); 35, a beam on one shell node (PR 1941); 37, root radius of I sections (PR 2010) |
-| Other contributors | 6 and 64, stress in a sharp corner, and stress and life on a coarse mesh (#1652, PR 1698); 31, a tie that loses the moment (#1843, its reporter has a patch); 41, loads that do not go up and down together (PR 1893); 66 and 67, copied temperatures that no longer fit (#1714, PR 1715) |
+| A word on a draft of ours that is finished | 30, shrink fits with straight facets (PR 1943); 37, root radius of I sections (PR 2010) |
+| Other contributors | 6 and 64, stress in a sharp corner and on a coarse mesh (#1652, PR 1698; the life in both is warned of by PR 2234); 31, a tie that loses the moment (#1843, its reporter has a patch); 41, loads that do not go up and down together (PR 1893); 66 and 67, copied temperatures that no longer fit (#1714, PR 1715) |
 
-None of these fits as a small warning into a pull request of ours that is already open. Those that did are in: 17, 19, 46, 52, 57 and 61.
+None of these fits as a small warning into a pull request of ours that is already open. Those that did are in: 5, 17, 19, 35, 46, 52, 57, 61 and the life in 64.
+
+**Which of them an ordinary job meets first.** Our own judgement, by how often such a model is built and how wrong it gets:
+
+| | Case | Why there |
+|---|---|---|
+| 1 | 3, a linear step past yield | every strength check; nothing says it |
+| 2 | 12, a step that bends far | thin parts, plastics, and yielding: with *Large displacements* off a [cylinder](../job-cylinder/README.md) past its bursting pressure ends normally, its bore 140 metres wider |
+| 3 | 10, past buckling | every slender part under pressure |
+| 4 | 6 and 64, stress in a corner or on a coarse mesh | nearly every part has one; the number is read as the part's |
+| 5 | 13, no contact between two parts | every assembly; seen at scale 1 |
+| 6 | 31, a tie that loses the moment | brackets on plates, when the meshes do not fit |
+| 7 | 26 and 27, forgotten tightening, a joint that slips | bolted joints |
+| 8 | 38, a stiffener drawn as a beam | stiffened plates in frames |
+| 9 | 37, root radius of I sections | every rolled beam, but 3 to 5 % in bending; only torsion is far off |
+| 10 | 30, shrink fits | only with linear elements |
+| 11 | 41, loads out of step | turning shafts |
+| 12 | 66 and 67, copied temperatures | heat first, then stress, and a new mesh in between |
+| 13 | 47 and 48, curved tet10, twisted flat shells | small, and gone with a finer mesh or solids |
 
 ## Taken off the list
 

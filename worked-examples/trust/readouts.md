@@ -17,7 +17,7 @@ Every place where a result is read, against an exact solution or the solver's ow
 | Stress at a node | the elements around it | the average. In an even mesh the difference is small; it is large in corners | *Element results* in *Probe* gives each element |
 | Where two **materials** meet | two bonded strips that expand differently: ±100 MPa | the node shows **0**, the largest given is 50 | nothing was said; PR 1956 now names the element and its stress |
 | Where two **thicknesses** meet | a sheet of 1 and 2 mm: 10 and 5 MPa | the node shows 7.5; the largest, 10, is right one node further. In bending 27 instead of 30 | the same warning, from 5 % on |
-| Shell, top and bottom | bent and pulled strip: 90 and −30 | contours and *Probe* show the top only; *Element results* both | draft PR 1940 |
+| Shell, top and bottom | bent and pulled strip: 90 and −30 | contours and *Probe* show the top only; *Element results* both | PR 1956 warns; draft PR 1940 shows the larger |
 | Section forces of beams and shells | by hand | right | earlier round |
 | Magnification of the moved shape | scale 1, 10 and automatic | right, and the panel writes the factor | automatic can be hundreds of times |
 | Frequency and buckling shapes | – | no unit, and says *normalised* | only the shape means something |

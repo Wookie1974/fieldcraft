@@ -139,15 +139,28 @@ the stress-life curve used it lives 17.0 million cycles. [`notch.py`](notch/notc
 - **A life is about 11 times as sensitive as the stress**, with this curve (exponent −0.09). One per cent of stress is eleven per cent of life. So a life is never more exact than "within a factor".
 - **Take tet10 or hex20 with eight elements along a quarter of the hole.** Then the life is within 6 %.
 - **Linear elements, which FieldCraft starts with, hit or miss by luck.** hex8 as it starts reads −2, **−21**, +2 and +3 % on these four meshes, tet4 0, −3, −4 and +2 %. The life is then **up to 14 times too long**
-  (244 million cycles for 17), and nothing says so. It is case 64 of the [silent errors](silent.md). The mesh made with no settings at all happens to be right on develop, within 1 %; in the version with our open pull
+  (244 million cycles for 17), and nothing says so. PR 2234 warns since 1 January: on this plate for every mesh of linear elements that is off, and for none of tet10 or hex20. It is case 64 of the [silent errors](silent.md). The mesh made with no settings at all happens to be right on develop, within 1 %; in the version with our open pull
   requests, which places its bricks a little differently, the same command reads 16 % too low and a life seven times too long.
 
 
 **Left out on purpose:** tet4 and wedge6 in vibration, buckling and fatigue. They are too stiff for anything that bends, so a check would only show that again. Pyramids: meshers put them between bricks and tetrahedra, a few at a time. Friction and contact with wedge6, for the same reason.
 
+## Thick tube past yielding, 1 January 2027
+
+From the [hydraulic cylinder](../job-cylinder/README.md): axisymmetric quad8 and quad4, closed ends, steel that yields at 345 MPa and does not get harder. Exact: Hill, for a wall that does not change its volume.
+
+| Check | Exact | FieldCraft |
+|---|---|---|
+| Pressure at which the tube gives way, large displacements off, quad8 | 134.0 MPa | 133.1 to 134.0 |
+| The same, large displacements on | 134.0, without the growing bore | 132.5 to 133.5 |
+| Hoop stress left at the bore after 120 MPa | −91.6 | −92.7 (off), −94.0 (on) |
+| The same, outside | 16.9 | 17.6 and 18.4 |
+
+- **Poisson's ratio 0.4999 is far off in quad8 with few elements** (hoop stress at the bore 363 MPa for 278, with eight across the wall). It is the known locking; use *Hybrid* there.
+
 ## The gaps that matter most now
 
-1. **Nothing says that a mesh is too coarse for a peak stress.** The elements are proven, the mesh is the user's. A life suffers most. PR 1698 by another contributor brings a study of finer and finer meshes on request.
+1. **Nothing says that a mesh is too coarse for a peak stress.** The elements are proven, the mesh is the user's. A life suffers most, and there PR 2234 now warns (1 January). PR 1698 by another contributor brings a study of finer and finer meshes on request.
 2. **Shells that yield, move far or touch** cannot be solved in a static step at all.
 3. **Beams in buckling** are refused. Draw the frame in shells.
 4. **Frequencies under load** cannot be solved yet. PR 1801 brings them. We ran it: a plate that is pulled or pressed is right within 0.6 %. A part that spins is not: in the plane of rotation the frequency comes out too high, 7.4 instead of 4.3 for a fast blade. Its author knows. For a part that spins fast or is pulled hard, the real frequency is higher than the one shown; for one that is pressed, it is lower.
