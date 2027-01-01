@@ -1172,6 +1172,7 @@ fn member_extrude(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn element_remove(s: &mut Session, p: &Value) -> Result<Value> {
     s.model.remove_element(label(p, "label")?)?;
+    s.model.prune_old_meshes();
     Ok(Value::Null)
 }
 

@@ -31,6 +31,11 @@ fn fields<T: DeserializeOwned>(p: &Value, what: &str) -> Result<T> {
             "set: `stale` is set by a remesh, not by a command: leave it out, and defining the set again clears it".into(),
         ));
     }
+    if what == "set" && obj.contains_key("doubt") {
+        return Err(EngineError::Params(
+            "set: `doubt` is set when a changed design is opened, not by a command: leave it out, and defining the set again clears it".into(),
+        ));
+    }
     // Whether a material's reference temperature was given is remembered, for the check to ask when it was not.
     if what == "material"
         && let Some(thermal) = obj.get_mut("thermal").and_then(Value::as_object_mut)
@@ -1294,6 +1299,8 @@ pub(crate) mod tests {
         tagged_bar(&mut s);
         let e = s.execute("model.set.create", &json!({"name": "s", "nodes": [1], "stale": "anything"})).unwrap_err();
         assert!(e.to_string().contains("`stale`"), "{e}");
+        let e = s.execute("model.set.create", &json!({"name": "s", "nodes": [1], "doubt": "anything"})).unwrap_err();
+        assert!(e.to_string().contains("`doubt`"), "{e}");
         assert!(s.model.set("s").is_none());
         s.execute("model.set.create", &json!({"name": "s", "nodes": [1]})).unwrap();
         s.model.mark_sets_stale(&["s".to_string()], "a remesh replaced the mesh they were on");

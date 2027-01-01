@@ -436,8 +436,9 @@ impl Def {
         if self == Def::Set
             && let Some(o) = params.as_object_mut()
         {
-            // The mark a remesh leaves, not a parameter: defining the set again clears it.
+            // The marks a remesh and a changed design leave, not parameters: defining the set again clears it.
             o.remove("stale");
+            o.remove("doubt");
         }
         // A reference temperature that was left out stays so in the form.
         if self == Def::Material
