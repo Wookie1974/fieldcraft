@@ -1,6 +1,6 @@
 # Worked examples of whole structures
 
-Nine published examples and eighteen whole jobs in FieldCraft, each compared with a test, an exact solution or a hand calculation.
+Nine published examples and nineteen whole jobs in FieldCraft, each compared with a test, an exact solution or a hand calculation.
 
 **New here?** [FieldCraft in two days](course/README.md) is the course: eight sessions, one exercise each. Read [how to read the steps](#how-to-read-the-steps) before the first one.
 
@@ -106,7 +106,7 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [Where FieldCraft is wrong and does not say so](trust/silent.md): 70 known cases on one page, with the ten most likely on top, the size of each error and what to do.
 
-## Eighteen whole jobs
+## Nineteen whole jobs
 
 Written as for a client: the result first, a check beside every number, and what the program could not do.
 
@@ -128,6 +128,7 @@ Written as for a client: the result first, a check beside every number, and what
 | [Open steel tank](job-tank/README.md) | Full of water, and empty in the wind: the stress is tiny and the wall still buckles |
 | [Steel arm between hot tank and cold wall](job-hot-arm/README.md) | Heat and the stress of a part that cannot grow. Bare it holds, insulated it does not |
 | [Equipment bracket on a truck](job-truck/README.md) | Random vibration, fatigue, one shock. The life hangs on a damping nobody knows |
+| [Bolted pipe flange with a gasket](job-flange/README.md) | From tightening to pressure. The pressure nearly opens the gasket inside, and a simple model hides it |
 | [Hanger on two preloaded bolts](job-bolt/README.md) | Contact, friction, yielding, against a measured bolt and hanger. It holds |
 | [Bracket from a messy supplier file](job-cleanup/README.md) | Overlap, gap, duplicate, loose bolt and engraving cleaned up in 25 steps |
 

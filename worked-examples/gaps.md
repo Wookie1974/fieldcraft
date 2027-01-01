@@ -1,6 +1,6 @@
 # How close is FieldCraft to professional use?
 
-Measured on eighteen whole jobs, done as for a client and checked by hand, against published tests or exact solutions. [The jobs are listed here](README.md#eighteen-whole-jobs). FieldCraft develop f849ffb0, 1 January 2027. AI-assisted.
+Measured on nineteen whole jobs, done as for a client and checked by hand, against published tests or exact solutions. [The jobs are listed here](README.md#nineteen-whole-jobs). FieldCraft develop f849ffb0, 1 January 2027. AI-assisted.
 
 ## Which kind of job?
 
@@ -31,7 +31,7 @@ Measured on eighteen whole jobs, done as for a client and checked by hand, again
 
 ## The gaps, the most important first
 
-Ranked again on 1 January over all eighteen jobs, by three questions: how many jobs met it, whether it gives a **wrong** number without a word, and whether there is a way round. "Wrong" comes before "missing".
+Ranked again on 1 January over all nineteen jobs, by three questions: how many jobs met it, whether it gives a **wrong** number without a word, and whether there is a way round. "Wrong" comes before "missing".
 
 | | Gap | Jobs | What it does today | Who has it |
 |---|---|---|---|---|
@@ -46,7 +46,7 @@ Ranked again on 1 January over all eighteen jobs, by three questions: how many j
 | 9 | Fatigue of a part that already has stress in it, or whose loads do not go up and down together: a tightened bolt, a press fit, after an overload, a turning shaft | shaft, bolt, hub, cylinder | by hand, and **wrong** for loads out of step | PR 1893 for loads out of step; stress already there: our branch [`claude/fatigue-between`](https://github.com/Wookie1974/fieldcraft/tree/claude/fatigue-between), built on 1 January |
 | 10 | Frames with beams: buckling, sway, second-order forces | platform, frame | refused. In shells it works: the [platform](job-platform/README.md) gives 4.43 and 4.28, by hand 4.63 and 4.70 | #694, taken by another contributor, no pull request yet; we gave them [exact test cases](questions/694/frames.py). #1308; PRs 1677 and 1683 of others |
 | 11 | A joint that slipped, a tightening left out, parts that pass through each other: the step ends as if all were well | bolt | **wrong** | a question to the maintainers, #2274 |
-| 12 | Bolts: tighten to a force, and check | bracket, post, bolt | by hand | PR 1736 of another contributor; our draft 1864 |
+| 12 | Bolts: tighten to a force, and check | bracket, post, bolt, flange | by hand | PR 1736 of another contributor; our draft 1864 |
 | 13 | A report made from the model | all | by hand, [nine steps](job-frame/README.md#what-had-to-be-done-outside-fieldcraft) | PR 1898 of another contributor |
 | 14 | A temperature left empty is 0 °C: a force 59 % too high | hot arm | **wrong** | a question, #2217; our PR 2218 for mixed materials |
 | 15 | Quads cover bolt holes and join ribs at a few nodes only | channel | **wrong** | our PRs 1563 and 2200 |
@@ -60,7 +60,8 @@ Ranked again on 1 January over all eighteen jobs, by three questions: how many j
 | 23 | Buckling and section rules of the steel code | bracket, platform | by hand; I sections with [our sheet](steel/README.md) | nobody |
 | 24 | Pipe elbows, and the piping codes | pipe | by hand, or the elbow in shells | nobody |
 | 25 | Friction with large movements in a tightened joint | bolt | no result | a question, #2168 |
+| 26 | A gasket: soft when it is pressed, stiff when it is let go | flange | by hand, in [two steps that are added](job-flange/README.md#step-2-pressure-and-why-one-stiffness-is-not-enough). With one stiffness the pressure left at the inner edge came out ten times too high | nobody |
 
-**In short:** nobody works on numbers 23 and 24. Ten of the twenty-five are wrong numbers without a word. For seven of them our open pull requests bring a fix or a warning, three wait for an answer. Most of the distance is reading and merging, not new work.
+**In short:** nobody works on numbers 23, 24 and 26. Ten of the twenty-six are wrong numbers without a word. For seven of them our open pull requests bring a fix or a warning, three wait for an answer. Most of the distance is reading and merging, not new work.
 
 Behind this page: [what each job ran into](gaps-by-job.md), [the gaps on the way from CAD to mesh](gaps-meshing.md), and [every silent error we know](trust/silent.md).

@@ -40,6 +40,8 @@ Clause numbers are from memory too, for the 2005 editions. They tell you where t
 | 23 | Steel at 200 to 300 °C: **10 to 20 %** less stiff, yield not lower below 400 °C | EN 1993-1-2, Table 3.1 | memory | [Hot arm](job-hot-arm/README.md): wrapped, with the tank growing, it is overloaded | 1.26; with 20 % less stress still 1.01 |
 | 24 | 6061-T6: yield **276 MPa** | MMPDS or ASTM B209. The guaranteed value may be lower, near 240 | memory | [Truck](job-truck/README.md): one shock | 0.54 |
 | 25 | Transport by road **0.8 g** along, **0.5 g** across, times 1.35; the emergency stop with factor **1.0** | EN 12195-1; EN 1990, 6.4.3.3 | web page that quotes the first; the rest memory | [Machine frame](job-frame/README.md): stress in transport and stop | 0.62; holds |
+| 26 | Flange: a fibre gasket needs a mean pressure of **2 ×** the pressure inside | ASME VIII-1, Appendix 2; for a European flange EN 1591-1 with the maker's values | memory | [Flange](job-flange/README.md): about 20 MPa there, 8 needed | 0.4 |
+| 27 | Flange steel: yield **265 MPa** | EN 10028-2 or EN 10222-2, P265GH, by thickness | memory | the same: stress in the pipe 240 | 0.9; flips at 10 % |
 
 Number 19 stands here although it flips at 13 %: the measured hanger carried far more.
 

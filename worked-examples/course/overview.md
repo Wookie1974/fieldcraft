@@ -34,7 +34,7 @@ FieldCraft is a free program that works out how a part bends, warms up or shakes
 
 - **Exact answers.** For simple shapes the right answer is known from a formula. We compare with more than a hundred of them.
 - **Measurements.** Real parts with gauges on them: a pipe elbow, a heated plate, a plate pressed until it buckled.
-- **Eighteen whole jobs,** done as for a client, each with a check by hand.
+- **Nineteen whole jobs,** done as for a client, each with a check by hand.
 - **Two readers who did not know the program** followed the course. Every number came out as printed.
 
 **What nobody has done yet:** no engineer has signed a real part with it, and nobody outside has checked our jobs. So treat its answer like a colleague's first draft: useful, and to be checked.
