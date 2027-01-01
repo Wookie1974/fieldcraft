@@ -32,9 +32,9 @@ step 3 click the face or the edge in the view instead of typing.
 2. Mesh tab, Volume menu, **Mesh Block**: Body **Plate**; Element **quad8**; Corners (0, 0, 0), (18, 0, 0), (18, 12, 0), (0, 12, 0); Divisions (36, 24); Curved and named edges: corners 4 to 1 named left; corners 1 to 2 named bottom
 3. Geometry tab, **Set**, 3 times:
    - Name **plate**; click the face
-   - Name **left**; click the edge at x = 0
-   - Name **bottom**; click the edge at y = 0
-4. Model workspace, Materials tab, **Material**, **Custom**: Name **Aluminium**; Elasticity: Type **Isotropic**; Young's modulus **10400000**; Poisson's ratio **0.3333**; **+ Add behaviour**, Thermal: Expansion **1.27e-05**; Reference temperature **80**
+   - Name **left**; press **Edges**, click the edge at x = 0
+   - Name **bottom**; press **Edges**, click the edge at y = 0
+4. Model workspace, Materials tab, **Material**, **Custom**: Name **Aluminium**; Elasticity: Type **Isotropic**; Young's modulus **10400000**; Poisson's ratio **0.3333**; **+ Add behaviour**, Thermal: Expansion **1.27e-05**; Stress-free temperature **80**
 5. Materials tab, **Section**: Name **plate**; Region **plate**; Material **Aluminium**; Kind: Type **Plane stress**; Thickness **0.25**
 6. Loads & BCs tab, **Support**, 2 times:
    - Name **sx**; Type **Symmetry**; Set **left**; Plane normal **X**
@@ -42,7 +42,7 @@ step 3 click the face or the edge in the view instead of typing.
 7. Loads & BCs tab, **Load**: Name **heat**; Type **Temperature field** (scroll the list); Set **plate**; T(x, y, z) **80 + 150*(1 - y/12)**; Length unit **in**; Temperature unit **°F**
 8. Steps tab, **Step**: Name **Hot**; Procedure: Type **Static, linear**; Boundary conditions sx, sy; Loads heat
 9. Steps tab, **Solve**. It runs at once
-10. Evaluate tab, **Probe**: Step **Hot**; Points (0, 0, 0), (18, 0, 0), (7.2, 1.5, 0)
+10. Results workspace, Evaluate tab, **Probe**: Step **Hot**; Points (0, 0, 0), (18, 0, 0), (7.2, 1.5, 0)
 
 **What to read.** The first point, the plate's centre, has −8,671 psi along X. The second, the middle
 of the short edge, has 11,865 psi along Y. The third is a gauge point: −5,104 psi where the test
@@ -52,7 +52,7 @@ measured −5,000.
 - *Rule 3, a finer mesh:* repeat step 2 with Divisions (72, 48). The centre stays at −8,672 psi, so it was good enough. The
   short edge goes from 11,865 to 12,003 psi and is still climbing by half as much each time. It ends near 12,140, 2 % above this mesh.
 - *Rule 4, reactions:* zero, and that is right. Nothing pushes on the plate, it only wants to grow.
-- *Rule 6, reference temperature:* clear the field in step 4 and solve again. No stress changes, but the plate now moves
+- *Rule 6, stress-free temperature:* clear the field in step 4 and solve again. No stress changes, but the plate now moves
   0.0350 in instead of 0.0240, because it is measured from 32 °F (0 °C) instead of 80 °F.
 - *Rule 1:* quad8 is quadratic. With quad4 the centre reads −8,875 and the edge 11,215 psi.
 
@@ -60,6 +60,7 @@ measured −5,000.
 230 °F on the middle line and 80 °F at the edge, 12 in away; 80 °F is also where the plate is free
 of stress.
 
-**If you get stuck.** In v0.11.0 and develop the load form keeps *Create* grey for a temperature
-field (#2106, fixed by pull request #2107). Until that is in, press Ctrl+K and paste the
-`model.load.create` line of `steps.json`: the command, a space and its `params`.
+**If you get stuck in step 7.** [Which version do you have?](../README.md#which-version-do-you-have) Only our test version creates a temperature field in the form.
+- On *develop* the button *Create* stays grey. Press Ctrl+K, paste this line and press Enter:
+  `model.load.create {"name": "heat", "type": "temperature_field", "target": {"set": "plate"}, "expression": "80 + 150*(1 - y/12)", "length_unit": "in", "temperature_unit": "°F"}`
+- In the download of 23 December it does not work at all.

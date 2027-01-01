@@ -53,19 +53,22 @@ as shares of P in thousandths. Lengths in mm (1 in = 25.4 mm).
    Nothing shows yet, or only a dot. With the pointer over the view press F to see all of it
 
 4. Geometry tab, **Set**, 3 times:
-   - Name **arms**; Elements, Ids: 1-6
-   - Name **bolts**; Nodes, Ids: 1-6
-   - Name **hook**; Nodes, Ids: 7
+   - Name **arms**; **Elements**, **Ids**: 1-6
+   - Name **bolts**; **Nodes**, **Ids**: 1-6
+   - Name **hook**; **Nodes**, **Ids**: 7
+
+   Empty the *Ids* box each time (Ctrl+A) before you type, and read the number of nodes or elements in the form before you press *Create*
+
 5. Model workspace, Materials tab, **Material**, **Custom**: Name **Rigid**; Elasticity: Type **Isotropic**; Young's modulus **2e+13**; Poisson's ratio **0.3**
 6. Materials tab, **Section**: Name **arms**; Region **arms**; Material **Rigid**; Kind: Type **Beam**; Profile: Type **Rectangle**; Width **100**; Height **100**; Orientation (0, 0, 1)
 7. Interactions tab, **Spring**, 2 times:
    - Name **kx**; Type **Spring**; First end **Set**, **bolts**; Direction **DOF**, **1**; Stiffness **200000**
    - Name **ky**; Type **Spring**; First end **Set**, **bolts**; Direction **DOF**, **2**; Stiffness **200000**
-8. Loads & BCs tab, **Support**: Name **plane**; Type **Displacement**; Set **bolts**; Values (empty, empty, 0, 0, 0, empty)
+8. Loads & BCs tab, **Support**: Name **plane**; Type **Displacement**; Set **bolts**; U3, UR1, UR2 **0**; leave U1, U2, UR3 empty
 9. Loads & BCs tab, **Load**: Name **P**; Type **Force**; Set **hook**; Force (600, -800, 0)
 10. Steps tab, **Step**: Name **Pull**; Procedure: Type **Static, linear**; Boundary conditions plane; Loads P
 11. Steps tab, **Solve**. It runs at once
-12. Evaluate tab, **Probe**: Step **Pull**; Set **bolts**
+12. Results workspace, Evaluate tab, **Probe**: Step **Pull**; Set **bolts**
 
 **What to read.** Each bolt's force is its displacement times the spring stiffness: √(u_x² + u_y²) ×
 200000 N/mm. Node 6 moves by 0.005305 mm, so its bolt carries 1061 N, 1.061 P as in the paper. The
@@ -73,7 +76,7 @@ probe table's columns are narrow; *Export CSV* in the results panel gives the nu
 
 **Check it with [the eight rules](../trust/rules.md).**
 - *Rule 4, reactions:* **Reactions** shows 0 N, although 1000 N pull on the hook. Nothing is wrong with your model: the
-  bracket stands on springs, and their forces are missing from the reactions today (#1995 adds them). Add them up yourself:
+  bracket stands on springs, and their forces are missing from the reactions today. Add them up yourself:
   200000 N/mm times the movements of the six nodes gives −600.0 N along X and +800.0 N along Y, the load with its sign turned.
 - *Rule 7* does not apply: there are no shells. *Rules 1 to 3* do not either: a beam element bends exactly, however few there are.
 - *Rule 8:* the largest movement is 0.02 mm, so a linear step is enough. The bolts' stress is not
@@ -83,4 +86,4 @@ probe table's columns are narrow; *Export CSV* in the results panel gives the nu
 - The six arms stand for the rigid plate, so their material is 100 times stiffer than any real one.
   FieldCraft warns that the modulus is not plausible. Here that is intended.
 - All springs are equal, so their stiffness does not change the shares.
-- *Values (empty, empty, 0, 0, 0, empty)* keep the plate in its plane.
+- U3, UR1 and UR2 are held so that the plate stays in its plane. The springs hold the rest.

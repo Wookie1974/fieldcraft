@@ -61,18 +61,18 @@ inches, forces in lbf, stresses in psi.
    - Body **Panel**; Element **hex20**; Corners (1.2, 1.6, 0), (12, 12, 0), (0, 12, 0), (0, 2, 0), (1.2, 1.6, 0.0446), (12, 12, 0.0446), (0, 12, 0.0446), (0, 2, 0.0446); Divisions (10, 12, 1); Curved and named edges: corners 4 to 1, arc about (0, 0, 0); corners 8 to 5, arc about (0, 0, 0.0446); Bias (6, 1, 1); Face names: Face 1 (1-2-3-4) **middle**; Face 5 (3-4-8-7) **x0**
    - Body **Panel**; Element **hex20**; Corners (0, 12, 0), (12, 12, 0), (12, 29, 0), (0, 29, 0), (0, 12, 0.0446), (12, 12, 0.0446), (12, 29, 0.0446), (0, 29, 0.0446); Divisions (12, 8, 1); Face names: Face 1 (1-2-3-4) **middle**; Face 6 (4-1-5-8) **x0**; Face 5 (3-4-8-7) **top**
 3. Geometry tab, **Set**, 5 times:
-   - Name **all**; click the body **Panel**
-   - Name **x0**; click the two faces at x = 0
-   - Name **y0**; click the face at y = 0
-   - Name **middle**; click the three faces at z = 0
-   - Name **top**; click the face at y = 29
+   - Name **all**; press **Bodies**, click the body **Panel**
+   - Name **x0**; press **Faces**, click the two faces at x = 0 (hold Shift for the second and the others)
+   - Name **y0**; press **Faces**, click the face at y = 0
+   - Name **middle**; press **Faces**, click the three faces at z = 0 (hold Shift for the second and the others)
+   - Name **top**; press **Faces**, click the face at y = 29
 4. Model workspace, Materials tab, **Material**, **Custom**: Name **Aluminium**; Elasticity: Type **Isotropic**; Young's modulus **10500000**; Poisson's ratio **0.3333**; **+ Add behaviour**, Plasticity: Type **Bilinear**; Yield stress **50000**
 5. Materials tab, **Section**: Name **sheet**; Region **all**; Material **Aluminium**; Kind: Type **Solid**
 6. Loads & BCs tab, **Support**, 4 times:
-   - Name **sx**; Type **Displacement**; Set **x0**; Values (0, empty, empty, empty, empty, empty)
-   - Name **sy**; Type **Displacement**; Set **y0**; Values (empty, 0, empty, empty, empty, empty)
-   - Name **sz**; Type **Displacement**; Set **middle**; Values (empty, empty, 0, empty, empty, empty)
-   - Name **pull**; Type **Displacement**; Set **top**; Values (empty, 0.4, empty, empty, empty, empty)
+   - Name **sx**; Type **Displacement**; Set **x0**; U1 **0**; leave U2, U3, UR1, UR2, UR3 empty
+   - Name **sy**; Type **Displacement**; Set **y0**; U2 **0**; leave U1, U3, UR1, UR2, UR3 empty
+   - Name **sz**; Type **Displacement**; Set **middle**; U3 **0**; leave U1, U2, UR1, UR2, UR3 empty
+   - Name **pull**; Type **Displacement**; Set **top**; U2 **0.4**; leave U1, U3, UR1, UR2, UR3 empty
 7. Steps tab, **Step**: Name **Collapse**; Procedure: Type **Static, nonlinear**; Nonlinear geometry **off**; Initial increment **0.05**; Max increment **0.05**; Iterations per increment **30**; Boundary conditions sx, sy, sz, pull
 8. Steps tab, **Solve**. It runs at once
 9. Results workspace, Evaluate tab, **Reactions**: Step **Collapse**; Sets top
@@ -83,7 +83,7 @@ results panel to see the yielding start at the hole and cross to the edge.
 
 **Why these numbers.** The three supports at x = 0, y = 0 and z = 0 stand for the rest of the panel. The
 top is moved, not pulled with a force, because past the limit load no force balances. The corner (1.2, 1.6)
-lies on the circle of radius 2 exactly; a rounded corner at 45 degrees is refused (#2184).
+lies on the circle of radius 2 exactly; a rounded corner at 45 degrees is refused.
 
 **If you read 19,081 lbf** instead, *Nonlinear geometry* was left on, as the form has it. The panel then gets thinner as it stretches, and carries less than the formula.
 

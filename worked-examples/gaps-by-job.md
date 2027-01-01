@@ -81,3 +81,8 @@ The long list behind [How close is FieldCraft to professional use?](gaps.md), jo
 | 1 | Large movements and dents in shells | #1307, PR 1682 |
 | 2 | A coarse mesh gives a buckling load far too high, and nothing is said | PR 2279 warns |
 | 3 | A pressure that follows a formula round the tank took 90 separate loads | no issue |
+
+**From the fan on a console**: the [job](job-fan/README.md) works on develop, in seconds per run, within 0.1 % of an exact solution.
+
+- A harmonic step gives no stress. It was taken from two static steps with the force of inertia.
+- A load cannot grow with the square of the speed, as an imbalance does. Each point was multiplied by hand.

@@ -89,7 +89,7 @@ These are the habits of the [checklist](../trust/README.md): reactions, mass, on
 
 **Trap 6 again, this time in a real part.** The largest stress the program reports is 105 MPa with elements of 8 mm and 117 MPa with 5 mm. The hand calculation says 49. It sits where the tube meets the plate, in a sharp corner. Nobody warns.
 
-**Trap 16 to talk about:** client files with the same part in them twice, or two parts that overlap. The common volume counts twice in mass and stiffness. Compare the mass with the drawing. *With our pull requests* Check Geometry *finds overlapping bodies.
+**Trap 16 to talk about:** client files with the same part in them twice, or two parts that overlap. The common volume counts twice in mass and stiffness. Compare the mass with the drawing. *With our pull requests Check Geometry finds overlapping bodies.*
 
 ### Session 6: thin parts, buckling and shells
 
@@ -255,10 +255,10 @@ The largest stress in the legend is 105 MPa. By hand it is 49 at the foot.
 The groups get [The part and its loads](../job-bracket/README.md#the-part-and-its-loads), [The rules used](../job-bracket/README.md#the-rules-used) and the solved file `bracket.fieldcraft`. **They do not get the result.**
 
 1. **By hand,** 30 minutes: stress in the arm, force in the flange, throat stress in the weld, for LC1, LC2 and Fatigue.
-2. **In the file,** 20 minutes: open it, look at the moved shape, read the reactions of each step, the deflection of *Service* and the buckling factor.
+2. **In the file,** 20 minutes: *File*, *Open*. In the *Results* workspace choose the step in the *Results* panel. Look at the moved shape, read the reactions of each step, the deflection of *Service* and the buckling factor.
 3. **Decide,** 10 minutes: is the bracket fit for 2,000,000 lifts? One page: result first, then what was not checked.
 
-**Expected:** the [result table](../job-bracket/README.md#result) of the report. Strength 0.58 of what is allowed, deflection 1.17 of 2.0 mm, buckling factor about 26, all fine. **Weld root 59.4 MPa against 26.7: not fit.** A group that writes "fit, the program shows 126 MPa" has
+**Expected:** the [result table](../job-bracket/README.md#result) of the report. Strength 0.58 of what is allowed, deflection 1.17 to 1.18 of 2.0 mm, buckling factor about 26, all fine. **Weld root 59.4 MPa against 26.7: not fit.** A group that writes "fit, the program shows 126 MPa" has
 learned the most.
 
 ---
@@ -268,5 +268,6 @@ learned the most.
 - The pages to keep: [the checklist](../trust/README.md), [eight rules](../trust/rules.md), [meshing](../meshing/README.md), [silent errors](../trust/silent.md), [what is missing](../gaps.md).
 - Three jobs for a second course: a [hub shrunk on a shaft](../job-hub/README.md) (contact, and a peak that is no result), a [shelf under a shock](../job-shock/README.md) (a still load is not enough), and a [plastic snap-fit hook](../job-clip/README.md) (large movements). The first and the last need our test version.
 - And one on paper and screen together: the [hydraulic cylinder](../job-cylinder/README.md), where a nonlinear step and a hand calculation give the life after an overload.
+- For anything that turns: the [fan on a console](../job-fan/README.md), where a part that is strong enough shakes itself out of use. It needs no pull request.
 - For piping people: the [hot pipe with an elbow](../job-pipe/README.md), with the trap of long shell elements.
 - To go on alone: the [portal frame](../portal/README.md), then the [shaft](../job-shaft/README.md), then a part of one's own with a hand calculation beside it.

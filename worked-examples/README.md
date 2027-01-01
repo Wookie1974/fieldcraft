@@ -35,7 +35,7 @@ and the mesh quality. With the parts and numbers from our meshing rounds.
 [FieldCraft in two days](course/README.md): eight sessions for engineers who are new to the program. What each teaches, one exercise, the number that must come out, and one result that looks finished and is wrong.
 It uses the examples on this page, and marks what is different with our open pull requests. With [a page for the trainer](course/trainer.md).
 
-## Seventeen whole jobs
+## Eighteen whole jobs
 
 [Welded lifting bracket](job-bracket/README.md): one job as a client would get it. Three load cases, strength, deflection
 and fatigue to the Eurocodes, a hand calculation beside every number, and what FieldCraft could not do. The strength is
@@ -64,6 +64,8 @@ smaller. On develop a pin pushed by a force does not solve; with our open pull r
 [Hub shrunk on a motor shaft](job-hub/README.md): press fit and torque until it slips, against the exact solution and a measured fit. The fit on the drawing is too loose. And why the pressure at the hub's end is not a result.
 
 [Shelf under a shock](job-shock/README.md): a half-sine pulse, against the exact mass on a spring. The shock does 1.7 times what the still load does, so the thin shelf yields. The stress picture of the dynamic step is far too low.
+
+[Fan on a console](job-fan/README.md): out of balance, over a range of speeds, against an exact solution. The plate that was fine at one speed shakes 20 times too hard at another; a thicker one cures it, the usual weight on a spring does not.
 
 [Plastic snap-fit hook](job-clip/README.md): pushed over a round edge until it snaps in, after a published worked example. The force to bend it agrees; the push is half as large again as the design guide says, because the hook turns.
 

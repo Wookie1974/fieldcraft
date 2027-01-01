@@ -1,6 +1,6 @@
 # How close is FieldCraft to professional use?
 
-Measured on seventeen whole jobs, done as for a client and checked by hand, against published tests or exact solutions. [The jobs are listed here](README.md#seventeen-whole-jobs). FieldCraft develop f849ffb0, 1 January 2027. AI-assisted.
+Measured on eighteen whole jobs, done as for a client and checked by hand, against published tests or exact solutions. [The jobs are listed here](README.md#eighteen-whole-jobs). FieldCraft develop f849ffb0, 1 January 2027. AI-assisted.
 
 ## Which kind of job?
 
@@ -9,7 +9,7 @@ Measured on seventeen whole jobs, done as for a client and checked by hand, agai
 **Ready today,** with the [checklist](trust/README.md) in hand. The numbers agree within 1 to 3 % with the hand calculation:
 
 - Solid parts under steady load: brackets, posts, lugs, shafts, machined parts. Deflection, support forces, stress away from corners and in real fillets.
-- Parts that vibrate: natural frequencies, one frequency after another, random vibration.
+- Parts that vibrate: natural frequencies, random vibration, and how far a part swings over a range of speeds (its stress then takes an extra static step).
 - Thin-walled parts and tanks in shells: stress, deflection, and a first buckling load.
 - Heat and the stress it makes, in solid parts.
 - Round parts under pressure, also until they yield and give way.
@@ -31,7 +31,7 @@ Measured on seventeen whole jobs, done as for a client and checked by hand, agai
 
 ## The gaps, the most important first
 
-Ranked again on 1 January over all seventeen jobs, by three questions: how many jobs met it, whether it gives a **wrong** number without a word, and whether there is a way round. "Wrong" comes before "missing".
+Ranked again on 1 January over all eighteen jobs, by three questions: how many jobs met it, whether it gives a **wrong** number without a word, and whether there is a way round. "Wrong" comes before "missing".
 
 | | Gap | Jobs | What it does today | Who has it |
 |---|---|---|---|---|
@@ -54,7 +54,7 @@ Ranked again on 1 January over all seventeen jobs, by three questions: how many 
 | 17 | Shells that move far, yield or have dents | tank | refused | #1307, PR 1682 of another contributor |
 | 18 | A stiffener under a plate, drawn as a beam, loses three quarters of its stiffness | platform | **wrong** | a question, #2259; our branch `claude/beam-offset` |
 | 19 | A random vibration table without its unit, or one that starts too high | truck | **wrong** | our PR 2100 warns |
-| 20 | Life under random vibration, the g a point feels, shocks | truck, shelf | by hand | others' PRs 2036, 1748, 1744, 1634 |
+| 20 | Life under random vibration, the g a point feels, shocks; the stress of a sweep, and a load that grows with the speed | truck, shelf, fan | by hand | others' PRs 2036, 1748, 1744, 1634; nobody for the sweep |
 | 21 | Heat in beams and shells | pipe | refused, and said | PR 1674 of another contributor |
 | 22 | Press fits typed in as a number; critical speed of a shaft; the force on a cut | shaft, hub | by hand | others' PRs 1799 and 1805; our PR 2215 |
 | 23 | Buckling and section rules of the steel code | bracket, platform | by hand | nobody |

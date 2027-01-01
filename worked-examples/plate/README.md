@@ -40,18 +40,18 @@ The plate and its stiffener as five blocks of solids that share their faces. Len
    - Body **Plate**; Element **hex20**; Corners (0, 495, 5), (2000, 495, 5), (2000, 505, 5), (0, 505, 5), (0, 495, 50), (2000, 495, 50), (2000, 505, 50), (0, 505, 50); Divisions (30, 1, 2); Face names: Face 6 (4-1-5-8) **x0**; Face 4 (2-3-7-6) **x1**
    - Body **Plate**; Element **hex20**; Corners (0, 495, -50), (2000, 495, -50), (2000, 505, -50), (0, 505, -50), (0, 495, -5), (2000, 495, -5), (2000, 505, -5), (0, 505, -5); Divisions (30, 1, 2); Face names: Face 6 (4-1-5-8) **x0**; Face 4 (2-3-7-6) **x1**
 3. Geometry tab, **Set**, 6 times:
-   - Name **all**; click the body **Plate**
-   - Name **x0**; click the three faces at x = 0
-   - Name **x1**; click the three faces at x = 2000
-   - Name **rim**; click the lower edge all round the plate
-   - Name **A**; click the corner at (0, 0, -5)
-   - Name **B**; click the corner at (2000, 0, -5)
+   - Name **all**; press **Bodies**, click the body **Plate**
+   - Name **x0**; press **Faces**, click the three faces at x = 0 (hold Shift for the second and the others)
+   - Name **x1**; press **Faces**, click the three faces at x = 2000 (hold Shift for the second and the others)
+   - Name **rim**; press **Edges**, click the lower edge all round the plate (hold Shift for the second and the others)
+   - Name **A**; press **Vertices**, click the corner at (0, 0, -5)
+   - Name **B**; press **Vertices**, click the corner at (2000, 0, -5)
 4. Model workspace, Materials tab, **Material**, **Custom**: Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
 5. Materials tab, **Section**: Name **plate**; Region **all**; Material **Steel**; Kind: Type **Solid**
 6. Loads & BCs tab, **Support**, 3 times:
-   - Name **rim**; Type **Displacement**; Set **rim**; Values (empty, empty, 0, empty, empty, empty)
-   - Name **cornerA**; Type **Displacement**; Set **A**; Values (0, 0, empty, empty, empty, empty)
-   - Name **cornerB**; Type **Displacement**; Set **B**; Values (empty, 0, empty, empty, empty, empty)
+   - Name **rim**; Type **Displacement**; Set **rim**; U3 **0**; leave U1, U2, UR1, UR2, UR3 empty
+   - Name **cornerA**; Type **Displacement**; Set **A**; U1, U2 **0**; leave U3, UR1, UR2, UR3 empty
+   - Name **cornerB**; Type **Displacement**; Set **B**; U2 **0**; leave U1, U3, UR1, UR2, UR3 empty
 7. Loads & BCs tab, **Load**, 2 times:
    - Name **push_x0**; Type **Pressure**; Region **x0**; Pressure **1**
    - Name **push_x1**; Type **Pressure**; Region **x1**; Pressure **1**
@@ -68,4 +68,4 @@ the plate can turn there and can get thicker as it is pressed. Try holding the w
 instead: the plate then cannot thicken at its rim, and this mesh gives 166 MPa.
 
 **If a warning says that loads and reactions differ:** the two pressures balance each other, so the
-supports carry nothing and the ratio means nothing (#2000).
+supports carry nothing and the ratio means nothing. With our pull requests the warning is gone.

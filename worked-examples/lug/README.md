@@ -58,15 +58,15 @@ a hole of 1 mm. Lengths in mm, stresses in MPa. Ten blocks; the last four are th
    - Body **Pin**; Element **quad4**; Corners (0, 0.12, 0), (0, 0.5, 0), (-0.3, 0.4, 0), (-0.072, 0.096, 0); Divisions (15, 30); Curved and named edges: corners 2 to 3, arc about (0, 0, 0), named rim; corners 4 to 1, arc about (0, 0, 0), named core; Merge distance **0**
    - Body **Pin**; Element **quad4**; Corners (-0.072, 0.096, 0), (-0.3, 0.4, 0), (-0.5, 0, 0), (-0.12, 0, 0); Divisions (15, 30); Curved and named edges: corners 2 to 3, arc about (0, 0, 0), named rim; corners 4 to 1, arc about (0, 0, 0), named core; corners 3 to 4, named mid; Merge distance **0**
 3. Geometry tab, **Set**, 2 times:
-   - Name **plate**; click the body **Plate**
-   - Name **pin**; click the body **Pin**
+   - Name **plate**; press **Bodies**, click the body **Plate**
+   - Name **pin**; press **Bodies**, click the body **Pin**
 4. Mesh workspace, Mesh tab, Edit menu, **Merge Nodes**: Set **pin**
 5. Geometry tab, **Set**, 5 times:
-   - Name **hole**; click the four arcs of the hole, on the plate
+   - Name **hole**; press **Edges**, click the four arcs of the hole, on the plate (hold Shift for the second and the others)
    - Name **rim**: the four outer arcs of the pin. They cannot be clicked, see *Picking hole and rim* below
-   - Name **core**; click the four inner arcs of the pin
-   - Name **end**; click the edge at x = -10
-   - Name **line**; click every edge on y = 0, of the plate and of the pin
+   - Name **core**; press **Edges**, click the four inner arcs of the pin (hold Shift for the second and the others)
+   - Name **end**; press **Edges**, click the edge at x = -10
+   - Name **line**; press **Edges**, click every edge on y = 0, of the plate and of the pin (hold Shift for the second and the others)
 6. Model workspace, Materials tab, **Material**, **Custom**, 2 times:
    - Name **Plate**; Elasticity: Type **Isotropic**; Young's modulus **57890**; Poisson's ratio **0.31**
    - Name **Steel**; Elasticity: Type **Isotropic**; Young's modulus **210000**; Poisson's ratio **0.3**
@@ -75,13 +75,13 @@ a hole of 1 mm. Lengths in mm, stresses in MPa. Ten blocks; the last four are th
    - Name **pin**; Region **pin**; Material **Steel**; Kind: Type **Plane stress**; Thickness **1**; Formulation: Incompatible modes **on**
 8. Interactions tab, Contact group, **Pair**: Name **fit**; Main surface **rim**; Secondary surface **hole**
 9. Loads & BCs tab, **Support**, 3 times:
-   - Name **half**; Type **Displacement**; Set **line**; Values (empty, 0, empty, empty, empty, empty)
-   - Name **axle**; Type **Displacement**; Set **core**; Values (0, 0, empty, empty, empty, empty)
-   - Name **pull**; Type **Displacement**; Set **end**; Values (-0.01, empty, empty, empty, empty, empty)
+   - Name **half**; Type **Displacement**; Set **line**; U2 **0**; leave U1, U3, UR1, UR2, UR3 empty
+   - Name **axle**; Type **Displacement**; Set **core**; U1, U2 **0**; leave U3, UR1, UR2, UR3 empty
+   - Name **pull**; Type **Displacement**; Set **end**; U1 **-0.01**; leave U2, U3, UR1, UR2, UR3 empty
 10. Steps tab, **Step**: Name **Pull**; Procedure: Type **Static, nonlinear**; Nonlinear geometry **off**; Initial increment **1**; Iterations per increment **60**; Boundary conditions half, axle, pull
 11. Steps tab, **Solve**. It runs at once
 12. Results workspace, Evaluate tab, **Reactions**: Step **Pull**; Sets end
-13. Evaluate tab, **Probe**: Step **Pull**; Set **hole**
+13. Results workspace, Evaluate tab, **Probe**: Step **Pull**; Set **hole**
 
 **What to read.** The reaction of the set *end* along X is -91.62 N, so the whole plate is pulled with
 183.2 N, and the bearing stress is 183.2 / (1 x 1) = 183.2 MPa. In the probe of the hole the largest
@@ -94,7 +94,7 @@ section with quad4 or hex8 elements; it costs almost nothing. (`lug.py` and the 
 
 **Why these numbers.** The pin's blocks have merge distance 0, or they would grow together with the
 plate where they touch. Step 4 then joins the four parts of the pin to each other. The corners
-(0.3, 0.4) lie on the circle of radius 0.5 exactly; rounded ones are refused (#2184). The solve needs
+(0.3, 0.4) lie on the circle of radius 0.5 exactly; rounded ones are refused. The solve needs
 more than the usual 16 iterations, so the step allows 60.
 
 **Picking hole and rim:** they lie on top of each other, and a click always finds the hole. So the rim has to be typed: press Ctrl+K and paste
