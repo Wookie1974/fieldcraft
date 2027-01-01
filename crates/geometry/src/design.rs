@@ -613,16 +613,11 @@ impl Design {
                 });
                 continue;
             }
-            // In one piece, the joined body has the shells `into` had and those of the voids the
-            // parts bring (each part's shells but its outer one); a loose part adds its outer one.
-            let shells = |d: &Design, b: &str| d.source_body(b).map(|x| x.shells()).transpose();
-            let connected: usize = {
-                let mut n = shells(&current, &j.into)?.unwrap_or(0);
-                for b in &j.bodies {
-                    n += shells(&current, b)?.unwrap_or(1).saturating_sub(1);
-                }
-                n
-            };
+            // In one piece, the joined body is as many pieces of solid as `into` was; a loose
+            // part adds one. Pieces, not shells: parts that together seal a cavity (a block on a
+            // washer on a plate) add a void's shell, not a piece.
+            let pieces = |d: &Design, b: &str| d.source_body(b).map(|x| x.pieces()).transpose();
+            let connected: usize = pieces(&current, &j.into)?.unwrap_or(1);
             let mut trial = doc.clone();
             let built = match current.add_join(&mut trial, &j.into, &j.bodies) {
                 Ok(Ok(())) => current.rebuilt_keeping(&trial, &j.into),
@@ -630,7 +625,7 @@ impl Design {
                 Err(e) => Err(e),
             };
             let built = match built {
-                Ok(Ok(d)) if shells(&d, &j.into)?.unwrap_or(0) > connected => Ok(Err(format!(
+                Ok(Ok(d)) if pieces(&d, &j.into)?.unwrap_or(0) > connected => Ok(Err(format!(
                     "{} do not all touch `{}`: joined they would be one body of loose pieces; close the gap first (Fit Bodies)",
                     j.bodies.iter().map(|b| format!("`{b}`")).collect::<Vec<_>>().join(", "),
                     j.into

@@ -431,6 +431,55 @@ impl Shape {
         Ok(guard("shells", || Ok(self.body.shell_count()))?)
     }
 
+    /// How many separate pieces of solid the body is (fork prototype): the shells of its
+    /// tessellation that enclose material (positive signed volume), not the voids inside one
+    /// (negative). A body in one piece with a sealed cavity is one piece and two shells.
+    pub fn pieces(&self) -> Result<usize> {
+        let tolerance = (self.size()? * 1e-3).max(1e-9);
+        let mesh = self.tessellate_brep(tolerance)?;
+        // Triangles joined through their shared (welded) vertices: one component per shell.
+        let mut parent: Vec<usize> = (0..mesh.positions.len()).collect();
+        fn find(parent: &mut [usize], mut x: usize) -> usize {
+            while let Some(&p) = parent.get(x) {
+                if p == x {
+                    break;
+                }
+                let grand = parent.get(p).copied().unwrap_or(p);
+                if let Some(slot) = parent.get_mut(x) {
+                    *slot = grand;
+                }
+                x = grand;
+            }
+            x
+        }
+        for t in &mesh.triangles {
+            let [a, b, c] = t.map(|v| v as usize);
+            for (x, y) in [(a, b), (b, c)] {
+                let (rx, ry) = (find(&mut parent, x), find(&mut parent, y));
+                if rx != ry
+                    && let Some(slot) = parent.get_mut(rx)
+                {
+                    *slot = ry;
+                }
+            }
+        }
+        let mut volume: std::collections::BTreeMap<usize, f64> = std::collections::BTreeMap::new();
+        let mut extent: f64 = 0.0;
+        for t in &mesh.triangles {
+            let (Some(a), Some(b), Some(c)) =
+                (mesh.positions.get(t[0] as usize), mesh.positions.get(t[1] as usize), mesh.positions.get(t[2] as usize))
+            else {
+                continue;
+            };
+            let v = (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0;
+            *volume.entry(find(&mut parent, t[0] as usize)).or_default() += v;
+            extent = extent.max(a.iter().fold(0.0_f64, |m, x| m.max(x.abs())));
+        }
+        // A shell whose enclosed volume is round-off (a sliver of zero thickness) is not a piece.
+        let floor = 1e-9 * extent.powi(3).max(f64::MIN_POSITIVE);
+        Ok(volume.values().filter(|v| **v > floor).count())
+    }
+
     /// The solid `self` and `other` have in common (a kernel boolean intersection): `None` when
     /// they are apart or only touch (a shared face or edge encloses no volume).
     pub fn overlap(&self, other: &Shape) -> Result<Option<Overlap>> {
