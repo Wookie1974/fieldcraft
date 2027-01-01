@@ -1,7 +1,8 @@
 # Worked examples of whole structures
 
 Nine published examples, each modelled from start to finish in FieldCraft and compared with
-everything the source gives. They use FieldCraft develop 816c2382 (December 2026). Each folder has
+everything the source gives. They use FieldCraft develop 816c2382 (December 2026). On 1 January 2027 the worked
+jobs and the course were run again on f849ffb0: the same numbers. Each folder has
 the scripts that build the model. Run them inside the folder with `FC` set to the command line
 tool, for example `FC=target/ci/fieldcraft-cli python3 beam.py`. The meshes are our own; the
 sources are cited, not copied.
