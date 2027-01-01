@@ -335,3 +335,35 @@ mod tests {
         assert!(s.model.boundary_conditions().is_empty());
     }
 }
+
+#[cfg(test)]
+mod single_step_tests {
+    use serde_json::json;
+
+    /// A pin and a roller with no twist held: solve.static (the step's own solve, not only
+    /// solve.run) names the beam's spin beside the solver's singular stiffness.
+    #[test]
+    fn a_single_step_solve_names_the_spin_too() {
+        let mut s = crate::Session::default();
+        s.execute("mesh.member.line", &json!({"points": [[0, 0, 0], [3, 0, 0], [6, 0, 0]], "divisions": 4, "kind": "beam2", "name": "L"})).unwrap();
+        s.execute("model.material.create", &json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 2.1e11, "poisson": 0.3}})).unwrap();
+        s.execute(
+            "model.section.create",
+            &json!({"name": "S", "set": "L", "material": "Steel", "kind": {"type": "beam", "profile": {"type": "rectangle", "width": 0.1, "height": 0.2}, "orientation": [0, 1, 0]}}),
+        )
+        .unwrap();
+        s.execute("model.boundary_condition.create", &json!({"name": "pin", "type": "pinned", "target": {"set": "L-p1"}})).unwrap();
+        s.execute("model.boundary_condition.create", &json!({"name": "roll", "type": "roller", "target": {"set": "L-p3"}, "rolls_along": "x"}))
+            .unwrap();
+        s.execute("model.load.create", &json!({"name": "P", "type": "force", "target": {"set": "L-p2"}, "vector": [0, 0, -1000]})).unwrap();
+        s.execute(
+            "model.step.create",
+            &json!({"name": "S1", "procedure": {"type": "static"}, "boundary_conditions": ["pin", "roll"], "loads": ["P"]}),
+        )
+        .unwrap();
+        for p in [json!({"step": "S1"}), json!({})] {
+            let e = s.execute("solve.static", &p).unwrap_err().to_string();
+            assert!(e.contains("singular") && e.contains("a likely cause: the straight beam of elements"), "{p}: {e}");
+        }
+    }
+}
