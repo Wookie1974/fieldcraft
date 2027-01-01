@@ -67,7 +67,7 @@ Where the formula is exact for a beam that keeps its shape, FieldCraft gives ([`
 | 8,000 mm, 1 | 261 | 258 | 254 (−2.8 %) |
 
 - **Shells lie a little lower,** up to 3 %. We think it is because their web can bend, which the formula leaves out.
-- **Keep the elements short.** With elements of 200 mm on the beam of 8 m the result is **24 % too high**, on the unsafe side, and nothing says so. 50 mm, a tenth of the height, is enough. It is a form of [case 68](../trust/silent.md).
+- **Keep the elements short.** With elements of 200 mm on the beam of 8 m the result is **24 % too high**, on the unsafe side, and nothing says so. 50 mm, a tenth of the height, is enough. It is a form of [case 68](../trust/silent.md). Our PR 2202 warns here: "at least 27 % higher … not on the safe side".
 
 ## Run it
 
