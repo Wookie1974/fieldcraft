@@ -55,29 +55,46 @@ impl Reframe {
 /// two later.
 pub const RECHECK_FRAMES: u8 = 3;
 
-/// The free part of `view`: the largest rectangle left after cutting each overlay off (largest
-/// overlays first, each cut along the side that keeps the most area), as fractions
-/// `[x0, y0, x1, y1]` of the view's width and height. Overlays outside the view are ignored.
+/// The free part of `view`, as fractions `[x0, y0, x1, y1]` of the view's width and height: of
+/// the rectangles no overlay covers (their sides on the view's and the overlays' edges), the one
+/// that holds the largest box shaped like the view itself, so a part framed there is as large as
+/// the panels allow (fork prototype: the earlier pick cut overlays one by one, largest first, and a
+/// widened legend beside a tall panel left a thin strip at the bottom). Overlays outside the view
+/// are ignored; at most [`MAX_OVERLAYS`] are looked at, the largest.
 pub fn free_part(view: Rect, overlays: &[Rect]) -> [f64; 4] {
     if !(view.width() > 1.0 && view.height() > 1.0) {
         return fieldcraft_render::FULL_VIEW;
     }
     let mut sorted: Vec<Rect> = overlays.iter().map(|o| o.intersect(view)).filter(|o| o.is_positive()).collect();
     sorted.sort_by(|a, b| b.area().total_cmp(&a.area()));
+    sorted.truncate(MAX_OVERLAYS);
+    let mut xs: Vec<f32> = vec![view.left(), view.right()];
+    let mut ys: Vec<f32> = vec![view.top(), view.bottom()];
+    for o in &sorted {
+        xs.extend([o.left(), o.right()]);
+        ys.extend([o.top(), o.bottom()]);
+    }
+    xs.sort_by(f32::total_cmp);
+    xs.dedup();
+    ys.sort_by(f32::total_cmp);
+    ys.dedup();
+    let aspect = view.width() / view.height();
+    // The height of the largest box of the view's shape that fits.
+    let fits = |r: &Rect| (r.width() / aspect).min(r.height());
     let mut free = view;
-    for o in sorted {
-        let o = o.intersect(free);
-        if !o.is_positive() {
-            continue;
-        }
-        let cuts = [
-            Rect::from_min_max(free.min, egui::pos2(o.left(), free.bottom())),
-            Rect::from_min_max(egui::pos2(o.right(), free.top()), free.max),
-            Rect::from_min_max(free.min, egui::pos2(free.right(), o.top())),
-            Rect::from_min_max(egui::pos2(free.left(), o.bottom()), free.max),
-        ];
-        if let Some(best) = cuts.into_iter().filter(|c| c.is_positive()).max_by(|a, b| a.area().total_cmp(&b.area())) {
-            free = best;
+    let mut best = -1.0f32;
+    for (i, &x0) in xs.iter().enumerate() {
+        for &x1 in xs.iter().skip(i + 1) {
+            for (j, &y0) in ys.iter().enumerate() {
+                for &y1 in ys.iter().skip(j + 1) {
+                    let r = Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1));
+                    let size = fits(&r);
+                    if size <= best || sorted.iter().any(|o| o.intersect(r).is_positive()) {
+                        continue;
+                    }
+                    (best, free) = (size, r);
+                }
+            }
         }
     }
     let (w, h) = (f64::from(view.width()), f64::from(view.height()));
@@ -88,6 +105,10 @@ pub fn free_part(view: Rect, overlays: &[Rect]) -> [f64; 4] {
         f64::from(free.bottom() - view.top()) / h,
     ]
 }
+
+/// The overlays [`free_part`] looks at, the largest: the viewport's cards, bars and legend are about
+/// ten.
+const MAX_OVERLAYS: usize = 16;
 
 #[cfg(test)]
 mod tests {
@@ -120,7 +141,33 @@ mod tests {
         let nav = Rect::from_center_size(pos2(750.0, 704.0), vec2(220.0, 30.0));
         let gizmo = Rect::from_center_size(pos2(1182.0, 194.0), vec2(116.0, 116.0));
         let f = free_part(view, &[legend, nav, gizmo]);
-        assert!(f[0] >= 0.182 - 1e-9 && f[2] <= 0.874 + 1e-6 && f[3] <= (689.0 - 126.0) / 600.0 + 1e-6, "{f:?}");
+        let at = |f: [f64; 4]| {
+            Rect::from_min_max(
+                pos2(250.0 + 1000.0 * f[0] as f32, 126.0 + 600.0 * f[1] as f32),
+                pos2(250.0 + 1000.0 * f[2] as f32, 126.0 + 600.0 * f[3] as f32),
+            )
+        };
+        let r = at(f).shrink(0.01);
+        assert!([legend, nav, gizmo].iter().all(|o| !o.intersect(r).is_positive()), "{f:?}");
+        assert!(f[0] >= 0.182 - 1e-9, "right of the legend: {f:?}");
+        // A widened legend beside a tall panel on the right: the free part stays beside the
+        // legend, not a thin strip under everything (what a mode's legend did).
+        // The window's overlays with a mode shown (measured, a 1500 × 940 window).
+        let window = Rect::from_min_max(pos2(0.0, 34.0), pos2(1500.0, 940.0));
+        let r = |x0: f32, y0: f32, x1: f32, y1: f32| Rect::from_min_max(pos2(x0, y0), pos2(x1, y1));
+        let shown = [
+            r(1100.0, 175.0, 1216.0, 291.0),
+            r(584.0, 837.0, 916.0, 877.0),
+            r(7.0, 41.0, 95.0, 158.0),
+            r(102.0, 41.0, 1493.0, 158.0),
+            r(7.0, 165.0, 227.0, 513.0),
+            r(1233.0, 165.0, 1493.0, 837.0),
+            r(7.0, 891.0, 1493.0, 933.0),
+            r(246.0, 177.0, 519.8, 473.0),
+            r(557.0, 175.0, 943.3, 211.0),
+        ];
+        let f = free_part(window, &shown);
+        assert!(f[0] > 0.34 && f[1] < 0.3 && f[3] > 0.88, "beside the legend, the full free height: {f:?}");
         // An overlay outside the view, or an empty view, changes nothing.
         assert!(close(free_part(view, &[Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 100.0))]), fieldcraft_render::FULL_VIEW));
         assert!(close(free_part(Rect::NOTHING, &[legend]), fieldcraft_render::FULL_VIEW));
