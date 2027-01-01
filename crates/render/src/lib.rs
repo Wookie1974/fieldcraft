@@ -14,6 +14,7 @@ mod display;
 pub mod flow;
 pub mod flow_mesh;
 mod font;
+pub mod gif;
 pub mod glyphs;
 pub mod pick;
 mod raster;

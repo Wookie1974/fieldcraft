@@ -15,9 +15,10 @@ Everything here is on fork branch `claude/prototypes` and nowhere upstream. Each
 | 7 | **Refine Here** (refines where the stress is highest, away from supports, solves again and shows the stress before and after) | One step shows whether a stress has settled: the rack beam goes from 49.5 to 45.4 MPa on the first refinement. | r1-bracket-before-default-mesh, r2-bracket-after-refine-here | Refuses sets of bare node numbers. One refinement per click. | Nothing | Nobody. |
 | 8 | **Select Similar Faces** (pick one face, get every face like it in all bodies; faces slightly off the plane are named) | On an 87-body rack the four beam tops take two picks instead of five, and the 32 bolt heads one instead of 32. | s1-flange-before-one-hole, s2-flange-after-similar-faces | Planes and cylinders only | Nothing | smathles' #1583 / PR 1614 (loads on picked geometry without a set) would take these picks. |
 | 9 | **Result pictures for a client** (one-click "most" legend when a few nodes set the colours; an automatic shape scale that keeps edges readable; the saved picture names the step, scale and peak) | The rack no longer shows all one blue colour, or a melted frame 1553 times too large; a saved picture reads on its own. | r43-1-rack-saved-picture-before / -after, r43-2-rack-window-before / -after, r43-3-shell-saved-picture-new | Caption only, no logo or title block | Builds on 2 | AXKore's PR 1675 |
-| 10 | **Smaller ones** | See below | | | | |
+| 10 | **Animated GIF clips, one legend per clip** (Export Animation writes one .gif that plays in a browser, a slide or a mail; a clip whose legend follows the field keeps one legend over all its frames) | A moving result goes to a client or into course slides without installing ffmpeg. The impact sample's clip no longer shows yellow for 95 MPa in one frame and for 8 MPa in another. Checked with an independent decoder. | r55-impact-gif-frame5, r55-impact-gif-frame10 | One palette of 256 colours, so shading comes out in steps. Still needs a saved view and a saved render before exporting. | Adds a small LZW library (weezl, MIT or Apache, already in the lock file) | smathles: PR 2076 (WebM codec), PR 2077 (exports the load or mode cycle that Animate shows), both open. The GIF output fits on top of them. |
+| 11 | **Smaller ones** | See below | | | | |
 
-**Smaller ones (10):**
+**Smaller ones (11):**
 - **Memory refusal says what to do.** "Limit reached" becomes a setting and a value, with this computer's memory. Limit: needs the solver's shortfall number. Nobody near.
 - **Tie warning tells an overhang from a gap.** Free nodes past the other part's edge get a calm line. Nobody near.
 - **Card offers Absorb after Check Geometry finds slivers.** The course's next step, on the card. Nobody near.
@@ -38,7 +39,7 @@ Everything here is on fork branch `claude/prototypes` and nowhere upstream. Each
 
 | Branch | Holds | Tests |
 |---|---|---|
-| `claude/offer-colour-schemes` | 1 | see branch |
-| `claude/offer-report-pictures` | 2 | see branch |
-| `claude/offer-beam-line` | 3 and 4 | see branch |
+| `claude/offer-colour-schemes` | 1, stacked on PR 2317 (colour by section) | render, engine and ui-egui pass |
+| `claude/offer-report-pictures` | 2 | render, engine (pictures) and ui-egui pass |
+| `claude/offer-beam-line` | 3 and 4; carries its own copy of PR 2343's box test | model, engine and ui-egui pass |
 | `claude/offer-section-colours`, `claude/offer-midsurface-sections`, `claude/offer-fit-bodies` | the earlier three (31 Dec) | passed then |

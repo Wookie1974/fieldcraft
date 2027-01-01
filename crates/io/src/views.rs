@@ -127,6 +127,9 @@ pub enum RenderFormat {
     #[default]
     #[serde(rename = "png-sequence")]
     PngSequence,
+    /// One animated GIF picture that plays anywhere, no encoder needed.
+    #[serde(rename = "gif")]
+    Gif,
 }
 
 /// How a saved view becomes a clip (`results.export.animation`).

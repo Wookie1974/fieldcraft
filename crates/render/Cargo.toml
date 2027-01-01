@@ -12,6 +12,8 @@ workspace = true
 fieldcraft-model = { workspace = true }
 serde = { workspace = true }
 png = { workspace = true }
+# LZW for animated GIF pictures (MIT OR Apache-2.0; already in the lock file through tiff).
+weezl = "0.1"
 
 [dev-dependencies]
 serde_json = { workspace = true }

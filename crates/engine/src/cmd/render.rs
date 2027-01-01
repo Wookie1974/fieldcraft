@@ -23,7 +23,7 @@ use crate::{CommandKind, CommandSpec, EngineError, Result, Session};
 pub const SAVE: CommandSpec = CommandSpec {
     id: "results.render.save",
     label: "Save Render",
-    params: r#"{"name": "Airflow clip", "view": "Cutaway", "step"?: "Flow", "frames"?: "all" | [from, to], "fps"?: 12, "hold"?: {"each": 2, "last": 16}, "size"?: [1280, 720], "caption"?: "AIO radiator · fan air", "legend"?: true, "time_label"?: true, "format"?: "png-sequence"} — keeps how a saved view becomes a clip, saved with the model (a render of that name is replaced): the step whose frames it plays (the view's by default), which frames (from 0, inclusive), the frame rate, how many clip frames each picture and the last one show, the picture size in pixels (the caption bar adds its height under it), a caption, the contour legend and the frame's time under the picture; `format` is png-sequence, numbered PNG pictures with the ffmpeg command line that encodes them (FieldCraft bundles no video encoder). View state, outside the definition"#,
+    params: r#"{"name": "Airflow clip", "view": "Cutaway", "step"?: "Flow", "frames"?: "all" | [from, to], "fps"?: 12, "hold"?: {"each": 2, "last": 16}, "size"?: [1280, 720], "caption"?: "AIO radiator · fan air", "legend"?: true, "time_label"?: true, "format"?: "png-sequence" | "gif"} — keeps how a saved view becomes a clip, saved with the model (a render of that name is replaced): the step whose frames it plays (the view's by default), which frames (from 0, inclusive), the frame rate, how many clip frames each picture and the last one show, the picture size in pixels (the caption bar adds its height under it), a caption, the contour legend and the frame's time under the picture; `format` is png-sequence, numbered PNG pictures with the ffmpeg command line that encodes them (FieldCraft bundles no video encoder), or gif, one animated GIF that plays in a browser, a slide or a mail (fork prototype). A clip whose legend follows the field keeps one legend, the field's smallest and largest over its frames, so a colour means the same value in every picture. View state, outside the definition"#,
     form: Some(super::forms::RENDER_SAVE),
     kind: CommandKind::Session,
     requires: &[],
@@ -257,12 +257,39 @@ fn draw_clip(s: &mut Session, render: &Render, path: &str) -> Result<Value> {
             frames.len()
         )));
     }
-    let RenderFormat::PngSequence = render.format;
+    let gif = render.format == RenderFormat::Gif;
+    let [w, h] = render.size;
+    // An animated GIF holds its frames until the end: bounded by the pixels it may hold.
+    if gif && frames.len().saturating_mul(w as usize * (h as usize + 64)) > fieldcraft_render::gif::MAX_PIXELS {
+        return Err(EngineError::Params(format!(
+            "render `{}`: {} pictures of {w} × {h} are too many for one animated GIF; draw fewer frames, a smaller size, or a PNG sequence",
+            render.name,
+            frames.len()
+        )));
+    }
+    let mut held: Vec<(Vec<u8>, usize, u16)> = Vec::new();
+    // The frame rate as a GIF's hundredths of a second a clip frame.
+    let tick = |repeat: u32| u16::try_from((100 * u64::from(repeat)).div_ceil(u64::from(render.fps.max(1)))).unwrap_or(u16::MAX).max(2);
     let aim = s
         .camera
         .as_ref()
         .map_or_else(|| Aim::new(fieldcraft_render::Orientation::of(fieldcraft_render::StandardView::Iso)).targeted(), Aim::targeted);
-    let [w, h] = render.size;
+    // One legend for the whole clip, so a colour means the same value in every frame: the field's
+    // smallest and largest over the frames drawn, where the view lets the legend follow the field.
+    let follows = s.results_view.as_ref().filter(|v| v.range_min.is_none() && v.range_max.is_none()).and_then(|v| v.contour).map(|f| f.id());
+    if let Some(field) = follows.filter(|_| frames.len() > 1) {
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        for k in frames.iter().flatten() {
+            let report = super::views::run_in(s, "results.frame", &json!({"step": step, "frame": k}), &units)?;
+            let value = |end: &str| report.pointer(&format!("/contour/range/{end}/value")).and_then(Value::as_f64).filter(|v| v.is_finite());
+            if let (Some(a), Some(b)) = (value("min"), value("max")) {
+                (lo, hi) = (lo.min(a), hi.max(b));
+            }
+        }
+        if lo < hi {
+            super::views::run_in(s, "results.contour", &json!({"step": step, "field": field, "range": {"min": lo, "max": hi}}), &units)?;
+        }
+    }
     let mut written = 0usize;
     let mut size = [w, h];
     let mut renderer = String::new();
@@ -276,13 +303,35 @@ fn draw_clip(s: &mut Session, render: &Render, path: &str) -> Result<Value> {
         renderer = drawn_by;
         let (pixels, total) = fieldcraft_render::caption::under(rgba, w as usize, h as usize, &bar(s, render, &report), &BAR);
         size = [w, u32::try_from(total).unwrap_or(u32::MAX)];
+        let repeat = if i + 1 == frames.len() { last } else { each };
+        if gif {
+            held.push((pixels, total, tick(repeat)));
+            continue;
+        }
         let png = fieldcraft_render::png(w as usize, total, &pixels)
             .ok_or_else(|| EngineError::Params("render: the picture could not be encoded".into()))?;
-        let repeat = if i + 1 == frames.len() { last } else { each };
         for _ in 0..repeat {
             fieldcraft_io::fs::write_output(std::path::Path::new(&picture_path(path, written)), &png)?;
             written += 1;
         }
+    }
+    if gif {
+        let clip: Vec<fieldcraft_render::gif::Frame<'_>> = held
+            .iter()
+            .map(|(px, total, delay)| fieldcraft_render::gif::Frame { width: w as usize, height: *total, rgba: px, delay: *delay })
+            .collect();
+        let bytes = fieldcraft_render::gif::encode(&clip).ok_or_else(|| EngineError::Params("render: the animation could not be encoded".into()))?;
+        let file = gif_path(path);
+        fieldcraft_io::fs::write_output(std::path::Path::new(&file), &bytes)?;
+        return Ok(json!({
+            "render": render.name,
+            "pictures": frames.len(),
+            "files": 1,
+            "first": file,
+            "size": size,
+            "fps": render.fps,
+            "renderer": renderer,
+        }));
     }
     Ok(json!({
         "render": render.name,
@@ -294,6 +343,11 @@ fn draw_clip(s: &mut Session, render: &Render, path: &str) -> Result<Value> {
         "renderer": renderer,
         "ffmpeg": ffmpeg(path, render.fps),
     }))
+}
+
+/// The animated GIF's file: `path` with the extension .gif.
+fn gif_path(path: &str) -> String {
+    std::path::Path::new(path).with_extension("gif").to_string_lossy().into_owned()
 }
 
 #[cfg(test)]
@@ -339,6 +393,39 @@ mod tests {
     /// #646: a saved render draws its view at every frame, with the caption bar, as numbered
     /// pictures held as it says, and the ffmpeg line that encodes them; the session's own display
     /// stays; the render is saved with the model.
+    #[test]
+    fn a_render_writes_an_animated_gif() {
+        let d = dir("gif");
+        let mut s = crate::cmd::views::tests::cutaway();
+        s.execute("view.save", &json!({"name": "Cutaway", "camera": {"yaw": -70, "pitch": 18, "fit": true}})).unwrap();
+        s.execute(
+            "results.render.save",
+            &json!({"name": "Clip", "view": "Cutaway", "hold": {"each": 2, "last": 3}, "size": [96, 64], "format": "gif", "fps": 10}),
+        )
+        .unwrap();
+        s.execute("results.frame", &json!({"frame": 0})).unwrap();
+        let before = s.results_view.clone();
+        let r = s.execute("results.export.animation", &json!({"render": "Clip", "path": d.join("clip.mp4")})).unwrap();
+        // One file, the .gif beside the path given, five pictures in it.
+        assert_eq!((r["pictures"].as_u64(), r["files"].as_u64()), (Some(5), Some(1)), "{r}");
+        let bytes = std::fs::read(d.join("clip.gif")).unwrap();
+        assert_eq!(&bytes[..6], b"GIF89a");
+        let height = 64 + fieldcraft_render::caption::height(64) as u16;
+        assert_eq!((u16::from_le_bytes([bytes[6], bytes[7]]), u16::from_le_bytes([bytes[8], bytes[9]])), (96, height));
+        // Each picture's graphic control block: held two clip frames at 10 fps (20 hundredths),
+        // the last three (30).
+        let delays: Vec<u16> = bytes
+            .windows(4)
+            .enumerate()
+            .filter(|(_, w)| w[..3] == [0x21, 0xF9, 0x04])
+            .map(|(i, _)| u16::from_le_bytes([bytes[i + 4], bytes[i + 5]]))
+            .collect();
+        assert_eq!(delays, [20, 20, 20, 20, 30]);
+        assert!(!d.join("clip_00000.png").exists());
+        // What the session shows is as it was: the clip's one legend was the export's only.
+        assert_eq!(s.results_view, before);
+    }
+
     #[test]
     fn a_render_writes_its_clip_as_a_png_sequence() {
         let d = dir("clip");

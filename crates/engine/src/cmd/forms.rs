@@ -3749,9 +3749,9 @@ pub const RENDER_SAVE: &[Field] = &[
     text("caption", "Caption").help("A line of text under the picture."),
     flag("legend", "Legend").help("The contour legend under the picture.").def("true"),
     flag("time_label", "Time").help("The frame's time under the picture.").def("true"),
-    choice("format", "Format", &[("png-sequence", "PNG sequence (encode with ffmpeg)")])
-        .help("Numbered PNG pictures and the ffmpeg command line that makes a video of them; FieldCraft bundles no video encoder.")
-        .def("\"png-sequence\""),
+    choice("format", "Format", &[("gif", "Animated GIF (plays anywhere)"), ("png-sequence", "PNG sequence (encode with ffmpeg)")])
+        .help("An animated GIF that plays in a browser, a slide or a mail as it is; or numbered PNG pictures and the ffmpeg command line that makes a video of them.")
+        .def("\"gif\""),
 ];
 pub const RENDER_NAME: &[Field] = &[reference("name", "Render", C::Render).help("The saved render.").req()];
 pub const EXPORT_ANIMATION: &[Field] = &[

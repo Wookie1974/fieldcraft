@@ -2522,6 +2522,7 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+ "weezl",
 ]
 
 [[package]]
