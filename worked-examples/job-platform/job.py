@@ -3,7 +3,7 @@ import sys,os,math,json; sys.path.insert(0,'..'); from fc import run,Mesh
 from hand import *
 HERE=os.path.dirname(os.path.abspath(__file__)); W2=BB/2; C2=(CB-CT)/2; ZF=-(T/2+BH-BF/2); ZC=-(T/2+BH+HC)   # bottom flange's middle, foot of the columns
 def line(L,h):                                            # mesh lines along a side: edges of flanges and column walls, stiffeners every SB, about h between
-    k=[-W2,-C2,-C2/2,0,C2/2,C2,W2]; k=k+[L+v for v in k]; k=sorted(k+[SB*i for i in range(1,int(L/SB)) if L==LX]); o=[k[0]]
+    k=sorted([-W2,-C2,-C2/2,0,C2/2,C2,W2]); k=k+[L+v for v in k]; k=sorted(k+[SB*i for i in range(1,int(L/SB)) if L==LX]); o=[k[0]]
     for a,b in zip(k,k[1:]): n=max(1,round((b-a)/h)); o+=[a+(b-a)*i/n for i in range(1,n+1)]
     return o
 def model(kind,h=25.,offset=True):
@@ -16,8 +16,10 @@ def model(kind,h=25.,offset=True):
             if kind=='beams':
                 if -1<x<LX+1 and -1<y<LY+1: m.quad(P(0.),'deck')
             else:
-                m.quad(P(0.),'rim' if rim else 'deck')
-                if rim: m.quad(P(ZF),'flange')
+                inside=AFTER and min(abs(x),abs(x-LX))<C2 and min(abs(y),abs(y-LY))<C2; out=max(-x,x-LX,-y,y-LY)>W2 and not inside      # inside a column that runs through
+                if not out: m.quad(P(0.),'rim' if rim and not inside else 'deck')
+                if inside: m.quad(P(ZF),'plate')
+                elif rim and not out: m.quad(P(ZF),'flange')
     st=[SB*i for i in range(1,NS+1)]
     if kind=='beams':
         seg=lambda A,name:[m.add('B31',[m.node(p),m.node(q)],name) for p,q in zip(A,A[1:])]
@@ -30,16 +32,16 @@ def model(kind,h=25.,offset=True):
             for y in (0,LY): seg([(x,y,-hh+hh*i/n) for i in range(n+1)],'column')
     else:
         Zw=[0]+[-SH*i/max(1,round(SH/h)) for i in range(1,max(1,round(SH/h))+1)]; a=Zw[-1]; n=max(1,round((a-ZF)/h)); Zb=Zw+[a+(ZF-a)*i/n for i in range(1,n+1)]
-        for y in (0,LY): m.grid([[(x,y,z) for z in Zb] for x in X],'web')
-        for x in (0,LX): m.grid([[(x,y,z) for z in Zb] for y in Y],'web')
+        for y in (0,LY): m.grid([[(x,y,z) for z in Zb] for x in X if (C2-.01<x<LX-C2+.01 if AFTER else True)],'web')
+        for x in (0,LX): m.grid([[(x,y,z) for z in Zb] for y in Y if (C2-.01<y<LY-C2+.01 if AFTER else True)],'web')
         for x in st: m.grid([[(x,y,z) for z in Zw] for y in Y if -.01<y<LY+.01],'stiff')
-        r=[-C2,-C2/2,0,C2/2,C2]; n=round((ZF-ZC)/h); Z=[ZC+(ZF-ZC)*i/n for i in range(n+1)]
+        r=[-C2,-W2,-C2/2,0,C2/2,W2,C2] if AFTER else [-C2,-C2/2,0,C2/2,C2]; n=round((ZF-ZC)/h); Z=[ZC+(ZF-ZC)*i/n for i in range(n+1)]+(Zb[::-1][1:] if AFTER else [])
         for x in (0,LX):
             for y in (0,LY):
                 for s in (-C2,C2): m.grid([[(x+s,y+v,z) for z in Z] for v in r],'column'); m.grid([[(x+v,y+s,z) for z in Z] for v in r],'column')
-    f=HERE+'/%s.inp'%name; m.write(f)
+    f=HERE+'/%s%s.inp'%(name,'-after' if AFTER else ''); m.write(f)
     c=[("deck.read",{"format":"abaqus","units":"mm-t-s-N-MPa","path":f}),("model.material.create",{"name":"S235","elastic":{"type":"isotropic","young":E,"poisson":NU},"density":RHO}),("model.material.strength",{"name":"S235","yield":FY})]
-    sec={'deck':{"type":"shell","thickness":T},'rim':{"type":"shell","thickness":T+BF,**({"offset":BF/2/(T+BF)} if offset else {})},'flange':{"type":"shell","thickness":BF},'web':{"type":"shell","thickness":BW},
+    sec={'deck':{"type":"shell","thickness":T},'rim':{"type":"shell","thickness":T+BF,**({"offset":BF/2/(T+BF)} if offset else {})},'flange':{"type":"shell","thickness":BF},'plate':{"type":"shell","thickness":TP},'web':{"type":"shell","thickness":BW},
          'stiff':{"type":"shell","thickness":ST},'column':{"type":"shell","thickness":CT}}
     if kind=='beams':
         I={"type":"i","height":BH,"width":BB,"web":BW,"flange":BF}
@@ -55,7 +57,7 @@ def model(kind,h=25.,offset=True):
             if kind=='beams': c.append(("model.boundary_condition.create",{"name":k,"type":"displacement","target":{"set":k},"values":[0,0,0,None,None,0]}))
             else: c+=[("model.reference_point.create",{"name":'P'+k,"xyz":[x,y,z0],"label":9000001+2*a+b}),("model.coupling.create",{"name":k,"reference_point":'P'+k,"set":k,"kind":"kinematic"}),("model.boundary_condition.create",{"name":k,"type":"displacement","target":{"reference_point":'P'+k},"values":[0,0,0,None,None,0]})]
     top=m.sets['deck']+m.sets.get('rim',[]); c.append(("model.set.create",{"name":"top","faces":[{"element":e,"face":1} for e in top]}))
-    A=(X[-1]-X[0])*(Y[-1]-Y[0]) if kind=='shells' else LX*LY
+    A=(LX+2*W2)*(LY+2*W2) if kind=='shells' else LX*LY
     for n,k in (('G_d',GG),('G_s',1.)): c.append(("model.load.create",{"name":n,"type":"gravity","acceleration":[0,0,-g*k]}))
     for n,k in (('Q_d',GQ),('Q_s',1.)): c.append(("model.load.create",{"name":n,"type":"pressure","set":"top","magnitude":Q*k*LX*LY/A}))   # the same total on both models
     H=HQ*Q*LX*LY; phi=column()['V']*lean(HC+BH/2)

@@ -1,10 +1,11 @@
-"""The hand calculation of the platform. mm, N, MPa, t, s."""
-import math
+"""The hand calculation of the platform. mm, N, MPa, t, s. With DESIGN=after: the design that passes (wider columns that run up to the deck, higher stiffeners)."""
+import math,os; AFTER=os.environ.get('DESIGN')=='after'
 pi=math.pi; E,NU,RHO,g=210000.,.3,7.85e-9,9810.; G=E/2/(1+NU); FY=235.; GG,GQ=1.35,1.5
 LX,LY,HC=3000.,2000.,3000.                                # deck, height of the columns to the underside of the beams
-T=6.; SB=500.; SH,ST=80.,8.                               # deck plate; stiffeners: spacing, height, thickness (flats under the deck, along y)
+T=6.; SB=500.; SH,ST=100. if AFTER else 80.,8.                               # deck plate; stiffeners: spacing, height, thickness (flats under the deck, along y)
 BH,BB,BW,BF=160.,82.,5.,7.4                               # edge beams, the size of an IPE 160, without root radius
-CB,CT=80.,4.                                              # columns, box
+CB,CT=100. if AFTER else 80.,4.                       # columns, box; in the design that passes they run up to the deck, the beams are welded against them, and a plate inside carries their lower flanges through
+TP=8.
 Q=5e-3; HQ=.10                                            # imposed load; share of it sideways at the deck
 box=lambda b,t:((b*b-(b-2*t)**2),(b**4-(b-2*t)**4)/12)
 AC,IC=box(CB,CT); WC=IC/(CB/2)

@@ -5,10 +5,15 @@
 
 ## Result
 
-**The platform is strong enough, but it sways too much.** Pushed sideways with a tenth of its load it moves 31 to 35 mm; 20 mm is allowed.
+**As first drawn, the platform does not pass. With three changes it does, for 45 kg more steel.**
 
-**Do this:** box columns 100 × 100 × 4 mm instead of 80 × 80 × 4 mm. By hand that gives 17 mm and leaves the columns at 57 % of their strength. A diagonal
-brace on two sides would do as well.
+It sways 35 mm where 20 are allowed, and its corners are overloaded. The changes: box columns 100 × 100 × 4 mm instead of 80 × 80 × 4, columns that run up to the deck with a plate inside, and stiffeners 100 mm high instead of 80. [How we got there](#from-not-met-to-a-design-that-passes)
+
+![The design that passes](after.png)
+
+*The design that passes, same load and colours as the first one below: blue 0 to red 180 MPa.*
+
+**The first design:**
 
 | Check | Value | Limit | Use |
 |---|---|---|---|
@@ -23,12 +28,52 @@ brace on two sides would do as well.
 | **Sway** | **31 to 35 mm** | **20 mm** | **1.8** |
 | Lowest frequency, sideways | 2.0 Hz | none given | people will feel it |
 
-**Not finished:** the corner where beams and column meet. The model shows stresses above yield there, on one line, and they grow with every finer mesh.
-The number is not real, but the corner does need stiffeners and a calculation of its own.
+**And the corner** where beams and column meet: the model shows stresses above yield there. Right on the line they grow with every finer mesh and mean nothing, but 15 mm away
+there are still 350 MPa. The thin wall of the column cannot take the push of the beam's flange. That is a fault of the design, not of the mesh.
 
 ![The shell model under load and sideways push](shells.png)
 
 *Shell model, design load with the push to the right, von Mises stress, blue 0 to red 180 MPa, movement drawn 10 times too large.*
+
+## From "not met" to a design that passes
+
+**Three things had to change, and each has its own cure.** Look for what gives way, not for more steel everywhere.
+
+| What failed | Why | Change | Steel |
+|---|---|---|---|
+| Sway, 35 mm of 20 | The columns bend; nine tenths of the sway by hand is theirs | Columns 100 × 100 × 4 mm. Twice as stiff for a quarter more weight | + 30 kg |
+| Corner, 350 MPa beside the weld | The beam's lower flange pushes on a 4 mm wall with nothing behind it | The column runs up to the deck, the beams are welded against it, and an 8 mm plate inside it carries the flange through | + 3 kg for the plates |
+| Stiffener, 0.98 in the quick model | There it bears alone, without the deck. In the real platform it has a factor of 2.0 | 100 × 8 mm. **Not needed**, but then the quick model passes too and nobody has to argue | + 12 kg |
+
+The shell model went from 627 to 672 kg.
+
+| Check | First design | **Changed design** | Limit |
+|---|---|---|---|
+| **Sway along x / y** | 35.3 / 35.0 mm | **16.4 / 16.0 mm** | 20 mm |
+| **Corner, largest stress of any plate, 15 mm from the welds** | 350 MPa | **123 MPa** | 235 MPa |
+| right at the welds, finest mesh | 612 MPa, growing | 167 MPa | 235 MPa |
+| Stiffener with the deck | 117 MPa, factor 2.0 | 79 MPa, **factor 3.0** | 235 MPa |
+| Stiffener in the quick model, alone | 239 MPa, factor 0.98 | 156 MPa, **factor 1.50** | |
+| Column, from the forces of the quick model | 178 MPa, factor 1.32 | 131 MPa, **factor 1.80** | |
+| Long and short edge beam, quick model | factors 2.8 and 3.9 | factors 3.1 and 4.6 | |
+| Column, force and bending, enlarged by the sway, by hand | 208 MPa, use 0.89 | 137 MPa, use 0.58 | |
+| Column, buckling, by hand | use 0.93 | use 0.57 | 1 |
+| Frame, critical factor | 4.3 | 9.0 | at least 3 |
+| Deck, critical factor | 5.8 | 6.6 | 1 |
+| Deck, sinking in the middle | 3.9 mm | 2.8 mm | 10 mm |
+| Lowest frequency, sideways | 2.0 Hz | 2.8 Hz | none given |
+
+- **Wider columns alone are not enough.** We tried that first, with a plate on top of each column: 19.1 mm of sway on the coarse mesh, and the corner still gave way. Running the column through brought 17.4 mm, the plate inside 16.4.
+- **Running the column through without the plate inside is worse at the corner:** 233 and 341 MPa on two meshes. The flange then pushes on the middle of a free wall. (Stress averaged at the nodes.)
+- **The first buckling shape is now the deck, not the frame.** The frame leans at 9.0, the third shape. Look at the pictures before you take the first number for the sway.
+- **The sway must still be counted,** because 9.0 is below 10. It adds 13 % to the sideways part. Even on the whole 167 MPa that would be 188 MPa.
+- **Meshes:** 50, 25 and 15 mm for the corner. 15 mm from the welds it changes from 112 to 123 MPa from the second to the third.
+
+![The corner of the design that passes, from below](corner-after.png)
+
+*The corner from below, moved 10 times too far, blue 0 to red 180 MPa. The colours run from the beam into the column without a hot spot.*
+
+**Still to be checked before this is built:** the welds themselves, the foot plates and anchors, and the assumptions listed below.
 
 ## The platform and its loads
 
@@ -161,4 +206,4 @@ Applied from [Before you trust a result](../trust/rules.md):
 
 ## Run it
 
-`python3 hand.py` prints the hand calculation. `FC=target/ci/fieldcraft-cli python3 job.py beams 50` and `job.py shells 25` solve the two models; `job.py offset 50` needs the branch `claude/beam-offset`. `picture.py` draws the pictures.
+`python3 hand.py` prints the hand calculation. `FC=target/ci/fieldcraft-cli python3 job.py beams 50` and `job.py shells 25` solve the two models; `job.py offset 50` needs the branch `claude/beam-offset`. `picture.py` draws the pictures, `peak.py 25` lists the stress at the corner. Put `DESIGN=after` in front of any of them for the changed design.

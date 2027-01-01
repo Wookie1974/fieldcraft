@@ -115,7 +115,7 @@ Written as for a client: the result first, a check beside every number, and what
 | [Welded lifting bracket](job-bracket/README.md) | Strength, deflection and fatigue to the Eurocodes. One weld decides, at a place no stress picture shows |
 | [Stepped shaft with a keyway](job-shaft/README.md) | Bending that turns, torque, critical speed. Strong enough, not stiff enough |
 | [Post on a base plate](job-post/README.md) | From a STEP file to bricks. Mostly a list of where a user gets stuck |
-| [Steel platform](job-platform/README.md) | Beams on a shell deck, and all in shells. It sways too much, and the quick model hides the stress in its columns |
+| [Steel platform](job-platform/README.md) | Beams on a shell deck, and all in shells. As drawn it sways too much and its corners are overloaded; three changes make it pass. The quick model hides the stress in its columns |
 | [Sheet-metal channel](job-channel/README.md) | From a thin solid to shells, checked against a fine solid mesh |
 | [Frame under a motor and pump](job-frame/README.md) | All load combinations. On four feet it shakes near the running speed |
 | [Lifting lug on a shackle pin](job-lug/README.md) | Contact and yielding, against a measured pin joint. The hole has to be smaller |
