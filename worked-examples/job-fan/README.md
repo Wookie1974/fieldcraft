@@ -56,6 +56,17 @@ Largest difference 0.1 %. With the real steel the plate is 2.5 % stiffer, since 
 - **No stress after a harmonic step.** It gives movements only. We took the fan's force of inertia from them (mass × movement × (2π f)²) and put it on a *static* step, once in step with the load and once a quarter turn later. At 60 mm from the wall that is 27.7 MPa, by hand 27.2.
 - **The load is the same at every frequency.** An imbalance grows with the square of the speed. We solved for 1 N and multiplied each point by hand.
 
+**Both are written, on our own branch `claude/harmonic-stress`** (not handed in yet). The new button *Harmonic Stress* gives the largest stress over the whole cycle at every speed, and a load of the step can grow with the speed squared. So one sweep answers the client's question:
+
+| | FieldCraft, new branch | By hand |
+|---|---|---|
+| Bending stress per newton at the resonance, 30.08 Hz, 25 / 100 / 200 mm from the wall, without sideways contraction | 1.3799 / 1.1532 / 0.8539 | 1.3799 / 1.1532 / 0.8539 |
+| The same at 10 to 50 Hz | within 0.02 % | |
+| 20 mm plate, real steel, 60 mm from the wall: the worst | 27.8 MPa at 30.75 Hz | 27.3 |
+| 35 mm plate, same place: the worst | 1.00 MPa at 50 Hz | 1.05 |
+
+The last two hand values leave out that a wide plate is stiffer at the wall. A stress from a dead weight comes on top.
+
 ## Two ways to a wrong answer without a word
 
 | What we did | What came out | |
@@ -67,4 +78,4 @@ Our pull requests 2202 and 2212 warn of both, with the right numbers: "at least 
 
 ## Run it
 
-`python3 hand.py`, `job.py`, `more.py`, `picture.py`. Set `FC` to the command line tool. About three minutes.
+`python3 hand.py`, `job.py`, `more.py`, `picture.py`. Set `FC` to the command line tool. About three minutes. `stress.py` needs a tool built from `claude/harmonic-stress`, and takes two.

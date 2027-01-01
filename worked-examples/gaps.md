@@ -54,7 +54,7 @@ Ranked again on 1 January over all eighteen jobs, by three questions: how many j
 | 17 | Shells that move far, yield or have dents | tank | refused | #1307, PR 1682 of another contributor |
 | 18 | A stiffener under a plate, drawn as a beam, loses three quarters of its stiffness | platform | **wrong** | a question, #2259; our branch `claude/beam-offset` |
 | 19 | A random vibration table without its unit, or one that starts too high | truck | **wrong** | our PR 2100 warns |
-| 20 | Life under random vibration, the g a point feels, shocks; the stress of a sweep, and a load that grows with the speed | truck, shelf, fan | by hand | others' PRs 2036, 1748, 1744, 1634; nobody for the sweep |
+| 20 | Life under random vibration, the g a point feels, shocks; the stress of a sweep, and a load that grows with the speed | truck, shelf, fan | by hand | others' PRs 2036, 1748, 1744, 1634; the sweep and the growing load: our branch `claude/harmonic-stress`, not handed in |
 | 21 | Heat in beams and shells | pipe | refused, and said | PR 1674 of another contributor |
 | 22 | Press fits typed in as a number; critical speed of a shaft; the force on a cut | shaft, hub | by hand | others' PRs 1799 and 1805; our PR 2215 |
 | 23 | Buckling and section rules of the steel code | bracket, platform | by hand | nobody |

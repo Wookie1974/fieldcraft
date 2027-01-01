@@ -18,7 +18,7 @@ def solve(A,b):
         for k in range(n):
             if k!=i: f=M[k][i]/M[i][i]; M[k]=[x-f*y for x,y in zip(M[k],M[i])]
     return [M[i][n]/M[i][i] for i in range(n)]
-def response(f,Fx=1.,Fz=-1j,eta=ETA,extra=None,T=T,nu=NU):
+def response(f,Fx=1.,Fz=-1j,eta=ETA,extra=None,T=T,nu=NU,at=()):
     """amplitudes of the machine's centre (x, z, turn) and the moment at the wall, for a force Fx, Fz at the centre. `extra`(w) is the force per movement with which something hung on the machine pulls it back"""
     w=2*math.pi*f; e=E*(1+1j*eta); g=e/2/(1+nu); I=B*T**3/12; A=B*T; k=5/6.
     # z: w' = Q/(kGA) - th ; th' = M/EI ; M' = Q - rho I w2 th; th is the turn about +y, which moves what lies further out down
@@ -34,7 +34,8 @@ def response(f,Fx=1.,Fz=-1j,eta=ETA,extra=None,T=T,nu=NU):
         return [-MM*w*w*uc+N, -MM*w*w*wc+Q+fz, -JM*w*w*th+M+Q*XC-N*ZC, uc,wc,th,W,M]
     z=resid((0,0,0)); cols=[resid(tuple(1. if i==j else 0. for i in range(3))) for j in range(3)]
     x=solve([[cols[j][i] for j in range(3)] for i in range(3)],[Fx,Fz,0]); r=[sum(cols[j][i]*x[j] for j in range(3)) for i in range(8)]
-    return dict(x=abs(r[3]),z=abs(r[4]),turn=abs(r[5]),end=abs(r[6]),M0=abs(x[0]),Q0=abs(x[1]))
+    def top(a): G=expm(S,a); return abs((G[2][2]*x[0]+G[2][3]*x[1])/(B*T*T/6)+x[2]*cmath.cos(al*a)/A)     # stress on top of the plate at a: bending and the force along it
+    return dict(top=[top(a) for a in at],x=abs(r[3]),z=abs(r[4]),turn=abs(r[5]),end=abs(r[6]),M0=abs(x[0]),Q0=abs(x[1]))
 def absorber(m,k,c):
     """a mass m on a spring k and a damper c: the force that holds back what it hangs on, per movement"""
     return lambda w:-m*w*w*(k+1j*w*c)/(k+1j*w*c-m*w*w)
@@ -43,4 +44,4 @@ def peaks(lo,hi,n=4000,what='z',**k):
 if __name__=='__main__':
     print('static, 1 N down:',response(.01,0,1,0)); I=B*T**3/12; print(' by formula at the end',L**3/3/E/I+XC*L*L/2/E/I+L/(5/6*E/2.6*B*T)); 
     print('peaks',peaks(5,400,2000))
-    for f in (10,16.7,24.7,30,35,40,50): r=response(f); F=U*(2*math.pi*f)**2; print(f,'F %.1f N'%F,{k:round(v*F,4) for k,v in r.items()})
+    for f in (10,16.7,24.7,30,35,40,50): r=response(f); F=U*(2*math.pi*f)**2; print(f,'F %.1f N'%F,{k:round(v*F,4) for k,v in r.items() if k!='top'})
