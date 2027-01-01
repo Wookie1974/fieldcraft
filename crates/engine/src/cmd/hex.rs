@@ -656,7 +656,7 @@ pub(super) fn join_bodies(s: &Session, model: &mut Model, p: &Value, names: &[St
         }
         interfaces.push(entry);
     }
-    let warnings = apart
+    let mut warnings: Vec<String> = apart
         .into_iter()
         .map(|((a, b), n)| {
             let faces = if n == 1 { "1 touching face".to_string() } else { format!("{n} touching faces") };
@@ -665,6 +665,7 @@ pub(super) fn join_bodies(s: &Session, model: &mut Model, p: &Value, names: &[St
             )
         })
         .collect();
+    warnings.extend(super::cells::joined_to_nothing(&interfaces));
     Ok((interfaces, warnings))
 }
 

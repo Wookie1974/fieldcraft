@@ -507,12 +507,50 @@ fn cells(s: &mut Session, p: &Value) -> Result<Value> {
             ));
         }
     }
+    warnings.extend(joined_to_nothing(&interfaces));
     let mut reply = json!({"cells": report, "interfaces": interfaces, "nodes": nodes, "elements": elements, "size": size});
     notes.extend(warnings);
     if !notes.is_empty() {
         reply["warnings"] = json!(notes);
     }
     Ok(cleared.report(s, reply))
+}
+
+/// A warning for each body (or cell) that touches another only where the meshes meet `apart`
+/// and is joined to nothing at all (fork prototype, round 66): a part left loose, which a static
+/// solve refuses as a singular stiffness naming no part. A tube through a plate thinner than an
+/// element is one: its wall and the hole's meet in a band thinner than an element.
+pub(super) fn joined_to_nothing(interfaces: &[Value]) -> Vec<String> {
+    let names = |i: &Value| -> Vec<String> {
+        let pair = i.get("cells").or_else(|| i.get("bodies"));
+        pair.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    };
+    let joined: BTreeSet<String> = interfaces.iter().filter(|i| i["joined"] != "apart").flat_map(names).collect();
+    let mut loose: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for i in interfaces.iter().filter(|i| i["joined"] == "apart") {
+        let pair = names(i);
+        let faces: Vec<String> = i
+            .get("contact")
+            .or_else(|| i.get("faces"))
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+            .unwrap_or_default();
+        for (k, b) in pair.iter().enumerate() {
+            if !joined.contains(b) {
+                let other = pair.get(1 - k.min(1)).cloned().unwrap_or_default();
+                loose.entry(b.clone()).or_default().push(format!("`{other}` (faces `{}`)", faces.join("` and `")));
+            }
+        }
+    }
+    loose
+        .into_iter()
+        .map(|(b, with)| {
+            format!(
+                "`{b}` touches {} but is joined to nothing: no element face of either lies on one of the other there (they meet along an edge, in a band thinner than an element, or where the two meshes cross a round face apart), so it is left loose and a static solve will find it free to move; mesh again at another size, or tie it (interaction.tie)",
+                with.join(", ")
+            )
+        })
+        .collect()
 }
 
 /// Sweep the cells `inputs` together ([`hex_mesh_swept_cells`]) with `method` (extrude,
@@ -1416,5 +1454,36 @@ mod tests {
         let r = press.execute("mesh.cells", &json!({"size": 3, "default": "auto"})).unwrap();
         let overlap = r["interfaces"][0]["overlap"].as_f64().unwrap_or_else(|| panic!("{r}"));
         assert!((overlap - 0.025).abs() < 2e-3, "{overlap}: {r}");
+    }
+}
+
+#[cfg(test)]
+mod loose_tests {
+    use serde_json::json;
+
+    /// A tube through a hole in a plate, from a random assembly (round 66): Partitioned Mesh
+    /// finds the two walls apart at 10.1 mm and ties nothing, and now says the tube is joined to
+    /// nothing; the tube beside it, and a block on the plate, are tied and not named.
+    #[test]
+    fn a_tube_left_loose_is_named() {
+        let (_d, mut s) = super::super::datum::tests::scripted(json!([
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 216.5, "width": 148, "height": 12.5, "body_name": "Base"}},
+            {"command": "solid.cylinder", "params": {"base": [180.41666666666669, 37, -1], "axis": "Z", "radius": 23, "height": 14.5, "operation": "cut", "targets": ["Base"]}},
+            {"command": "solid.cylinder", "params": {"base": [180.41666666666669, 37, -10], "axis": "Z", "radius": 23, "height": 50, "body_name": "I2", "operation": "new"}},
+            {"command": "solid.cylinder", "params": {"base": [180.41666666666669, 37, -11], "axis": "Z", "radius": 11.5, "height": 52, "operation": "cut", "targets": ["I2"]}},
+            {"command": "solid.cylinder", "params": {"base": [108.25, 111, -1], "axis": "Z", "radius": 22, "height": 14.5, "operation": "cut", "targets": ["Base"]}},
+            {"command": "solid.cylinder", "params": {"base": [108.25, 111, -10], "axis": "Z", "radius": 22, "height": 59, "body_name": "I4", "operation": "new"}},
+            {"command": "solid.cylinder", "params": {"base": [108.25, 111, -11], "axis": "Z", "radius": 11, "height": 61, "operation": "cut", "targets": ["I4"]}},
+            {"command": "solid.box", "params": {"corner": [22.3, 16, 12.5], "length": 27.5, "width": 42, "height": 14.5, "body_name": "I0"}},
+        ]));
+        let r = s.execute("mesh.cells", &json!({"default": "auto", "size": 10.1, "order": 1})).unwrap();
+        let apart: Vec<&serde_json::Value> = r["interfaces"].as_array().unwrap().iter().filter(|i| i["joined"] == "apart").collect();
+        let said = r["warnings"].to_string();
+        assert!(!apart.is_empty(), "{r}");
+        for i in apart {
+            let loose = i["cells"].as_array().unwrap().iter().filter_map(|c| c.as_str()).find(|c| *c != "Base").unwrap();
+            assert!(said.contains(&format!("`{loose}` touches `Base`")) && said.contains("joined to nothing"), "{r}");
+        }
+        assert!(!said.contains("`I0` touches"), "{r}");
     }
 }
