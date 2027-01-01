@@ -182,6 +182,7 @@ impl Model {
                     | B::PerfectConductor { target }
                     | B::Conductor { target, .. }
                     | B::WaveguidePort { target, .. }
+                    | B::LumpedPort { target, .. }
                     | B::Frictionless { target }
                     | B::Cylindrical { target, .. }
                     | B::Absorbing { target }
@@ -205,7 +206,8 @@ impl Model {
                         | L::PipePressure { set: s, .. }
                         | L::HydrostaticPressure { set: s, .. }
                         | L::BearingLoad { set: s, .. }
-                        | L::RemoteLoad { set: s, .. } => {
+                        | L::RemoteLoad { set: s, .. }
+                        | L::NodalForces { set: s, .. } => {
                             if set {
                                 swap(s, from, to);
                             }

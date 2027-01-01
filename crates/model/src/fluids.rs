@@ -492,7 +492,7 @@ impl ThermalContact {
     }
 }
 
-/// A full-span planar, no-slip sheet between fluid cells. Its position must lie on a
+/// A planar, no-slip sheet between fluid cells, across the whole box or part of it. Its position must lie on a
 /// lattice face. The sheet has no thermal storage or in-plane conduction.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -502,6 +502,12 @@ pub struct ThinWall {
     pub position: f64,
     /// Conductance per area (W/(m² K)); zero is an insulating baffle.
     pub conductance: f64,
+    /// The sheet is the part of its plane inside the box from `min` to `max`, whose sides along the sheet lie on lattice
+    /// faces; both left out, the whole plane.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<[f64; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<[f64; 3]>,
 }
 
 /// Heat in the fluid: a temperature field advected with the flow and diffused with the
@@ -992,6 +998,52 @@ impl FluidDomain {
         Ok(whole as u64)
     }
 
+    /// The cells sheet `b` lies along, as a half-open range per axis; along its normal the range is empty, at the
+    /// lattice face it lies on ([`Self::face_layer`]).
+    pub fn sheet_cells(&self, b: &ThinWall) -> Result<[[u64; 2]; 3]> {
+        let normal = b.axis.index();
+        let mut cells = self.cells()?.map(|n| [0, n]);
+        let (min, max) = match (b.min, b.max) {
+            (None, None) => (self.min, self.max),
+            (Some(min), Some(max)) => (min, max),
+            _ => return Err(Error::Invalid("a sheet over part of its plane needs both `min` and `max`".into())),
+        };
+        for (axis, range) in cells.iter_mut().enumerate() {
+            let at = |v: &[f64; 3]| v.get(axis).copied().unwrap_or(0.0);
+            let (lo, hi) = (finite("its `min`", at(&min))?, finite("its `max`", at(&max))?);
+            if axis == normal {
+                if !(lo <= b.position && b.position <= hi) {
+                    return Err(Error::Invalid("the position must lie between its `min` and `max`".into()));
+                }
+                *range = [self.face_layer(b.axis, b.position)?; 2];
+                continue;
+            }
+            let n = range[1];
+            let face = |v: f64| {
+                // The box's own ends are its end faces, whole to the tolerance `cells` allows.
+                if v == at(&self.min) {
+                    return Some(0);
+                }
+                if v == at(&self.max) {
+                    return Some(n);
+                }
+                let layer = (v - at(&self.min)) / self.spacing;
+                let whole = layer.round();
+                (whole >= 0.0 && whole <= n as f64 && (layer - whole).abs() <= WHOLE_CELLS_TOLERANCE).then_some(whole as u64)
+            };
+            match (face(lo), face(hi)) {
+                (Some(from), Some(to)) if from < to => *range = [from, to],
+                _ => {
+                    return Err(Error::Invalid(format!(
+                        "its {} range {lo}..{hi} must run between two lattice faces of the box",
+                        ["x", "y", "z"].get(axis).copied().unwrap_or("?")
+                    )));
+                }
+            }
+        }
+        Ok(cells)
+    }
+
     /// The number of cells along each axis, checked to be whole and within
     /// [`MAX_CELLS_PER_SIDE`].
     pub fn cells(&self) -> Result<[u64; 3]> {
@@ -1045,6 +1097,99 @@ impl FluidDomain {
     pub fn plane_cuts(&self, plane: BoxFace, lo: f64, hi: f64) -> bool {
         let (at, tolerance) = (self.face_at(plane), ON_PLANE * self.spacing);
         lo < at - tolerance && at + tolerance < hi
+    }
+
+    /// The thermal condition of every box face and surface that holds one: a periodic face does not, the flow wraps round it.
+    fn heat_conditions(&self) -> impl Iterator<Item = &ThermalCondition> {
+        self.thermal.iter().flat_map(|t| {
+            let faces = BoxFace::ALL.into_iter().filter(|f| !matches!(self.faces.get(*f), FaceCondition::Periodic {}));
+            faces.map(|f| t.faces.get(f)).chain(t.surfaces.iter().map(|s| &s.condition))
+        })
+    }
+
+    /// Whether anything sets a temperature other than the initial one: a solid's power or radiation, a held
+    /// temperature or a heat flux (a periodic face holds none of its own).
+    fn temperature_changes(&self) -> bool {
+        let Some(t) = self.thermal.as_ref() else { return false };
+        t.solids.iter().any(|s| s.power != 0.0 || s.radiation.is_some_and(|r| r.ambient != t.initial_temperature))
+            || self.heat_conditions().any(|c| match *c {
+                ThermalCondition::Adiabatic {} => false,
+                ThermalCondition::Temperature { value } => value != t.initial_temperature,
+                ThermalCondition::Flux { value } => value != 0.0,
+            })
+    }
+
+    /// What a flow set up this way is most likely missing: anything to drive it, a way out for
+    /// what enters, a source of heat, a way out for the heat. Each can be meant (a flow left to
+    /// come to rest), so they are warnings, not errors.
+    pub fn setup_warnings(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let moves = |v: &[f64; 3]| v.iter().any(|c| *c != 0.0);
+        let (mut enters, mut leaves, mut driven) = (Vec::new(), false, false);
+        let mut pressures: Vec<f64> = Vec::new();
+        for face in BoxFace::ALL {
+            match self.faces.get(face) {
+                FaceCondition::Velocity { velocity, .. } => {
+                    let into = velocity.get(face.axis()).copied().unwrap_or(0.0) * if face.is_max() { -1.0 } else { 1.0 };
+                    driven |= moves(velocity);
+                    leaves |= into < 0.0;
+                    if into > 0.0 {
+                        enters.push(face.name());
+                    }
+                }
+                FaceCondition::MovingWall { velocity } => driven |= moves(velocity),
+                FaceCondition::Pressure { pressure, .. } => pressures.push(*pressure),
+                FaceCondition::Wall {} | FaceCondition::Slip {} | FaceCondition::Symmetry {} | FaceCondition::Periodic {} => {}
+            }
+        }
+        let heat = self.thermal.as_ref();
+        // The box starts at a gauge pressure of zero, so one other pressure drives it too.
+        driven |= pressures.iter().any(|p| *p != 0.0)
+            || moves(&self.initial_velocity)
+            || moves(&self.acceleration)
+            || self.surfaces.iter().any(|s| matches!(&s.condition, SurfaceCondition::MovingWall { velocity } if moves(velocity)))
+            || !self.fans.is_empty()
+            || self.actuator_disks.iter().any(|a| a.thrust != 0.0 || a.torque != 0.0)
+            || heat.is_some_and(|t| moves(&t.gravity) && t.expansion.is_some_and(|b| b > 0.0) && self.temperature_changes());
+        if !driven {
+            out.push(
+                "nothing moves the fluid: no inlet or wall velocity, pressure difference, fan, acceleration, buoyancy or initial velocity, so it stays at rest"
+                    .into(),
+            );
+        }
+        let open = leaves || !pressures.is_empty();
+        if !enters.is_empty() && !open && self.free_surface.is_none() {
+            out.push(format!(
+                "fluid enters through {} and can't leave: give another face a pressure, or a velocity out of the box",
+                enters.join(", ")
+            ));
+        }
+        let Some(t) = heat else { return out };
+        let mut power: f64 = t.solids.iter().map(|s| s.power).filter(|p| *p > 0.0).sum();
+        // An inlet or other velocity face holds the initial temperature.
+        let mut held = BoxFace::ALL.into_iter().any(|f| matches!(self.faces.get(f), FaceCondition::Velocity { .. }));
+        for c in self.heat_conditions() {
+            match *c {
+                ThermalCondition::Adiabatic {} => {}
+                ThermalCondition::Temperature { .. } => held = true,
+                ThermalCondition::Flux { value } => {
+                    held |= value < 0.0;
+                    power += value.max(0.0);
+                }
+            }
+        }
+        // Radiation reaches its surroundings; a solid that takes heat in is a way out too.
+        held |= t.solids.iter().any(|s| s.radiation.is_some() || s.power < 0.0);
+        if !self.temperature_changes() {
+            out.push(
+                "nothing heats or cools the model: no power, heat flux or temperature other than the initial one, so its temperature stays the same"
+                    .into(),
+            );
+        }
+        if power > 0.0 && !held && !open {
+            out.push("heat goes in and can't get out (no open face, held temperature or radiation), so the temperature rises without end".into());
+        }
+        out
     }
 
     /// The inputs that are not symmetric about the domain's symmetry planes, one message each:
@@ -1182,25 +1327,28 @@ impl FluidDomain {
         if self.baffles.len() > MAX_BAFFLES {
             return Err(Error::Limit(format!("a fluid domain holds at most {MAX_BAFFLES} baffles")));
         }
-        let mut layers: Vec<(crate::Axis, u64)> = Vec::with_capacity(self.baffles.len());
+        let mut sheets: Vec<(crate::Axis, [[u64; 2]; 3])> = Vec::with_capacity(self.baffles.len());
         for b in &self.baffles {
-            let check = || -> Result<(crate::Axis, u64)> {
+            let check = || -> Result<(crate::Axis, [[u64; 2]; 3])> {
                 GeometryRef::body(b.name.as_str())?;
                 nonnegative("its conductance", b.conductance)?;
-                let layer = self.face_layer(b.axis, b.position)?;
+                let cells = self.sheet_cells(b)?;
                 if self.faces.periodic(b.axis.index()) {
                     return Err(Error::Invalid("periodic faces normal to a sheet are not supported yet".into()));
                 }
                 if self.baffles.iter().filter(|o| o.name == b.name).count() > 1 {
                     return Err(Error::Invalid("the name is used twice".into()));
                 }
-                if layers.iter().any(|&(axis, l)| axis != b.axis || l == layer) {
-                    return Err(Error::Invalid("sheets in one domain must be parallel and on distinct faces".into()));
+                let overlaps = |other: &[[u64; 2]; 3]| {
+                    other.iter().zip(&cells).enumerate().all(|(a, (o, c))| if a == b.axis.index() { o == c } else { o[0] < c[1] && c[0] < o[1] })
+                };
+                if sheets.iter().any(|(axis, other)| *axis != b.axis || overlaps(other)) {
+                    return Err(Error::Invalid("sheets in one domain must be parallel and may not overlap".into()));
                 }
-                Ok((b.axis, layer))
+                Ok((b.axis, cells))
             };
-            let layer = check().map_err(|e| context("baffle", &b.name, e))?;
-            layers.push(layer);
+            let sheet = check().map_err(|e| context("baffle", &b.name, e))?;
+            sheets.push(sheet);
         }
         if self.has_baffles()
             && BoxFace::ALL.iter().any(|f| matches!(self.faces.get(*f), FaceCondition::Velocity { .. } | FaceCondition::Pressure { .. }))
@@ -2340,6 +2488,47 @@ mod tests {
         assert_eq!(w.len(), 2, "{w:?}");
         assert!(w[0].contains("`Swirl`") && w[0].contains("swirls the other way"), "{}", w[0]);
         assert!(w[1].contains("`Lopsided`") && w[1].contains("off its middle"), "{}", w[1]);
+    }
+
+    /// A usual channel is not warned about; one with a piece left out is told which.
+    #[test]
+    fn a_flow_with_a_piece_missing_is_warned_about() {
+        let still = FaceCondition::Wall {};
+        let velocity = |v: f64| FaceCondition::Velocity { velocity: [v, 0.0, 0.0], profile: Profile::Uniform };
+        let outlet = FaceCondition::Pressure { pressure: 0.0, outflow: Outflow::Uniform, sigma: None };
+        let mut d = channel();
+        d.acceleration = [0.0; 3];
+        d.initial_velocity = [0.0; 3];
+        d.faces = BoxFaces::default();
+        let faces = |x_min, x_max| FluidDomain { faces: BoxFaces { x_min, x_max, ..BoxFaces::default() }, ..d.clone() };
+        let says = |d: &FluidDomain, what: &[&str]| {
+            let w = d.setup_warnings();
+            assert!(w.len() == what.len() && w.iter().zip(what).all(|(w, what)| w.contains(what)), "{w:?} is not {what:?}");
+        };
+        says(&faces(velocity(1.0), outlet), &[]);
+        says(&faces(velocity(1.0), velocity(1.0)), &[]);
+        says(&faces(FaceCondition::Pressure { pressure: 5.0, outflow: Outflow::Uniform, sigma: None }, outlet), &[]);
+        says(&faces(outlet, outlet), &["nothing moves the fluid"]);
+        // The fluid starts at no gauge pressure: one face at another moves it.
+        says(&faces(FaceCondition::Pressure { pressure: 5.0, outflow: Outflow::Uniform, sigma: None }, still), &[]);
+        says(&faces(velocity(0.0), outlet), &["nothing moves the fluid"]);
+        says(&faces(velocity(1.0), still), &["fluid enters through x_min"]);
+        says(&faces(still, velocity(-1.0)), &["fluid enters through x_max"]);
+        says(&FluidDomain { acceleration: [1.0, 0.0, 0.0], ..faces(still, still) }, &[]);
+
+        let solid = |power| ConductingSolid { body: "Chip".into(), material: "Steel".into(), power, limit: None, radiation: None };
+        let hot = |d: FluidDomain, power: f64| FluidDomain {
+            thermal: Some(FluidThermal { solids: vec![solid(power)], gravity: [0.0, 0.0, -9.0], expansion: Some(0.003), ..FluidThermal::default() }),
+            ..d
+        };
+        says(&hot(faces(velocity(1.0), outlet), 5.0), &[]);
+        says(&hot(faces(velocity(1.0), outlet), 0.0), &["nothing heats or cools"]);
+        let mut closed = hot(faces(still, still), 5.0);
+        says(&closed, &["heat goes in and can't get out"]);
+        if let Some(t) = &mut closed.thermal {
+            t.faces.x_max = ThermalCondition::Temperature { value: t.initial_temperature };
+        }
+        says(&closed, &[]);
     }
 
     /// A characteristic outflow writes its σ only when given; σ is refused outside (0, 1] and with

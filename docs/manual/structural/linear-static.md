@@ -58,7 +58,7 @@ of threads.
 | `symmetry` | `target`, `plane` `x`, `y`, `z` or `{"normal"}` | an axis plane holds global degrees of freedom; an inclined plane is the linear constraint n · u = 0 (and the rotations about its in-plane axes at nodes with rotations) |
 | `force`, `moment` | `target`, `vector`, `distribution` `total` (default) or `per_node` | `total`: split by the faces' consistent nodal weights (area-weighted) over a set with faces, by length along a set of element edges (a picked edge), equally over a set of nodes (the check warns when that acts off the centre of the faces the nodes make up); a reference point takes it whole. A moment needs rotations: shell or beam nodes, or a coupled reference point; in a 2D model a moment is `[0, 0, M]` on beam nodes |
 | `traction` | `set`, `vector` | force per area on the set's faces, consistent nodal forces |
-| `pressure` | `set`, `magnitude` | uniform, positive pushing in, consistent nodal forces on the faces (2D models: on element edges) |
+| `pressure` | `set`, `magnitude` | uniform, positive pushing in, consistent nodal forces on the faces (2D models: on element edges). A shell has two faces, one per side: a set of shells (geometry faces meshed with `mesh.shell`, surface bodies or element labels) names the loaded one with its `side` (`inside` or `outside` the volume the shells enclose, openings allowed; `towards` or `away_from` a point; `towards_axis` or `away_from_axis` an axis; `positive` or `negative` by the element's own normal), decided again after every remesh. On the `inside` or `outside`, `model.check` warns of each opening of the loaded surface (a loop of free edges) with the net force it leaves, p times its area (Stokes' theorem: Σ n dA over the faces is the loops' vector area) |
 | `gravity` | `acceleration`, `set` (optional) | ρ a on the set's elements (or the whole model, point masses included) |
 | `body_force` | `set`, `vector` | force per volume |
 | `pipe_pressure` | `set`, `internal`, `external` | uniform pressures inside and around the set's pipes (beams with a pipe profile that has a bore): Lamé's wall stresses, and the axial force pair (1 − 2ν) A A_w per element of the closed-end force and the wall's Poisson strain ([Element library](elements.md#pipes-under-pressure)) |
@@ -96,6 +96,31 @@ Bijl 2007), which reproduces uniform and linear fields exactly on any two meshes
 the source by at most the tolerance (a quarter of the source's mean element size by default)
 takes the value at the closest point; nodes farther out get none and are counted in the reply.
 `model.initial_field.delete` removes a field.
+
+## Loads from a solved flow
+
+`model.load.from_fluid` puts the pressure and wall shear of a solved finite-volume fluid step on the
+faces of solids or shells, for parts that bend too little for the flow to notice:
+
+```json
+{"command": "model.load.from_fluid", "params": {"name": "Wind", "step": "Flow", "file": "duct.fc",
+  "walls": ["cover"], "set": "cover_outside", "tolerance": 0.5, "max_lost": 0.05}}
+```
+
+The two meshes need not match. Every wall face is sampled at points, each paired with the closest
+point of the structure's faces, and its force goes to that face's nodes by their shape functions
+(Farhat, Lesoinne & Le Tallec 1998), so the nodal forces do the work of the wall's traction and add
+up to its force. The moment is the same too, but for the gap between the surfaces times the force.
+The reply gives force, moment and area of both sides; the structure's area is that of the wall that
+reached it, not of the set. Wall force farther from the set than
+`tolerance` reaches nothing; when that is more than the fraction `max_lost` of all of it, the
+command refuses, and `walls` names the wall groups the set lies on.
+
+`frame` picks a kept frame (the last by default), `from` the mean of the frames from a time on;
+`dry_pressure` is the gauge pressure behind the wall. The shear is as accurate as the flow's mesh at
+the wall. The load is stored as nodal forces with the places of their nodes: after solving the flow or meshing the
+structure again, run the command again under the same name. The model check refuses the load when one
+of its nodes is gone or has moved, but not when only the faces between them changed.
 
 ## Theory
 

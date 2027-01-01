@@ -118,14 +118,14 @@ fn check_face(xyz: &[[f64; 3]]) -> Result<usize> {
 }
 
 /// The shape functions of a face of `nodes` nodes and `corners` corners at (ξ, η).
-fn face_shape(corners: usize, nodes: usize, xi: f64, eta: f64) -> Shape {
+fn face_shape_at(corners: usize, nodes: usize, xi: f64, eta: f64) -> Shape {
     if corners == 3 { triangle(nodes, xi, eta) } else { quadrilateral(nodes, xi, eta) }
 }
 
 /// Visit the points `(ξ, η, weight)` of a face ([`integrate_face`]).
 fn visit_face(xyz: &[[f64; 3]], corners: usize, points: &[(f64, f64, f64)], mut visit: impl FnMut(&[f64], [f64; 3])) {
     for &(xi, eta, w) in points {
-        let s = face_shape(corners, xyz.len(), xi, eta);
+        let s = face_shape_at(corners, xyz.len(), xi, eta);
         let mut tx = [0.0; 3];
         let mut te = [0.0; 3];
         for ((p, dx), de) in xyz.iter().zip(&s.dxi).zip(&s.deta) {
@@ -173,7 +173,7 @@ const ON_THE_CUT: f64 = 1e-9; // unit-factors: relative to the range of the heig
 /// its second derivatives ([`cut_deviation`]). A face wholly on one side takes the ordinary rule.
 pub fn integrate_face_above(xyz: &[[f64; 3]], height: impl Fn([f64; 3]) -> f64, visit: impl FnMut(&[f64], [f64; 3])) -> Result<()> {
     let corners = check_face(xyz)?;
-    let at = |[xi, eta]: [f64; 2]| height(position(&face_shape(corners, xyz.len(), xi, eta).n, xyz));
+    let at = |[xi, eta]: [f64; 2]| height(position(&face_shape_at(corners, xyz.len(), xi, eta).n, xyz));
     let heights: Vec<f64> = xyz.iter().map(|x| height(*x)).collect();
     // Of the whole face: how far the height may lie from the corners' interpolant, and its range
     // (a face without mid-side nodes stays between its corners).
@@ -314,6 +314,16 @@ fn reference_triangles(corners: usize, n: usize) -> Vec<[[f64; 2]; 3]> {
         }
     }
     out
+}
+
+/// The shape functions of a face of `nodes` nodes (3, 4, 6 or 8) at (ξ, η): in [−1, 1]² on a
+/// quadrilateral, the barycentric coordinates of the second and third corners on a triangle.
+pub fn face_shape(nodes: usize, xi: f64, eta: f64) -> Result<Vec<f64>> {
+    match nodes {
+        3 | 6 => Ok(triangle(nodes, xi, eta).n),
+        4 | 8 => Ok(quadrilateral(nodes, xi, eta).n),
+        n => Err(Error::Invalid(format!("a face has 3, 4, 6 or 8 nodes, not {n}"))),
+    }
 }
 
 /// A quadrature point of a reference face or edge: the shape function values, their

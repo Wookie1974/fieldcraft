@@ -38,6 +38,8 @@ mod line_mesh;
 mod linearize;
 pub mod member_line;
 pub(crate) mod mesh;
+#[cfg(test)]
+mod offset_probe;
 mod refine_here;
 #[cfg(test)]
 mod sections_census;
@@ -48,8 +50,6 @@ mod similar;
 mod step;
 #[cfg(test)]
 mod strip_study;
-#[cfg(test)]
-mod offset_probe;
 pub mod support_preset;
 mod wall;
 
@@ -70,10 +70,13 @@ pub use relax::{Preview as RelaxPreview, preview as relax_preview, sphere as rel
 pub use sizes::automatic_size;
 pub use solve::{FluidEstimate, fluid_estimate};
 mod external;
+mod fluid_exchanger;
 mod fluid_forces;
+mod fluid_load;
 mod fluid_measure;
 mod fluid_region;
 mod library;
+mod mass;
 mod midsurface;
 mod mirror;
 mod model;
@@ -250,6 +253,7 @@ pub static ALL: &[CommandSpec] = &[
     tags::MESH_ON,
     model::UNITS,
     model::CHECK,
+    mass::MASS,
     model::SET_RESOLVE,
     define::SET_CREATE,
     define::SET_EDIT,
@@ -317,6 +321,7 @@ pub static ALL: &[CommandSpec] = &[
     define::AMPLITUDE_EDIT,
     define::AMPLITUDE_DELETE,
     define::AMPLITUDE_IMPORT_CSV,
+    fluid_load::FROM_FLUID,
     initial::MAP,
     initial::DELETE,
     define::FLUID_DOMAIN_CREATE,
@@ -386,6 +391,8 @@ pub static ALL: &[CommandSpec] = &[
     results::STREAMLINES,
     results::REACTIONS,
     fluid_measure::MEASURE,
+    fluid_exchanger::ENERGY,
+    fluid_exchanger::EXCHANGER,
     fluid_forces::FORCES,
     results::EXPORT_CSV,
     results::EXPORT_VTU,

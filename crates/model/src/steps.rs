@@ -1648,6 +1648,46 @@ impl BulkViscosity {
 }
 
 impl Procedure {
+    /// Whether an amplitude scales the step's loads and prescribed values: it applies them over a time. The other steps
+    /// refuse one ([`crate::Model::check`]) or apply neither.
+    pub fn takes_amplitudes(&self) -> bool {
+        match self {
+            Procedure::ExplicitDynamic(_) | Procedure::HeatTransfer { transient: Some(_) } => true,
+            Procedure::Static {}
+            | Procedure::NonlinearStatic(_)
+            | Procedure::Harmonic(_)
+            | Procedure::ImplicitDynamic(_)
+            | Procedure::Buckle { .. }
+            | Procedure::HeatTransfer { transient: None }
+            | Procedure::CoupledTemperatureDisplacement {}
+            | Procedure::Magnetostatic {}
+            | Procedure::Frequency { .. }
+            | Procedure::Cavity { .. }
+            | Procedure::Driven { .. }
+            | Procedure::Fluid { .. }
+            | Procedure::FluidFv(_) => false,
+        }
+    }
+
+    /// Whether the step's loads and prescribed values act in it at all: free vibration, the
+    /// electromagnetic field problems and the fluid steps have none of the model's.
+    pub fn applies_loads(&self) -> bool {
+        match self {
+            Procedure::Static {}
+            | Procedure::NonlinearStatic(_)
+            | Procedure::Harmonic(_)
+            | Procedure::ImplicitDynamic(_)
+            | Procedure::ExplicitDynamic(_)
+            | Procedure::Buckle { .. }
+            | Procedure::HeatTransfer { .. }
+            | Procedure::CoupledTemperatureDisplacement {}
+            | Procedure::Magnetostatic {} => true,
+            Procedure::Frequency { .. } | Procedure::Cavity { .. } | Procedure::Driven { .. } | Procedure::Fluid { .. } | Procedure::FluidFv(_) => {
+                false
+            }
+        }
+    }
+
     /// The procedure's type, as the model file names it.
     pub fn name(&self) -> &'static str {
         match self {
@@ -2459,6 +2499,27 @@ mod tests {
             assert!(bad.validate().is_err(), "{bad:?}");
         }
         assert!(port(Target::Set("in".into()), 1).is_electromagnetic());
+    }
+
+    #[test]
+    fn a_lumped_port_needs_a_resistance_and_a_direction() {
+        let port = |target: Target, port, resistance, direction| BoundaryCondition::LumpedPort { target, port, resistance, direction };
+        let set = || Target::Set("gap".into());
+        let good = port(set(), 1, 50.0, [0.0, 2.0, 0.0]);
+        assert!(good.validate().is_ok() && good.is_electromagnetic() && good.dofs().list().is_empty() && !good.drives());
+        for bad in [
+            port(set(), 0, 50.0, [0.0, 1.0, 0.0]),
+            port(set(), crate::MAX_PORTS + 1, 50.0, [0.0, 1.0, 0.0]),
+            port(set(), 1, 0.0, [0.0, 1.0, 0.0]),
+            port(set(), 1, -50.0, [0.0, 1.0, 0.0]),
+            port(set(), 1, f64::NAN, [0.0, 1.0, 0.0]),
+            port(set(), 1, f64::INFINITY, [0.0, 1.0, 0.0]),
+            port(set(), 1, 50.0, [0.0; 3]),
+            port(set(), 1, 50.0, [0.0, f64::NAN, 0.0]),
+            port(Target::ReferencePoint("RP".into()), 1, 50.0, [0.0, 1.0, 0.0]),
+        ] {
+            assert!(bad.validate().is_err(), "{bad:?}");
+        }
     }
 
     #[test]

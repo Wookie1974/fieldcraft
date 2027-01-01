@@ -73,6 +73,7 @@ pub mod rename;
 pub mod sections;
 pub mod seeds;
 pub mod sets;
+pub mod shell_side;
 pub mod sizes;
 mod spin;
 pub mod steps;
@@ -126,6 +127,7 @@ pub use relaxations::{Relaxation, RelaxationCell};
 pub use sections::{BeamProfile, BeamProperties, BeamTheory, Extent, Formulation, INCOMPATIBLE_KINDS, Integration, Section, SectionKind};
 pub use seeds::{Bias, BiasToward, Divisions, Seed, SeedConstraint};
 pub use sets::Set;
+pub use shell_side::ShellSide;
 pub use sizes::{SizeControl, SizeRegion};
 pub use steps::{
     ArcConstraint, ArcLength, Averaging, BulkViscosity, Collision, DEFAULT_HRR_SIGMA, Damping, DisplacementLimit, ExplicitDynamic, FlowMonitor,

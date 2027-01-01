@@ -83,6 +83,7 @@ pub mod shell;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spacemouse;
 pub mod spacemouse_settings;
+mod sparameters;
 pub mod start;
 pub mod status_bar;
 pub mod study;
@@ -541,6 +542,14 @@ pub struct Viewport {
     pub content: Option<egui::Rect>,
     /// The drag moving the camera, chosen when it starts.
     pub drag: Option<Drag>,
+    /// A button the preset chords with joined the middle one in this press: until every button is
+    /// up, letting one go is no click.
+    pub chorded: bool,
+    /// The middle button's present press began over the view.
+    pub middle_here: bool,
+    /// The point a middle click brought to the middle of the view, which orbits turn about until
+    /// the view is framed again ([`navigation::NavPreset::middle_click_centres`]).
+    pub centred: Option<Vec3>,
     /// The point a trackpad or buttonless orbit turns about, chosen as the gesture begins and kept
     /// while it goes on (`Some(None)`: the camera's target).
     pub gesture_pivot: Option<Option<Vec3>>,
@@ -1202,7 +1211,8 @@ impl ModelApp {
         // The results display commands reply with what is shown, which the viewport shows.
         // The reaction sums and the forces show in the results panel, not the context panel.
         let in_panel = matches!(id, "results.reactions" | "results.fluid.forces");
-        let display = (id.starts_with("results.") && !in_panel) || id == "solve.run";
+        // The S-parameters are a query drawn as a chart in their reply's card, not a change of view.
+        let display = (id.starts_with("results.") && !in_panel && id != "results.sparameters") || id == "solve.run";
         // A command of the Evaluate tab is asked for its values, which only its reply shows.
         let evaluates = catalogue::stage_tab(id) == Some(Tab::Evaluate);
         // The reaction sums show in the results panel, however they were asked for.
@@ -1264,7 +1274,14 @@ impl ModelApp {
                 let line = self.in_words(&reply::line(id, label, &params, v, self.session.units(), panel));
                 if panel {
                     // Kept with their units: a live reply runs again in whatever units are shown then.
-                    let params = self.session.params_with_units(id, &params);
+                    let mut params = self.session.params_with_units(id, &params);
+                    // With no step given (or a blank one) the command took the one shown: the card stays on it.
+                    if id == "results.sparameters"
+                        && let Some(p) = params.as_object_mut()
+                        && p.get("step").is_none_or(|x| x.is_null() || x == "")
+                    {
+                        p.insert("step".into(), v["step"].clone());
+                    }
                     crate::context::opened(self, crate::context::Opened::Reply);
                     self.reply = Some(reply::Reply {
                         command: id.to_string(),
@@ -3114,7 +3131,7 @@ impl ModelApp {
         let plot = self.plot();
         let (show_mesh, show_geometry) = (self.ui.show_mesh, self.ui.show_geometry);
         let display = plot.as_ref().map_or(&self.display.1, |p| &p.display);
-        let mesh_faces = show_mesh && display.draws_mesh();
+        let mesh_faces = show_mesh && display.covers_geometry();
         // A section view's caps, where the drawn mesh is cut (#1591); a wireframe body's are not
         // drawn outside a results plot, as its faces.
         let caps = self.section_caps(show_mesh);
@@ -3349,10 +3366,29 @@ impl ModelApp {
         self.probe.as_ref().filter(|p| p.shows_on(&plot))
     }
 
-    /// Clear what the user picked in the viewport, the selection and the probe: Esc, Clear
-    /// selection and the selection bar's close button.
+    /// Whether a definition or seed is selected in the browser that a click in the view or Esc
+    /// deselects. Not with a form open: it may be the one the form edits or starts from.
+    pub(crate) fn browser_selection_clears(&self) -> bool {
+        self.dialog.is_none() && (self.selected.is_some() || self.selected_seed.is_some())
+    }
+
+    /// Deselect the definition or seed selected in the browser, and with it its highlight in the
+    /// view, when [`Self::browser_selection_clears`]; whether it did.
+    pub(crate) fn clear_browser_selection(&mut self) -> bool {
+        let clears = self.browser_selection_clears();
+        if clears {
+            self.selected = None;
+            self.selected_seed = None;
+            self.set_status("Selection cleared", false);
+        }
+        clears
+    }
+
+    /// Clear what the user picked in the viewport, the selection and the probe, and what is
+    /// selected in the browser: Esc, Clear selection and the selection bar's close button.
     pub fn clear_picks(&mut self) {
-        let selected = !self.pick.selection.is_empty();
+        let browser = self.prompt.is_none() && self.clear_browser_selection();
+        let selected = browser || !self.pick.selection.is_empty();
         self.clear_selection();
         if self.close_probe() && selected {
             self.set_status("Selection cleared, probe closed", false);
@@ -3360,12 +3396,16 @@ impl ModelApp {
     }
 
     /// Pick at window point `at` and change the selection by it; a plain click on nothing clears
-    /// the selection. Returns what was picked.
+    /// the selection, and any plain click deselects what is selected in the browser. Returns what
+    /// was picked.
     pub fn select_at(&mut self, at: egui::Pos2, mode: selection::Mode) -> Option<selection::Item> {
         // A click where the hover was just worked out picks what is highlighted.
         let key = (Some(at), self.cam, self.scene_key(), self.pick_filter(), self.viewport.rect);
         let current = self.pick.hover_key == Some(key);
         let item = if current { self.pick.hover.clone() } else { self.pick_at(at) };
+        if mode == selection::Mode::Replace {
+            self.clear_browser_selection();
+        }
         match &item {
             Some(i) => {
                 let (tool, filter) = (self.pick.tool.clone(), self.pick_filter());
@@ -3387,6 +3427,9 @@ impl ModelApp {
         let tool = self.pick.tool.clone();
         let items = self.with_picker(|p| tool.refine(p, filter, p.pick_box(&proj, r, filter, tool.through)));
         let n = items.len();
+        if mode == selection::Mode::Replace {
+            self.clear_browser_selection();
+        }
         self.select_picked(items, mode);
         n
     }
@@ -3864,11 +3907,22 @@ impl ModelApp {
         Ok(())
     }
 
+    /// The view is framed again: orbits no longer turn about the point a middle click centred, a drag in progress
+    /// included.
+    fn forget_centred(&mut self) {
+        if self.viewport.centred.take().is_some()
+            && let Some(drag) = self.viewport.drag.as_mut()
+        {
+            (drag.pivot, drag.about) = (None, None);
+        }
+    }
+
     /// Frame what is drawn in the part of the viewport the overlays leave free (see
     /// [`framing`]), keeping the direction of view.
     pub fn fit_view(&mut self) {
         // A view asked for replaces one still waiting to be done.
         self.reframe = None;
+        self.forget_centred();
         self.scene();
         let b = self.framing_bounds();
         let (aspect, free) = self.free_part();
@@ -3891,20 +3945,43 @@ impl ModelApp {
         self.frame_elements(labels);
     }
 
-    /// Frame elements `labels` (as drawn undeformed), keeping the direction of view; a tiny
+    /// Select nodes `labels` in the viewport and frame them.
+    pub fn show_nodes(&mut self, labels: &[u32]) {
+        self.select(labels.iter().map(|l| selection::Item::Node(*l)), selection::Mode::Replace);
+        let points = self.drawn_nodes(labels.iter().copied());
+        self.frame_points(&points);
+    }
+
+    /// Where nodes `labels` are drawn: in the results plot when one shows, deformed as it is, else
+    /// (and for a node it does not draw) in the model.
+    fn drawn_nodes(&mut self, labels: impl Iterator<Item = u32>) -> Vec<[f64; 3]> {
+        let plot = self.plot();
+        let model = &self.session.model;
+        let drawn = |l: u32| plot.as_ref().and_then(|p| p.node_position(l)).map(|p| [p.x, p.y, p.z]);
+        labels.filter_map(|l| drawn(l).or_else(|| model.node(l).map(|n| n.xyz))).collect()
+    }
+
+    /// Frame elements `labels` (as drawn, deformed in a results plot), keeping the direction of view; a tiny
     /// element is framed with some of the model around it.
     pub fn frame_elements(&mut self, labels: &[u32]) {
         let model = &self.session.model;
+        let nodes: Vec<u32> = labels.iter().filter_map(|l| model.element(*l)).flat_map(|e| e.nodes.iter().copied()).collect();
+        let points = self.drawn_nodes(nodes.into_iter());
+        self.frame_points(&points);
+    }
+
+    /// Frame `points`, keeping the direction of view; a small cluster is framed with some of the
+    /// model around it.
+    fn frame_points(&mut self, points: &[[f64; 3]]) {
         let mut b = Aabb3::EMPTY;
-        for e in labels.iter().filter_map(|l| model.element(*l)) {
-            for n in e.nodes.iter().filter_map(|n| model.node(*n)) {
-                b.add(Vec3::from(n.xyz));
-            }
+        for p in points {
+            b.add(Vec3::from(*p));
         }
         if b.is_empty() {
             return;
         }
         self.reframe = None;
+        self.forget_centred();
         self.scene();
         // At least an eighth of the model across.
         let pad = (self.framing_bounds().diagonal() / 8.0 - b.diagonal()).max(0.0) / 2.0;
@@ -4005,6 +4082,7 @@ impl ModelApp {
             self.line_preview = (0, self.line_form_bounds());
         }
         self.reframe = None;
+        self.forget_centred();
         self.viewport.recheck = 0;
         Ok(())
     }
@@ -4346,8 +4424,11 @@ impl ModelApp {
             self.node_move_cancel();
         }
         // Escape clears the viewport's selection and probe first; a second one cancels an open
-        // form. A form that picks keeps picking: its picks are dropped, then it closes.
-        if (!self.pick.selection.is_empty() || self.shown_probe().is_some())
+        // form. A form that picks keeps picking: its picks are dropped, then it closes. What is
+        // selected in the browser goes too, unless a prompt is open. A text field's Esc never
+        // gets here ([`Self::shortcuts`]); a browser row may hold the keyboard.
+        let browser = self.browser_selection_clears() && self.prompt.is_none();
+        if (!self.pick.selection.is_empty() || self.shown_probe().is_some() || browser)
             && self.ui.menu.is_none()
             && !self.ui.palette
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
@@ -8098,6 +8179,42 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A set selected in the browser loses its highlight with a plain click in the view, on
+    /// nothing or on something else, and with Esc's clear; Shift clicks and an open form keep it.
+    #[test]
+    fn a_click_in_the_view_deselects_the_browser_set() {
+        let mut app = ModelApp::new(Session::default());
+        let corners = [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], [0, 0, 10], [10, 0, 10], [10, 10, 10], [0, 10, 10]];
+        app.run("mesh.block", json!({"body": "Bar", "kind": "hex8", "corners": corners, "divisions": [2, 2, 2], "faces": {"4": "tip"}})).unwrap();
+        app.run("model.set.create", json!({"name": "Tip", "geometry": [{"body": "Bar", "face": "tip"}]})).unwrap();
+        app.viewport.rect = Some(egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(800.0, 600.0)));
+        app.set_view(StandardView::Right);
+        app.fit_view();
+        let on = viewport::to_screen(&app, results::tests::mm([10.0, 5.5, 4.5])).unwrap();
+        let beside = egui::pos2(105.0, 55.0);
+        let drawn = |app: &mut ModelApp| {
+            let s = app.overlay().1;
+            !(s.tris.is_empty() && s.lines.is_empty())
+        };
+        let tip = || Some((browser::Def::Set, "Tip".to_string()));
+        app.select_definition(tip());
+        assert!(drawn(&mut app), "the set is highlighted");
+        app.select_at(beside, selection::Mode::Add);
+        assert_eq!(app.selected, tip(), "a Shift click on nothing changes nothing");
+        assert_eq!(app.select_at(beside, selection::Mode::Replace), None);
+        assert!(app.selected.is_none() && !drawn(&mut app), "a click on nothing clears the highlight");
+        app.select_definition(tip());
+        assert!(app.select_at(on, selection::Mode::Replace).is_some());
+        assert!(app.selected.is_none() && !app.pick.selection.is_empty(), "a pick replaces the set");
+        app.select_definition(tip());
+        app.clear_picks();
+        assert!(app.selected.is_none() && !drawn(&mut app));
+        app.select_definition(tip());
+        app.start("model.load.create").unwrap();
+        app.select_at(beside, selection::Mode::Replace);
+        assert_eq!(app.selected, tip(), "an open form keeps it");
     }
 
     /// A face picked by name stays selected through a remesh and highlights the new mesh's faces;

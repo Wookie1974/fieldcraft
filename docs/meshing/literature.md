@@ -3,6 +3,10 @@
 Compiled 2026-10-13. Scope: watertight triangulated B-rep tessellation in, then (1) tetrahedral mesh by
 Delaunay methods with Voronoi/ODT improvement, then (2) all-hex and hex-dominant meshes.
 
+For structured and quad-dominant **shell** meshing (block layouts and interval assignment, field and
+layout methods, sweeping uniaxial parts, transitions and quality gates), see
+[structured-quads.md](structured-quads.md).
+
 ## How this was verified
 
 - **DOIs.** Every DOI below resolved through the DOI handle API (`doi.org/api/handles/<doi>` → responseCode 1).
@@ -1193,7 +1197,9 @@ record or the publisher; the others are cited by venue only.
   even (or multiple-of-four) loop sums, minimum loop sums, and dominance (`Σ_A ≥ Σ_B + d`: a side of a
   triangle primitive shorter than the other two together). `hex::interval` uses incremental repair from the
   rounded goals with increments only, chosen by squared relative error; it is bounded and reports an
-  infeasible system instead of looping. Mitchell's integer-linear-algebra solver (Hermite normal form plus
+  infeasible system instead of looping. A four-cornered section region whose transfinite grid turns an element
+  over at its goal counts (an L whose fillets leave it four corners) gets the free region's constraints, not equal
+  sides (`hex::section::schemes`). Mitchell's integer-linear-algebra solver (Hermite normal form plus
   nullspace improvement) is the upgrade if the increment-only scheme proves too coarse. A curve's goal is
   its length in units of the size field, raised to a floor from the curve's chordal deviation: the
   geometric size map of a curve (P. J. Frey, P.-L. George, *Mesh Generation: Application to Finite
@@ -1494,7 +1500,14 @@ faces and bodies share an edge.
   1957, DOI [10.1073/pnas.43.9.842](https://doi.org/10.1073/pnas.43.9.842): a matching is
   maximum exactly when no augmenting path is left), with a Lawson flip (1977, above) of the
   diagonal between two left side by side where that opens one; no new quadrilateral is worse
-  than the pairing's worst. The later upgrade with fewer singularities,
+  than the pairing's worst. Two triangles still side by side then (#1498: round a singularity,
+  where their quadrilateral is below the floor or turns a corner over) are joined by moving one
+  corner of their quadrilateral inside the face, by compass search on the max–min objective of
+  optimization-based smoothing (Freitag and Ollivier-Gooch 1997, Freitag and Plassmann 2000, B7.4)
+  over the smallest corner scaled Jacobian of the elements round it (Knupp 2001; a triangle's over
+  sin 60°, as Verdict, Stimpson et al. 2007), kept only when the quadrilateral passes the pairing's
+  floor and exact check and no element round the node faces away or drops below that floor or
+  below where it was. The later upgrade with fewer singularities,
   J. Huang, Y. Zhou, M. Nießner, J. R. Shewchuk, L. J. Guibas, *QuadriFlow*, CGF 37(5):147–160,
   2018, DOI [10.1111/cgf.13498](https://doi.org/10.1111/cgf.13498), is not in it.
   **On a GPU** (#1463, `fieldcraft-mesh-gpu`, `mesh.shell` with `backend: "gpu"`): both fields'

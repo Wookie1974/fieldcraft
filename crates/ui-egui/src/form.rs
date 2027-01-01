@@ -733,6 +733,8 @@ impl Form<'_> {
         };
         let mut next = current.clone();
         let mut changed = false;
+        // Each component's own unit: a fan curve's flow and pressure, a motion's angles. A table's are in its headings.
+        let units: Vec<Option<String>> = (0..labels.len()).map(|i| f.dim().and_then(|d| d.unit_at(self.cx.units, None, i))).collect();
         // Up to three components share a line when each still shows a value such as -12000
         // whole; otherwise each takes a line of its own.
         let gap = 3.0;
@@ -759,8 +761,8 @@ impl Form<'_> {
                         }
                         let slot = current.get(i).cloned().unwrap_or(Value::Null);
                         let shown = (!slot.is_null()).then_some(&slot);
-                        let unit = f.dim().filter(|_| cells.is_none()).and_then(|d| d.unit_at(self.cx.units, None, i));
-                        if let Some(v) = self.number(ui, id.with(i), shown, "", false, width, unit.as_deref()) {
+                        let unit = units.get(i).filter(|_| cells.is_none()).and_then(|u| u.as_deref());
+                        if let Some(v) = self.number(ui, id.with(i), shown, "", false, width, unit) {
                             if let Some(n) = next.get_mut(i) {
                                 *n = v;
                             }
@@ -1233,7 +1235,8 @@ impl Form<'_> {
         let on_value = match &current {
             Some(Value::String(_)) => false,
             Some(_) => true,
-            None => ui.data(|d| d.get_temp::<bool>(id.with("value"))).unwrap_or(false),
+            // Not chosen yet: the side its default is on.
+            None => ui.data(|d| d.get_temp::<bool>(id.with("value"))).unwrap_or(f.value_first),
         };
         let style = self.style;
         let help = f.help_text(self.cx.units);
@@ -1243,7 +1246,11 @@ impl Form<'_> {
             && (i == 1) != on_value
         {
             ui.data_mut(|d| d.insert_temp(id.with("value"), i == 1));
-            obj.remove(f.key);
+            match name.kind {
+                // The one word there is needs no second choice; left out, the command would take its default instead.
+                Kind::Choice([(only, _)]) if i == 0 => obj.insert(f.key.into(), json!(only)),
+                _ => obj.remove(f.key),
+            };
             self.touch(path);
             return;
         }
@@ -1471,6 +1478,7 @@ impl Form<'_> {
         let (mut changed, mut remove) = (false, None);
         // One line per row: the columns' names and units head the table once, the cells share the
         // width left by the remove button.
+        let units: Vec<Option<String>> = (0..columns.len()).map(|i| f.dim().and_then(|d| d.unit_at(self.cx.units, None, i))).collect();
         let gap = 3.0;
         let remove_w = ui.spacing().interact_size.y + gap;
         let room = fill(ui) - remove_w;
@@ -1482,11 +1490,12 @@ impl Form<'_> {
                     ui.spacing_mut().item_spacing.x = gap;
                     ui.add_space(remove_w - gap);
                     for (i, c) in columns.iter().enumerate() {
-                        let unit = f.dim().and_then(|d| d.unit_at(self.cx.units, None, i));
-                        let title = unit.map_or_else(|| caption(c), |u| format!("{} ({u})", caption(c)));
-                        ui.allocate_ui_with_layout(egui::vec2(cell, 0.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.allocate_ui_with_layout(egui::vec2(cell, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                             ui.set_width(cell);
-                            ui.add(egui::Label::new(RichText::new(title).small().color(self.style.dim)).truncate());
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            for line in [Some(caption(c)), units.get(i).cloned().flatten()].into_iter().flatten() {
+                                ui.add(egui::Label::new(RichText::new(line).small().color(self.style.dim)).truncate());
+                            }
                         });
                     }
                 });
@@ -1978,20 +1987,20 @@ fn options_fit(ui: &mut Ui, label: &str, labels: &[&str], index: usize, path: &s
 
 /// Whether field `f` takes the form's whole width under its label, its value column (the width
 /// left of `label_width`) too narrow for it: a drop-down per item (an item's name and its choice),
-/// a drop-down whose longest choice would be cut there, or a list of points whose numbers would.
+/// a drop-down whose longest choice would be cut there, or a table whose cells would cut their numbers.
 fn stacked(ui: &Ui, f: &Field, label_width: f32) -> bool {
     match f.kind {
         Kind::RefChoices(..) => true,
-        Kind::Points { columns, .. } => {
-            let cells = columns.len().max(1) as f32;
-            (ui.available_width() - label_width - ui.spacing().interact_size.y) / cells < VECTOR_MIN
-        }
         Kind::Choice(options) if f.key != "field" => {
             let font = egui::TextStyle::Button.resolve(ui.style());
             // The drop-down's text sits between its padding and its chevron, a square of its height.
             let chrome = 2.0 * ui.spacing().button_padding.x + ui.spacing().interact_size.y;
             let widest = options.iter().map(|(_, l)| crate::elide::width(ui, l, &font)).fold(0.0, f32::max);
             widest + chrome > ui.available_width() - label_width
+        }
+        Kind::Points { columns, .. } => {
+            let room = ui.available_width() - label_width - ui.spacing().interact_size.y;
+            room / (columns.len().max(1) as f32) < VECTOR_MIN
         }
         _ => false,
     }
@@ -2548,12 +2557,14 @@ pub(crate) mod tests {
         let is_number = |t: &str| t.parse::<f64>().is_ok();
         let i = texts.iter().position(|(t, _)| *t == number)?;
         let (_, at) = texts.get(i)?;
-        // A row of a list of points: its remove button, then its numbers, under as many headings.
+        // A row of a list of points: its remove button, then its numbers. The headings stand over the first row,
+        // each a caption with its unit under it: the last text that starts left of the number's middle.
         let row = texts[..i].iter().rposition(|(t, _)| !is_number(t)).filter(|r| texts[*r].0 == "×");
-        if let Some(row) = row {
-            let columns = texts[row + 1..].iter().take_while(|(t, _)| is_number(t)).count();
-            let heading = i.checked_sub(columns + 1).and_then(|k| texts.get(k)).map(|(t, _)| *t);
-            return Some(heading.and_then(|t| t.rsplit_once(" (")).and_then(|(_, u)| u.strip_suffix(')')));
+        if row.is_some() {
+            let first = texts[..i].iter().rposition(|(t, _)| !is_number(t) && *t != "×").map_or(0, |k| k + 1);
+            let top = texts.get(first).map_or(at.top(), |(_, r)| r.top());
+            let over = texts[..first].iter().filter(|(_, r)| r.left() <= at.center().x && r.bottom() <= top + 4.0 && r.top() > top - 60.0);
+            return Some(over.max_by(|a, b| a.1.left().total_cmp(&b.1.left())).map(|(t, _)| *t));
         }
         Some(texts.get(i + 1).filter(|(_, r)| (r.center().y - at.center().y).abs() < 4.0 && r.left() > at.left()).map(|(t, _)| *t))
     }
@@ -3292,6 +3303,16 @@ pub(crate) mod tests {
         assert!(!drawn("model.material.create", &si, json!({"name": "Steel", "density": 7850.0})).contains("outside the plausible"));
     }
 
+    /// A table names each column's unit once, in its heading, so its cells show their numbers whole.
+    #[test]
+    fn a_tables_units_are_in_its_headings() {
+        let table = json!({"conductivity": [[20.0, 53.25], [400.0, 41.75]]});
+        let text = drawn("model.material.create", &mm(), json!({"name": "Steel", "temperature_dependent": table}));
+        let unit = mm().symbol(Quantity::ThermalConductivity).to_string();
+        assert_eq!(text.lines().filter(|l| *l == unit).count(), 1, "{text}");
+        assert!(["20", "53.25", "400", "41.75"].iter().all(|n| text.lines().any(|l| l == *n)), "{text}");
+    }
+
     /// Every number of a vector says its own unit: a support's rotations are in rad, not in mm.
     #[test]
     fn rotations_of_a_support_are_in_radians() {
@@ -3308,7 +3329,7 @@ pub(crate) mod tests {
     fn a_list_of_points_shows_its_numbers() {
         let block = json!({"body": "B", "kind": "quad8", "corners": [[-1234.5, 0, 0], [18, 0, 0], [18, 12, 0], [0, 12, 0]], "divisions": [2, 2]});
         let form = drawn("mesh.block", &mm(), block.clone());
-        assert!(["X (mm)", "Y (mm)", "Z (mm)", "-1234.5"].iter().all(|t| form.contains(t)), "{form}");
+        assert!(["X", "Y", "Z", "mm", "-1234.5"].iter().all(|t| form.lines().any(|l| l == *t)), "{form}");
         // Whole: the coordinate's text is drawn without eliding, in the form's own panel width.
         let shapes = drawn_in_panel(&egui::Context::default(), "mesh.block", block.clone());
         let cells: Vec<&egui::epaint::TextShape> = shapes

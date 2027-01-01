@@ -290,6 +290,7 @@ impl Quantities for BoundaryCondition {
             // SI); the permeability is a ratio.
             BoundaryCondition::Conductor { target: _, conductivity, permeability: _ } => f(Q::ElectricalConductivity, conductivity),
             BoundaryCondition::WaveguidePort { target: _, port: _ } | BoundaryCondition::Absorbing { target: _ } => {}
+            BoundaryCondition::LumpedPort { target: _, port: _, resistance, direction: _ } => f(Q::ElectricalResistance, resistance),
             // A reflection is a ratio.
             BoundaryCondition::MatchedLayer { target: _, reflection: _ } => {}
             // Three displacements, then three rotations.
@@ -358,6 +359,14 @@ impl Quantities for Load {
                 each(point, Q::Length, f);
                 each(force, Q::Force, f);
                 each(moment, Q::Moment, f);
+            }
+            Load::NodalForces { set: _, values, places, source: _ } => {
+                for v in values.values_mut() {
+                    each(v, Q::Force, f);
+                }
+                for x in places.values_mut() {
+                    each(x, Q::Length, f);
+                }
             }
             // The units carry no electric current: a moment is given and stored in A·m, a field in
             // V/m (as a conductor's conductivity in S/m); a direction has no unit.
@@ -433,8 +442,11 @@ impl Quantities for FluidDomain {
                 each(v, Q::Velocity, f);
             }
         }
-        for ThinWall { name: _, axis: _, position, conductance } in baffles {
+        for ThinWall { name: _, axis: _, position, conductance, min, max } in baffles {
             f(Q::Length, position);
+            for corner in [min, max].into_iter().flatten() {
+                each(corner, Q::Length, f);
+            }
             f(Q::HeatTransferCoefficient, conductance);
         }
         if let Some(FluidThermal { initial_temperature, gravity, expansion, faces, surfaces, solids, contacts, temperature_zero }) = thermal {
@@ -813,7 +825,7 @@ impl Model {
             classification: _,
             fluid_regions,
             display_units: _,
-            sets: _,
+            sets,
             materials,
             sections,
             reference_points,
@@ -858,6 +870,14 @@ impl Model {
         } = self;
         for n in nodes.values_mut() {
             each(&mut n.xyz, Q::Length, f);
+        }
+        // A shell side's point is a position; its axis direction is dimensionless.
+        for set in sets.values_mut() {
+            match &mut set.side {
+                Some(ShellSide::Towards { point } | ShellSide::AwayFrom { point })
+                | Some(ShellSide::TowardsAxis { point, direction: _ } | ShellSide::AwayFromAxis { point, direction: _ }) => each(point, Q::Length, f),
+                Some(ShellSide::Positive {} | ShellSide::Negative {} | ShellSide::Inside {} | ShellSide::Outside {}) | None => {}
+            }
         }
         materials.values_mut().for_each(|x| x.quantities(f));
         sections.values_mut().for_each(|x| x.quantities(f));
@@ -991,6 +1011,7 @@ impl Model {
             }
         }
         let (c, b) = (converted_base, base);
+        keep_map(&self.sets, &c.sets, &b.sets, &mut out.sets);
         keep_map(&self.materials, &c.materials, &b.materials, &mut out.materials);
         keep_map(&self.sections, &c.sections, &b.sections, &mut out.sections);
         keep_map(&self.reference_points, &c.reference_points, &b.reference_points, &mut out.reference_points);

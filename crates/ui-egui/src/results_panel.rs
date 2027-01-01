@@ -6,6 +6,7 @@
 //! units ([`Plot::units`]): the result is stored in SI and converted here as it is shown.
 
 use egui::{Align2, Color32, FontId, Pos2, Rect, Stroke, pos2, vec2};
+use fieldcraft_engine::flow::SliceView;
 use fieldcraft_engine::results::{ComponentCheck, Field, FluidResult, Kind, Quantity, shown as shown_in, true_scale, unit_of, with_unit as titled};
 use fieldcraft_explicit::{Energies, ExplicitResult};
 use serde_json::{Value, json};
@@ -725,6 +726,8 @@ fn rows(app: &mut ModelApp, plot: &Plot, ui: &mut egui::Ui, t: &Tokens) {
     }
     if plot.is_fluid() {
         flow_rows(plot, ui, &mut run);
+    } else if matches!(plot.result.kind(), Kind::FluidFv(_)) {
+        fv_slice_rows(plot, ui, &mut run);
     } else if shows_deformation(plot) {
         deformation_rows(plot, ui, &mut run);
     }
@@ -1000,10 +1003,63 @@ fn deformation_rows(plot: &Plot, ui: &mut egui::Ui, run: &mut Vec<(&'static str,
     });
 }
 
+/// The slice's rows of the results grid: its normal and its position along it, between the ends `span` gives with it.
+fn slice_rows(
+    plot: &Plot,
+    slice: Option<&SliceView>,
+    span: impl Fn(&SliceView) -> Option<(f64, f64, f64)>,
+    ui: &mut egui::Ui,
+    run: &mut Vec<(&'static str, Value)>,
+) {
+    use fieldcraft_engine::flow::Axis;
+    let straight = slice.filter(|s| s.oblique.is_none());
+    kit::row(ui, "Slice", |ui| {
+        let shown = match (slice, straight) {
+            (None, _) => "None".to_string(),
+            (_, Some(s)) => format!("Normal {}", s.axis.id().to_uppercase()),
+            (Some(_), None) => "Tilted".to_string(),
+        };
+        kit::bounded_dropdown_menu(ui, "fc_results_slice", &shown, ui.available_width(), |ui| {
+            if ui.selectable_label(slice.is_none(), "None").clicked() {
+                run.push(("results.slice", json!({"axis": "none"})));
+            }
+            for a in Axis::ALL {
+                if ui.selectable_label(straight.is_some_and(|s| s.axis == a), format!("Normal {}", a.id().to_uppercase())).clicked() {
+                    run.push(("results.slice", json!({"axis": a.id()})));
+                }
+            }
+        });
+    });
+    if let Some((lo, hi, at)) = straight.and_then(span) {
+        kit::row(ui, "Position", |ui| {
+            let length = |m: f64| shown_in(Quantity::Length, m, &plot.units);
+            let (lo, hi, mut at) = (length(lo), length(hi), length(at));
+            let speed = (hi - lo).abs().max(MIN_DRAG_SPAN) * 0.002;
+            if column_number_field(ui, &mut at, lo..=hi, speed, "").backing_on_hover_text("Where the slice crosses its axis").changed() {
+                run.push(("results.slice", json!({"position": at})));
+            }
+        });
+    }
+}
+
+/// A 3D finite-volume step's slice through its cells. A 2D one, one cell deep, shows its field on the mesh.
+fn fv_slice_rows(plot: &Plot, ui: &mut egui::Ui, run: &mut Vec<(&'static str, Value)>) {
+    let (Kind::FluidFv(f), Some(flow)) = (plot.result.kind(), plot.flow.as_ref()) else { return };
+    let slice = flow.view.slice.as_ref();
+    if f.normal.is_some() && slice.is_none() {
+        return;
+    }
+    let span = |s: &SliceView| {
+        let (lo, hi) = s.axis.span(&flow.extent);
+        (lo <= hi).then(|| (lo, hi, s.held(lo, hi)))
+    };
+    slice_rows(plot, slice, span, ui, run);
+}
+
 /// A fluid step's rows of the results grid: the slice (its normal, position), the obstacles'
 /// colours and the streamlines (their count from the inlet).
 fn flow_rows(plot: &Plot, ui: &mut egui::Ui, run: &mut Vec<(&'static str, Value)>) {
-    use fieldcraft_engine::flow::{Axis, slice_position};
+    use fieldcraft_engine::flow::slice_position;
     let (Kind::Fluid(f), Some(flow)) = (plot.result.kind(), plot.flow.as_ref()) else { return };
     if plot.view.contour == Some(Field::WallHeatFlux) {
         kit::row(ui, "Wall heat", |ui| kit::text(ui, "Positive into wall; face average", kit::Text::Cell));
@@ -1012,34 +1068,15 @@ fn flow_rows(plot: &Plot, ui: &mut egui::Ui, run: &mut Vec<(&'static str, Value)
         }
     }
     let view = &flow.view;
-    kit::row(ui, "Slice", |ui| {
-        if plot.view.contour == Some(Field::WallHeatFlux) {
-            kit::text(ui, "Hidden for wall heat", kit::Text::Cell);
-            return;
-        }
-        let shown = view.slice.as_ref().map_or("None", |s| s.axis.id());
-        kit::bounded_dropdown_menu(ui, "fc_results_slice", &format!("Normal {}", shown.to_uppercase()), ui.available_width(), |ui| {
-            if ui.selectable_label(view.slice.is_none(), "None").clicked() {
-                run.push(("results.slice", json!({"axis": "none"})));
-            }
-            for a in Axis::ALL {
-                if ui.selectable_label(view.slice.as_ref().is_some_and(|s| s.axis == a), format!("Normal {}", a.id().to_uppercase())).clicked() {
-                    run.push(("results.slice", json!({"axis": a.id()})));
-                }
-            }
-        });
-    });
-    // Only a lattice step has a slice, and with it the grid that bounds it.
-    if let (Some(s), Some(g)) = (view.slice.as_ref().filter(|_| plot.view.contour != Some(Field::WallHeatFlux)), flow.grid.as_ref()) {
-        kit::row(ui, "Position", |ui| {
-            let length = |m: f64| shown_in(Quantity::Length, m, &plot.units);
-            let (lo, hi) = (length(g.start(s.axis.index())), length(g.end(s.axis.index())));
-            let mut at = length(slice_position(f, s));
-            let speed = (hi - lo).abs().max(MIN_DRAG_SPAN) * 0.002;
-            if column_number_field(ui, &mut at, lo..=hi, speed, "").backing_on_hover_text("Where the slice crosses its axis").changed() {
-                run.push(("results.slice", json!({"position": at})));
-            }
-        });
+    if plot.view.contour == Some(Field::WallHeatFlux) {
+        kit::row(ui, "Slice", |ui| kit::text(ui, "Hidden for wall heat", kit::Text::Cell));
+    } else {
+        // The grid's own ends and position: a lattice step's slice is held between them.
+        let span = |s: &SliceView| {
+            let g = flow.grid.as_ref()?;
+            Some((g.start(s.axis.index()), g.end(s.axis.index()), slice_position(f, s)))
+        };
+        slice_rows(plot, view.slice.as_ref(), span, ui, run);
     }
     kit::row(ui, "Obstacles", |ui| {
         let mut surface = view.surface;
@@ -1193,7 +1230,7 @@ pub(crate) struct Line {
 
 /// Where a plot's values land: its drawing area and the x and value ranges it spans.
 pub(crate) struct Axes {
-    rect: Rect,
+    pub(crate) rect: Rect,
     x0: f64,
     x1: f64,
     lo: f64,
@@ -1210,7 +1247,7 @@ impl Axes {
     }
 
     /// The x value under the screen x `px` (clamped to the range).
-    fn x_of(&self, px: f32) -> f64 {
+    pub(crate) fn x_of(&self, px: f32) -> f64 {
         self.x0 + f64::from(((px - self.rect.left()) / self.rect.width()).clamp(0.0, 1.0)) * (self.x1 - self.x0)
     }
 }
@@ -1246,6 +1283,28 @@ pub fn grid_ticks(lo: f64, hi: f64, target: usize) -> Vec<f64> {
         }
     }
     out
+}
+
+/// At most [`MAX_PLOT_POINTS`] of the finite points of a curve: of each run of them the lowest, the highest and those
+/// furthest left and right (a force–travel curve may turn back), so a narrow peak, notch or excursion stays, and its
+/// two ends.
+fn thinned(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let finite: Vec<(f64, f64)> = points.iter().copied().filter(|(x, y)| x.is_finite() && y.is_finite()).collect();
+    if finite.len() <= MAX_PLOT_POINTS {
+        return finite;
+    }
+    let last = finite.len() - 1;
+    let run = finite.len().div_ceil((MAX_PLOT_POINTS - 2) / 4);
+    let mut kept = vec![0, last];
+    for (k, of) in finite.chunks(run).enumerate() {
+        for along in [|p: &(f64, f64)| p.0, |p: &(f64, f64)| p.1] {
+            let by = |a: &(usize, &(f64, f64)), b: &(usize, &(f64, f64))| along(a.1).total_cmp(&along(b.1));
+            kept.extend([of.iter().enumerate().min_by(by), of.iter().enumerate().max_by(by)].into_iter().flatten().map(|(i, _)| k * run + i));
+        }
+    }
+    kept.sort_unstable();
+    kept.dedup();
+    kept.into_iter().filter_map(|i| finite.get(i).copied()).collect()
 }
 
 /// A line plot the panel's width: the lines (at most [`MAX_PLOT_POINTS`] points each), the
@@ -1295,9 +1354,7 @@ pub(crate) fn line_plot(
     let end = format!("{x_name} {}", with_unit(number(x1), x_unit));
     painter.text(pos2(rect.right(), rect.bottom() + 2.0), Align2::RIGHT_TOP, end, small, t.text_dim);
     for line in lines {
-        let stride = (line.points.len() / MAX_PLOT_POINTS).max(1);
-        let points: Vec<Pos2> =
-            line.points.iter().step_by(stride).filter(|(x, y)| x.is_finite() && y.is_finite()).map(|(x, y)| axes.at(*x, *y)).collect();
+        let points: Vec<Pos2> = thinned(&line.points).into_iter().map(|(x, y)| axes.at(x, y)).collect();
         // A single point (a steady heat step) shows as a dot.
         if let [p] = points.as_slice() {
             painter.circle_filled(*p, 2.5, line.color);
@@ -1791,6 +1848,24 @@ mod tests {
         let units = fieldcraft_model::DisplaySystem::from_label("mm-t-s-N-MPa").unwrap();
         assert_eq!(energy_text(2.0, 0.0, &units), "2,000 mJ");
         assert_eq!(energy_text(1e-15, 5.0, &units), "0 mJ");
+    }
+
+    /// A sweep of more points than a plot draws keeps its narrowest notch and its ends.
+    #[test]
+    fn a_long_curve_keeps_its_notch() {
+        for (n, notch) in [(801, 399), (801, 398), (100_000, 77_777)] {
+            let points: Vec<(f64, f64)> = (0..n).map(|k| (f64::from(k), if k == notch { -80.0 } else { -1.0 })).collect();
+            let kept = thinned(&points);
+            assert!(kept.len() <= MAX_PLOT_POINTS && kept.contains(&(f64::from(notch), -80.0)), "{n}: {}", kept.len());
+            assert_eq!((kept.first(), kept.last()), (points.first(), points.last()));
+            assert!(kept.windows(2).all(|w| w[0].0 < w[1].0));
+        }
+        // A travel that goes out and back at one force.
+        let mut out = vec![(0.0, 0.0); 801];
+        out[398] = (10.0, 0.0);
+        let kept = thinned(&out);
+        assert!(kept.len() <= MAX_PLOT_POINTS && kept.contains(&(10.0, 0.0)));
+        assert_eq!(thinned(&[(0.0, 1.0), (1.0, f64::NAN), (2.0, 3.0)]), [(0.0, 1.0), (2.0, 3.0)]);
     }
 
     /// "Save to step" names what it stores: the range as a multiple of U/D and in the display unit; an automatic range

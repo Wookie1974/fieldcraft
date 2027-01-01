@@ -726,7 +726,7 @@ pub static CATALOGUE: &[Capability] = &[
         "Material",
         Materials,
         "Materials",
-        "Elastic (isotropic, orthotropic) material with density; neo-Hookean hyperelasticity for nonlinear steps; Tait PVT behaviour; latent heat for a fluid that melts and freezes",
+        "Elastic (isotropic, orthotropic) material with density; hyperelasticity for nonlinear steps; temperature tables; Tait PVT behaviour; a fluid's viscosity, and latent heat where it melts and freezes",
         &[
             "model.material.edit",
             "model.material.delete",
@@ -922,8 +922,8 @@ pub static CATALOGUE: &[Capability] = &[
         "Load",
         Loads,
         "Loads",
-        "Force, moment, pressure, traction, gravity or body force; hydrostatic pressure, bearing and remote loads; initial temperature and residual stress mapped from another analysis",
-        &["model.load.edit", "model.load.delete", "model.initial_field.map", "model.initial_field.delete"],
+        "Force, moment, pressure, traction, gravity or body force; hydrostatic pressure, bearing and remote loads; initial temperature and residual stress mapped from another analysis; the pressure and shear of a solved flow",
+        &["model.load.edit", "model.load.delete", "model.load.from_fluid", "model.initial_field.map", "model.initial_field.delete"],
     ),
     // An entry of its own (its icon's id) running the create command, its form opening on the
     // tabular kind; beside the loads and boundary conditions it scales (#1587).
@@ -959,7 +959,7 @@ pub static CATALOGUE: &[Capability] = &[
         "Step",
         Steps,
         "Steps",
-        "A linear or nonlinear static, frequency, heat or explicit step with its output",
+        "A static, buckling, frequency, dynamic, heat, magnetostatic or fluid step with its output",
         &["model.step.edit", "model.step.delete"],
     ),
     ready("model.step.activate", "Activate", Steps, "Steps", "Choose which loads and boundary conditions act in a step"),
@@ -1066,7 +1066,15 @@ pub static CATALOGUE: &[Capability] = &[
             "solve.magnetostatic",
         ],
     ),
-    ready("model.check", "Check Model", Steps, "Run", "Name every missing or bad definition before writing or solving").short("Check"),
+    ready_more(
+        "model.check",
+        "Check Model",
+        Steps,
+        "Run",
+        "Name every missing or bad definition before writing or solving",
+        &["model.mass"],
+    )
+    .short("Check"),
     soon("solve.blast", "Blast & Impact", Steps, "Run", "M14", "EOS-driven fluids with fluid–structure contact (ALE or SPH)").row_only(),
     soon("solve.fsi", "Fluid–Structure", Steps, "Run", "M13", "Coupled fluid and structure solve").row_only(),
     ready_more("results.deformed", "Deformed", View, "Shape", "The deformed shape of a solved step, to scale", &["results.clear"]),
@@ -1081,7 +1089,7 @@ pub static CATALOGUE: &[Capability] = &[
     ),
     ready_more("results.contour", "Contours", View, "Fringes", "Contours of displacement and stress, with a legend", &["results.view.save", "results.colors"]),
     soon("results.cut", "Cut", View, "Fringes", "M9", "Section cuts through the model"),
-    ready("results.slice", "Flow Slice", View, "Fringes", "A fluid step's velocity, pressure or temperature on a slice"),
+    ready("results.slice", "Flow Slice", View, "Fringes", "A fluid step's velocity, pressure, temperature or vorticity on a slice"),
     ready("results.surface", "Flow on Surfaces", View, "Fringes", "Colour a fluid step's obstacles by a field"),
     soon("results.vectors", "Vectors", View, "Fringes", "M9", "Vector fields as arrows"),
     soon("results.isosurface", "Iso-surface", View, "Fringes", "M9", "Surfaces of constant value"),
@@ -1150,6 +1158,14 @@ pub static CATALOGUE: &[Capability] = &[
         "Saved-frame face averages, flow, heat rates and pressure drop, with CSV",
         &[],
     ).short("Measure"),
+    ready("results.fluid.energy", "Heat Balance", Evaluate, "Flow", "Heat in, out, into the walls and stored over a time window, with what is left over"),
+    ready(
+        "results.fluid.exchanger",
+        "Heat Exchanger",
+        Evaluate,
+        "Flow",
+        "A hot and a cold stream's duty, effectiveness, log-mean temperature difference and transfer units",
+    ),
     ready(
         "results.fluid.forces",
         "Forces",
@@ -1334,16 +1350,14 @@ pub fn panels(tab: Tab) -> impl Iterator<Item = &'static [Capability]> {
 
 /// `docs/features.md`: every capability by tab and panel, ready or coming soon.
 pub fn features_page() -> String {
-    let ready = CATALOGUE.iter().filter(|c| c.command().is_some()).count();
     let mut md = String::from(
         "# Features\n\n\
          Generated from the capability catalogue (`crates/engine/src/catalogue.rs`) by\n\
          `cargo run -p fieldcraft-cli -- features > docs/features.md`; a test fails when it is out of date.\n\
          Every entry is a toolbar button. **Ready** entries run their command; **coming soon** entries are\n\
          shown greyed with the roadmap milestone that brings them (ROADMAP.md). Scripts, the command line,\n\
-         the control channel and AI agents over MCP (docs/mcp.md) run the same commands.\n\n",
+         the control channel and AI agents over MCP (docs/mcp.md) run the same commands.\n",
     );
-    let _ = writeln!(md, "{ready} ready, {} coming soon.", CATALOGUE.len() - ready);
     for tab in Tab::ALL {
         let _ = write!(md, "\n## {}\n\n| Panel | Capability | Status | Command |\n|---|---|---|---|\n", tab.label());
         for c in tab_entries(tab) {

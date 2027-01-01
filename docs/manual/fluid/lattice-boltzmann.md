@@ -54,7 +54,7 @@ Numbers are in the model's display units, here SI (set by `model.units`), or car
 | `tolerance` | length | Δx/10 | The chordal tolerance obstacles are triangulated with. |
 | `thermal` | `{…}` | none (isothermal) | Heat in the fluid and conducting solids ([Heat transfer](heat-transfer.md)). |
 | `porous`, `fans` | `[{…}]` | none | Porous resistance zones and fans, at most 1000 together ([Fans and vents](fans-and-vents.md)). |
-| `baffles` | `[{name, axis, position, conductance}]`, at most 64 | none | Thin walls: zero-thickness no-slip sheets across the box, conducting heat with `thermal` ([Heat transfer](heat-transfer.md#parameters)). |
+| `baffles` | `[{name, axis, position, conductance, min, max}]`, at most 64 | none | Thin walls: zero-thickness no-slip sheets across the box or part of it, conducting heat with `thermal` ([Heat transfer](heat-transfer.md#parameters)). |
 | `free_surface` | `{"liquid": [{"min", "max"}, …]}` | none (a full box) | Liquid in the `liquid` regions and gas elsewhere; the liquid moves through the gas ([Free surface](free-surface.md)). |
 
 ### The fluid step (`model.step.create`, procedure `"fluid"`)
@@ -85,6 +85,7 @@ Numbers are in the model's display units, here SI (set by `model.units`), or car
 | `max_frame_bytes` | whole number | 2 × 10⁹ | Cap on the memory the output frames take. May be raised up to the machine's bound. |
 | `threads` | whole number | as for `solve.static` | CPU threads. The result does not depend on it. |
 | `estimate` | bool | `false` | Return only the memory estimate, without solving. |
+| `health` | object | none | Sample the run and warn or stop it ([Health samples](#health-samples)). CPU only. |
 
 The machine's memory bound is half its physical memory. A run with a raised `max_cells` or
 `max_frame_bytes` must fit in it. A run over any cap is refused before it starts, with the value to
@@ -94,6 +95,11 @@ raise the cap to or what to coarsen.
 step's preferred backend with the model, outside its definition. With a GPU preference on a
 machine without a suitable GPU the solve falls back to the CPU with a `notice` (`fallback: "none"`
 refuses instead). `FIELDCRAFT_SOLVE_BACKEND=cpu|gpu` overrides every preference on a machine.
+
+`model.check` looks at a fluid step before it is solved, and warns when nothing moves the fluid, when
+fluid enters and no face lets it out, when nothing heats or cools a domain with heat, when heat goes in
+with no way out, and when the box has more cells than `solve.fluid` takes by default. They are warnings:
+a flow left to come to rest, for one, is a model like any other.
 
 ## Theory
 
@@ -268,7 +274,7 @@ The reply of `solve.fluid`, in the display units (its `units` names them):
 | `frames` | The time of every frame. |
 | `max_speed`, `max_speed_time`, `final_max_speed` | The largest speed over all frames, its time, and the last frame's, over interior fluid cells (the open-boundary layers excluded). |
 | `mass` | `first`, `last` and `relative_change` of the fluid mass. |
-| `forces` | Per wall with a non-zero history: `name`, `body`, `final` force and `mean` over the last quarter of the history. |
+| `forces` | Per wall with a non-zero history: `name`, `body`, `final` force and `mean` over the last quarter of the history (its evenly spaced samples: the one a steady stop adds between two is only in `final`). |
 | `tau_thermal`, `temperature`, `heat`, `solids`, `components_ok` | With heat ([Heat transfer](heat-transfer.md)). |
 | `zones` | Fans and porous zones ([Fans and vents](fans-and-vents.md)). |
 | `stop` | With a steady rule ([Steady state and averaging](steady-state-and-averaging.md)). |
@@ -279,6 +285,33 @@ The reply of `solve.fluid`, in the display units (its `units` names them):
 | `warnings` | Every warning of the setup and the run. |
 
 The result stays in the session for the results commands ([Fluid results](fluid-results.md)).
+
+### Health samples
+
+`validity` below describes a finished run. `health` acts on one that is running: `{"every": 500, "mach": {"warn": 0.15,
+"stop": 0.3}, "growth": {}}` reads the fields every 500 steps (a hundredth of the run when left out) and reports the largest
+local Mach number, the largest density departure |ρ/ρ₀ − 1| and, in a box without inlets, outlets or a free surface, the
+relative drift of the total mass, each with its step and, but for the mass, its cell. Sampling only reads: a run that is not
+stopped gives the same result bit for bit. Each sample costs one read of every cell.
+
+- `warn` adds one warning, with the first step past the limit and how many samples were.
+- `stop` ends the run at the first sample past it.
+- `growth` ends the run on a numerical instability before it blows up. A linear instability of the scheme grows as exp(σt)
+  on top of the flow (Sterling and Chen, *J. Comput. Phys.* 123, 1996), so the logarithm of the largest Mach number rises and
+  its slope does not fall. The rule fits that slope by least squares over the older and the newer half of the last `window`
+  samples (8). When every sample is above the one before and the newer slope is at least the older, it extends the newer
+  slope to the `mach` stop limit, or to the 0.866 (lattice speed 0.5) at which the solver itself gives up, and stops if that
+  is within `horizon` steps.
+
+A physical instability, such as vortex shedding setting in, also starts exponentially and then settles. `horizon` is by
+default the span of the samples fitted, so the line is never extended further than it was measured. Most growth that settles
+far below the limit is then left alone, but not all: one still speeding up when the samples end can be stopped. A longer
+horizon stops sooner, and stops more such flows.
+
+A run stopped by `health` keeps its frames and adds one at the stop, replies `execution: "diverged"` with
+`health.stop` (the rule, the quantity, its value, limit, cell and step), and does not save that state: the last checkpoint
+stays. A checkpoint holds the samples so far, so a run resumes only with the same `health` and stops at the same step as the
+uninterrupted one. Not supported yet: the GPU backend, finite-volume steps, the relaxation time and the wall y⁺.
 
 ### Sampled runtime validity
 
@@ -414,6 +447,7 @@ operators](collision.md)).
 | `crates/lbm/src/flow.rs` | `Flow::new` (links, open cells), `Flow::step`, `collide`, `stream`, `open_boundaries`, `zou_he`. |
 | `crates/lbm/src/solve.rs` | `solve_fluid_on`, `run`: the time loop, frames and histories. |
 | `crates/lbm/src/memory.rs` | `Memory::estimate`, the caps' checks. |
+| `crates/lbm/src/health.rs` | `Health`, the samples and the growth rule. |
 | `crates/lbm/src/backend.rs` | The `Backend` trait, `register_backend`, `Choice`. |
 | `crates/engine/src/cmd/solve.rs` | `solve.fluid` (`run_fluid`, `fluid_summary`, `obstacles`), `solve.settings`. |
 | `crates/engine/src/cmd/define.rs` | `model.fluid_domain.*` commands. |

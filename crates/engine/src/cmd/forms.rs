@@ -37,7 +37,7 @@ pub const MATERIAL_DELETE: &[Field] = existing!("Material", C::Material);
 pub const MATERIAL_LIBRARY_LIST: &[Field] =
     &[choice("family", "Family", fieldcraft_model::library::FAMILIES).help("Optional family filter; empty lists every cited entry.")];
 pub const MATERIAL_LIBRARY: &[Field] = &[
-    choice("entry", "Library entry", fieldcraft_model::library::CHOICES).req().help("Cited isotropic properties and temperature curves, with product/temper/temperature limits in the report. Missing data stays absent; strengths never enable plasticity or damage."),
+    choice("entry", "Library entry", fieldcraft_model::library::CHOICES).req().help("Cited properties and temperature curves, isotropic but for a laminate's conductivity, with product/temper/temperature limits in the report. Missing data stays absent; strengths never enable plasticity or damage."),
     text("name", "Material name").hint("entry id").help("Optional unique name; empty uses the stable library entry id."),
     num("reference_temperature", "Stress-free temperature", D::Temperature).hint("20 degC").help("Your modelling choice: temperature of zero thermal strain. Defaults to 20 degrees Celsius, regardless of display units."),
     num("temperature", "Property temperature", D::Temperature).hint("20 degC").help("Where temperature-dependent properties give their constants (the material keeps the whole curves: heat transfer follows them). Defaults to 20 degrees Celsius, regardless of display units."),
@@ -58,6 +58,26 @@ pub const TIE_DELETE: &[Field] = existing!("Tie", C::Tie);
 pub const BOND_DELETE: &[Field] = existing!("Bond", C::Bond);
 pub const STEP_DELETE: &[Field] = existing!("Step", C::Step);
 pub const SET_RESOLVE: &[Field] = existing!("Set", C::Set);
+
+pub const MODEL_MASS: &[Field] = &[
+    choice("by", "Values for each", &[("section", "Section"), ("body", "Body"), ("instance", "Part instance")])
+        .help("Also gives the mass, centre and inertia of each section, body or part instance."),
+    xyz("about", "Inertia about", D::Length)
+        .help("Also gives the inertia tensor about this point; it is always given about the centre of mass.")
+        .hint("the centre of mass"),
+    group(
+        "expected",
+        "Expected",
+        &[
+            above_zero("mass", "Mass", D::Mass).help("The mass the model should have, from a data sheet or a scale.").req(),
+            above("tolerance", "Tolerance", D::None, 0.0, 1.0).help("How far the mass may be from it, as a fraction of it: 0.01 is 1 %.").req(),
+        ],
+    )
+    .help("Compares the mass with this one."),
+    choice("mass", "Mass matrix", &[("consistent", "Consistent"), ("lumped", "Lumped")])
+        .help("Consistent: the inertia of the body. Lumped: that of its mass gathered at the nodes, as a solve with a lumped mass matrix has it.")
+        .def("\"consistent\""),
+];
 
 // ---- Model definitions ----
 
@@ -87,6 +107,30 @@ pub const SET: &[Field] = &[
     sides("edges", "Element edges", Side::Edge)
         .help("Element edges as element:edge (local edge number), ranges of elements sharing one: 1-20:3, 25:1.")
         .hint("element:edge, e.g. 1-20:3"),
+    variants("side", "Shell side", SHELL_SIDE)
+        .help(
+            "The side of the set's shell elements that pressures and tractions act on: each shell element then adds its face on that side, decided again after every remesh. Inside: the side facing the volume the shells enclose (openings allowed). Solid, plane stress, plane strain and axisymmetric elements are not affected (contact on shells is not supported yet)."
+        )
+        .hint("none: shells give no faces"),
+];
+
+/// The point the shell side faces, or faces away from.
+const SIDE_POINT: Field = xyz("point", "Point", D::Length).help("A point the side faces (or faces away from).").req();
+/// An axis the shell side faces, or faces away from.
+const SIDE_AXIS: &[Field] = &[
+    xyz("point", "Point on axis", D::Length).help("A point on the axis.").req(),
+    xyz("direction", "Axis direction", D::None).help("The axis direction; its length does not matter.").req(),
+];
+
+const SHELL_SIDE: &[Variant] = &[
+    variant("inside", "Inside", &[]),
+    variant("outside", "Outside", &[]),
+    variant("towards", "Towards a point", &[SIDE_POINT]),
+    variant("away_from", "Away from a point", &[SIDE_POINT]),
+    variant("towards_axis", "Towards an axis", SIDE_AXIS),
+    variant("away_from_axis", "Away from an axis", SIDE_AXIS),
+    variant("positive", "Positive normal (face 1)", &[]),
+    variant("negative", "Negative normal (face 2)", &[]),
 ];
 
 /// One load's load path in a nonlinear static step's `load_paths`: rows of step fraction (0 to 1)
@@ -229,7 +273,7 @@ const THERMAL: Field = group(
         positive("specific_heat", "Specific heat", D::SpecificHeat).help("Heat that raises a unit mass by one degree. Steel ≈ 460 J/(kg·K)."),
         per_axis("expansion", "Expansion", D::Expansion, None, AXES_123)
             .help("Thermal expansion coefficient, one value or one per material axis. Steel ≈ 1.2e-5, aluminium ≈ 2.3e-5."),
-        num("reference_temperature", "Reference temperature", D::Temperature)
+        num("reference_temperature", "Stress-free temperature", D::Temperature)
             .help("The temperature at which there is no thermal strain.")
             .hint("0 °C"),
     ],
@@ -347,6 +391,26 @@ const FATIGUE: Field = group(
 .help("Stress-life data for the fatigue post-processing of linear static results (model.fatigue.set). The strengths it needs are the material's own (Strength). Your own data: FieldCraft ships none.")
 .hint("fatigue post-processing only");
 
+/// A property's `[temperature, value]` table.
+const fn against_temperature(key: &'static str, label: &'static str, q: Quantity) -> Field {
+    table(key, label, D::AgainstTemperature(q), &["temperature", "value"], fieldcraft_model::curves::MAX_POINTS)
+}
+
+const TEMPERATURE_DEPENDENT: Field = group(
+    "temperature_dependent",
+    "Temperature tables",
+    &[
+        against_temperature("conductivity", "Conductivity", Quantity::ThermalConductivity)
+            .help("Conductivity against temperature, at least 2 rows. Needs an isotropic conductivity under Thermal."),
+        against_temperature("specific_heat", "Specific heat", Quantity::SpecificHeat)
+            .help("Specific heat against temperature, at least 2 rows. Needs a specific heat under Thermal."),
+        against_temperature("density", "Density", Quantity::Density).help("Density against temperature, at least 2 rows. Needs a density."),
+        against_temperature("viscosity", "Viscosity", Quantity::DynamicViscosity)
+            .help("Dynamic viscosity against temperature, at least 2 rows. Needs a Newtonian fluid."),
+    ],
+)
+.help("Properties that follow the temperature, linear between rows of rising temperature. Heat transfer follows the conductivity, specific heat and density, a fluid step with heat the viscosity; the other solvers use the constants.");
+
 /// What a material's optional groups are called in its form.
 const BEHAVIOUR: &str = "behaviour";
 
@@ -365,6 +429,7 @@ pub const MATERIAL: &[Field] = &[
     PVT.adds(BEHAVIOUR),
     PHASE_CHANGE.adds(BEHAVIOUR),
     FATIGUE.adds(BEHAVIOUR),
+    TEMPERATURE_DEPENDENT.adds(BEHAVIOUR),
     variants(
         "fluid",
         "Fluid",
@@ -887,6 +952,24 @@ pub const BOUNDARY_CONDITION: &[Field] = &[
                 ],
             ),
             variant(
+                "lumped_port",
+                "Lumped port",
+                &[
+                    target("target", "Faces")
+                        .help("A set of element faces on the model's boundary filling a flat rectangle between two conductors: a source with a resistance feeds the model across it (driven steps). Keep its sides well under a tenth of the wavelength.")
+                        .req(),
+                    int("port", "Port", 1, 64).help("The port's number in the S-matrix.").req().def("1"),
+                    positive("resistance", "Resistance", D::Of(Quantity::ElectricalResistance))
+                        .help("The port's reference resistance, which its S-parameters are normalised to.")
+                        .req()
+                        .def("50"),
+                    xyz("direction", "Direction", D::None)
+                        .help("Along the gap, from one conductor to the other: the way the port's voltage is counted. Its length does not matter.")
+                        .req()
+                        .def("[0, 0, 1]"),
+                ],
+            ),
+            variant(
                 "frictionless",
                 "Frictionless support",
                 &[target("target", "Faces")
@@ -929,7 +1012,7 @@ pub const BOUNDARY_CONDITION: &[Field] = &[
             ),
         ],
     )
-    .help("What is held: everything fixed, given displacements, a symmetry plane, a temperature, a magnetic potential, a perfect conductor, a conductor, a waveguide port, an absorbing boundary, a matched layer, a frictionless support or a cylindrical support.")
+    .help("What is held: everything fixed, given displacements, a symmetry plane, a temperature, a magnetic potential, a perfect conductor, a conductor, a waveguide port, a lumped port, an absorbing boundary, a matched layer, a frictionless support or a cylindrical support.")
     .req()
     .def("\"fixed\""),
     reference("amplitude", "Amplitude", C::Amplitude)
@@ -1315,6 +1398,73 @@ const FLUID_WALL: Field = name_or("", "Wall", &BOX_FACE, "Obstacle face", OBSTAC
 /// The walls a monitored force or heat sums.
 const MONITOR_FACES: Field =
     list("faces", "Walls", &FLUID_WALL, fieldcraft_model::steps::MAX_MONITOR_FACES).help("Box faces or obstacle faces, summed.").req();
+const SIGMA_DYNAMIC: Field = choice("", "Dynamic", &[("dynamic", "From the eddy viscosity")])
+    .help("Per cell and step, from the turbulence model's eddy viscosity; not with Spalart–Allmaras.");
+const SIGMA_VALUE: Field = above("", "Value", D::None, 0.0, 1.0).help("One value for every cell.").hint("0.99");
+
+const TURBULENT_PRANDTL: Field = range("prandtl", "Turbulent Prandtl", D::None, 0.1, 10.0)
+    .help("The turbulent Prandtl number Pr_t of the turbulent heat diffusivity ν_t / Pr_t (with heat only); 0.85 to 0.9 is usual.")
+    .hint("0.9");
+/// Not listed: the halfway bounce, which the model refuses.
+const WALL_MODELS: &[(&str, &str)] = &[
+    ("musker", "Musker's profile"),
+    ("spalding_bounce", "Spalding bounce, on-node"),
+    ("spalding_bounce_matched", "Spalding bounce, matched at 4 cells"),
+];
+/// The only law that agrees with the ν̃ the model keeps at the wall.
+const SA_WALL_MODELS: &[(&str, &str)] = &[("spalart_allmaras_bounce", "Spalart–Allmaras bounce, on-node")];
+const fn wall_model(models: &'static [(&'static str, &'static str)]) -> Field {
+    choice("wall_model", "Wall model", models)
+        .help("Gives the cells next to no-slip walls the stress of a law of the wall, for a first cell above the viscous sublayer.")
+        .hint("none: the walls are resolved")
+        .notes(&[
+            ("musker", "For a first cell at y⁺ 30 to 100."),
+            ("spalding_bounce", "Plane no-slip box faces only, the box periodic along them; no obstacles, moving walls or heat."),
+            ("spalding_bounce_matched", "As the on-node bounce, with the law read four cells from the wall."),
+            ("spalart_allmaras_bounce", "The on-node bounce with the turbulence model's own wall law."),
+        ])
+}
+const TURBULENCE: Field = variants(
+    "turbulence",
+    "Turbulence",
+    &[
+        variant(
+            "smagorinsky",
+            "Smagorinsky",
+            &[
+                above("constant", "Constant C", D::None, 0.0, 0.5).help("Smagorinsky's constant; 0.1 to 0.2 is usual, 0.17 is Lilly's value for isotropic turbulence.").req(),
+                TURBULENT_PRANDTL,
+                range("van_driest", "Van Driest A⁺", D::None, 1.0, 100.0)
+                    .help("Damps the length scale near no-slip walls; 26 is Van Driest's value.")
+                    .hint("no damping"),
+                wall_model(WALL_MODELS),
+            ],
+        ),
+        variant(
+            "vreman",
+            "Vreman",
+            &[
+                above("constant", "Constant C_s", D::None, 0.0, 0.5)
+                    .help("The Smagorinsky-equivalent constant of Vreman's c = 2.5 C_s²; 0.17 gives his c = 0.07.")
+                    .req(),
+                TURBULENT_PRANDTL,
+                wall_model(WALL_MODELS),
+            ],
+        ),
+        variant(
+            "spalart_allmaras",
+            "Spalart–Allmaras",
+            &[
+                range("inflow_ratio", "Inflow ν̃/ν", D::None, 0.0, 100.0).help("The model's working viscosity over the fluid's, at the inflows and at the start.").hint("3"),
+                TURBULENT_PRANDTL,
+                wall_model(SA_WALL_MODELS),
+            ],
+        ),
+    ],
+)
+.help("The eddy viscosity of what the grid does not resolve: a subgrid model of a large-eddy simulation (Smagorinsky, Vreman), or the Reynolds-averaged Spalart–Allmaras model.")
+.hint("no eddy viscosity");
+
 /// A steady-state monitor, one per row.
 const FLOW_MONITOR: &[Field] = &[variants(
     "",
@@ -1614,9 +1764,13 @@ pub const FLUID_DOMAIN: &[Field] = &[
             positive("conductance", "Conductance per area", D::FilmCoefficient)
                 .help("The wall's conductivity over its thickness (or one over its resistance per area); zero insulates. Used with heat.")
                 .req(),
+            xyz("min", "From", D::Length)
+                .help("For a sheet over part of its plane: one corner of a box round that part, its sides along the sheet on lattice faces.")
+                .hint("the whole plane"),
+            xyz("max", "To", D::Length).help("The opposite corner of that box.").hint("the whole plane"),
         ],
     )
-    .help("Zero-thickness no-slip sheets across the whole box; with heat they conduct through their thickness and each side's temperature and heat flux are reported. For now: closed boxes, clear of obstacles, laminar, no phase change or free surface, CPU only."),
+    .help("Zero-thickness no-slip sheets across the box or part of it; with heat they conduct through their thickness and each side's temperature and heat flux are reported. For now: closed boxes, clear of obstacles, laminar, no phase change or free surface, CPU only."),
     rows(
         "layers",
         "Absorbing layers",
@@ -1996,22 +2150,28 @@ const PROCEDURE: Field = variants(
                     .help("The lattice time step; chosen for a Mach number of 0.087 when empty.")
                     .hint("chosen for Mach 0.087"),
                 int("frames", "Frames", 1, 100_000).help("How many result frames to keep.").def("10"),
-                choice("collision", "Collision", &[("trt", "Two relaxation times"), ("regularized", "Regularized"), ("hrr", "Hybrid regularized")])
+                choice(
+                    "collision",
+                    "Collision",
+                    &[("trt", "Two relaxation times"), ("regularized", "Regularized"), ("mrt", "Multiple relaxation times"), ("hrr", "Hybrid regularized")],
+                )
                     .help("The lattice Boltzmann collision. Regularized stays stable with τ close to ½ (fast flows on coarse grids, sharp corners), at a little more cost per step. Hybrid regularized blends in the strain rate of finite differences (σ), which damps the shortest waves.")
                     .def("\"trt\""),
                 choice("walls", "Obstacle walls", &[("halfway", "Halfway"), ("interpolated", "Interpolated"), ("interpolated_quadratic", "Interpolated, quadratic")])
                     .help("Where the links into obstacles bounce back. Halfway puts every wall halfway between cells, a staircase on curved walls. Interpolated puts it where the surface crosses each link (Bouzidi et al. 2001): curved walls second order, best with τ ≤ 1; not mass conservative; on the CPU and the GPU. Interpolated, quadratic reads three nodes in line (CPU and GPU), closer to the exact flow rate on walls off the grid; walls at rest only. With a turbulence model, curved or inclined obstacles on halfway walls are warned about.")
                     .def("\"halfway\""),
                 positive("magic", "TRT Λ", D::None).help("The two-relaxation-time magic parameter; 0.1875 is usual.").hint("0.1875"),
-                range("sigma", "HRR σ", D::None, 0.0, 1.0)
-                    .help("The hybrid collision's share of the populations' own stress, above 0 and at most 1 (1 is Regularized); the rest comes from finite differences of the velocity.")
+                name_or_value("sigma", "HRR σ", &SIGMA_DYNAMIC, &SIGMA_VALUE)
+                    .help("The hybrid collision's share of the populations' own stress, above 0 and at most 1 (1 is Regularized); the rest comes from finite differences of the velocity. Dynamic takes it per cell from the eddy viscosity and needs a turbulence model other than Spalart–Allmaras, which takes one fixed value.")
+                    .value_first()
                     .hint("0.99"),
-                flag("trace_bulk_one", "Trace relaxation")
+                flag("trace_bulk_one", "HRR trace relaxation")
                     .help("Hybrid collision only: relaxes the non-equilibrium density (trace) mode at the bulk rate 1 in every cell, which sets the bulk viscosity to 1/9 lattice units and damps density waves. For steady and low-Mach flows; keep it off for aeroacoustics and compressible transients (see the manual, Collision).")
                     .def("false"),
                 positive("inlet_ramp", "Inlet ramp", D::Time)
                     .help("The time over which every velocity face rises from the initial field to its velocity. Without it a start from rest sends a pressure wave of 2/Mach dynamic pressures through the box; a ramp of m × 4 L / c_s, L the inlet-to-outlet length, leaves a residual pressure coefficient of about (4/π)(2/Mach) |cos πm| / |4m² − 1| (see the manual).")
                     .hint("none"),
+                TURBULENCE,
                 group(
                     "steady",
                     "Stop at steady state",
@@ -2026,6 +2186,13 @@ const PROCEDURE: Field = variants(
                         positive("divergence", "Divergence limit", D::None)
                             .help("Stop as diverged when a monitored quantity changes by more than this fraction over a window (after the minimum time).")
                             .hint("off"),
+                        group(
+                            "averaging",
+                            "Running means",
+                            &[positive("start", "From", D::Time).help("Flow time left out as start-up before the means begin.").req()],
+                        )
+                        .help("Decide on running means instead of the instantaneous values: for a turbulent flow, which never stops fluctuating.")
+                        .hint("the instantaneous values"),
                         rows("monitors", "Also monitor", FLOW_MONITOR)
                             .help("Quantities watched besides the velocity (and temperature) residual: mass flow through a box face, force or heat on walls, the mean temperature.")
                             .hint("the residuals only"),
@@ -2212,6 +2379,7 @@ const UNIT_OVERRIDES: &[Field] = &[
     text("heat_flux", "Heat flux").help("Shows and takes heat flux values in this unit.").hint("W/m² in SI"),
     text("heat_generation", "Heat generation").help("Shows and takes heat generation values in this unit.").hint("W/m³ in SI"),
     text("electrical_conductivity", "Electrical conductivity").help("Shows and takes electrical conductivity values in this unit.").hint("S/m in SI"),
+    text("electrical_resistance", "Electrical resistance").help("Shows and takes electrical resistance values in this unit.").hint("Ω in SI"),
     text("electric_current_density", "Electric current density")
         .help("Shows and takes electric current density values in this unit.")
         .hint("A/m² in SI"),
@@ -3629,10 +3797,10 @@ pub const VIEW_SAVE: &[Field] = &[
     flag("results", "Results display").help("Keep what the results display shows with the camera.").def("true"),
 ];
 pub const SOLVE_SETTINGS: &[Field] = &[
-    STEP,
-    choice("backend", "Backend", &[("gpu", "GPU"), ("cpu", "CPU"), ("none", "No preference")])
-        .help("The backend the step prefers to be solved on, saved with the model; this machine may override it.")
-        .req(),
+    reference("step", "Step", C::Step).help("The fluid step the preference is for; other steps choose no backend.").hint("list every step's"),
+    choice("backend", "Backend", &[("cpu", "CPU"), ("gpu", "GPU"), ("none", "No preference")])
+        .help("The backend the step prefers to be solved on, saved with the model; this machine may override it. A step needs one; with both empty every step's settings are listed.")
+        .hint("choose one for a step"),
     choice("fallback", "Fallback", &[("cpu", "CPU"), ("none", "None (refuse)")])
         .help("Where a GPU preference falls back on a machine with no suitable GPU.")
         .hint("CPU"),
@@ -4423,6 +4591,12 @@ pub const OUTLET_REFLECTION: &[Field] = &[
         .help("At most 16 angular frequencies, above 0 and at most π radians per lattice step; defaults to [0.01, 0.02, 0.04].")
         .hint("[0.01, 0.02, 0.04]"),
 ];
+/// A health limit's two values, both plain ratios.
+const HEALTH_LIMIT: &[Field] = &[
+    above_zero("warn", "Warn above", D::None).help("Adds one warning to the reply when a sample passes this value.").hint("no warning"),
+    above_zero("stop", "Stop above", D::None).help("Stops the run at the first sample past this value.").hint("no limit"),
+];
+
 pub const SOLVE_FLUID: &[Field] = &[
     STEP,
     choice("backend", "Backend", &[("cpu", "CPU"), ("gpu", "GPU")])
@@ -4453,6 +4627,31 @@ pub const SOLVE_FLUID: &[Field] = &[
     text("stop_at", "Stop at").help("A time to stop at, with its zone: 2027-01-31T18:30:00Z, or +02:00 in place of Z.").hint("no limit"),
     path("stop_file", "Stop file", false).help("The run stops when a file is at this path (looked for once a second).").hint("none"),
     flag("estimate", "Estimate only").help("Return the run's memory estimate without solving."),
+    group(
+        "health",
+        "Health",
+        &[
+            int("every", "Sample every steps", 1, 10_000_000).help("Steps between samples; at most 10000 samples in a run. Left out: 100 samples in the run.").hint("a hundredth of the run"),
+            group("mach", "Mach number", HEALTH_LIMIT).help("The largest local Mach number over the fluid cells."),
+            group("density", "Density departure", HEALTH_LIMIT).help("The largest |ρ/ρ₀ − 1| over the fluid cells."),
+            group("mass", "Mass drift", HEALTH_LIMIT)
+                .help("The relative change of the total mass, in a box without inlets, outlets or a free surface."),
+            group(
+                "growth",
+                "Growth",
+                &[
+                    int("window", "Samples", fieldcraft_lbm::health::MIN_WINDOW as i64, fieldcraft_lbm::health::MAX_WINDOW as i64)
+                        .help("The last samples the growth is measured over.")
+                        .hint("8"),
+                    int("horizon", "Steps ahead", 1, 10_000_000)
+                        .help("Stop when the Mach number would reach its limit within this many steps.")
+                        .hint("the span of the samples"),
+                ],
+            )
+            .help("Stop when the largest Mach number grows exponentially towards its limit."),
+        ],
+    )
+    .help("Sample the run on the CPU and warn or stop when it leaves the range the method holds in."),
 ];
 /// A fluid wall a probe reads: a box face, an obstacle face's name, or body/face.
 const PROBE_WALL: Field = text("", "Wall").help("A box face (x_min … z_max), an obstacle face by name (F2:top), or body/face.").req();
@@ -4620,15 +4819,27 @@ pub const FRAME: &[Field] = &[
 const FLUID_FRAME: Field = int("frame", "Frame", 0, 1_000_000_000).help("The frame shown, from 0.").hint("the frame shown");
 pub const SLICE: &[Field] = &[
     SOLVED,
-    choice("field", "Field", &[("velocity", "Velocity magnitude"), ("pressure", "Pressure"), ("temperature", "Temperature (heated flow)")])
-        .help("The field coloured on the slice and the obstacles.")
-        .hint("the field shown"),
+    choice(
+        "field",
+        "Field",
+        &[
+            ("velocity", "Velocity magnitude"),
+            ("pressure", "Pressure"),
+            ("temperature", "Temperature (heated flow)"),
+            ("vorticity", "Vorticity (finite-volume steps)"),
+        ],
+    )
+    .help("The field coloured on the slice and the obstacles.")
+    .hint("the field shown"),
     choice("axis", "Normal", &[("x", "X"), ("y", "Y"), ("z", "Z"), ("none", "None (hide)")])
         .help("The axis the slice is normal to.")
         .hint("the slice shown"),
     number_or_auto("position", "Position", D::Length, None)
         .help("Where the slice crosses its axis; auto: the domain's middle.")
         .hint("the position shown"),
+    vector("normal", "Any normal", D::None, &["X", "Y", "Z"])
+        .help("Finite-volume steps: the direction a tilted slice is normal to, in place of Normal and Position."),
+    xyz("origin", "Through", D::Length).help("Finite-volume steps: a point a tilted slice passes through.").hint("the middle of the cells"),
     FLUID_FRAME,
 ];
 pub const FLOW_SURFACE: &[Field] = &[
@@ -4655,6 +4866,29 @@ pub const FLUID_MEASURE: &[Field] = &[
     int("frame", "Frame", 0, 1_000_000_000).help("Saved frame to measure; defaults to the last frame."),
     text("from", "Pressure from").help("Open box face (x_min, x_max, y_min, y_max, z_min, z_max); supply both faces for a pressure drop."),
     text("to", "Pressure to").help("Open box face to subtract from the first face's area-mean static pressure."),
+];
+pub const FLUID_ENERGY: &[Field] = &[SOLVED, WINDOW_START, WINDOW_END];
+const WINDOW_START: Field = num("start", "Window start", D::Time).help("Average over the saved frames from this time.").hint("the last two frames");
+const WINDOW_END: Field = num("end", "Window end", D::Time).help("Average over the saved frames up to this time.").hint("the last frame");
+/// The box faces a stream enters or leaves by.
+const PORTS: &[(&str, &str)] =
+    &[("x_min", "X min"), ("x_max", "X max"), ("y_min", "Y min"), ("y_max", "Y max"), ("z_min", "Z min"), ("z_max", "Z max")];
+/// One side of an exchanger.
+const EXCHANGER_SIDE: &[Field] = &[
+    text("step", "Step").help("The solved fluid step the stream is in.").hint("the step shown"),
+    choice("inlet", "Inlet", PORTS).help("The open box face the stream enters by: what flows in there."),
+    choice("outlet", "Outlet", PORTS).help("The open box face it leaves by: what flows out there."),
+    num("temperature", "Held temperature", D::Temperature)
+        .help("Instead of a stream: the temperature this side is held at, such as a surface or a condensing fluid."),
+];
+pub const FLUID_EXCHANGER: &[Field] = &[
+    group("hot", "Hot side", EXCHANGER_SIDE).help("The side that gives the heat: a stream or a held temperature.").req(),
+    group("cold", "Cold side", EXCHANGER_SIDE).help("The side that takes the heat: a stream or a held temperature.").req(),
+    choice("arrangement", "Arrangement", &[("counterflow", "Counterflow"), ("parallel", "Parallel flow")])
+        .help("Which ends face each other, for the log-mean temperature difference.")
+        .def("\"counterflow\""),
+    WINDOW_START,
+    WINDOW_END,
 ];
 pub const STREAMLINES: &[Field] = &[
     SOLVED,
@@ -4826,6 +5060,7 @@ pub const EXPORT_VTU: &[Field] = &[
     choice("encoding", "Encoding", &[("ascii", "Text"), ("binary", "Binary (base64)")])
         .help("Text is readable; binary is smaller and exact.")
         .def("\"ascii\""),
+    flag("slice", "Only the slice").help("Finite-volume steps: write the slice shown (results.slice) instead of the cells."),
 ];
 pub const INITIAL_FIELD_MAP: &[Field] = &[
     NAME,
@@ -4843,6 +5078,26 @@ pub const INITIAL_FIELD_MAP: &[Field] = &[
     positive("tolerance", "Tolerance", D::Length)
         .help("How far outside the source mesh a node may lie and still take the value at the closest point.")
         .hint("a quarter of the source's element size"),
+];
+pub const LOAD_FROM_FLUID: &[Field] = &[
+    NAME,
+    text("step", "Fluid step").help("The solved finite-volume fluid step whose walls load the structure.").req(),
+    path("file", "Source model", false).help("The .fc model holding the flow and its saved results; this model when empty.").hint("this model"),
+    list("walls", "Walls", &FV_WALL, 64).help("The wall groups the set lies on; all when empty."),
+    reference("set", "Region", C::Set).help("The structure's wetted element faces, or its shells.").req(),
+    multi("quantities", "Quantities", &[("pressure", "Pressure"), ("shear", "Wall shear")])
+        .help("What the flow puts on the structure.")
+        .def(r#"["pressure", "shear"]"#),
+    int("frame", "Frame", 0, 1_000_000_000).help("The kept frame to take; the last when empty.").hint("the last"),
+    num("from", "Mean from", D::Time).help("Take the mean of the frames from this time on, in place of one frame."),
+    num("dry_pressure", "Dry side pressure", D::Stress).help("The gauge pressure on the walls' other side, taken off the flow's.").def("0"),
+    positive("tolerance", "Tolerance", D::Length)
+        .help("How far a wall may lie from the structure's faces and still load them: the gap between the two surfaces.")
+        .req(),
+    range("max_lost", "Force left out at most", D::None, 0.0, 1.0)
+        .help("Refuse when more than this fraction of the wall force reaches no face.")
+        .req(),
+    xyz("about", "Moment point", D::Length).help("The point the reply takes both sides' moments about.").def("[0, 0, 0]"),
 ];
 pub const INITIAL_FIELD_DELETE: &[Field] = &[reference("name", "Initial field", C::InitialField).req().help("The initial field to remove, by name.")];
 
@@ -5016,6 +5271,7 @@ mod tests {
         "is neither an explicit dynamic nor a nonlinear static step",
         "has no explicit dynamics step",
         "has a result",
+        "has no result; solve it first",
         "no crash report",
         "FIELDCRAFT_CRASH_TEST",
         "no relaxation field",
@@ -5307,6 +5563,42 @@ mod tests {
             ("model.initial_field.delete", "name", C::InitialField),
         ] {
             assert!(matches!(field_of(command, key).kind, Kind::Ref(r) if r == c), "{command} {key}");
+        }
+    }
+
+    /// #1166: every turbulence model, wall model, collision and σ a fluid step takes is in its form,
+    /// and a step that uses them opens there without a problem.
+    #[test]
+    fn a_turbulent_fluid_step_opens_in_its_form() {
+        let step = |extra: Value| {
+            let mut procedure = json!({"type": "fluid", "domain": "Flow", "end_time": 1});
+            for (k, v) in extra.as_object().unwrap() {
+                procedure[k] = v.clone();
+            }
+            json!({"name": "Run", "procedure": procedure})
+        };
+        for good in [
+            json!({"turbulence": {"type": "smagorinsky", "constant": 0.17, "prandtl": 0.9, "van_driest": 26, "wall_model": "musker"}}),
+            json!({"turbulence": {"type": "vreman", "constant": 0.17, "wall_model": "spalding_bounce_matched"}}),
+            json!({"turbulence": {"type": "spalart_allmaras", "inflow_ratio": 3, "wall_model": "spalart_allmaras_bounce"}}),
+            json!({"collision": "mrt"}),
+            json!({"collision": "hrr", "sigma": 0.98}),
+            json!({"collision": "hrr", "sigma": "dynamic", "turbulence": {"type": "vreman", "constant": 0.18}}),
+            json!({"steady": {"tolerance": 1e-3, "averaging": {"start": 4}}}),
+        ] {
+            let p = step(good);
+            assert_eq!(problems(STEP_CREATE, &p).len(), 0, "{p}");
+            assert!(serde_json::from_value::<fieldcraft_model::Procedure>(p["procedure"].clone()).is_ok(), "{p}");
+        }
+        for bad in [
+            json!({"turbulence": {"type": "vreman"}}),
+            json!({"turbulence": {"type": "vreman", "constant": 0.17, "wall_model": "spalart_allmaras_bounce"}}),
+            json!({"sigma": 0}),
+            json!({"sigma": 1.5}),
+            json!({"sigma": "static"}),
+        ] {
+            let p = step(bad);
+            assert!(!problems(STEP_CREATE, &p).is_empty(), "{p}");
         }
     }
 

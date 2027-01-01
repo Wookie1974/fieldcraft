@@ -386,6 +386,11 @@ fn in_bodies(classification: &Classification, label: u32, bodies: &[String]) -> 
     body.is_some_and(|g| bodies.iter().any(|want| body_within(&g.body, want)))
 }
 
+/// Whether a region of these `bodies` (none: the whole mesh) takes element `label`, of this kind, as a cell.
+pub(crate) fn takes(classification: &Classification, bodies: &[String], label: u32, kind: ElementKind) -> bool {
+    if bodies.is_empty() { is_cell(kind) } else { in_bodies(classification, label, bodies) }
+}
+
 /// The cells of a region, as the solver takes them.
 struct Cells {
     labels: Vec<u32>,
@@ -401,8 +406,7 @@ impl Cells {
         let classification = model.classification();
         let mut chosen: Vec<(u32, ElementKind, &[u32])> = Vec::new();
         for (&label, el) in model.elements() {
-            let wanted = if bodies.is_empty() { is_cell(el.kind) } else { in_bodies(classification, label, bodies) };
-            if !wanted {
+            if !takes(classification, bodies, label, el.kind) {
                 continue;
             }
             if !is_cell(el.kind) {
@@ -873,6 +877,10 @@ pub(crate) mod tests {
     fn hostile_cases_are_refused() {
         let no_inflow = with_flow(wake([8, 4, 1]), region(vec![]), flow(None, None));
         assert!(matches!(case(&no_inflow.model, "Flow", &limits()), Err(EngineError::Params(_))), "no inflow or moving wall");
+        // The model check says so before the solve.
+        let said = |s: &Session| format!("{:?}", s.model.check());
+        assert!(said(&no_inflow).contains("no inflow or moving wall"), "{}", said(&no_inflow));
+        assert!(!said(&channel([8, 4, 1])).contains("no inflow"), "{}", said(&channel([8, 4, 1])));
 
         let mut tet = Session::default();
         tet.execute("model.units", &json!({"system": "m-kg-s-N-Pa"})).unwrap();
@@ -882,6 +890,7 @@ pub(crate) mod tests {
         r.bodies = vec!["Tet".into()];
         let tet = with_flow(tet, r, flow(None, None));
         assert!(matches!(case(&tet.model, "Flow", &limits()), Err(EngineError::Params(_))), "a tet4 body is not a cell");
+        assert!(said(&tet).contains("no hex8 or wedge6 elements") && said(&tet).contains("can't leave"), "{}", said(&tet));
 
         let nothing = with_flow(
             wake([8, 4, 1]),

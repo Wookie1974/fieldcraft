@@ -11,10 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::connector::axis_zero;
 use crate::loads::Distribution;
-use crate::{
-    BoundaryCondition, ContactSurfaces, Elastic, ElementKind, Error, Extent, FluidDomain, Load, Model, OldMesh, Procedure, Result, SectionKind,
-    Target,
-};
+use crate::{BoundaryCondition, ContactSurfaces, Elastic, ElementKind, Error, Extent, Load, Model, OldMesh, Procedure, Result, SectionKind, Target};
 
 /// Phrase starting the warning and refusal for contact in a linear static step, matched by UI
 /// quick-fixes to offer switching the step to nonlinear static.
@@ -145,6 +142,15 @@ impl Resolved {
 
 /// Labels listed in a message before it says how many more there are.
 const LISTED: usize = 5;
+/// Units in the last place of a node's largest coordinate that two readings of its position may differ by: what a few
+/// conversions of a length round it by, and far below any move.
+const PLACE_ROUNDING: f64 = 64.0;
+
+/// Whether a node now at `now` was moved from `at`: farther than the round-off of writing and reading its position.
+pub(crate) fn moved(now: [f64; 3], at: [f64; 3]) -> bool {
+    let largest = at.iter().fold(0.0, |m: f64, c| m.max(c.abs()));
+    !now.iter().zip(at).all(|(a, b)| (a - b).abs() <= PLACE_ROUNDING * f64::EPSILON * largest)
+}
 
 impl Model {
     /// The elements of `faces` on the smaller side of a flip: the faces joined by edges that
@@ -280,6 +286,18 @@ impl Diagnostics {
 }
 
 impl Model {
+    /// The elements no section covers (the check's "have no section"), ascending: what the
+    /// Checks card selects so they can be found.
+    pub fn unsectioned_elements(&self) -> Vec<u32> {
+        let mut covered: std::collections::BTreeSet<u32> = self.fluid_cells();
+        for sec in self.sections.values() {
+            if let Some(r) = self.resolve_set_partial(&sec.set) {
+                covered.extend(r.elements);
+            }
+        }
+        self.elements.keys().filter(|e| !covered.contains(e)).copied().collect()
+    }
+
     /// Everything that keeps the model from being analysed or looks wrong, errors first, each
     /// naming its item.
     pub fn check(&self) -> Vec<Diagnostic> {
@@ -621,22 +639,7 @@ impl Model {
                 d.error(&subject, format!("material `{}` has no elastic constants", sec.material));
             }
         }
-        // A finite-volume region's cells are its grid: they need no section (no solid behaviour applies to them).
-        let fluid_cells: std::collections::BTreeSet<u32> = self
-            .fluid_regions
-            .values()
-            .flat_map(|r| {
-                if r.bodies.is_empty() {
-                    self.elements
-                        .iter()
-                        .filter(|(_, e)| matches!(e.kind, ElementKind::Hex8 | ElementKind::Wedge6))
-                        .map(|(l, _)| *l)
-                        .collect::<Vec<u32>>()
-                } else {
-                    r.bodies.iter().flat_map(|b| self.body_elements(b)).collect()
-                }
-            })
-            .collect();
+        let fluid_cells = self.fluid_cells();
         let unsectioned: Vec<u32> = self.elements.keys().filter(|e| !owner.contains_key(e) && !fluid_cells.contains(e)).copied().collect();
         if !unsectioned.is_empty() {
             d.error("model", format!("elements {} have no section", first_labels(&unsectioned)));
@@ -934,7 +937,15 @@ impl Model {
                     d.error(&subject, format!("{target} has no nodes with rotations; apply the moment to a reference point coupled to it"))
                 }
                 Load::Pressure { set, .. } if set_of(set).faces.is_empty() && resolved.planar_edges(set).is_empty() => {
-                    d.error(&subject, format!("set `{set}` has no element faces (or 2D element edges) to press on"))
+                    // Shells have two faces, one per side: the set names which one.
+                    let shells =
+                        !resolved.is_planar() && set_of(set).elements.iter().any(|l| self.elements.get(l).is_some_and(|e| e.kind.dimension() == 2));
+                    let hint = if shells {
+                        "; its shell elements have two sides: give the set a `side` (positive, negative, inside, outside, or towards a point or an axis) to choose the one it presses on"
+                    } else {
+                        ""
+                    };
+                    d.error(&subject, format!("set `{set}` has no element faces (or 2D element edges) to press on{hint}"))
                 }
                 Load::CurrentDensity { set, .. } if set_of(set).elements.is_empty() => {
                     d.error(&subject, format!("set `{set}` has no elements to carry the current"))
@@ -995,6 +1006,45 @@ impl Model {
                              the loaded side flips across their shared edges (an element face picked from the wrong side, \
                              or shell elements whose normals disagree)",
                             first_labels(&flipped)
+                        ),
+                    );
+                }
+            }
+            // A uniform pressure on the inside or outside of shells that enclose a volume pushes a
+            // net force through each opening (free edges of the loaded surface): name them.
+            if let Load::Pressure { set, magnitude } = load
+                && self.sets.get(set).is_some_and(|s| matches!(s.side, Some(crate::ShellSide::Inside {} | crate::ShellSide::Outside {})))
+            {
+                let loops = self.open_loops(&set_of(set).faces).unwrap_or_else(|| {
+                    d.warning(
+                        &subject,
+                        format!("the openings of set `{set}`'s surface were not looked for: it has too many free edges along each other to compare"),
+                    );
+                    Vec::new()
+                });
+                if !loops.is_empty() {
+                    let show = |q: crate::units::Quantity, v: f64| q.format(v, &shown).unwrap_or_else(|_| format!("{v:e} {}", q.si_symbol()));
+                    let length = |v: f64| show(crate::units::Quantity::Length, v);
+                    let force = |a: [f64; 3]| show(crate::units::Quantity::Force, magnitude.abs() * a.iter().map(|c| c * c).sum::<f64>().sqrt());
+                    let net = loops.iter().fold([0.0; 3], |s, l| [s[0] + l.area[0], s[1] + l.area[1], s[2] + l.area[2]]);
+                    let each: Vec<String> = loops
+                        .iter()
+                        .take(LISTED)
+                        .map(|l| format!("around ({}, {}, {}): {}", length(l.centre[0]), length(l.centre[1]), length(l.centre[2]), force(l.area)))
+                        .collect();
+                    let more = loops.len().saturating_sub(LISTED);
+                    let more = if more > 0 { format!("; and {more} more") } else { String::new() };
+                    let plural = if loops.len() == 1 { "" } else { "s" };
+                    d.warning(
+                        &subject,
+                        format!(
+                            "set `{set}` is loaded on the {} of the volume its shells enclose, but the surface is open along {} loop{plural} of free edges, \
+                             where the pressure has nothing to push against: a net force of {}. {}{more}. Cover the openings, \
+                             or carry their thrust (the pressure times each opening's area) with a load",
+                            if matches!(self.sets.get(set).and_then(|s| s.side), Some(crate::ShellSide::Outside {})) { "outside" } else { "inside" },
+                            loops.len(),
+                            force(net),
+                            each.join("; ")
                         ),
                     );
                 }
@@ -1123,6 +1173,13 @@ impl Model {
                     }) {
                         d.warning(&subject, format!("boundary condition `{b}` absorbs a driven step's waves; a cavity step ignores it"));
                     }
+                    for b in s
+                        .boundary_conditions
+                        .iter()
+                        .filter(|b| matches!(self.boundary_conditions.get(*b), Some(BoundaryCondition::LumpedPort { .. })))
+                    {
+                        d.warning(&subject, format!("boundary condition `{b}` feeds a driven step; a cavity step ignores it and its resistance"));
+                    }
                     continue;
                 }
                 Procedure::Magnetostatic {} => {
@@ -1162,21 +1219,42 @@ impl Model {
                     let ports = s
                         .boundary_conditions
                         .iter()
-                        .filter(|b| matches!(self.boundary_conditions.get(*b), Some(BoundaryCondition::WaveguidePort { .. })))
+                        .filter(|b| {
+                            matches!(
+                                self.boundary_conditions.get(*b),
+                                Some(BoundaryCondition::WaveguidePort { .. } | BoundaryCondition::LumpedPort { .. })
+                            )
+                        })
                         .count();
                     let sources = s.loads.iter().any(|l| self.loads.get(l).is_some_and(Load::is_electromagnetic));
                     if ports == 0 && !sources {
                         d.error(
                             &subject,
-                            "a driven step needs a waveguide port (a waveguide_port boundary condition) or a source (a dipole or plane_wave load) to drive it",
+                            "a driven step needs a waveguide port or a lumped port (a waveguide_port or lumped_port boundary condition) or a source (a dipole or plane_wave load) to drive it",
                         );
                     } else if ports > 0 && sources {
-                        d.error(&subject, "a driven step is driven by its waveguide ports or by its sources, not both (not supported yet)");
+                        d.error(&subject, "a driven step is driven by its ports or by its sources, not both (not supported yet)");
                     }
                     continue;
                 }
-                // The fluid region holds its own conditions: nothing structural applies to it.
-                Procedure::FluidFv(_) => continue,
+                // The fluid region holds its own conditions too; its cells are the mesh's.
+                Procedure::FluidFv(flow) => {
+                    if let Some(r) = self.fluid_regions.get(&flow.domain) {
+                        for w in r.setup_warnings() {
+                            d.warning(&subject, w);
+                        }
+                        let cell = |e: &crate::Element| matches!(e.kind, ElementKind::Hex8 | ElementKind::Wedge6);
+                        let meshed = if r.bodies.is_empty() {
+                            self.elements.values().any(cell)
+                        } else {
+                            r.bodies.iter().flat_map(|b| self.body_elements(b)).any(|e| self.elements.get(&e).is_some_and(cell))
+                        };
+                        if !meshed {
+                            d.warning(&subject, "no hex8 or wedge6 elements to be the fluid region's cells: mesh its bodies with them");
+                        }
+                    }
+                    continue;
+                }
                 Procedure::ExplicitDynamic(e) => {
                     let moves = e.initial_velocities.iter().any(|v| v.velocity.iter().any(|c| *c != 0.0));
                     if s.loads.is_empty() && !prescribes_motion && !moves {
@@ -1194,10 +1272,12 @@ impl Model {
                     }
                 }
                 // The fluid domain holds its own conditions; nothing structural applies but the
-                // symmetry of a half model.
+                // symmetry of a half model, and what a flow needs to be one.
                 Procedure::Fluid { domain, .. } => {
-                    for w in self.fluid_domains.get(domain).map(FluidDomain::symmetry_warnings).unwrap_or_default() {
-                        d.warning(&subject, w);
+                    if let Some(f) = self.fluid_domains.get(domain) {
+                        for w in f.setup_warnings().into_iter().chain(f.symmetry_warnings()) {
+                            d.warning(&subject, w);
+                        }
                     }
                     continue;
                 }
@@ -1253,25 +1333,7 @@ impl Model {
         // Amplitudes are functions of the step time ([`crate::amplitudes`]): a step that applies
         // its loads and prescribed values without a time refuses them rather than guess one.
         for s in &self.steps {
-            let timeless = match &s.procedure {
-                Procedure::Static {}
-                | Procedure::NonlinearStatic(_)
-                | Procedure::Harmonic(_)
-                | Procedure::ImplicitDynamic(_)
-                | Procedure::Buckle { .. }
-                | Procedure::HeatTransfer { transient: None }
-                | Procedure::CoupledTemperatureDisplacement {}
-                | Procedure::Magnetostatic {} => true,
-                // Timed, or loads and prescribed values do not act.
-                Procedure::ExplicitDynamic(_)
-                | Procedure::HeatTransfer { transient: Some(_) }
-                | Procedure::Frequency { .. }
-                | Procedure::Cavity { .. }
-                | Procedure::Driven { .. }
-                | Procedure::Fluid { .. }
-                | Procedure::FluidFv(_) => false,
-            };
-            if !timeless {
+            if s.procedure.takes_amplitudes() || !s.procedure.applies_loads() {
                 continue;
             }
             let kind = if matches!(s.procedure, Procedure::HeatTransfer { .. }) { "steady heat_transfer" } else { s.procedure.name() };
@@ -1619,8 +1681,8 @@ impl Model {
         (masses, springs, connectors)
     }
 
-    /// A force, moment, traction, hydrostatic pressure, bearing load or remote load as nodal
-    /// values (`None` for other loads), or why it cannot be distributed.
+    /// A force, moment, traction, hydrostatic pressure, bearing load, remote load or nodal forces as
+    /// nodal values (`None` for other loads), or why it cannot be distributed.
     fn nodal_values(&self, load: &Load, r: &Resolved) -> std::result::Result<Option<Vec<(u32, [f64; 3])>>, String> {
         let scale = |v: [f64; 3], k: f64| v.map(|c| c * k);
         let (target, vector, distribution) = match load {
@@ -1641,6 +1703,14 @@ impl Model {
             Load::RemoteLoad { set, point, force, moment } => {
                 let empty = ResolvedSet::default();
                 return self.remote_values(set, r.sets.get(set).unwrap_or(&empty), *point, *force, *moment).map(Some);
+            }
+            Load::NodalForces { values, places, .. } => {
+                if let Some((n, _)) = places.iter().find(|(n, at)| self.node(**n).is_none_or(|now| moved(now.xyz, **at))) {
+                    return Err(format!(
+                        "the mesh changed since the forces were carried (node {n} is gone or has moved); run model.load.from_fluid again"
+                    ));
+                }
+                return Ok(Some(values.iter().map(|(n, f)| (*n, *f)).collect()));
             }
             _ => return Ok(None),
         };
@@ -1881,7 +1951,7 @@ impl Model {
                 true
             }
             Load::Pressure { .. } => true,
-            Load::HydrostaticPressure { .. } | Load::BearingLoad { .. } | Load::RemoteLoad { .. } => {
+            Load::HydrostaticPressure { .. } | Load::BearingLoad { .. } | Load::RemoteLoad { .. } | Load::NodalForces { .. } => {
                 d.error(subject, format!("a {} is not supported in a 2D model yet", load.kind().replace('_', " ")));
                 true
             }
@@ -2425,6 +2495,32 @@ mod side_tests {
 
     fn face(element: u32, face: u8) -> ElementFace {
         ElementFace { element, face }
+    }
+
+    /// A pressure on a set of shell elements is refused until the set names a side, with a
+    /// message that says so; with one, it presses on the faces on that side.
+    #[test]
+    fn a_pressure_on_shells_presses_on_the_side_its_set_names() {
+        let press = |side: Option<crate::ShellSide>| {
+            let mut m = strip(3, &[2]);
+            m.add_set("S", Set { elements: vec![1, 2, 3], side, ..Set::default() }).unwrap();
+            m.add_load("P", Load::Pressure { set: "S".into(), magnitude: 1.0 }).unwrap();
+            let resolved = m.resolve_set("S").unwrap();
+            let messages: Vec<String> = m.check().into_iter().filter(|d| d.subject == "load `P`").map(|d| d.message).collect();
+            (resolved.faces, messages)
+        };
+        let (faces, messages) = press(None);
+        assert!(faces.is_empty());
+        assert!(messages.iter().any(|m| m.contains("to press on") && m.contains("`side`")), "{messages:?}");
+        // Towards a point above the strip: face 1 of the elements whose normal points up, face 2
+        // of the one numbered the other way, and no flip between them.
+        let (faces, messages) = press(Some(crate::ShellSide::Towards { point: [1.5, 0.5, 2.0] }));
+        assert_eq!(faces, vec![face(1, 1), face(2, 2), face(3, 1)]);
+        assert!(!messages.iter().any(|m| m.contains("press on") || m.contains("other side")), "{messages:?}");
+        // Positive takes face 1 throughout, which flips on element 2: the check names it.
+        let (faces, messages) = press(Some(crate::ShellSide::Positive {}));
+        assert_eq!(faces, vec![face(1, 1), face(2, 1), face(3, 1)]);
+        assert!(messages.iter().any(|m| m.contains("elements 2 of set `S`")), "{messages:?}");
     }
 
     /// Face 1 of a shell is the side its normal points to: on a strip whose second element is

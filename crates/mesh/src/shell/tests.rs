@@ -359,7 +359,7 @@ fn an_unknown_edge_between_corners_has_no_curve() {
 }
 
 /// A working mesh of `tris` on `points`, every triangle on face 0, projected onto `target`.
-fn work<'a>(points: Vec<P>, tris: Vec<[u32; 3]>, target: &'a Tessellation, size: f64) -> Work<'a> {
+pub(super) fn work<'a>(points: Vec<P>, tris: Vec<[u32; 3]>, target: &'a Tessellation, size: f64) -> Work<'a> {
     let n = points.len();
     Work {
         points,
@@ -2005,9 +2005,9 @@ fn triangles_side_by_side(m: &ShellMesh) -> usize {
 
 /// A hole whose circumference is 32 sizes (a multiple of 4: the rows round it can stay regular),
 /// 15 sizes from the sides: every triangle left has one of the causes a step of the method can
-/// leave (a singularity of the fields, a Steiner point or a merged lattice point), none is beside
-/// another inside its face and none has no cause. #1486 wants them only in the rings round the
-/// hole and none beside another at all; #1498 tracks both.
+/// leave (a singularity of the fields, a Steiner point or a merged lattice point), none has no
+/// cause and none shares an edge with another (#1498). #1486 also wants them only in the rings
+/// round the hole, which #1498 still tracks.
 #[test]
 fn a_plate_with_a_hole_has_triangles_only_where_a_step_of_the_method_leaves_them() {
     let r = 16.0 / std::f64::consts::PI;
@@ -2019,8 +2019,8 @@ fn a_plate_with_a_hole_has_triangles_only_where_a_step_of_the_method_leaves_them
     let left = l.leftover;
     assert_eq!(left.singular + left.steiner + left.merged + left.adjacent + left.other, m.triangles.len(), "{l:?}");
     assert_eq!((left.adjacent, left.other), (0, 0), "{l:?}");
-    // #1486 wants none side by side; 11 still are (#1498).
-    assert!(triangles_side_by_side(&m) <= 11, "{l:?}");
+    // None side by side (#1498): the pairs the paths could not join are joined by moving a node.
+    assert_eq!(triangles_side_by_side(&m), 0, "{} triangles: {l:?}", m.triangles.len());
     // #1486 wants none away from the hole's rings; some still are, each next to a singularity of
     // the fields (#1498), so no place is asserted.
     // Most of the plate is quadrilaterals, and the same on 1 and 4 threads.
@@ -2064,6 +2064,63 @@ fn triangles_greedy_pairing_strands_are_paired_along_a_path() {
     let (pairing, done) = greedy_then_repaired(&mut w, [false, true, true, false]);
     assert_eq!(done.pairs, 0);
     assert_eq!(pairing.used(), [false, true, true, false]);
+}
+
+/// A 2 × 2 grid of cells, each two triangles, whose middle node is pulled towards a corner: the
+/// cell at that corner has a 157° corner there (quality sin 157° < 0.5), so greedy pairing
+/// leaves its two triangles side by side, and no path of two quadrilaterals reaches round the
+/// middle node. Moving the middle node joins them, and every quadrilateral passes the floor
+/// (#1498). A middle node that may not move (a corner) leaves them.
+#[test]
+fn two_triangles_left_side_by_side_are_joined_by_moving_a_node() {
+    let mut points: Vec<P> = (0..9).map(|i| [0.5 * f64::from(i % 3), 0.5 * f64::from(i / 3), 0.0]).collect();
+    points[4] = [0.3, 0.3, 0.0];
+    let tris = vec![[0, 1, 4], [0, 4, 3], [1, 2, 5], [1, 5, 4], [3, 4, 7], [3, 7, 6], [4, 5, 8], [4, 8, 7]];
+    let square = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
+    let target = Tessellation::of_faces(square, vec![[0, 1, 2], [0, 2, 3]], vec![0, 0], vec![None]);
+    let greedy = [false, false, true, true, true, true, true, true];
+    for (place, joined) in [(Place::Face(0), true), (Place::Corner, false)] {
+        let mut w = work(points.clone(), tris.clone(), &target, 0.5);
+        w.place[4] = place;
+        let edges = edge_list(&w.tris);
+        let groups = edge_groups(&edges);
+        let (mut pairing, floor) = w.greedy_pairing(&edges, &groups, lattice::MIN_QUAD_QUALITY).unwrap();
+        assert_eq!(pairing.used(), greedy);
+        let (done, nbr) = w.repair_pairing(&mut pairing, &edges, &groups, floor).unwrap();
+        assert_eq!(done.pairs, 0);
+        // With no tries left the pair still to try is reported, and nothing moves.
+        assert_eq!(w.pair_by_moving(&mut pairing, &nbr, lattice::MIN_QUAD_QUALITY, 0).unwrap(), (0, true));
+        assert_eq!((pairing.used(), &w.points), (greedy.to_vec(), &points));
+        // One is all it takes: using it up is no early stop.
+        let (moved, stopped) = w.pair_by_moving(&mut pairing, &nbr, lattice::MIN_QUAD_QUALITY, 1).unwrap();
+        assert!(!stopped);
+        if !joined {
+            assert_eq!((moved, pairing.used()), (0, greedy.to_vec()));
+            assert_eq!(w.points, points);
+            continue;
+        }
+        assert_eq!(moved, 1);
+        assert_eq!(pairing.used(), [true; 8]);
+        assert!(dist(w.points[4], [0.3, 0.3, 0.0]) > 0.05, "{:?}", w.points[4]);
+        for (t1, _, quad) in pairing.pairs() {
+            let n = w.quad_normal(quad, 0).unwrap();
+            assert!(w.quad_valid(quad, n).unwrap() && w.quad_quality(quad, n) >= lattice::MIN_QUAD_QUALITY, "{t1}: {quad:?}");
+        }
+    }
+}
+
+/// A move that lifts a poor element round the node may not let another fall below the floor
+/// (#1498): each element keeps the floor or where it was, not just the worst of them.
+#[test]
+fn a_move_to_pair_keeps_each_element_above_the_floor() {
+    // A neighbour at 0.3 raised to 0.35 and one at 0.9 lowered to 0.4: the worst rose, but the
+    // second fell below the floor.
+    assert!(!repair::none_drops(&[0.3, 0.9], &[0.35, 0.4], 0.5));
+    assert!(repair::none_drops(&[0.3, 0.9], &[0.35, 0.6], 0.5));
+    // Below the floor already, an element may stay where it was but not drop further.
+    assert!(repair::none_drops(&[0.3, 0.9], &[0.3, 0.9], 0.5));
+    assert!(!repair::none_drops(&[0.3, 0.9], &[0.29, 0.9], 0.5));
+    assert!(!repair::none_drops(&[0.3], &[0.3, 0.9], 0.5));
 }
 
 /// `w`'s greedy pairing, which uses the triangles `greedy` says, then repaired.
@@ -2399,4 +2456,25 @@ fn a_loop_s_tip_stays_and_an_unmoved_node_is_not_counted() {
     corners::project_corners(&mut still, &Lift { by: 0.0 }, 1.0, false).unwrap();
     assert_eq!(still.points, loop_with_a_tip().points);
     assert_eq!((still.report.corners_projected, still.report.corner_fallbacks, still.report.corners_kept), (0, 0, 0));
+}
+
+/// Three nodes along a straight slanted edge away from the origin have an area by the rounding of their coordinates
+/// alone (nodes a field mesh of size 1 put on one line): no step leaves a triangle on them.
+#[test]
+fn no_step_leaves_a_triangle_flat_to_the_rounding_of_its_nodes() {
+    let line = [
+        [7.009249915800807, 23.480257589582987, 11.480257589582987],
+        [7.31416177485184, 23.02469558589265, 11.024695585892655],
+        [7.517061204076129, 22.721548076928197, 10.7215480769282],
+    ];
+    let n = normal(line[0], line[1], line[2]);
+    assert!(norm(n) > 0.0, "rounding gives it a normal");
+    let u = sub(line[1], line[0]);
+    // The third node off the line, on the side its rounded normal says.
+    let out = cross(scale(n, 1.0 / norm(n)), scale(u, 0.5 / norm(u)));
+    let off = add(line[2], out);
+    let target = Tessellation::of_faces(vec![line[0], line[1], off], vec![[0, 1, 2]], vec![0], vec![None]);
+    let w = work(vec![line[0], line[1], off], vec![[0, 1, 2]], &target, 1.0);
+    assert!(w.keeps_triangles(2, add(line[2], scale(out, 0.1)), &[0], &[]), "a thin triangle has an area");
+    assert!(!w.keeps_triangles(2, line[2], &[0], &[]), "a flat one has none");
 }

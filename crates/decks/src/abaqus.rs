@@ -1826,6 +1826,7 @@ impl Deck {
                 | BoundaryCondition::PerfectConductor { .. }
                 | BoundaryCondition::Conductor { .. }
                 | BoundaryCondition::WaveguidePort { .. }
+                | BoundaryCondition::LumpedPort { .. }
                 | BoundaryCondition::Frictionless { .. }
                 | BoundaryCondition::Cylindrical { .. }
                 | BoundaryCondition::Absorbing { .. }
