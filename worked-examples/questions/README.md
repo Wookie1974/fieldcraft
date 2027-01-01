@@ -1,0 +1,13 @@
+# The smallest example for each open question
+
+Six questions wait for a maintainer. Each has a model as small as we could make it, for `fieldcraft-cli run NAME.json --results`. [`make.py`](make.py) writes them and prints what comes out. AI-assisted.
+
+| Issue | File | Shown on develop f849ffb0 | Right |
+|---|---|---|---|
+| [#2203](https://github.com/tangency-labs/fieldcraft/issues/2203) past yield | `2203.json` | 1,004 MPa in steel that yields at 250 | it collapses at three eighths of the load |
+| #2203 bends far | `2203-turns.json` | 397 mm | 241 mm (Bisshopp and Drucker) |
+| [#2274](https://github.com/tangency-labs/fieldcraft/issues/2274) no contact | `2274.json` | one block 3 mm inside the other, reaction 0 | they touch |
+| [#2259](https://github.com/tangency-labs/fieldcraft/issues/2259) rib drawn as a beam | `2259.json` | sinks 0.29 mm | 0.09 mm |
+| [#1908](https://github.com/tangency-labs/fieldcraft/issues/1908) curved tet10 | `1908.json` | an even stress is off by 0.9 % | exact |
+| [#1939](https://github.com/tangency-labs/fieldcraft/issues/1939) warm pin in a ring | `1939.json`; `1939-right.json` with equal divisions | 0 N; 5,762 N | 5,758 N (Lamé) |
+| [#2005](https://github.com/tangency-labs/fieldcraft/issues/2005) IPE 200 twisted | `2005.json` | 0.0237 rad | 0.0181 rad |
