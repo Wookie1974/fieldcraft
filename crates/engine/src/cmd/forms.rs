@@ -861,6 +861,11 @@ pub const CONNECTOR: &[Field] = &[
         .hint("none"),
 ];
 
+/// A support preset's twist: the rotation about one global axis it also holds.
+const TWIST: Field = choice("twist", "Hold twist", &[("x", "About X"), ("y", "About Y"), ("z", "About Z")])
+    .help("Also holds the rotation about this axis. A straight beam needs it at one of its supports, or it can spin about its own axis. Empty: every rotation free.")
+    .hint("rotations free");
+
 /// The target of a boundary condition, force, moment or temperature.
 const TARGET: Field = target("target", "Target").help("Where it applies: a set or a reference point.").req();
 
@@ -871,6 +876,19 @@ pub const BOUNDARY_CONDITION: &[Field] = &[
         "Type",
         &[
             variant("fixed", "Fixed", &[TARGET]),
+            // Fork prototype: presets written as the Displacement support they are (support_preset).
+            variant("pinned", "Pinned", &[TARGET, TWIST]),
+            variant(
+                "roller",
+                "Roller",
+                &[
+                    TARGET,
+                    choice("rolls_along", "Rolls along", &[("x", "X (holds Y, Z)"), ("y", "Y (holds X, Z)"), ("z", "Z (holds X, Y)")])
+                        .help("The direction the roller is free to move in; it holds the other two movements. Every rotation is free.")
+                        .req(),
+                    TWIST,
+                ],
+            ),
             variant(
                 "displacement",
                 "Displacement",
@@ -3246,6 +3264,25 @@ pub const MEMBER_EXTRUDE: &[Field] = &[
     choice("kind", "Element kind", &[("beam2", "Beam"), ("rod2", "Rod")])
         .help("Beam for bending and axial stiffness; rod for axial stiffness.")
         .req(),
+];
+
+/// Beam Line (`member_line`).
+pub const MEMBER_LINE: &[Field] = &[
+    text("name", "Name").help("Names the line's elements and nodes as a set, and each point as a set of its own (Name-p1, Name-p2, …)."),
+    points("points", "Points", D::Length, super::member_line::MAX_POINTS)
+        .help("The points the line runs through, in order; a node already at a point is shared.")
+        .req(),
+    int("divisions", "Elements per span", 1, fieldcraft_model::MAX_ELEMENTS as i64)
+        .help("Equal-length elements between each two points.")
+        .req()
+        .def("10"),
+    choice("kind", "Element kind", &[("beam2", "Beam"), ("rod2", "Rod")])
+        .help("Beam for bending and axial stiffness; rod for axial stiffness.")
+        .req()
+        .def("\"beam2\""),
+    choice("height", "Profile height", &[("up", "Up (Z)"), ("in_plane", "In the frame's plane"), ("x", "Along X"), ("y", "Along Y")])
+        .help("Where a beam profile's height (an I beam's web) points: up, or across each span in the plane of the points (a portal frame's columns and rafter). Drawn on the line while you fill in the form.")
+        .def("\"up\""),
 ];
 
 pub const ELEMENT_ADD: &[Field] = &[

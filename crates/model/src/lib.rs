@@ -73,6 +73,7 @@ pub mod seeds;
 pub mod sets;
 pub mod shell_side;
 pub mod sizes;
+mod spin;
 pub mod steps;
 pub mod tie;
 pub mod units;

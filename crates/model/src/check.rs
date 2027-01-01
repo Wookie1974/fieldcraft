@@ -1167,6 +1167,18 @@ impl Model {
                 && !*all_grounded.get_or_init(|| self.all_components_grounded(&resolved))
             {
                 d.warning(&subject, "no boundary condition is active, so the model is free to move as a rigid body");
+            } else if matches!(s.procedure, Procedure::Static {} | Procedure::NonlinearStatic(_) | Procedure::Buckle { .. }) {
+                // A straight beam its supports hold but leave free to spin, or a frame held only
+                // along one line: singular in these steps ([`Model::spinning_beams`]).
+                let bcs: Vec<&BoundaryCondition> = s
+                    .boundary_conditions
+                    .iter()
+                    .filter_map(|b| self.boundary_conditions.get(b))
+                    .filter(|bc| !bc.is_thermal() && !bc.is_electromagnetic() && !bc.is_magnetostatic())
+                    .collect();
+                for (message, _) in self.spinning_beams(&bcs, &resolved.sets, resolved.is_planar()) {
+                    d.warning(&subject, message);
+                }
             }
         }
         // Amplitudes are functions of the step time ([`crate::amplitudes`]): a step that applies

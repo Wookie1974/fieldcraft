@@ -25,8 +25,10 @@ mod initial;
 mod instances;
 mod line_mesh;
 mod linearize;
+pub mod member_line;
 pub(crate) mod mesh;
 mod step;
+pub mod support_preset;
 
 pub use datum::edit_params as datum_edit_params;
 pub use datum::preview as datum_preview;
@@ -159,6 +161,7 @@ pub static ALL: &[CommandSpec] = &[
     mesh::MEMBER_ARRAY,
     mesh::MEMBER_SUBDIVIDE,
     mesh::MEMBER_EXTRUDE,
+    member_line::MEMBER_LINE,
     mesh::ELEMENT_REMOVE,
     replace::CLEAR,
     mesh::QUALITY,

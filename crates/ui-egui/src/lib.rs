@@ -27,6 +27,7 @@
 #![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]
 
 pub mod appbar;
+pub mod beam_line;
 pub mod browser;
 pub mod capture;
 pub mod components;
@@ -629,6 +630,8 @@ type FaceWordsCache = (Option<u64>, Arc<mesher_form::FaceWords>);
 /// The open Solve Fluid form's memory estimate in a line and why the run would be refused (or
 /// why there is no estimate), by model revision and form text.
 type FluidNote = (Option<(u64, String)>, Option<(String, Option<String>)>);
+/// The support form's note, for the form text and model revision it was worked out for.
+type SupportNote = (Option<(u64, String)>, Option<std::result::Result<String, String>>);
 
 /// A screenshot asked for over the control channel.
 struct Shot {
@@ -669,6 +672,8 @@ pub struct ModelApp {
     pub(crate) hex_marks: Vec<HexMark>,
     auto_size: std::cell::RefCell<AutoSize>,
     fluid_note: std::cell::RefCell<FluidNote>,
+    /// The open support form's "holds" line, for its text and model revision.
+    support_note: std::cell::RefCell<SupportNote>,
     /// The open Move Nodes form's move, worked out for the view ([`node_move`]).
     node_move: std::cell::RefCell<node_move::Cache>,
     /// The Move Nodes drag in progress.
@@ -940,6 +945,7 @@ impl ModelApp {
             hex_marks: Vec::new(),
             auto_size: Default::default(),
             fluid_note: Default::default(),
+            support_note: Default::default(),
             node_move: Default::default(),
             node_drag: None,
             forms_opened: 0,
@@ -1598,6 +1604,7 @@ impl ModelApp {
             "geometry.defeature" => ("Defeature", Collection::Defeature),
             "model.reference_point.create" => ("RP", Collection::ReferencePoint),
             "mesh.size.set" => ("Size", Collection::SizeControl),
+            beam_line::COMMAND => ("Line", Collection::Set),
             midsurface_form::COMMAND => ("Mid", Collection::Midsurface),
             _ => return None,
         };
@@ -2378,6 +2385,11 @@ impl ModelApp {
 
     /// The bounds of the sketch curves the open Line Mesh form draws; empty without that form.
     fn line_form_bounds(&self) -> Aabb3 {
+        if let Some(d) = self.dialog.as_ref().filter(|d| d.command == beam_line::COMMAND) {
+            let mut b = Aabb3::EMPTY;
+            beam_line::read(&d.text, self.session.units()).into_iter().flat_map(|l| l.points).for_each(|p| b.add(p));
+            return b;
+        }
         let form = self.dialog.as_ref().filter(|d| d.command == "mesh.line.generate");
         form.map_or(Aabb3::EMPTY, |d| self.line_bounds(&d.text))
     }
@@ -2646,6 +2658,18 @@ impl ModelApp {
     /// The open Solve Fluid form's memory estimate in a line, and why the run would be refused
     /// before it starts (or why there is no estimate), worked out once per form text and model
     /// revision.
+    /// What the open support form's chosen kind holds, or why it is refused, worked out once per
+    /// form text and model revision ([`fieldcraft_engine::cmd::support_preset::describe`]).
+    pub fn support_note(&self) -> Option<std::result::Result<String, String>> {
+        let d = self.dialog.as_ref().filter(|d| matches!(d.command, "model.boundary_condition.create" | "model.boundary_condition.edit"))?;
+        let mut cache = self.support_note.borrow_mut();
+        if !cache.0.as_ref().is_some_and(|(revision, text)| *revision == self.revision && *text == d.text) {
+            let note = serde_json::from_str::<Value>(&d.text).ok().and_then(|p| fieldcraft_engine::cmd::support_preset::describe(&self.session, &p));
+            *cache = (Some((self.revision, d.text.clone())), note);
+        }
+        cache.1.clone()
+    }
+
     pub fn fluid_note(&self) -> Option<(String, Option<String>)> {
         let d = self.dialog.as_ref().filter(|d| d.command == "solve.fluid")?;
         let mut cache = self.fluid_note.borrow_mut();
@@ -3325,12 +3349,14 @@ impl ModelApp {
         let move_key = self.dialog.as_ref().filter(|d| d.command == node_move::COMMAND).map(|d| (d.text.clone(), self.node_move_pending()));
         let hex_key = self.dialog.as_ref().filter(|d| d.command == "mesh.hex.generate").map(|d| d.text.clone());
         let mid_key = self.dialog.as_ref().filter(|d| d.command == midsurface_form::COMMAND).map(|d| d.text.clone());
+        let beam_key = self.dialog.as_ref().filter(|d| d.command == beam_line::COMMAND).map(|d| d.text.clone());
         // Only what the Line Mesh form selects redraws its curves, not its size or element kind.
         let line_key = self.dialog.as_ref().filter(|d| d.command == "mesh.line.generate").map(|d| line_selection(&d.text));
         // Over result contours the selection is an outline, as the hover is (#207).
         let fill = self.plot.1.is_none();
-        let selected =
-            hash(&|h| (scene, self.pick.generation, &set, &cut, &*merge, &relax_key, &move_key, &hex_key, &mid_key, &line_key, fill).hash(h));
+        let selected = hash(&|h| {
+            (scene, self.pick.generation, &set, &cut, &*merge, &relax_key, &move_key, &hex_key, &mid_key, &beam_key, &line_key, fill).hash(h)
+        });
         let key = hash(&|h| (selected, self.pick.hover_generation).hash(h));
         if self.pick.overlay.0 == Some(key) {
             return (key, self.pick.overlay.1.clone());
@@ -3388,11 +3414,18 @@ impl ModelApp {
             }
             // The sketch curves the open Line Mesh form meshes, framed when nothing else is drawn
             // yet (a design of sketches alone).
-            let preview = match &line_key {
+            let mut preview = match &line_key {
                 Some(selection) => (line_key_of(selection), self.line_overlay(&mut s, selection, &t)),
                 None => (0, Aabb3::EMPTY),
             };
-            if self.line_preview.1.is_empty() && !preview.1.is_empty() && self.display().bounds.is_empty() {
+            // The line and profiles the open Beam Line form makes, framed like Line Mesh's curves.
+            if let Some(line) = beam_key.as_deref().and_then(|text| beam_line::read(text, self.session.units())) {
+                let drawn = beam_line::draw(&mut s, &line, theme::rgb(t.accent), theme::rgb(t.warm), theme::rgb(t.overlay_text));
+                preview = (hash(&|h| beam_key.hash(h)), drawn);
+            }
+            // Framed again while it grows past the last framing (a Beam Line's points typed one
+            // by one start as a single point).
+            if !preview.1.is_empty() && !contains(&self.line_preview.1, &preview.1) && self.display().bounds.is_empty() {
                 // A pending Home (a new document's) stays Home.
                 self.reframe = framing::Reframe::merge(self.reframe, framing::Reframe::Fit);
             }
@@ -4785,6 +4818,17 @@ impl ModelApp {
 /// Each drawn body: its names, its display tessellation (in metres) and the surface's unit
 /// normal at each of its positions (empty: drawn flat).
 type BodyMeshes = Vec<(selection::BodyNames, fieldcraft_geometry::SurfaceMesh, Vec<[f64; 3]>)>;
+
+/// Whether box `outer` holds all of `inner` (an empty `inner` is held by any box).
+fn contains(outer: &fieldcraft_render::Aabb3, inner: &fieldcraft_render::Aabb3) -> bool {
+    inner.is_empty()
+        || (outer.min.x <= inner.min.x
+            && outer.min.y <= inner.min.y
+            && outer.min.z <= inner.min.z
+            && inner.max.x <= outer.max.x
+            && inner.max.y <= outer.max.y
+            && inner.max.z <= outer.max.z)
+}
 
 /// Whether `a` and `b` are the same open design (or both none).
 fn same_design(a: &Option<Arc<fieldcraft_geometry::Design>>, b: &Option<Arc<fieldcraft_geometry::Design>>) -> bool {
