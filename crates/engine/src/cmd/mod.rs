@@ -46,6 +46,8 @@ mod shell_census;
 pub(crate) mod shell_sections;
 mod similar;
 mod step;
+#[cfg(test)]
+mod strip_study;
 pub mod support_preset;
 mod wall;
 

@@ -30,6 +30,8 @@ pub struct Step {
 
 /// Most free curves looked at for steps (pairs are compared all against all).
 pub const MAX_STEP_CURVES: usize = 2000;
+/// Most element edges along one free curve looked at for a step.
+pub const MAX_ROW_EDGES: usize = 100_000;
 
 /// How much the gap along a pair may vary, as a share of its mean: parallel rims.
 const EVEN: f64 = 0.1;
@@ -75,36 +77,41 @@ fn element_normal(mesh: &ShellMesh, t: u32) -> Option<P> {
 }
 
 fn row(mesh: &ShellMesh, edges: &[(u32, u8)]) -> Option<Row> {
-    let mut links: Vec<(u32, u32, (u32, u8))> = Vec::with_capacity(edges.len());
+    if edges.len() > MAX_ROW_EDGES {
+        return None;
+    }
+    let mut links: Vec<(u32, u32)> = Vec::with_capacity(edges.len());
     for &(t, k) in edges {
         let c = corners(mesh, t)?;
         let i = usize::from(k).checked_sub(1)?;
-        links.push((*c.get(i)?, *c.get((i + 1) % c.len())?, (t, k)));
+        links.push((*c.get(i)?, *c.get((i + 1) % c.len())?));
     }
-    // An open row has exactly two ends: nodes in one edge only.
-    let mut count: std::collections::BTreeMap<u32, usize> = std::collections::BTreeMap::new();
-    for &(a, b, _) in &links {
-        *count.entry(a).or_default() += 1;
-        *count.entry(b).or_default() += 1;
+    // Each node's edges: an open row has two ends (nodes in one edge only) and no node in more
+    // than two.
+    let mut at: std::collections::BTreeMap<u32, Vec<usize>> = std::collections::BTreeMap::new();
+    for (i, &(a, b)) in links.iter().enumerate() {
+        at.entry(a).or_default().push(i);
+        at.entry(b).or_default().push(i);
     }
-    if count.values().any(|&n| n > 2) {
+    if at.values().any(|e| e.len() > 2) {
         return None;
     }
-    let ends: Vec<u32> = count.iter().filter(|(_, n)| **n == 1).map(|(v, _)| *v).collect();
+    let ends: Vec<u32> = at.iter().filter(|(_, e)| e.len() == 1).map(|(v, _)| *v).collect();
     let &start = ends.first().filter(|_| ends.len() == 2)?;
     let mut nodes = vec![start];
-    let mut ordered = Vec::with_capacity(links.len());
     let mut used = vec![false; links.len()];
+    let mut first_edge = None;
     for _ in 0..links.len() {
         let last = *nodes.last()?;
-        let (i, &(a, b, e)) = links.iter().enumerate().find(|(i, l)| !used.get(*i).copied().unwrap_or(true) && (l.0 == last || l.1 == last))?;
+        let &i = at.get(&last)?.iter().find(|&&i| !used.get(i).copied().unwrap_or(true))?;
         if let Some(u) = used.get_mut(i) {
             *u = true;
         }
+        first_edge.get_or_insert(i);
+        let &(a, b) = links.get(i)?;
         nodes.push(if a == last { b } else { a });
-        ordered.push(e);
     }
-    let &(t, _) = ordered.first()?;
+    let &(t, _) = edges.get(first_edge?)?;
     Some(Row { nodes, face: face_of(mesh, t)?, normal: element_normal(mesh, t)? })
 }
 
@@ -131,9 +138,9 @@ fn paired(mesh: &ShellMesh, a: &Row, b: &Row, reach: f64) -> Option<(Vec<u32>, f
 /// Join the steps of `mesh`: free curves one over the other, at most `reach` apart, that
 /// `joins(first face, second face, gap)` accepts by naming the face the strip takes (its
 /// section). The strip's quadrilaterals are added after the mesh's own (triangles' indices in
-/// the curve edges and lists move on by as many); a second-order mesh gets their mid-side nodes.
-/// Only quadrilateral-only or first-order meshes are joined with quadrilaterals; a mesh of
-/// triangles only is left as it is.
+/// the curve edges and lists move on by as many); a second-order mesh gets their mid-side nodes,
+/// the rims' own and one new per rung. A mesh of triangles only is left as it is. An error leaves
+/// the mesh half changed: the caller fails the whole mesh.
 pub fn bridge_steps(mesh: &mut ShellMesh, reach: f64, joins: impl Fn(u32, u32, f64) -> Option<u32>) -> Result<Vec<Step>> {
     if mesh.quads.is_empty() || !(reach > 0.0 && reach.is_finite()) {
         return Ok(Vec::new());
@@ -192,7 +199,7 @@ pub fn bridge_steps(mesh: &mut ShellMesh, reach: f64, joins: impl Fn(u32, u32, f
         if second {
             for (&u, &v) in a.iter().zip(&b) {
                 let (Some(p), Some(q)) = (mesh.points.get(u as usize).copied(), mesh.points.get(v as usize).copied()) else {
-                    return Ok(Vec::new());
+                    return Err(crate::Error::Failed("a step's rim node is not in the mesh".into()));
                 };
                 rung.push(index(mesh.points.len())?);
                 mesh.points.push(mid(p, q));
