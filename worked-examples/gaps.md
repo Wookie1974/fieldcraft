@@ -60,8 +60,8 @@ Ranked again on 1 January over all nineteen jobs, by three questions: how many j
 | 23 | Buckling and section rules of the steel code | bracket, platform | by hand; I sections with [our sheet](steel/README.md) | nobody |
 | 24 | Pipe elbows, and the piping codes | pipe | by hand, or the elbow in shells | nobody |
 | 25 | Friction with large movements in a tightened joint | bolt | no result | a question, #2168 |
-| 26 | A gasket: soft when it is pressed, stiff when it is let go | flange | by hand, in [two steps that are added](job-flange/README.md#step-2-pressure-and-why-one-stiffness-is-not-enough). With one stiffness the pressure left at the inner edge came out ten times too high | nobody |
+| 26 | A gasket: soft when it is pressed, stiff when it is let go | flange | by hand, in [two steps that are added](job-flange/README.md#step-2-pressure-and-why-one-stiffness-is-not-enough). With one stiffness the pressure left at the inner edge came out ten times too high | our trial branch `claude/gasket`, [tried on the flange](job-flange/README.md#the-same-in-one-run-with-a-real-gasket-material); not handed in |
 
-**In short:** nobody works on numbers 23, 24 and 26. Ten of the twenty-six are wrong numbers without a word. For seven of them our open pull requests bring a fix or a warning, three wait for an answer. Most of the distance is reading and merging, not new work.
+**In short:** nobody works on numbers 23 and 24; 26 is a trial of ours. Ten of the twenty-six are wrong numbers without a word. For seven of them our open pull requests bring a fix or a warning, three wait for an answer. Most of the distance is reading and merging, not new work.
 
 Behind this page: [what each job ran into](gaps-by-job.md), [the gaps on the way from CAD to mesh](gaps-meshing.md), and [every silent error we know](trust/silent.md).

@@ -9,7 +9,7 @@
 | | Tightened | At 40 bar | Limit |
 |---|---|---|---|
 | Force in a bolt | 30.0 kN | 28.7 kN | 191 MPa in the thread, of 640 |
-| Gasket pressure, inner edge | 13 MPa | **about 1 MPa** | see below |
+| Gasket pressure, inner edge | 13 MPa | **1 to 2 MPa** | see below |
 | middle | 25 MPa | 20 MPa | |
 | outer edge | 39 MPa | 38 MPa | |
 | Stress in the pipe beside the flange, 2 mm above the corner | 212 MPa | about 240 MPa | 265 (yield) |
@@ -59,7 +59,7 @@ A flat ring welded to a pipe, tightened against its twin. Both halves are alike,
 
 ## Step 2: pressure, and why one stiffness is not enough
 
-A gasket is like a sponge that has been sat on: it springs back only a little. So while the pressure lifts the flange, it is much stiffer than when it was tightened. FieldCraft has no material for that.
+A gasket is like a sponge that has been sat on: it springs back only a little. So while the pressure lifts the flange, it is much stiffer than when it was tightened. FieldCraft has no material for that; we have built one and tried it (below).
 
 | What 40 bar change | Gasket as soft as before | **Six times stiffer when let go** | By hand, stiff |
 |---|---|---|---|
@@ -72,6 +72,23 @@ A gasket is like a sponge that has been sat on: it springs back only a little. S
 **With one soft value the model shows ten times more pressure at the inner edge than is left.** Nothing looks wrong, and no warning could know.
 
 **How we did it today:** two linear steps, added by hand. The tightening with the soft gasket ([`job.py`](job.py)), then what the pressure changes, with the stiff one and the bolt ends held where they were ([`release.py`](release.py)). That is allowed as long as the gasket stays pressed everywhere.
+
+### The same in one run, with a real gasket material
+
+Our trial branch `claude/gasket` has a material that is soft when pressed, stiff when let go and never pulls. It is not handed in. [`law.py`](law.py) tightens and then fills the pipe, in one model:
+
+| What the pressure changes | Two added steps | One run with the gasket material |
+|---|---|---|
+| 20 bar: force in a bolt | −0.64 kN | −0.64 kN |
+| gasket at a bolt, inner / middle / outer edge | −6.0 / −2.8 / −0.4 MPa | −6.0 / −2.8 / −0.4 MPa |
+| 40 bar: force in a bolt | −1.28 kN | −1.28 kN |
+| gasket at a bolt, inner / middle / outer edge | −12.1 / −5.6 / −0.7 MPa | −11.7 / −5.6 / −0.7 MPa |
+| **40 bar: left at the inner edge** | 0.6 to 0.8 MPa | **1.2 MPa at a bolt, 2.1 between** |
+
+- **First proof, one pressed piece:** pressed, let go and pressed further three times, it follows its own two curves exactly, in six kinds of elements ([script](../questions/gasket/piece.py)).
+- **Second proof, where it opens:** a stiff block on the gasket, tipped until a quarter is open. The closure at both edges is within 1.3 % of the exact solution ([script](../questions/gasket/lift.py)).
+- **Here:** at 20 bar, where the gasket stays pressed, both ways agree everywhere. At 40 bar they differ only at the very edge. We take it that the gasket has begun to let go there: the two steps let it pull a little at such spots, the material does not. Either way next to nothing is left at the inner edge.
+- **It is slow:** every share of the pressure is solved several times, about 10 minutes for 40 bar against two for the two steps. Switch the line search on and put the pressure on in tenths; otherwise the solver jumps back and forth where the gasket lets go.
 
 ## Recipe
 
@@ -86,7 +103,8 @@ A gasket is like a sponge that has been sat on: it springs back only a little. S
 
 | | |
 |---|---|
-| No gasket material: soft when pressed, stiff when let go, with the maker's curve | nobody has an issue for it yet |
+| No gasket material: soft when pressed, stiff when let go, with the maker's curve | our trial branch `claude/gasket` has one, not handed in; nobody has an issue for it yet |
+| A second step was refused when glued parts meet a symmetry plane | our fix, [PR 2386](https://github.com/tangency-labs/fieldcraft/pull/2386) |
 | No tightening of a bolt to a force | PR 1736 of another contributor |
 | The solids with a gasket that can slide and lift off: over the default limit of 400 million matrix entries at 200,000 unknowns. With the limit doubled it was still in its first step after 14 minutes, with 9 GB, on a busy computer. We stopped it there | the round model answers that question |
 | *Partition* cuts by a plane only, not by a circle | worked round in the CAD file |
@@ -94,4 +112,4 @@ A gasket is like a sponge that has been sat on: it springs back only a little. S
 
 ## Run it
 
-`python3 hand.py`, `axi.py`, `job.py tie 8`, `release.py`, `picture.py`. Set `FC` to the command line tool. About five minutes. `job.py tie 5` is the finer mesh; it needs `MFE=8e8` and 10 GB. `part.py` makes the STEP file again and needs SolidCraft.
+`python3 hand.py`, `axi.py`, `job.py tie 8`, `release.py`, `picture.py`. `law.py straight 16` needs a tool built from `claude/gasket`. Set `FC` to the command line tool. About five minutes. `job.py tie 5` is the finer mesh; it needs `MFE=8e8` and 10 GB. `part.py` makes the STEP file again and needs SolidCraft.
