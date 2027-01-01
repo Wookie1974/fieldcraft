@@ -348,7 +348,7 @@ pub struct CapField<'a> {
 /// of a missing value, as its inside has none.
 pub fn cut_scene(scene: &mut Scene, s: &Session, drawn: &DisplayMesh, show: Show, plane: &Plane, field: Option<CapField<'_>>, p: &Palette) {
     let caps = if show.mesh { section_mesh_caps(s, drawn, plane, field.is_none()) } else { Vec::new() };
-    cut_scene_with(scene, drawn, show, plane, field, p, &caps);
+    cut_scene_with(scene, drawn, show, plane, field, p, &caps, None);
 }
 
 /// The mesh caps [`cut_scene`] slices `drawn` into on `plane`: hidden elements left out, and in the
@@ -362,7 +362,8 @@ pub fn section_mesh_caps(s: &Session, drawn: &DisplayMesh, plane: &Plane, model_
 }
 
 /// [`cut_scene`] with the mesh caps already cut ([`section_mesh_caps`] with the same `drawn`,
-/// `plane` and field), so a window that keeps them for picking slices the mesh once.
+/// `plane` and field), so a window that keeps them for picking slices the mesh once, and the slices of its solid
+/// elements coloured by `sections` where given (colour by section) instead of by kind.
 #[allow(clippy::too_many_arguments)]
 pub fn cut_scene_with(
     scene: &mut Scene,
@@ -372,6 +373,7 @@ pub fn cut_scene_with(
     field: Option<CapField<'_>>,
     p: &Palette,
     caps: &[fieldcraft_render::section::CapTri],
+    sections: Option<&crate::section_colors::SectionColors>,
 ) {
     clip_scene(scene, plane);
     let mesh_faces = show.mesh && drawn.covers_geometry();
@@ -382,7 +384,13 @@ pub fn cut_scene_with(
                     banded(c.positions(), c.values(&|l| (f.at)(l)), plane.normal, f.bands, &|b| (f.color)(b), &mut scene.tris);
                 }
             }
-            None => scene.tris.extend(caps.iter().map(|c| SceneTri::flat(c.positions(), plane.normal, p.element(c.kind)))),
+            None => scene.tris.extend(caps.iter().map(|c| {
+                let color = match sections {
+                    Some(x) => x.by_element.get(&c.element).copied().unwrap_or(x.missing_color),
+                    None => p.element(c.kind),
+                };
+                SceneTri::flat(c.positions(), plane.normal, color)
+            })),
         }
         let sampled = drawn.tris.iter().filter(|t| t.element >= crate::results::GRID_LABELS).map(|t| t.p);
         scene.tris.extend(
@@ -762,6 +770,11 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
     let anchors = |display, extent| glyphs.anchor_bounds(display, Show::DEFAULT.glyphs(), extent);
     let Some((view, result)) = plot else {
         let mut scene = model_scene(s, &base, p);
+        let sections = (s.color_by == crate::section_colors::ColorBy::Section && s.style != Style::Wireframe && !s.model.elements().is_empty())
+            .then(|| crate::section_colors::section_colors(s, p));
+        if let Some(c) = &sections {
+            crate::section_colors::paint(&mut scene, &base, c);
+        }
         mark(&mut scene, &base, &marked(s), p.marked);
         // `bodies` names the drawn surfaces in order.
         let drawn: Vec<&str> = bodies.iter().map(String::as_str).collect();
@@ -775,7 +788,8 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
         let mut framing_bounds = extent;
         framing_bounds.union(anchors(&base, extent));
         if let Some(plane) = &plane {
-            cut_scene(&mut scene, s, &base, Show::DEFAULT, plane, None, p);
+            let caps = section_mesh_caps(s, &base, plane, true);
+            cut_scene_with(&mut scene, &base, Show::DEFAULT, plane, None, p, &caps, sections.as_ref());
         }
         let shows = |n: &str| s.shows(fieldcraft_io::ItemKind::Datum, n);
         let datums = fieldcraft_render::glyphs::datums(&s.model, &extent, &shows, None, &p.glyphs, &mut scene);
