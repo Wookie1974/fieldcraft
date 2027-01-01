@@ -102,6 +102,24 @@ Without the marked cases every promise still has two proofs or more, with one ex
 - **Parts with a bend or a thin wall pressed from outside can buckle first.** That is another step, see 3.
 - No cracks, no welds, no pressure vessel code.
 
+## Beyond the cases picked by hand: models put together at random
+
+A case picked by hand proves that case. So on 1 January programs put together **2,760 models at random**, and 200 lines through them, and held each against an exact answer, against itself turned or told in other units, or against our own sum over its nodes ([what was asked and found](coverage.md#every-element-other-materials-bolts-numbers-read-out-files)). That was after a first round of about 2,300 jobs with glued parts, contact, steps, vibration and heat.
+
+**No new wrong number without a word.** One that was known came back on develop: the moment of the reactions where shells or a coupled point meet the support ([case 7](silent.md)). The first round had found one new one, [case 72](silent.md), which is cured in PR 2386.
+
+| Covered | Not covered |
+|---|---|
+| all 13 kinds of solid element, also mixed in one mesh | shells of wood or fibres; fibres at an angle to the axes |
+| flat and axisymmetric models | the same with yielding, contact or vibration |
+| pressure, weight, spin, water, warming, forces, springs, masses | loads that change in time, other than one shock |
+| bolts tightened by cooling, small movements | a real tightening, which does not exist yet; bolts with large movements |
+| numbers read out of linear steps | the same for nonlinear steps, and along shells and beams |
+| our own file, Abaqus decks, results as VTU | Nastran and LS-DYNA decks: written, but we cannot read them back |
+| is the answer the same, and does the program say what it cannot do | **is the mesh fine enough, is the model right.** No random test answers that |
+
+Not touched at all: explicit dynamics, flow, electromagnetics.
+
 ## Run the new ones
 
 `python3 proof/proof.py cavity sphere plate`, half a minute. Set `FC` to the command line tool. `proof/cavity.step` is an eighth of a block of 120 mm with a round cavity of 6 mm radius, made in SolidCraft.
