@@ -78,7 +78,7 @@ Half an hour against half a day.
 | Stiffener, largest stress | not shown | not shown | 112 and 117 MPa | 117 MPa |
 | Column 200 mm below the beam, first order | from its forces only | from its forces only | 143 MPa | 154 MPa |
 | **"Largest von Mises" of the solve** | **38 MPa** | 57 MPa, the deck at a corner | in the corner, not usable | |
-| Critical factor of the frame | refused | refused | 4.43 and 4.28 | 4.63 exact, 5.52 by the simple formula |
+| Critical factor of the frame | refused | refused | 4.43 and 4.28 | 4.63 and 4.70 exact for stiff corners, 5.52 by the simple formula |
 | Critical factor of the deck | refused | refused | 5.95 and 5.81 | between 4.4 (hinged edges) and 8.0 (fixed edges) |
 
 - **With the beams at their depth the quick model is good enough.** Sinking and the deck's frequency agree with the shell model within 2 %, the edge beam within 6 %, with an eighth of the
