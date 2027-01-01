@@ -24,6 +24,23 @@ A plate with a block tied to it, solved, then changed. *Marked* means: the windo
 
 **What it cannot know:** a picture or table that is already in your report. Make them all after the last solve.
 
+## What stays open on the screen after a change
+
+Everything the window keeps open beside a result was checked on 1 January 2027 (develop 24a0926a with our PR 2361), on the cantilever: solved, a node clicked, *Reactions* open, a path sampled, a linearized stress open. Then one change each. *Follows* means it shows the new numbers once solved again; *stale* means it says so; *closes* means it goes away and can be asked again.
+
+| Change | Legend | Clicked node | *Reactions* | Path plot | A result's card (linearized stress, fatigue, mass) |
+|---|---|---|---|---|---|
+| Load changed, not solved | stale | closes | stale | stale: "sample again" | closes |
+| Load changed, solved again | follows | closes; click again | follows | stale: "sample again" | closes |
+| Undo after solving | stale | closed | stale | stale | closed |
+| New mesh, not solved | stale | closes | **closes** (before: stale, with sums of the old result over the new nodes, numbers of nothing) | stale | closes |
+| New mesh, solved again | follows | closes | follows | stale | closes |
+| Material changed, not solved / solved again | stale / follows | closes | stale / follows | stale | closes |
+| Saved | unchanged | unchanged | unchanged | unchanged | unchanged |
+| Opened again, or another model opened | from the file | closed | closed | closed | closed |
+
+On develop without PR 2361 the clicked node and *Reactions* keep the first solve's numbers in every row, unmarked. Nothing else shown stays silently old. The reply cards of checks (*Check Model* and the like) are read again after every change, as they describe the model, not a result.
+
 ## Do supports, loads, sections and ties stay where they were?
 
 | What happens | Result |
@@ -31,7 +48,7 @@ A plate with a block tied to it, solved, then changed. *Marked* means: the windo
 | New mesh, other size or order | everything follows its face, and the total force stays the same. Sets of picked node numbers are marked, and the solve is refused until they are picked again |
 | Set, load, support or material renamed | everything that uses it follows; same reactions |
 | Something deleted that is in use | refused, and the users are named |
-| **Changed and solved again, with the table of *Reactions* or a clicked node's values still open** | **they keep the old numbers, without a mark** ([case 70](silent.md)). Press *Reactions* again, click the node again |
+| **Changed and solved again, with the table of *Reactions* or a clicked node's values still open** | **on develop they keep the old numbers, without a mark** ([case 70](silent.md)). Press *Reactions* again, click the node again. Our PR 2361 cures it: see the next section |
 | A section deleted | accepted; the check names the elements without one, and the solve is refused |
 | A load, support, set, material or section duplicated | an equal copy, in any unit. A copied load acts only once a step lists it, and the check and the solve say when none does. Two sections on the same elements are refused |
 | A body hidden in the view | **it is still solved.** Hiding is for looking only. To leave a body out, remove its mesh and take it out of the sets |
