@@ -195,7 +195,7 @@ From the two newest jobs. Both compare with exact solutions, the first also with
 
 ## Two and three steps put together at random, 1 January 2027
 
-Two or three blocks with meshes that do not match, glued or in contact. From step to step the loads, supports and temperatures change, supports move, go and come back. Where the end does not depend on the way, the last step must end where one single step ends ([scripts](../questions/steps)).
+Two or three blocks with meshes that do not match, glued or in contact. From step to step the loads, supports and temperatures change, supports move, go and come back. Where the end does not depend on the way, the last step must end where one single step ends ([scripts](random/README.md)).
 
 | | develop 24a0926a | with our pull requests |
 |---|---|---|
@@ -208,16 +208,32 @@ Two or three blocks with meshes that do not match, glued or in contact. From ste
 - **With friction only the forces were checked:** they balance, and no contact carries more than friction allows. The movements depend on the way, so one step is no measure for them. Where both versions solve, they agree within 0.1 %.
 - **Another user's model** of a tightened bolt ([PR 2169](https://github.com/tangency-labs/fieldcraft/pull/2169)): develop stops in four of six cases, with our pull requests all six solve.
 
+### Vibration, heat and mixed models: turned, in other units, finer
+
+Solids of all kinds, with or without a plate of shells, a beam, a stiff point with a mass, springs ([scripts](random/README.md)). Each model was told again: turned against the axes, in another system of units with K, °C or °F, and with a finer mesh. The answer must turn, convert and settle.
+
+| | develop f849ffb0 | with PR 2386 |
+|---|---|---|
+| Vibration, 200 models: frequencies, a sweep with damping, a shock in time; held, free or on springs | 197 right, **3 wrong without a word** ([case 72](silent.md)) | all right |
+| Heat, 100 models: steady, over time, and the stress it makes; films, flux, sources, radiation | all right | all right |
+| Solids, shells and beams under still load, and buckling, 400 models | right or refused for a good reason, except the three kinds below | the first kind is cured |
+
+- **A stiff point whose face meets a held edge or an inclined support:** locked, or nonsense with a warning. PR 2386.
+- **The sum of the reactions** misses what a reference point holds (our PR 1956 adds it), and is wrong where a coupled face meets an inclined frictionless support (#2390, the solve warns).
+- **Also right in every model:** a slow sweep is the still answer, a long time of heating is the steady state, heat in is heat out, a free part has six still modes.
+- **Refused, and rightly:** a beam that stands on one node of a solid can spin there; centrifugal load on shells, beams and point masses; heat in shells and beams.
+- **With a finer mesh** the lowest frequencies and the largest movement move by less than a quarter, apart from the elements we already warn of. Where a warm solid carries a cold plate the movement settles slowly.
+
 ### Yielding, large movements, shells and beams
 
-**Where the end depends on the way** (yielding, friction), the same way was walked twice: in two or three steps, and in one step in which each load has its own path. One or two blocks, free, glued or in contact ([script](../questions/steps/path.py)).
+**Where the end depends on the way** (yielding, friction), the same way was walked twice: in two or three steps, and in one step in which each load has its own path. One or two blocks, free, glued or in contact ([script](random/path.py)).
 
 - **200 jobs: no wrong number.** With the same increments both ways end alike to the 12th digit. Where the program had to cut increments differently, they agree within 1.5 % (12 jobs); yielding then goes another way in detail.
 - **49 of the 200 were refused.** In 38 of them the upper block slides away under its loads, or is on the point of it: there is no end to find. But the message does not say so, it says *did not converge* (part of the question in [#2274](https://github.com/tangency-labs/fieldcraft/issues/2274)). Every job with small movements in which nothing slides away was solved.
-- **The other 11 have large movements.** Ten are 20-node bricks in contact, with and without friction: the second cause in [#2168](https://github.com/tangency-labs/fieldcraft/issues/2168), which waits for the maintainers. Our two study versions solve such cases. Until then use `tet10` or small movements. One yields far under a pull, and we did not find out whether it can carry its load.
+- **The other 11 have large movements.** Ten are 20-node bricks in contact, with and without friction: the second cause in [#2168](https://github.com/tangency-labs/fieldcraft/issues/2168), which waits for the maintainers. Our two study versions solve such cases. Until then use `tet10` or small movements. One is rightly refused: it cannot carry its load. It gives way between 70 and 80 % of it, and with steel that hardens on past 5 % it solves, at 40 % plastic strain.
 - All this is with our open pull requests.
 
-**Shells and beams** ([script](../questions/steps/thin.py)): plates of 3- or 4-node shells with ribs and a post of beams, a stiff point, moving supports. Linear steps do not know each other, so each must be the sum of its loads taken one at a time.
+**Shells and beams** ([script](random/thin.py)): plates of 3- or 4-node shells with ribs and a post of beams, a stiff point, moving supports. Linear steps do not know each other, so each must be the sum of its loads taken one at a time.
 
 - **500 jobs: 267 right, to the 13th digit.** The other 233 are refused for a good reason that the message names: the part can turn about its hinges, or a moment acts on a direction that nothing holds.
 - **Nonlinear steps refuse shells and beams** in every case, and say so.
@@ -235,7 +251,7 @@ The same glued part, once along the axes and once turned by 20 or 45 degrees, sh
 | 4 and 6 | refused | 0.04 % |
 | 8 and 6 | refused | 0.02 % |
 
-Largest difference of any node, in percent of the largest movement; two blocks of 10 × 10 × 8 mm pressed and pulled sideways. It halves when the elements halve. **From four elements along the joint on you need not think of it.** With the coarser mesh as the one that follows, it is gone. ([script](../questions/steps/turn.py))
+Largest difference of any node, in percent of the largest movement; two blocks of 10 × 10 × 8 mm pressed and pulled sideways. It halves when the elements halve. **From four elements along the joint on you need not think of it.** With the coarser mesh as the one that follows, it is gone. ([script](random/turn.py))
 
 ## Steps in sequence, axisymmetric parts, wood and fibres, 1 January 2027
 

@@ -1,8 +1,8 @@
 # Where FieldCraft is wrong and does not say so
 
-Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 70 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
+Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 72 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
 
-The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 16 cases, it **warns** in 38, and 17 stay **silent**. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
+The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 17 cases, it **warns** in 38, and 17 stay **silent**. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
 
 ## The ten you will meet first
 
@@ -61,6 +61,7 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 65 | The stress of a part that bends, after an *implicit dynamic* step: a sudden load, a shock | 2.3 MPa shown, about 20 real, with one good element through a 5 mm shelf; 13 with four. The movement is right | take the stress from a static step, times the ratio of the movements ([job](../job-shock/README.md)) | warns |
 | 70 | The table of *Reactions* and the values of a clicked node, left open while the model is changed and solved again | the load was halved and solved again: still 1,000 N and 0.836 mm beside a picture with 0.418. No mark | press *Reactions* again, click the node again, after every solve | silent; our PR 2361 cures it (also the sums of an old result over a new mesh) |
 | 71 | Two bodies meshed apart and **tied** where they touch, when one overhangs the other: a cap on a narrower post, a flange, a lid. *Auto Hex* makes such ties by itself | the post's foot holds 485 N m of a 608 N m moment, 20 % short, and its bending stress with it; a plain block test 11.5 % short ([script](silent12.py)). The force is right | compare the moment of the reactions with the loads' own. Make the smaller surface the tie's secondary one: then it is exact | warns (PR 2279); the same cause as 31; the fix is #1843, from its reporter; on our fork *Auto Hex* ties the smaller surface as secondary |
+| 72 | A mass or a load on a reference point, *kinematically* coupled to a face that shares an edge with a **clamped** face, in a mesh read from a file and not lying along the axes | the point can no longer turn about that edge: lowest frequency 10,938 Hz instead of 4,970, a turn of 0 instead of 0.0023 ([script](random/vib.py)) | let the coupled face stop short of the clamped one, or turn the part along the axes | right (PR 2386) |
 
 ## Certain jobs
 
