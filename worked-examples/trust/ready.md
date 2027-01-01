@@ -61,6 +61,7 @@ Without the marked cases every promise still has two proofs or more, with one ex
 | Stress | [tank](../job-tank/README.md) full of water, round the wall | 64.9 MPa | 64.4 to 65.0 |
 | | the same at its foot, where the wall bends | 104 MPa | **98 (−6 %)** with 8 mm elements |
 | | pipe elbow, strain gauges of Oak Ridge | 5.45 × M/W | 5.19 (−5 %) |
+| | the same elbow bent out of its plane, [five values](../elbow/README.md) | 1.4 to 3.15 × M/W | −3 to +6 % |
 | Stress and deflection | [channel](../job-channel/README.md) | beam formula; solid mesh of 1.1 million unknowns | within 2 %; within 1 % |
 | First buckling load | tank under even outside pressure, with and without ring | 3.61 and 7.53 kN/m² | +1 and +2 % |
 | | [stiffened plate](../plate/README.md), tested by NACA | | within 0.2 % |

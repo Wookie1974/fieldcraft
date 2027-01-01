@@ -57,6 +57,8 @@ Beams for the legs, shells for the elbow and 500 mm of pipe on each side, joined
 | 36 × 28 | 3,070 and 1,365 N | 122 MPa |
 | 48 × 36 | 3,068 and 1,363 N | 126 MPa |
 
+[Five elbows in many meshes](../elbow/README.md) say the same. They also show why the hand calculation gives 3 to 5 % less: the codes' factor is for a bend without pipes beside it, and a real elbow is about 12 % less soft.
+
 **The anchor loads are right on any of these meshes; the stress needs the finest.** All in shells, with pieces of the legs 50 mm long, gives the same anchors within 1 % (3,050 and 1,359 N).
 
 ## Two traps

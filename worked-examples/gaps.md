@@ -26,7 +26,7 @@ Measured on nineteen whole jobs, done as for a client and checked by hand, again
 - Welds, and the fatigue life of nearly everything. Other contributors have pull requests open for parts of it.
 - Frames that could buckle or sway, drawn with beams. Draw them in shells, or check them by hand.
 - Shells that yield, move far or touch each other.
-- Any check against a design code. For steel beams and columns of rolled I section there is now [a sheet that does it beside the program](steel/README.md). Nothing for boxes, piping, pressure vessels, cranes.
+- Any check against a design code. For steel beams and columns of rolled I section, and square, rectangular and round tubes, there is [a sheet that does it beside the program](steel/README.md). Nothing for connections, welded boxes, piping, pressure vessels, cranes.
 - Many load cases with their factors, and the report at the end: possible, but by hand.
 
 ## The gaps, the most important first
@@ -57,8 +57,8 @@ Ranked again on 1 January over all nineteen jobs, by three questions: how many j
 | 20 | Life under random vibration, the g a point feels, shocks; the stress of a sweep, and a load that grows with the speed | truck, shelf, fan | by hand | others' PRs 2036, 1748, 1744, 1634; the sweep and the growing load: our branch `claude/harmonic-stress`, not handed in |
 | 21 | Heat in beams and shells | pipe | refused, and said | PR 1674 of another contributor |
 | 22 | Press fits typed in as a number; critical speed of a shaft; the force on a cut | shaft, hub | by hand | others' PRs 1799 and 1805; the force on a cut: others' PRs 1699 and 2215 |
-| 23 | Buckling and section rules of the steel code | bracket, platform | by hand; I sections with [our sheet](steel/README.md) | **nobody** |
-| 24 | Pipe elbows, and the piping codes | pipe | by hand, or the elbow in shells | **nobody** |
+| 23 | Buckling and section rules of the steel code | bracket, platform | by hand; I sections and tubes with [our sheet](steel/README.md) | **nobody** |
+| 24 | Pipe elbows, and the piping codes | pipe | by hand, or the elbow in shells: softness and stress [are right](elbow/README.md), with 48 elements round the pipe. A beam model has no soft piece for it | **nobody** |
 | 25 | Friction with large movements in a tightened joint | bolt | no result | a question, #2168 |
 | 26 | A gasket: soft when it is pressed, stiff when it is let go | flange | by hand, in [two steps that are added](job-flange/README.md#step-2-pressure-and-why-one-stiffness-is-not-enough). With one stiffness the pressure left at the inner edge came out about four times too high | our trial branch `claude/gasket`, [tried on the flange](job-flange/README.md#the-same-in-one-run-with-a-real-gasket-material); not handed in |
 
@@ -69,8 +69,8 @@ Ranked again on 1 January over all nineteen jobs, by three questions: how many j
 | | Gap | |
 |---|---|---|
 | 12 | Tightening a bolt in a step with contact | four of the nineteen jobs have bolts. It comes after #882, which has to land first |
-| 23 | The steel code for boxes and other sections than I | our sheet does I sections, beside the program |
-| 24 | Pipe elbows, and the piping codes | |
+| 23 | The steel code: connections, welded boxes, channels, thin walls | our sheet does I sections and tubes, beside the program |
+| 24 | A soft elbow in a beam model, and the piping codes | the numbers for it can be taken from shells |
 
 **Only on our own branches,** not handed in, so nobody else knows of them: fatigue from the weld root (4), fatigue data as standards give them (8, waits for PR 2096), stress that is already there (9), a stiffener with an offset (18), the stress of a sweep (20), a gasket (26).
 

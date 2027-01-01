@@ -22,6 +22,15 @@ It shows a way of working; it does not replace a check by the engineer who signs
 - **Anchor the four feet under the machine.** In an emergency stop one of them is pulled up with 2.6 kN and another is pushed sideways with 8 kN.
 - **All eight feet have to touch the floor.** Pack or grout them after setting up. If only the four under the machine touch, that is enough too: the frequencies stay the same.
 
+**The tubes as members, added on 1 January 2027.** The frame drawn with beams ([`members.py`](members.py)), every combination, each tube against the [sheet for hollow sections](../steel/README.md#square-rectangular-and-round-tubes):
+
+| Use, at most 1 is allowed | Four feet | Eight feet |
+|---|---|---|
+| Rails | 0.33 | 0.03 |
+| Cross members | 0.19 | 0.17 |
+
+So the tubes themselves are far from their limit. The 145 and 239 MPa above are local, in the wall beside a pad or a foot. That is why a thicker tube does not help, and the recommendation stays.
+
 **The client has to confirm:** the pipe force of 3 kN, five times the running torque and 8 kN along the shaft in an emergency stop, the machine's centre 450 mm above the frame, and a stiff concrete floor.
 
 **Not finished:** fatigue from the running machine (its unbalance is not known), the bolts of the machine and of the anchors, lifting by crane, and earthquake.
@@ -69,7 +78,7 @@ Two rails 2 m long, 800 mm apart, and four cross members, square tube 80 Ã— 80 Ã
 - **The edge of a held foot is left out** of the stresses above, because the peak there has no limit either. On four feet it was 311 MPa and rising.
 - **Welds:** a fillet weld with a throat of 4 mm all round is as strong as the 4 mm wall (by hand 3.7 mm; the rule is unchecked).
 
-Flat shells (quad4), 67,560 nodes, a few seconds a step. `job.py` does all combinations, `hand.py` the hand calculation, `picture.py` the pictures. Variants are set from outside, for example `FEET=150,700,1300,1850 python3 job.py 16`.
+Flat shells (quad4), 67,560 nodes, a few seconds a step. `job.py` does all combinations, `hand.py` the hand calculation, `members.py` the check of the tubes, `picture.py` the pictures. Variants are set from outside, for example `FEET=150,700,1300,1850 python3 job.py 16`.
 
 ## What had to be done outside FieldCraft
 
