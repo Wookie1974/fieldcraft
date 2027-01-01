@@ -85,7 +85,8 @@ mod tests {
             "plate-holes" => {
                 let (l, w, t) = (r.range(40.0, 120.0), r.range(30.0, 80.0), r.range(2.0, 12.0));
                 let n = r.int(1, 4);
-                let rad = r.range(2.0, (w / 8.0).max(2.5));
+                // Holes at least a millimetre apart (drawn first, so the random stream stays the same).
+                let rad = r.range(2.0, (w / 8.0).max(2.5)).min(l / (n as f64 + 1.0) / 2.0 - 0.5);
                 let mut script = vec![b([0.0, 0.0, 0.0], l, w, t, "P")];
                 for k in 0..n {
                     let x = l * (k as f64 + 1.0) / (n as f64 + 1.0);
