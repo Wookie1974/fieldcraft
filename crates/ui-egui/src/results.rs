@@ -100,6 +100,9 @@ pub struct Plot {
     /// the contour's own Max or Min lies on the part it takes away (fork prototype): what a
     /// section is usually drawn to find, a peak away from a load or a support.
     pub in_view: [Option<(u32, f64)>; 2],
+    /// A von Mises contour of a static step with shells: the largest stress on their top and on
+    /// their bottom surface, in the display unit (fork prototype: the field shows the top only).
+    pub shell_faces: Option<[f64; 2]>,
 }
 
 /// The part of a plot that does not change with the animation frame.
@@ -533,6 +536,10 @@ pub fn plot(session: &Session, base: &DisplayMesh, bodies: &[&str], frame: Optio
         t.wire = false;
     }
     let in_view = in_view(session, result, contour.as_deref(), &display);
+    let shell_faces = (view.contour == Some(Field::VonMises))
+        .then(|| fieldcraft_engine::results::shell_surface_peaks(result))
+        .flatten()
+        .map(|p| p.map(|v| fieldcraft_engine::results::shown(fieldcraft_model::units::Quantity::Pressure, v, session.units())));
     Some(Plot {
         view: view.clone(),
         result: result.clone(),
@@ -549,6 +556,7 @@ pub fn plot(session: &Session, base: &DisplayMesh, bodies: &[&str], frame: Optio
         units: session.units().clone(),
         cycle,
         in_view,
+        shell_faces,
     })
 }
 
