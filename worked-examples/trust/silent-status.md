@@ -1,6 +1,6 @@
 # The silent errors: who cures which
 
-For those who work on FieldCraft. The cases themselves are on [the page for users](silent.md). Checked on develop 816c2382 of 30 December 2026. After the merges of 31 December (f849ffb0) we ran them all again on our merged version: every fix and warning was still there. Cases 65 to 70, and the warnings for 5, 35 and 64, were added on 1 January 2027. AI-assisted.
+For those who work on FieldCraft. The cases themselves are on [the page for users](silent.md). Checked on develop 816c2382 of 30 December 2026, and again on 24a0926a of 1 January 2027: every script gives the same, except the octree of three touching parts, which did not finish in ten minutes on either version this time. After the merges of 31 December (f849ffb0) we ran them all again on our merged version: every fix and warning was still there. Cases 65 to 70, and the warnings for 5, 35 and 64, were added on 1 January 2027. AI-assisted.
 
 The merged version is the branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check): our open pull requests that are ready, and one draft that only waits for another of them. No code from other contributors.
 
