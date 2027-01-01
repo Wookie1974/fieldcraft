@@ -216,7 +216,7 @@ Solids of all kinds, with or without a plate of shells, a beam, a stiff point wi
 |---|---|---|
 | Vibration, 200 models: frequencies, a sweep with damping, a shock in time; held, free or on springs | 197 right, **3 wrong without a word** ([case 72](silent.md)) | all right |
 | Heat, 100 models: steady, over time, and the stress it makes; films, flux, sources, radiation | all right | all right |
-| Solids, shells and beams under still load, and buckling, 400 models | right or refused for a good reason, except the three kinds below | the first kind is cured |
+| Solids, shells and beams under still load, and buckling, 200 models on develop, 400 with the pull request | right or refused for a good reason, except the three kinds below | the first kind is cured |
 
 - **A stiff point whose face meets a held edge or an inclined support:** locked, or nonsense with a warning. PR 2386.
 - **The sum of the reactions** misses what a reference point holds (our PR 1956 adds it), and is wrong where a coupled face meets an inclined frictionless support (#2390, the solve warns).
