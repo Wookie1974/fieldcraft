@@ -97,16 +97,114 @@ fn element_bodies(t: &Session, bodies: &[String]) -> std::collections::BTreeMap<
 /// never replaced.
 fn made_here(name: &str, main: &str, secondary: &str) -> bool {
     if let Some(n) = name.strip_prefix("join-") {
-        return main == format!("find-{n}-main") && secondary == format!("find-{n}-secondary");
+        let (m, s) = (format!("find-{n}-main"), format!("find-{n}-secondary"));
+        // Either way round: the smaller surface is made the secondary one.
+        return (main == m && secondary == s) || (main == s && secondary == m);
     }
     name.starts_with("tie_") && main == format!("{name}_main") && secondary == format!("{name}_secondary")
+}
+
+type Point = [f64; 3];
+
+/// The corner points of each face of face set `set` (3 of a triangle, 4 of a quadrilateral).
+fn face_corners(t: &Session, set: &str) -> Vec<Vec<Point>> {
+    let Some(faces) = t.model.sets().get(set).map(|s| s.faces.clone()) else { return Vec::new() };
+    faces
+        .iter()
+        .filter_map(|f| t.model.face_nodes(*f))
+        .map(|nodes| {
+            let corners = if nodes.len() > 4 { nodes.len() / 2 } else { nodes.len() };
+            nodes.iter().take(corners).filter_map(|l| t.model.node(*l).map(|n| n.xyz)).collect::<Vec<Point>>()
+        })
+        .filter(|c| c.len() >= 3)
+        .collect()
+}
+
+fn sub(a: Point, b: Point) -> Point {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn cross(a: Point, b: Point) -> Point {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn dot(a: Point, b: Point) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// A face's area (its corners' polygon, fanned from the first).
+fn area(face: &[Point]) -> f64 {
+    let mut sum = [0.0; 3];
+    for w in 1..face.len().saturating_sub(1) {
+        if let (Some(&a), Some(&b), Some(&c)) = (face.first(), face.get(w), face.get(w + 1)) {
+            let n = cross(sub(b, a), sub(c, a));
+            sum = [sum[0] + n[0], sum[1] + n[1], sum[2] + n[2]];
+        }
+    }
+    0.5 * dot(sum, sum).sqrt()
+}
+
+/// Whether point `x` lies over face `face` (within its outline seen along its normal, less than
+/// half the face's size from its plane), with `slack` a fraction of the size at the outline.
+fn over(face: &[Point], x: Point, slack: f64) -> bool {
+    let size = area(face).sqrt();
+    let Some(&a) = face.first() else { return false };
+    for w in 1..face.len().saturating_sub(1) {
+        let (Some(&b), Some(&c)) = (face.get(w), face.get(w + 1)) else { continue };
+        let n = cross(sub(b, a), sub(c, a));
+        let nn = dot(n, n);
+        if !(nn > 0.0) {
+            continue;
+        }
+        if dot(sub(x, a), n).abs() / nn.sqrt() > 0.5 * size {
+            continue;
+        }
+        // Barycentric coordinates of x projected on the triangle, each at least −slack.
+        let (l1, l2) = (dot(cross(sub(x, a), sub(c, a)), n) / nn, dot(cross(sub(b, a), sub(x, a)), n) / nn);
+        if l1 >= -slack && l2 >= -slack && 1.0 - l1 - l2 >= -slack {
+            return true;
+        }
+    }
+    false
+}
+
+/// The faces of `secondary` that the surface `main` ends inside: covered in part only, a corner
+/// of theirs over no face of `main` while another is over one, or a corner of `main` inside them.
+/// A tie keeps the force across such a face but not the moment (#1843).
+fn partly_covered(main: &[Vec<Point>], secondary: &[Vec<Point>]) -> usize {
+    const SLACK: f64 = 0.02;
+    // Faces far from a face are skipped by their boxes.
+    let bounds = |f: &[Point]| -> (Point, Point) {
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        for p in f {
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+        let pad = 0.5 * area(f).sqrt();
+        ([lo[0] - pad, lo[1] - pad, lo[2] - pad], [hi[0] + pad, hi[1] + pad, hi[2] + pad])
+    };
+    let boxes: Vec<(Point, Point)> = main.iter().map(|f| bounds(f)).collect();
+    let touch = |a: &(Point, Point), b: &(Point, Point)| (0..3).all(|k| a.0[k] <= b.1[k] && b.0[k] <= a.1[k]);
+    secondary
+        .iter()
+        .filter(|f| {
+            let own = bounds(f);
+            let near: Vec<&Vec<Point>> = main.iter().zip(&boxes).filter(|(_, b)| touch(b, &own)).map(|(m, _)| m).collect();
+            let covered = f.iter().filter(|x| near.iter().any(|m| over(m, **x, SLACK))).count();
+            let inside = near.iter().any(|m| m.iter().any(|x| over(f, *x, -SLACK)));
+            covered < f.len() && (covered > 0 || inside)
+        })
+        .count()
 }
 
 /// Join the meshed bodies of `t` where they touch: the ties earlier runs made (`join-N`) are
 /// replaced by one tie per pair of touching mesh parts (interaction.contact.find's pairs, as
 /// interaction.tie), or, with `tie` false, left out and listed. Returns the pairs of bodies (and
 /// whether tied) for the reply.
-fn join(t: &mut Session, bodies: &[String], tie: bool) -> Result<Vec<(String, String, usize)>> {
+fn join(t: &mut Session, bodies: &[String], tie: bool) -> Result<Vec<(String, String, usize, usize)>> {
     // An earlier run's ties (`join-N`, and `tie_*` from before) and the face sets they tie, so
     // running Auto Hex again (Refine Here does) starts from a clean slate.
     let old: Vec<(String, String, String)> = t
@@ -139,15 +237,27 @@ fn join(t: &mut Session, bodies: &[String], tie: bool) -> Result<Vec<(String, St
         let (a, b) = (body_of(t, &main), body_of(t, &secondary));
         t.execute("interaction.contact.delete", &json!({"name": contact})).map_err(|e| EngineError::Params(e.to_string()))?;
         let faces = entry["faces"][0].as_u64().unwrap_or(0) as usize;
+        let mut partly = 0;
         if tie {
             let name = format!("join-{}", n + 1);
+            // The smaller surface is the secondary one: every secondary face is then covered where
+            // one surface lies within the other (a cap on a narrower post), and the moment crosses
+            // the tie exactly (#1843).
+            let (mut m, mut sec) = (face_corners(t, &main), face_corners(t, &secondary));
+            let (mut main, mut secondary) = (main, secondary);
+            let total = |faces: &[Vec<Point>]| faces.iter().map(|f| area(f)).sum::<f64>();
+            if total(&sec) > total(&m) {
+                std::mem::swap(&mut main, &mut secondary);
+                std::mem::swap(&mut m, &mut sec);
+            }
+            partly = partly_covered(&m, &sec);
             t.execute("interaction.tie", &json!({"name": name, "main": main, "secondary": secondary}))
                 .map_err(|e| EngineError::Params(format!("tying {a} and {b}: {e}")))?;
         } else {
             let _ = t.execute("model.set.delete", &json!({"name": main}));
             let _ = t.execute("model.set.delete", &json!({"name": secondary}));
         }
-        pairs.push((a, b, faces));
+        pairs.push((a, b, faces, partly));
     }
     Ok(pairs)
 }
@@ -299,8 +409,13 @@ fn auto(s: &mut Session, p: &Value) -> Result<Value> {
         let pairs = join(&mut j, &bodies, join_mode == "tie")?;
         // With "none" the ties the joint run made are gone too, so what the reply says holds.
         s.model = j.model;
-        for (a, b, n) in &pairs {
+        for (a, b, n, partly) in &pairs {
             let words = if a == b { format!("the pieces of {a}") } else { format!("{a} and {b}") };
+            if *partly > 0 {
+                warnings.push(format!(
+                    "{words}: their touching faces overlap in part only, so the tie between them ends inside {partly} of its secondary faces, where it carries the force across but can carry too little of the moment (#1843, until it is fixed): check the reactions against the loads, or mesh them together with Partitioned Mesh for shared nodes"
+                ));
+            }
             joins.push(json!({"bodies": [a, b], "faces": n, "joined": if join_mode == "tie" { "tied" } else { "not connected" }}));
             if join_mode == "none" {
                 warnings.push(format!(
@@ -338,6 +453,32 @@ mod tests {
 
     /// Two boxes, one on the other with meshes that do not match: both in bricks; joined by a tie by default, and with
     /// "join": "none" left loose and named in a warning with the ways to connect them.
+    #[test]
+    fn the_smaller_touching_surface_is_tied_as_secondary_and_a_part_overlap_is_named() {
+        // A post standing inside the base's top: its foot is the secondary surface, every face
+        // of it over the base, and nothing to say about the moment.
+        let inside = json!([
+            {"command": "solid.box", "params": {"corner": [0.0, 0.0, 0.0], "length": 40.0, "width": 20.0, "height": 10.0, "body_name": "Base"}},
+            {"command": "solid.box", "params": {"corner": [12.3, 1.7, 10.0], "length": 13.1, "width": 16.2, "height": 30.0, "body_name": "Post"}}
+        ]);
+        let (_d, mut s) = super::super::datum::tests::scripted(inside);
+        let r = s.execute("mesh.hex.auto", &json!({"size": 5.0, "order": 1})).unwrap();
+        let tie = s.model.ties().values().next().cloned().unwrap();
+        let area = |set: &str| super::face_corners(&s, set).iter().map(|f| super::area(f)).sum::<f64>();
+        assert!(area(&tie.secondary) < area(&tie.main), "{r}");
+        assert!((area(&tie.secondary) - 13.1e-3 * 16.2e-3).abs() < 1e-9, "the post's foot: {}", area(&tie.secondary));
+        assert!(!r["warnings"].to_string().contains("in part only"), "{r}");
+        // The post hangs over the base's end: neither surface lies within the other.
+        let over_edge = json!([
+            {"command": "solid.box", "params": {"corner": [0.0, 0.0, 0.0], "length": 40.0, "width": 20.0, "height": 10.0, "body_name": "Base"}},
+            {"command": "solid.box", "params": {"corner": [32.3, 1.7, 10.0], "length": 13.1, "width": 16.2, "height": 30.0, "body_name": "Post"}}
+        ]);
+        let (_d, mut s) = super::super::datum::tests::scripted(over_edge);
+        let r = s.execute("mesh.hex.auto", &json!({"size": 5.0, "order": 1})).unwrap();
+        let warnings = r["warnings"].to_string();
+        assert!(warnings.contains("in part only") && warnings.contains("#1843"), "{r}");
+    }
+
     #[test]
     fn touching_bodies_are_tied_or_named() {
         let script = json!([
