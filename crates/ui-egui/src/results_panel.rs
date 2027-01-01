@@ -166,10 +166,20 @@ fn fluid_frame_line(playing: bool, k: usize, n: usize) -> String {
     }
 }
 
+/// What the legend's swatches read: the contour's bands and range, or the beam diagrams'.
+fn legend_scale(plot: &Plot) -> Option<(&fieldcraft_render::contour::Bands, f64, f64)> {
+    let field = plot.contour.as_ref().map(|c| (&c.bands, c.min.1, c.max.1));
+    field.or_else(|| plot.beams.as_ref().map(|b| (&b.bands, b.min.value, b.max.value)))
+}
+
 /// The legend's title: the field with its unit (a mode shape normalised), or the shape drawn.
 fn title(plot: &Plot) -> String {
     if plot.unavailable || plot.waiting {
         return plot.view.contour.map_or_else(|| "Field unavailable".into(), |f| f.title(&plot.result, &plot.units));
+    }
+    if let Some(b) = plot.beams.as_ref().filter(|_| plot.contour.is_none()) {
+        let label = b.view.quantity.label();
+        return if b.unit.is_empty() { label.into() } else { format!("{label} ({})", b.unit) };
     }
     match (&plot.contour, plot.mode()) {
         (Some(l), _) => l.field.title(&plot.result, &plot.units),
@@ -211,6 +221,16 @@ fn extreme_text(l: &crate::results::Contour, v: f64) -> String {
 }
 
 fn extreme_lines(plot: &Plot) -> Option<[(String, u32); 2]> {
+    if let Some(b) = plot.beams.as_ref().filter(|_| plot.contour.is_none()) {
+        let scale = b.max.value.abs().max(b.min.value.abs());
+        let line = |what: &str, p: &fieldcraft_engine::beam_plot::Peak| {
+            (
+                format!("{what} {} in element {}", with_unit(number_in(p.value, scale), Some(b.unit.as_str()).filter(|u| !u.is_empty())), p.element),
+                p.node,
+            )
+        };
+        return Some([line("Max", &b.max), line("Min", &b.min)]);
+    }
     let l = plot.contour.as_ref()?;
     let unit = l.field.unit(&plot.result, &plot.units);
     let at = |node: u32| match plot.extreme_position(node).filter(|_| plot.is_fluid()) {
@@ -256,6 +276,9 @@ fn frame_text(increments: bool, k: usize, n: usize, at: f64, time_unit: Option<&
 
 /// The legend's text and frame: top left (below the selection bar when they would meet), as wide
 /// as its longest line. All bands fit above navigation; short plots thin their tick labels.
+/// How much higher the underside must be to be called higher: round-off between the two peaks.
+const HIGHER: f64 = 1e-6; // unit-factors: a relative margin, not a conversion
+
 fn legend_layout(plot: &Plot, painter: &egui::Painter, view: Rect, rect: Rect, avoid: &[Rect], anchor: LegendAnchor, t: &Tokens) -> Legend {
     let mut lines: Vec<(String, Color32)> = Vec::new();
     let title = title(plot);
@@ -298,6 +321,15 @@ fn legend_layout(plot: &Plot, painter: &egui::Painter, view: Rect, rect: Rect, a
     if plot.waiting {
         lines.push(("Calculating…".into(), t.text_dim));
     }
+    if let Some(b) = plot.beams.as_ref().filter(|_| plot.contour.is_none()) {
+        lines.extend(b.view.quantity.convention(b.view.diagram).into_iter().map(|text| (text.to_string(), t.overlay_text)));
+    }
+    if let Some(b) = plot.beams.as_ref().filter(|_| plot.contour.is_none()) {
+        lines.extend(b.notes.iter().map(|note| (note.clone(), t.warm)));
+    }
+    if let Some(error) = &plot.beams_error {
+        lines.push((format!("Diagrams not drawn: {error}"), t.warm));
+    }
     if let Some(error) = &plot.flow_error {
         lines.push((format!("Flow not drawn: {error}"), t.warm));
     }
@@ -320,7 +352,7 @@ fn legend_layout(plot: &Plot, painter: &egui::Painter, view: Rect, rect: Rect, a
         let scale = top.abs().max(bottom.abs());
         let text = |v: f64| with_unit(legend_number(v, scale), unit.as_deref());
         // The legend's field is the shells' top surface; a higher underside would otherwise go unread.
-        if bottom > top * (1.0 + 1e-6) {
+        if bottom > top * (1.0 + HIGHER) {
             lines.push((format!("Shells: top surface shown; the underside reaches {}", text(bottom)), t.warm));
         } else {
             lines.push((format!("Shells: top surface shown (underside up to {})", text(bottom)), t.text_dim));
@@ -329,7 +361,7 @@ fn legend_layout(plot: &Plot, painter: &egui::Painter, view: Rect, rect: Rect, a
     let k = solidcraft_theme::Tokens::get();
     let font = FontId::proportional(k.font_body);
     let line_h = LEGEND_LINE;
-    let bands = plot.contour.as_ref().map(|l| &l.bands);
+    let bands = legend_scale(plot).map(|(bands, ..)| bands);
     // As wide as its longest line (and the extremes' lines under the swatches).
     let extremes = extreme_lines(plot).into_iter().flatten().map(|(text, _)| text);
     let widest = lines
@@ -380,35 +412,35 @@ fn legend(plot: &Plot, painter: &egui::Painter, layout: Legend, t: &Tokens) -> V
         painter.text(pos2(origin.x + 10.0, y), Align2::LEFT_TOP, text, font.clone(), *color);
         y += line_h;
     }
-    let (Some(l), Some(extremes)) = (&plot.contour, extreme_lines(plot)) else { return Vec::new() };
+    let (Some((bands, min, max)), Some(extremes)) = (legend_scale(plot), extreme_lines(plot)) else { return Vec::new() };
     y += 6.0;
     let stops = t.contour_stops();
     // Round-off among the levels (a range from -1e-15 to 3) reads as 0. The levels are written
     // to the decimals of the range shown (a clamped legend's own), the field's true extremes
     // beyond a clamp (the over and under bands' ends) to those of the field.
-    let field_scale = l.max.1.abs().max(l.min.1.abs());
-    let shown = l.bands.min.abs().max(l.bands.max.abs());
+    let field_scale = max.abs().max(min.abs());
+    let shown = bands.min.abs().max(bands.max.abs());
     let scale = if shown > 0.0 && shown.is_finite() { shown } else { field_scale };
     // And enough decimals that two neighbouring levels never read the same.
-    let spacing = (l.bands.max - l.bands.min).abs() / l.bands.count.max(1) as f64;
+    let spacing = (bands.max - bands.min).abs() / bands.count.max(1) as f64;
     let level_text = |v: f64| legend_number_spaced(v, scale, spacing);
     // High values on top, each band's lower boundary written beside its swatch's bottom edge;
     // over a clamped maximum, the "over" band runs up to the field's true maximum.
-    let rows = swatches(&l.bands);
+    let rows = swatches(bands);
     let over = crate::theme::rgb(t.contour_over);
     let swatch_top = y;
-    let swatch_bottom = y + l.bands.count as f32 * band_height + (rows - l.bands.count) as f32 * SWATCH.y;
+    let swatch_bottom = y + bands.count as f32 * band_height + (rows - bands.count) as f32 * SWATCH.y;
     let mut last_label = y;
     // The values are right-aligned on their widest, so their decimal points line up.
-    let highest = if l.bands.over { l.max.1 } else { l.bands.level(l.bands.count) };
-    let value_w = (0..=l.bands.count)
-        .map(|k| level_text(l.bands.level(k)))
-        .chain([if l.bands.over { legend_number(highest, field_scale) } else { level_text(highest) }])
-        .chain(l.bands.under_band().map(|_| legend_number(l.min.1, field_scale)))
+    let highest = if bands.over { max } else { bands.level(bands.count) };
+    let value_w = (0..=bands.count)
+        .map(|k| level_text(bands.level(k)))
+        .chain([if bands.over { legend_number(highest, field_scale) } else { level_text(highest) }])
+        .chain(bands.under_band().map(|_| legend_number(min, field_scale)))
         .map(|text| painter.layout_no_wrap(text, font.clone(), t.overlay_text).size().x)
         .fold(0.0_f32, f32::max);
     // The under band is the bottom row; the rows above it are the bands in order.
-    let under = l.bands.under_band();
+    let under = bands.under_band();
     for row in (0..rows).rev() {
         let k = match under {
             Some(u) if row == 0 => u,
@@ -416,19 +448,19 @@ fn legend(plot: &Plot, painter: &egui::Painter, layout: Legend, t: &Tokens) -> V
             None => row,
         };
         let top_row = row + 1 == rows;
-        let h = if l.bands.is_over(k) || l.bands.is_under(k) { SWATCH.y } else { band_height };
+        let h = if bands.is_over(k) || bands.is_under(k) { SWATCH.y } else { band_height };
         let r = Rect::from_min_size(pos2(origin.x + 10.0, y), vec2(SWATCH.x, h));
-        let c = fieldcraft_render::contour::bands_color(&stops, over, &l.bands, k);
+        let c = fieldcraft_render::contour::bands_color(&stops, over, bands, k);
         painter.rect_filled(r, 0.0, Color32::from_rgb(c.0, c.1, c.2));
         if top_row {
-            let top = if l.bands.is_over(k) { legend_number(l.max.1, field_scale) } else { level_text(l.bands.level(k + 1)) };
+            let top = if bands.is_over(k) { legend_number(max, field_scale) } else { level_text(bands.level(k + 1)) };
             painter.text(pos2(r.right() + 6.0 + value_w, r.top()), Align2::RIGHT_CENTER, top, font.clone(), t.overlay_text);
         }
         // Keep both end values and leave a readable gap between the remaining tick labels.
         // The selected contour bands and their colours never change when the window shrinks.
         let bottom_row = row == 0;
         if bottom_row || (r.bottom() - last_label >= SWATCH.y && swatch_bottom - r.bottom() >= SWATCH.y) {
-            let level = if l.bands.is_under(k) { legend_number(l.min.1, field_scale) } else { level_text(l.bands.level(k)) };
+            let level = if bands.is_under(k) { legend_number(min, field_scale) } else { level_text(bands.level(k)) };
             painter.text(pos2(r.right() + 6.0 + value_w, r.bottom()), Align2::RIGHT_CENTER, level, font.clone(), t.overlay_text);
             last_label = r.bottom();
         }
@@ -500,10 +532,40 @@ fn label_beside(painter: &egui::Painter, at: Pos2, text: String, bounds: Rect, l
     Some(box_rect)
 }
 
+/// A box of `text` right or left of the screen point `at`, over or under it, where it covers none
+/// of `taken` and stays inside `bounds`; None when there is no such place.
+fn label_at(painter: &egui::Painter, at: Pos2, text: String, bounds: Rect, taken: &[Rect], t: &Tokens) -> Option<Rect> {
+    let k = solidcraft_theme::Tokens::get();
+    let galley = painter.layout_no_wrap(text, FontId::proportional(k.font_body), t.overlay_text);
+    let size = galley.size() + 2.0 * LABEL_PAD;
+    let away = size / 2.0 + vec2(LABEL_GAP, LABEL_GAP);
+    let places = [vec2(away.x, 0.0), vec2(-away.x, 0.0), vec2(0.0, -away.y), vec2(0.0, away.y)];
+    let free = |r: &Rect| bounds.contains_rect(*r) && !taken.iter().any(|o| o.intersects(*r));
+    let r = places.into_iter().map(|d| Rect::from_center_size(at + d, size)).find(free)?;
+    painter.rect_filled(r, k.radius_sm, t.overlay);
+    painter.galley(r.left_top() + LABEL_PAD, galley, t.overlay_text);
+    Some(r)
+}
+
 /// Markers with their values at the contour's largest and smallest value; returns where their
 /// labels went.
 fn markers(app: &ModelApp, plot: &Plot, painter: &egui::Painter, rect: Rect, legend: Option<Rect>, t: &Tokens) -> Vec<Rect> {
     let mut placed = Vec::new();
+    if let Some(b) = plot.beams.as_ref().filter(|b| b.view.labels && plot.contour.is_none()) {
+        let scale = b.max.value.abs().max(b.min.value.abs());
+        for p in &b.peaks {
+            let Some(at) = b.position(p, &plot.display, plot.size).and_then(|w| crate::viewport::to_screen(app, w)) else { continue };
+            if rect.contains(at) && !legend.is_some_and(|l| l.contains(at)) {
+                // The largest first, each beside its point or not at all: a label pushed away from
+                // a crowded joint would be read at another.
+                let taken: Vec<Rect> = placed.iter().copied().chain(legend).collect();
+                if let Some(r) = label_at(painter, at, number_in(p.value, scale), rect, &taken, t) {
+                    painter.circle(at, 3.0, t.overlay_text, Stroke::NONE);
+                    placed.push(r);
+                }
+            }
+        }
+    }
     let Some(l) = &plot.contour else { return placed };
     let unit = l.field.unit(&plot.result, &plot.units);
     let (high, low) = (t.contour[4], t.contour[0]);
@@ -716,6 +778,7 @@ fn rows(app: &mut ModelApp, plot: &Plot, ui: &mut egui::Ui, t: &Tokens) {
             }
         })
     });
+    beam_rows(plot, ui, &mut run);
     // The legend's range: each end follows the field (Auto) or is clamped, e.g. below a
     // singular peak (#191).
     if let Some(l) = &plot.contour {
@@ -1082,6 +1145,62 @@ fn fv_slice_rows(plot: &Plot, ui: &mut egui::Ui, run: &mut Vec<(&'static str, Va
         (lo <= hi).then(|| (lo, hi, s.held(lo, hi)))
     };
     slice_rows(plot, slice, span, ui, run);
+}
+
+/// The beam rows of the results grid, for a result with beams: the quantity drawn on them, what
+/// is drawn and how large.
+fn beam_rows(plot: &Plot, ui: &mut egui::Ui, run: &mut Vec<(&'static str, Value)>) {
+    use fieldcraft_engine::beam_plot::{BeamQuantity, SIZES};
+    if !matches!(plot.result.kind(), Kind::Static(r) if !r.beams.is_empty()) {
+        return;
+    }
+    let shown = plot.view.beams.as_ref();
+    kit::row(ui, "Beams", |ui| {
+        kit::bounded_dropdown_menu(ui, "fc_results_beams", shown.map_or("None", |v| v.quantity.label()), ui.available_width(), |ui| {
+            if ui.selectable_label(shown.is_none(), "None").clicked() {
+                run.push(("results.beam.show", json!({"quantity": "none"})));
+            }
+            for q in BeamQuantity::ALL {
+                if ui.selectable_label(shown.is_some_and(|v| v.quantity == q), q.label()).clicked() {
+                    run.push(("results.beam.show", json!({"quantity": q.id()})));
+                }
+            }
+        })
+    });
+    let Some(v) = shown else { return };
+    let force = !v.quantity.is_stress();
+    if force {
+        kit::row(ui, "Draw", |ui| {
+            // One of the two is always drawn: the last one ticked cannot be unticked.
+            for (label, key, on, other, tip) in [
+                ("Diagrams", "diagram", v.diagram, v.members, "The curve along each member"),
+                ("Colours", "members", v.members, v.diagram, "The members in the legend's colours"),
+            ] {
+                let mut on = on;
+                if ui.add_enabled_ui(other || !on, |ui| kit::checkbox(ui, label, &mut on).backing_on_hover_text(tip)).inner.changed() {
+                    run.push(("results.beam.show", json!({key: on})));
+                }
+            }
+        });
+    }
+    kit::row(ui, "Label", |ui| {
+        let mut labels = v.labels;
+        if kit::checkbox(ui, "Peak values", &mut labels).backing_on_hover_text("Each member's largest and smallest value").changed() {
+            run.push(("results.beam.show", json!({"labels": labels})));
+        }
+    });
+    if force && v.diagram {
+        kit::row(ui, "Diagram size", |ui| {
+            let mut percent = v.size * 100.0;
+            let range = SIZES.start() * 100.0..=SIZES.end() * 100.0;
+            if column_number_field(ui, &mut percent, range, 0.2, " % of model")
+                .backing_on_hover_text("Height of the largest value as a share of the model's size")
+                .changed()
+            {
+                run.push(("results.beam.show", json!({"size": percent / 100.0})));
+            }
+        });
+    }
 }
 
 /// A fluid step's rows of the results grid: the slice (its normal, position), the obstacles'
@@ -2129,6 +2248,72 @@ mod tests {
             assert!(!layout.frame.intersects(nav) && content.contains_rect(layout.frame), "{:?} over {nav:?}", layout.frame);
         });
         out.textures_delta.clear();
+    }
+
+    /// A beam diagram's legend: its quantity and unit, the sign convention, 0 among its levels,
+    /// and where its extremes are. The card's beam rows come with a result that has beams only.
+    #[test]
+    fn a_beam_diagrams_legend_states_its_signs() {
+        let mut app = ModelApp::new(fieldcraft_engine::Session::default());
+        app.run_script(&json!([
+            {"command": "mesh.node.add", "params": {"label": 1, "xyz": [0, 0, 0]}},
+            {"command": "mesh.node.add", "params": {"label": 2, "xyz": [1000, 0, 0]}},
+            {"command": "mesh.element.add", "params": {"label": 1, "kind": "beam2", "nodes": [1, 2]}},
+            {"command": "model.set.create", "params": {"name": "beam", "elements": [1]}},
+            {"command": "model.set.create", "params": {"name": "root", "nodes": [1]}},
+            {"command": "model.set.create", "params": {"name": "tip", "nodes": [2]}},
+            {"command": "model.material.create", "params": {"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}},
+            {"command": "model.section.create", "params": {"name": "beam", "set": "beam", "material": "Steel", "kind": {"type": "beam", "profile": {"type": "rectangle", "width": 20, "height": 40}, "orientation": [0, 1, 0]}}},
+            {"command": "model.boundary_condition.create", "params": {"name": "clamp", "type": "fixed", "target": {"set": "root"}}},
+            {"command": "model.load.create", "params": {"name": "push", "type": "force", "target": {"set": "tip"}, "vector": [0, 0, -500]}},
+            {"command": "model.step.create", "params": {"name": "Bend", "procedure": {"type": "static"}, "boundary_conditions": ["clamp"], "loads": ["push"]}}
+        ]))
+        .unwrap();
+        app.ui.select_workspace(crate::Workspace::Results);
+        app.run("solve.static", json!({})).unwrap();
+        app.run("results.beam.show", json!({"quantity": "M_y"})).unwrap();
+        let plot = app.plot().unwrap();
+        assert_eq!(title(&plot), "Bending moment M_y (N·mm)");
+        let (bands, min, max) = legend_scale(&plot).unwrap();
+        // The clamp is pulled on top: 500 000, and 0 at the tip.
+        assert!((bands.min, bands.max) == (min.min(0.0), max) && (max - 5e5).abs() < 1e-3, "{min} {max}");
+        let [(top, node), _] = extreme_lines(&plot).unwrap();
+        assert_eq!((top.as_str(), node), ("Max 500,000 N·mm in element 1", 1));
+        let mut texts = Vec::new();
+        let ctx = egui::Context::default();
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let view = Rect::from_min_size(Pos2::ZERO, vec2(900.0, 700.0));
+            let layout = legend_layout(&plot, ui.painter(), view, view, &[], LegendAnchor::default(), &Tokens::dark());
+            texts = layout.lines.iter().map(|(text, _)| text.clone()).collect();
+        });
+        for line in ["Positive: pulls on the section's +z side", "Drawn on the tension side"] {
+            assert!(texts.iter().any(|t| t == line), "{texts:?}");
+        }
+        // A stress says what it leaves out, in the warning colour.
+        app.run("results.beam.show", json!({"quantity": "stress"})).unwrap();
+        let plot = app.plot().unwrap();
+        assert_eq!(title(&plot), "Normal stress (MPa)");
+        let mut lines = Vec::new();
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let view = Rect::from_min_size(Pos2::ZERO, vec2(900.0, 700.0));
+            lines = legend_layout(&plot, ui.painter(), view, view, &[], LegendAnchor::default(), &Tokens::dark()).lines;
+        });
+        assert!(lines.iter().any(|(text, color)| text == "Shear and torsion are not included" && *color == Tokens::dark().warm), "{lines:?}");
+    }
+
+    /// A crowded label goes to another side of its point, and is left out when all are taken.
+    #[test]
+    fn a_peaks_label_stays_beside_its_point_or_goes() {
+        let ctx = egui::Context::default();
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let (bounds, at, t) = (Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0)), pos2(200.0, 150.0), Tokens::dark());
+            let mut taken = Vec::new();
+            while let Some(r) = label_at(ui.painter(), at, "-45.00".into(), bounds, &taken, &t) {
+                assert!(r.distance_to_pos(at) <= LABEL_GAP + 0.01 && bounds.contains_rect(r) && !taken.iter().any(|o: &Rect| o.intersects(r)));
+                taken.push(r);
+            }
+            assert_eq!(taken.len(), 4);
+        });
     }
 
     #[test]

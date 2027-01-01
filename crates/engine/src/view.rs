@@ -253,6 +253,23 @@ pub fn build(display: &DisplayMesh, style: Style, show: Show, p: &Palette) -> Sc
     s
 }
 
+/// Take the beams' extruded sections out of `scene`, just [`build`]t of `display` in `style`: their
+/// triangles come after the element faces', their edges after the mesh outlines. The beams stay as
+/// the lines they are drawn along.
+pub(crate) fn drop_beam_sections(scene: &mut Scene, display: &DisplayMesh, style: Style) {
+    let drop = |start: usize, count: usize, len: usize| (start + count <= len).then_some(start..start + count);
+    if style != Style::Wireframe {
+        let faces = display.tris.iter().filter(|t| !t.wire).count();
+        if let Some(range) = drop(faces, display.beam_tris.len(), scene.tris.len()) {
+            scene.tris.drain(range);
+        }
+    }
+    let outlines = display.edges.iter().filter(|e| style != Style::Shaded || e.wire).count();
+    if let Some(range) = drop(outlines, display.beam_edges.len(), scene.lines.len()) {
+        scene.lines.drain(range);
+    }
+}
+
 /// Whether surface `body` of `display` draws as faces: every body while no element faces are
 /// drawn (`mesh_faces` false), then only the bodies without elements ([`DisplayMesh::is_context`]).
 fn draws_faces(display: &DisplayMesh, body: u32, mesh_faces: bool) -> bool {
@@ -515,6 +532,8 @@ pub struct Shown {
     /// Its smallest and largest value as the display system shows them, and their unit (`contour`
     /// is in SI; a result read from a file has no units and leaves this out).
     pub contour_shown: Option<([f64; 2], Option<String>)>,
+    /// The beam quantity drawn, its smallest and largest value and their unit (display units).
+    pub beams: Option<(String, f64, f64, String)>,
     /// Bodies that could not be tessellated for display.
     pub failed: Vec<String>,
     /// Definitions whose symbols are a sample (`Clamp: 400 of 12000 nodes`).
@@ -816,10 +835,12 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
     let pick = view.pick();
     let nodes = result.nodes();
     let u = displacements(result, pick).unwrap_or(&[]);
+    // Beams are bent by the sections they were solved with: those of a model changed since would bend them otherwise.
+    let bends = s.latest_result(&view.step).is_some_and(|(_, current)| current);
     let scale = if !view.deformed {
         0.0
     } else {
-        crate::results::shown_scale_in(Some(&s.model), view, result, pick, Show::DEFAULT.extent(base).diagonal(), s.units())
+        crate::results::shown_scale(view, bends.then_some(&s.model), result, pick, Show::DEFAULT.extent(base).diagonal(), s.units())
     };
     shown.scale = scale;
     let factor = scale * deformation_unit(result, s.units());
@@ -827,6 +848,13 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
         let i = nodes.binary_search(&label).ok()?;
         u.get(i).map(|d| Vec3::from(*d) * factor)
     });
+    if let Some(turns) = crate::beam_shape::rotations(result, pick).filter(|_| bends && factor != 0.0) {
+        let motion = |label: u32| {
+            let i = nodes.binary_search(&label).ok()?;
+            Some([Vec3::from(*u.get(i)?) * factor, Vec3::from(*turns.get(i)?) * factor])
+        };
+        crate::beam_shape::bend(&mut drawn, base, &s.model, result, &motion, factor);
+    }
     // The sampled surfaces are their bodies' too, for a camera target that names a body: as
     // the faces of a mesh, they are not drawn again as geometry (their bodies are no context
     // bodies).
@@ -850,10 +878,22 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
         drawn = drawn.without_elements(&f.cells);
     }
     let mut scene = model_scene(s, &drawn, p);
-    // A finite-volume step's flat field keeps its own colours (lighting one plane carries no shape).
-    let unlit = fv.is_some_and(|f| f.normal.is_some());
-    if unlit {
+    // A flat flow model is shown in its own colours.
+    let flat = fv.is_some_and(|f| f.normal.is_some());
+    if flat {
         scene.lighting = Lighting::Unlit;
+    }
+    let mut diagrams = Aabb3::EMPTY;
+    if let (Some(beams), Kind::Static(solved)) = (&view.beams, result.kind())
+        && let Ok(plot) = crate::beam_plot::BeamPlot::new(&s.model, solved, beams, view.bands, s.units())
+    {
+        let size = Show::DEFAULT.extent(base).diagonal();
+        let color = |band: Option<u32>| band.map_or(p.no_result, |k| bands_color(&p.contour, p.contour_over, &plot.bands, k));
+        scene.lighting = Lighting::Contour;
+        diagrams = plot.draw(&mut scene, &drawn, s.style, size, &color, p.mesh_edge);
+        let labels = plot.labels(&drawn, size, p.glyphs.label, crate::beam_plot::short);
+        scene.labels.extend(labels.into_iter().filter(|l| plane.is_none_or(|cut| cut.distance(l.p) <= 0.0)));
+        shown.beams = Some((beams.quantity.id().to_string(), plot.min.value, plot.max.value, plot.unit));
     }
     let contour = view.contour.and_then(|field| {
         if field.needs_current_solve() && !s.latest_result(&view.step).is_some_and(|(_, current)| current) {
@@ -900,7 +940,7 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
         }
         let at = |label: u32| nodes.binary_search(&label).ok().and_then(|i| values.get(i).copied()).unwrap_or(f64::NAN);
         let color = |band: Option<u32>| band.map_or(p.no_result, |k| bands_color(&p.contour, p.contour_over, &bands, k));
-        scene.lighting = if unlit { Lighting::Unlit } else { Lighting::Contour };
+        scene.lighting = if flat { Lighting::Unlit } else { Lighting::Contour };
         scene.tris.clear();
         for tri in &drawn.tris {
             banded(tri.p, tri.nodes.map(at), tri.normal, &bands, &color, &mut scene.tris);
@@ -925,6 +965,8 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
         bounds.union(f.bounds());
         framing_bounds.union(f.bounds());
     }
+    bounds.union(diagrams);
+    framing_bounds.union(diagrams);
     Picture { scene, drawn, bounds, extent, framing_bounds, shown, glyphs, colors, datums: Aabb3::EMPTY, bodies }
 }
 

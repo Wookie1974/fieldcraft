@@ -12,6 +12,7 @@
 
 use std::sync::Arc;
 
+use fieldcraft_engine::beam_plot::BeamPlot;
 use fieldcraft_engine::flow::FlowPlot;
 use fieldcraft_engine::results::{Field, Kind, Pick, ResultsView, displacements, field_values};
 use fieldcraft_engine::{Session, StepResult};
@@ -103,6 +104,12 @@ pub struct Plot {
     /// A von Mises contour of a static step with shells: the largest stress on their top and on
     /// their bottom surface, in the display unit (fork prototype: the field shows the top only).
     pub shell_faces: Option<[f64; 2]>,
+    /// A static step's beam diagrams, in the display units.
+    pub beams: Option<Arc<BeamPlot>>,
+    /// Why they could not be drawn.
+    pub beams_error: Option<Arc<str>>,
+    /// The undeformed model's size, which the diagrams' height is a share of.
+    pub size: f64,
 }
 
 /// The part of a plot that does not change with the animation frame.
@@ -116,6 +123,8 @@ pub struct Prepared {
     pub waiting: bool,
     /// Why the flow's slice or streamlines could not be drawn.
     pub flow_error: Option<Arc<str>>,
+    /// The beam diagrams, or why there are none.
+    pub beams: Option<Result<Arc<BeamPlot>, Arc<str>>>,
 }
 
 /// An SI frequency as `units` shows it: in the system's frequency unit, or with an `auto` one the
@@ -252,7 +261,7 @@ pub fn frame(view: &ResultsView, result: &StepResult, now: f64) -> Option<u64> {
         Kind::Explicit(_) => view.deformed || view.contour.is_some(),
         Kind::Static(r) if r.nonlinear.is_some() => view.deformed || view.contour.is_some(),
         Kind::Static(_) | Kind::Frequency(_) | Kind::Buckling(_) | Kind::Harmonic(_) => {
-            view.deformed || view.contour.is_some_and(|f| !f.is_thermal())
+            view.deformed || view.beams.is_some() || view.contour.is_some_and(|f| !f.is_thermal())
         }
     };
     (view.animate && plays && now.is_finite()).then(|| ((now.max(0.0) / PERIOD * FRAMES as f64).floor() as u64) % FRAMES)
@@ -325,15 +334,11 @@ fn trace(
 
 /// The deformation scale factor: the view's, or automatic ([`auto_scale`]), whether or not the
 /// view is deformed.
-pub fn scale(
-    model: &fieldcraft_model::Model,
-    view: &ResultsView,
-    result: &StepResult,
-    pick: Pick,
-    base: &DisplayMesh,
-    units: &fieldcraft_model::DisplaySystem,
-) -> f64 {
-    fieldcraft_engine::results::shown_scale_in(Some(model), view, result, pick, crate::scene::Show::DEFAULT.extent(base).diagonal(), units)
+pub fn scale(session: &Session, view: &ResultsView, result: &StepResult, pick: Pick, base: &DisplayMesh) -> f64 {
+    let size = crate::scene::Show::DEFAULT.extent(base).diagonal();
+    // A stale result's beams are drawn straight, as its sections may be other ones now.
+    let current = session.latest_result(&view.step).is_some_and(|(_, current)| current);
+    fieldcraft_engine::results::shown_scale(view, current.then_some(&session.model), result, pick, size, session.units())
 }
 
 type RangeKey = (Arc<StepResult>, Field, String);
@@ -388,7 +393,7 @@ pub fn prepare(session: &Session, base: &DisplayMesh, pick: Pick, bodies: &[&str
             let bands = Bands { min: c.field.shown(result, c.bands.min, units), max: c.field.shown(result, c.bands.max, units), ..c.bands };
             Arc::new(Contour { field: c.field, bands, min: cell(c.field, c.min), max: cell(c.field, c.max), values: Vec::new(), wall: None })
         });
-        return Some(Prepared { scale: 0.0, contour, flow: flow.map(Arc::new), unavailable: false, waiting: false, flow_error });
+        return Some(Prepared { scale: 0.0, contour, flow: flow.map(Arc::new), unavailable: false, waiting: false, flow_error, beams: None });
     }
     let units = session.units();
     let mut unavailable = false;
@@ -465,7 +470,13 @@ pub fn prepare(session: &Session, base: &DisplayMesh, pick: Pick, bodies: &[&str
         Some(Err(error)) => (None, Some(error)),
         None => (None, None),
     };
-    Some(Prepared { scale: scale(&session.model, view, result, pick, base, units), contour, flow, unavailable, waiting, flow_error })
+    let beams = match (&view.beams, result.kind()) {
+        (Some(v), Kind::Static(r)) => {
+            Some(BeamPlot::new(&session.model, r, v, view.bands, units).map(Arc::new).map_err(|e| Arc::from(e.to_string())))
+        }
+        _ => None,
+    };
+    Some(Prepared { scale: scale(session, view, result, pick, base), contour, flow, unavailable, waiting, flow_error, beams })
 }
 
 /// Whether an animation's swing multiplies `field`'s values, as it does the load: not a
@@ -501,6 +512,10 @@ pub fn plot(session: &Session, base: &DisplayMesh, bodies: &[&str], frame: Optio
         // read as a smaller peak (fork prototype). The colours swing with the shape.
         Arc::new(c)
     });
+    let beams = prepared.beams.as_ref().and_then(|b| b.as_ref().ok()).map(|b| match amplitude {
+        Some(factor) if factor != 1.0 => Arc::new(b.scaled(factor)),
+        _ => b.clone(),
+    });
     // The shown scale multiplies the shape as the display units show it.
     let unit = fieldcraft_engine::results::deformation_unit(result, session.units());
     let factor = if view.deformed { prepared.scale * unit * swing(result, frame) } else { 0.0 };
@@ -531,6 +546,24 @@ pub fn plot(session: &Session, base: &DisplayMesh, bodies: &[&str], frame: Optio
             })
         })
     };
+    if let Some(turns) = fieldcraft_engine::beam_shape::rotations(result, pick).filter(|_| view.deformed && current) {
+        let imag_turns: &[[f64; 3]] = match result.kind() {
+            Kind::Harmonic(h) if lag != 0.0 => {
+                fieldcraft_engine::results::harmonic::frame(h, pick).map(|f| f.rotation_imag.as_slice()).unwrap_or(&[])
+            }
+            _ => &[],
+        };
+        // Real and imaginary parts as the nodes move.
+        let moved = |x: &[[f64; 3]], y: &[[f64; 3]], i: usize| {
+            let own = Vec3::from(*x.get(i)?) * factor;
+            Some(y.get(i).map_or(own, |y| own + Vec3::from(*y) * lag))
+        };
+        let motion = |label: u32| {
+            let i = nodes.binary_search(&label).ok()?;
+            Some([moved(u, imag, i)?, moved(turns, imag_turns, i)?])
+        };
+        fieldcraft_engine::beam_shape::bend(&mut display, base, &session.model, result, &motion, factor);
+    }
     // A plot colours a wireframe body's faces as any other, so they are drawn and picked here.
     for t in &mut display.tris {
         t.wire = false;
@@ -557,6 +590,9 @@ pub fn plot(session: &Session, base: &DisplayMesh, bodies: &[&str], frame: Optio
         cycle,
         in_view,
         shell_faces,
+        beams,
+        beams_error: prepared.beams.as_ref().and_then(|b| b.as_ref().err().cloned()),
+        size: crate::scene::Show::DEFAULT.extent(base).diagonal(),
     })
 }
 
@@ -572,12 +608,15 @@ pub fn scene(plot: &Plot, style: Style, show: crate::scene::Show, t: &Tokens, se
         Kind::FluidFv(f) if f.normal.is_some() => Lighting::Unlit,
         // A lattice step's part is drawn as it is; its slices and lines carry the flow.
         Kind::Fluid(_) => Lighting::Lit,
-        _ if plot.contour.is_some() => Lighting::Contour,
+        _ if plot.contour.is_some() || plot.beams.is_some() => Lighting::Contour,
         _ => Lighting::Lit,
     };
-    if section_cuts(plot) {
-        contour_scene(&mut s, plot, style, show, t, session);
+    if let Some(beams) = &plot.beams {
+        let stops = t.contour_stops();
+        let color = |band: Option<u32>| band.map_or(rgb(t.no_result), |k| bands_color(&stops, rgb(t.contour_over), &beams.bands, k));
+        beams.draw(&mut s, &plot.display, style, plot.size, &color, t.palette().mesh_edge);
     }
+    // Before the section, which cuts a finite-volume step's streamlines too.
     if let Some(flow) = &plot.flow {
         let stops = t.contour_stops();
         let colors = fieldcraft_engine::flow::FlowColors { stops: &stops, over: rgb(t.contour_over), plain: rgb(t.streamline) };

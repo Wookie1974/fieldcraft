@@ -966,14 +966,10 @@ pub fn deformation_unit(r: &StepResult, display: &DisplaySystem) -> f64 {
 
 /// The deformation scale `view` draws `r` with, as it is shown (the view's, or the automatic
 /// one, [`auto_scale`], for a model `size` across in metres): the displacement drawn is the SI
-/// one times this and [`deformation_unit`].
-pub fn shown_scale(view: &ResultsView, r: &StepResult, pick: Pick, size: f64, display: &DisplaySystem) -> f64 {
-    shown_scale_in(None, view, r, pick, size, display)
-}
-
-/// [`shown_scale`] with the model's elements, so the automatic scale keeps shapes readable
-/// ([`auto_scale_in`]).
-pub fn shown_scale_in(model: Option<&Model>, view: &ResultsView, r: &StepResult, pick: Pick, size: f64, display: &DisplaySystem) -> f64 {
+/// one times this and [`deformation_unit`]. `model` has the beams, which can move most between
+/// their nodes, and the elements whose steepest edge keeps the shape readable ([`auto_scale_in`]):
+/// `None` for a stale result, whose beams are drawn straight.
+pub fn shown_scale(view: &ResultsView, model: Option<&Model>, r: &StepResult, pick: Pick, size: f64, display: &DisplaySystem) -> f64 {
     view.scale.unwrap_or_else(|| {
         let unit = deformation_unit(r, display);
         if unit > 0.0 { auto_scale_in(model, r, pick, size) / unit } else { 0.0 }
@@ -1024,6 +1020,9 @@ pub struct ResultsView {
     /// A fluid step's slice, surface colours and streamlines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<crate::flow::FlowView>,
+    /// A static step's beam diagrams, in place of a contour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beams: Option<crate::beam_plot::BeamView>,
 }
 
 /// A finite-volume step's saved vorticity range, from the model's step: its multiple of U/D and the bound it gives,
@@ -1102,6 +1101,7 @@ impl ResultsView {
             frame: None,
             animate: false,
             flow,
+            beams: None,
         }
     }
 
@@ -1143,9 +1143,10 @@ pub fn true_scale(r: &StepResult) -> bool {
 
 /// The automatic deformation scale of `r` at `pick` on a model `size` across (its bounding box
 /// diagonal): 1 for a [`true_scale`] result, else the factor that draws the largest
-/// displacement [`AUTO_FRACTION`] of the size; 0 when nothing moves.
-pub fn auto_scale(r: &StepResult, pick: Pick, size: f64) -> f64 {
-    auto_scale_in(None, r, pick, size)
+/// displacement [`AUTO_FRACTION`] of the size; 0 when nothing moves. `between` is the largest between
+/// the nodes ([`crate::beam_shape::largest`]).
+pub fn auto_scale(r: &StepResult, pick: Pick, size: f64, between: f64) -> f64 {
+    auto_scale_with(None, r, pick, size, between)
 }
 
 /// The turn the automatic deformation scale draws the element edges through, all but the
@@ -1205,13 +1206,18 @@ fn nice_down(x: f64) -> f64 {
     step * decade
 }
 
-/// [`auto_scale`], with the elements of `model` when given: the scale is also kept to the one
-/// that turns the steepest element edge through [`AUTO_TURN`].
+/// [`auto_scale`], with the elements of `model` when given: its beams' largest movement between
+/// their nodes counts, and the scale is also kept to the one that turns the steepest element edge
+/// through [`AUTO_TURN`].
 pub fn auto_scale_in(model: Option<&Model>, r: &StepResult, pick: Pick, size: f64) -> f64 {
+    auto_scale_with(model, r, pick, size, model.map_or(0.0, |m| crate::beam_shape::largest(m, r, pick)))
+}
+
+fn auto_scale_with(model: Option<&Model>, r: &StepResult, pick: Pick, size: f64, between: f64) -> f64 {
     if true_scale(r) {
         return 1.0;
     }
-    let whole = auto_scale_plain(r, pick, size);
+    let whole = auto_scale_plain(r, pick, size, between);
     let turn = match (model, displacements(r, pick)) {
         (Some(m), Ok(u)) if !matches!(r.kind(), Kind::Harmonic(_)) => steepest(m, r, u),
         _ => 0.0,
@@ -1219,13 +1225,14 @@ pub fn auto_scale_in(model: Option<&Model>, r: &StepResult, pick: Pick, size: f6
     if turn > 0.0 && whole > 0.0 { nice_down(whole.min(AUTO_TURN / turn)) } else { whole }
 }
 
-fn auto_scale_plain(r: &StepResult, pick: Pick, size: f64) -> f64 {
+fn auto_scale_plain(r: &StepResult, pick: Pick, size: f64, between: f64) -> f64 {
     let largest = match r.kind() {
         Kind::Harmonic(h) => {
             harmonic::HarmonicField::Amplitude.values(h, pick).map_or(0.0, |v| v.into_iter().filter(|m| m.is_finite()).fold(0.0, f64::max))
         }
         _ => displacements(r, pick).map_or(0.0, |u| u.iter().map(|v| magnitude(*v)).filter(|m| m.is_finite()).fold(0.0, f64::max)),
     };
+    let largest = largest.max(between);
     if largest > 0.0 && size.is_finite() && size > 0.0 { AUTO_FRACTION * size / largest } else { 0.0 }
 }
 
@@ -1843,6 +1850,18 @@ impl Session {
                 Err(error) => out["contour_unavailable"] = json!(error.to_string()),
             }
         }
+        if let (Some(view), Kind::Static(solved)) = (&v.beams, r.kind()) {
+            match crate::beam_plot::BeamPlot::new(&self.model, solved, view, v.bands, display) {
+                Ok(plot) => {
+                    let end = |p: &crate::beam_plot::Peak| json!({"value": p.value, "element": p.element, "node": p.node});
+                    out["beams"] = json!({"quantity": view.quantity, "label": view.quantity.label(), "unit": plot.unit, "convention": view.quantity.convention(view.diagram).join("; "), "range": {"min": end(&plot.min), "max": end(&plot.max)}, "legend": {"min": plot.bands.min, "max": plot.bands.max}});
+                    if !plot.notes.is_empty() {
+                        out["beams"]["notes"] = json!(plot.notes);
+                    }
+                }
+                Err(e) => out["beams_unavailable"] = json!(e.to_string()),
+            }
+        }
         let time = |t: f64| shown(Quantity::Time, t, display);
         match r.kind() {
             Kind::Cavity(c) => {
@@ -2087,7 +2106,7 @@ mod tests {
         s.execute("solve.run", &serde_json::json!({})).unwrap();
         let Some(r) = s.results.values().next().map(|(_, r)| r.clone()) else { return };
         let size = 1.0;
-        let plain = auto_scale(&r, Pick::default(), size);
+        let plain = auto_scale(&r, Pick::default(), size, 0.0);
         let kept = auto_scale_in(Some(&s.model), &r, Pick::default(), size);
         assert!(kept > 0.0 && kept <= plain, "{kept} {plain}");
         let u = displacements(&r, Pick::default()).unwrap();
@@ -2192,6 +2211,7 @@ mod tests {
             frame: None,
             animate: false,
             flow: None,
+            beams: None,
         };
         assert_eq!(view.bands(-5.0, 5.0).count, 13);
         view.contour = Some(Field::Velocity);
