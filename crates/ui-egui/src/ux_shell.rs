@@ -616,3 +616,201 @@ fn activity_card_place() {
         let _ = crate::control::capture_to(&mut app, size, Some(&format!("{dir}/activity-{w}x{h}.png")));
     }
 }
+
+/// Round 66: how the main window looks on four jobs (a bracket, a ribbed shell panel, a portal
+/// frame of beams, the 85-body rack from `FC_RACK` if given) at a laptop and a large size, at
+/// each stage: opened, meshed, solved with contours, with element edges over the contours, and
+/// deformed. Pictures `looks-<job>-<stage>-<size>.png` in `FC_UX_DIR`.
+#[test]
+#[ignore = "fork-only walkthrough"]
+fn looks_walk() {
+    let Ok(dir) = std::env::var("FC_UX_DIR") else { return };
+    let only = std::env::var("FC_LOOKS").ok();
+    let sizes = [("laptop", 1500.0, 940.0), ("large", 2560.0, 1440.0)];
+    let shots = |app: &mut ModelApp, job: &str, stage: &str| {
+        for (name, w, h) in sizes {
+            // A few live frames at this size first, so panels and the camera settle as they do.
+            let ctx = egui::Context::default();
+            for _ in 0..6 {
+                let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))), ..Default::default() };
+                let mut out = ctx.run_ui(raw, |ui| {
+                    app.logic(ui.ctx());
+                    app.ui(ui);
+                });
+                out.textures_delta.clear();
+            }
+            let path = format!("{dir}/looks-{job}-{stage}-{name}.png");
+            let r = crate::control::capture_to(app, CaptureSize { width: w, height: h, scale: 1.0 }, Some(&path));
+            eprintln!("SHOT {job} {stage} {name}: {}", r.to_string().chars().take(160).collect::<String>());
+        }
+    };
+    let results = |app: &mut ModelApp, job: &str, step: &str| {
+        shots(app, job, "3-solved");
+        let _ = run(app, "contour", "results.contour", json!({"step": step, "field": "von_mises"}));
+        shots(app, job, "4-von-mises");
+        let _ = run(app, "no edges", "view.style", json!({"style": "shaded"}));
+        shots(app, job, "5-without-edges");
+        let _ = run(app, "edges", "view.style", json!({"style": "shaded_edges"}));
+        let _ = run(app, "deformed", "results.deformed", json!({"step": step, "show": true}));
+        shots(app, job, "6-deformed");
+    };
+    let wants = |job: &str| only.as_deref().is_none_or(|o| o.split(',').any(|x| x == job));
+
+    if wants("bracket") {
+        // An L bracket with a hole in each leg, held at the upright's back, pushed down at the foot's end.
+        let path = step(
+            &dir,
+            "looks-bracket",
+            json!([
+                bx([0.0, 0.0, 0.0], [120.0, 60.0, 10.0], "Bracket", None),
+                bx([0.0, 0.0, 10.0], [10.0, 60.0, 80.0], "Bracket", Some("join")),
+                json!({"command": "solid.cylinder", "params": {"base": [70, 30, -1], "radius": 8, "height": 12, "axis": "Z", "operation": "cut", "targets": ["Bracket"]}}),
+                json!({"command": "solid.cylinder", "params": {"base": [-1, 30, 55], "radius": 8, "height": 12, "axis": "X", "operation": "cut", "targets": ["Bracket"]}}),
+            ]),
+        );
+        let mut app = ModelApp::new(Session::default());
+        let _ = run(&mut app, "units", "model.units", json!({"system": "mm-t-s-N-MPa"}));
+        let _ = run(&mut app, "import", "geometry.open", json!({"path": path}));
+        shots(&mut app, "bracket", "1-opened");
+        steel(&mut app, &["Bracket"]);
+        let back = faces_where(&app, "Bracket", &plane(|n, p| n[0] < -0.9 && p[0].abs() < 1e-6));
+        let tip = faces_where(&app, "Bracket", &plane(|n, p| n[0] > 0.9 && (p[0] - 120.0).abs() < 1e-6));
+        let _ = run(&mut app, "back", "model.set.create", json!({"name": "back", "geometry": back}));
+        let _ = run(&mut app, "tip", "model.set.create", json!({"name": "tip", "geometry": tip}));
+        let _ = run(&mut app, "held", "model.boundary_condition.create", json!({"name": "Held", "type": "fixed", "target": {"set": "back"}}));
+        let _ =
+            run(&mut app, "push", "model.load.create", json!({"name": "Push", "type": "force", "target": {"set": "tip"}, "vector": [0, 0, -2000]}));
+        let _ = run(&mut app, "mesh", "mesh.tet.generate", json!({"order": "quadratic"}));
+        shots(&mut app, "bracket", "2-meshed");
+        let _ = run(
+            &mut app,
+            "step",
+            "model.step.create",
+            json!({"name": "Load", "procedure": {"type": "static"}, "loads": ["Push"], "boundary_conditions": ["Held"]}),
+        );
+        let _ = run(&mut app, "solve", "solve.static", json!({}));
+        results(&mut app, "bracket", "Load");
+    }
+
+    if wants("shell") {
+        let mut script = vec![bx([0.0, 0.0, 0.0], [200.0, 150.0, 4.0], "Panel", None)];
+        for y in [35.0, 73.5, 112.0] {
+            script.push(bx([0.0, y, 4.0], [200.0, 3.0, 30.0], "Panel", Some("join")));
+        }
+        let path = step(&dir, "looks-panel", Value::Array(script));
+        let mut app = ModelApp::new(Session::default());
+        let _ = run(&mut app, "units", "model.units", json!({"system": "mm-t-s-N-MPa"}));
+        let _ = run(&mut app, "import", "geometry.open", json!({"path": path}));
+        shots(&mut app, "shell", "1-opened");
+        let _ = run(&mut app, "midsurface", "geometry.midsurface", json!({"name": "Mid", "body": "Panel"}));
+        let _ = run(&mut app, "shell mesh", "mesh.shell", json!({"size": 6, "kind": "quad4", "body": "Panel/Mid"}));
+        shots(&mut app, "shell", "2-meshed");
+        let _ = run(
+            &mut app,
+            "material",
+            "model.material.create",
+            json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}, "density": 7.85e-9}),
+        );
+        let _ = run(&mut app, "sections", "model.section.midsurface", json!({}));
+        let k = fieldcraft_engine::units::geometry().to_si(fieldcraft_model::units::Quantity::Length, 1.0).unwrap_or(f64::NAN);
+        let ends: Vec<u32> = app.session.model.nodes().iter().filter(|(_, n)| n.xyz[0].abs() < 1e-9).map(|(l, _)| *l).collect();
+        let far: Vec<u32> = app.session.model.nodes().iter().filter(|(_, n)| (n.xyz[0] - 200.0 * k).abs() < 1e-9).map(|(l, _)| *l).collect();
+        let _ = run(&mut app, "ends", "model.set.create", json!({"name": "ends", "nodes": ends}));
+        let _ = run(&mut app, "far", "model.set.create", json!({"name": "far", "nodes": far}));
+        let _ = run(&mut app, "held", "model.boundary_condition.create", json!({"name": "Held", "type": "fixed", "target": {"set": "ends"}}));
+        let _ =
+            run(&mut app, "push", "model.load.create", json!({"name": "Push", "type": "force", "target": {"set": "far"}, "vector": [0, 0, -500]}));
+        let _ = run(
+            &mut app,
+            "step",
+            "model.step.create",
+            json!({"name": "Load", "procedure": {"type": "static"}, "loads": ["Push"], "boundary_conditions": ["Held"]}),
+        );
+        let _ = run(&mut app, "solve", "solve.static", json!({}));
+        results(&mut app, "shell", "Load");
+    }
+
+    if wants("frame") {
+        let mut app = ModelApp::new(Session::default());
+        let _ = run(&mut app, "units", "model.units", json!({"system": "m-kg-s-N-Pa"}));
+        let _ = run(
+            &mut app,
+            "beam line",
+            "mesh.member.line",
+            json!({"points": [[0, 0, 0], [0, 0, 4], [6, 0, 4], [6, 0, 0]], "divisions": 8, "kind": "beam2", "height": "in_plane", "name": "Frame"}),
+        );
+        shots(&mut app, "frame", "2-meshed");
+        let _ = run(
+            &mut app,
+            "material",
+            "model.material.create",
+            json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 2.1e11, "poisson": 0.3}, "density": 7850}),
+        );
+        let _ = run(
+            &mut app,
+            "section",
+            "model.section.create",
+            json!({"name": "IPE", "set": "Frame", "material": "Steel", "kind": {"type": "beam", "profile": {"type": "i", "height": 0.3, "width": 0.15, "web": 0.0071, "flange": 0.0107}, "orientation": [0, 0, 1]}}),
+        );
+        let _ = run(
+            &mut app,
+            "pin A",
+            "model.boundary_condition.create",
+            json!({"name": "A", "type": "pinned", "target": {"set": "Frame-p1"}, "twist": "x"}),
+        );
+        let _ = run(&mut app, "pin B", "model.boundary_condition.create", json!({"name": "B", "type": "pinned", "target": {"set": "Frame-p4"}}));
+        let _ = run(
+            &mut app,
+            "wind",
+            "model.load.create",
+            json!({"name": "Wind", "type": "force", "target": {"set": "Frame-p2"}, "vector": [10000, 0, 0]}),
+        );
+        let _ = run(
+            &mut app,
+            "roof",
+            "model.load.create",
+            json!({"name": "Roof", "type": "force", "target": {"set": "Frame"}, "vector": [0, 0, -40000]}),
+        );
+        let _ = run(
+            &mut app,
+            "step",
+            "model.step.create",
+            json!({"name": "Load", "procedure": {"type": "static"}, "loads": ["Wind", "Roof"], "boundary_conditions": ["A", "B"]}),
+        );
+        let _ = run(&mut app, "solve", "solve.static", json!({}));
+        results(&mut app, "frame", "Load");
+    }
+
+    if wants("rack")
+        && let Ok(path) = std::env::var("FC_RACK")
+    {
+        let mut app = ModelApp::new(Session::default());
+        let _ = run(&mut app, "units", "model.units", json!({"system": "mm-t-s-N-MPa"}));
+        let _ = run(&mut app, "import", "geometry.open", json!({"path": path}));
+        shots(&mut app, "rack", "1-opened");
+        let _ = run(&mut app, "remove", "geometry.body.remove", json!({"bodies": ["Washer1 copy", "Speck"]}));
+        let _ = run(&mut app, "fit all", "geometry.bodies.fit", json!({"all": true}));
+        let _ = run(&mut app, "auto hex", "mesh.hex.auto", json!({"size": 8, "order": 1}));
+        shots(&mut app, "rack", "2-meshed");
+        let bodies: Vec<String> = app.session.design.as_ref().map(|d| d.bodies.iter().map(|b| b.name.clone()).collect()).unwrap_or_default();
+        steel(&mut app, &bodies.iter().map(String::as_str).collect::<Vec<_>>());
+        let under = faces_where(&app, "Base", &plane(|n, _| n[2] < -0.9));
+        let _ = run(&mut app, "under", "model.set.create", json!({"name": "under", "geometry": under}));
+        let mut tops = Vec::new();
+        for b in bodies.iter().filter(|b| b.starts_with("Beam")) {
+            tops.extend(faces_where(&app, b, &plane(|n, _| n[2] > 0.9)));
+        }
+        let _ = run(&mut app, "tops", "model.set.create", json!({"name": "tops", "geometry": tops}));
+        let _ = run(&mut app, "held", "model.boundary_condition.create", json!({"name": "Held", "type": "fixed", "target": {"set": "under"}}));
+        let _ =
+            run(&mut app, "load", "model.load.create", json!({"name": "Load", "type": "force", "target": {"set": "tops"}, "vector": [0, 0, -20000]}));
+        let _ = run(
+            &mut app,
+            "step",
+            "model.step.create",
+            json!({"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Held"], "loads": ["Load"]}),
+        );
+        let _ = run(&mut app, "solve", "solve.static", json!({}));
+        results(&mut app, "rack", "Load");
+    }
+}
