@@ -158,6 +158,17 @@ From the [hydraulic cylinder](../job-cylinder/README.md): axisymmetric quad8 and
 
 - **Poisson's ratio 0.4999 is far off in quad8 with few elements** (hoop stress at the bore 363 MPa for 278, with eight across the wall). It is the known locking; use *Hybrid* there.
 
+## Pipe and elbow, 1 January 2027
+
+From the [hot pipe](../job-pipe/README.md).
+
+| Check | Exact or measured | FieldCraft |
+|---|---|---|
+| Frame of two legs and a bend, beams, moved at one end: force and moment at the anchor | 4,016 N, 9.169 kN m | 4,017 N, 9.170 kN m |
+| Elbow bent, stress round the pipe inside (ORNL/TM-8845, strain gauges) | 5.45 times M/Z | 5.19 with 72 × 54 quads |
+| The same at its end, outside | 2.18 | 2.32 |
+| Straight pipe, clamped and pushed, quad4 shells half as long as its diameter or shorter | 3.81 mm | 3.69 to 3.81 mm |
+
 ## The gaps that matter most now
 
 1. **Nothing says that a mesh is too coarse for a peak stress.** The elements are proven, the mesh is the user's. A life suffers most, and there PR 2234 now warns (1 January). PR 1698 by another contributor brings a study of finer and finer meshes on request.

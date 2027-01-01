@@ -1,9 +1,9 @@
 # How close is FieldCraft to professional use?
 
-Sixteen whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
+Seventeen whole jobs, done as for a client and checked by hand: a [welded lifting bracket](job-bracket/README.md), a
 [stepped shaft](job-shaft/README.md), a [steel platform](job-platform/README.md) in beams and shells, a [post on a base plate](job-post/README.md) taken from a STEP assembly of
 three parts through cleanup, connection and a brick mesh, a [sheet-metal channel](job-channel/README.md) taken from a STEP solid
-to a quad shell mesh, a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields, a [bracket on a truck](job-truck/README.md) under vibration and shock, an [arm between hot and cold](job-hot-arm/README.md), an [open tank](job-tank/README.md) under water and wind, a [lifting lug](job-lug/README.md) on a pin, a [machine frame](job-frame/README.md) with all its load combinations, a [bracket from a messy supplier file](job-cleanup/README.md), cleaned up without going back to CAD, a [hub shrunk on a shaft](job-hub/README.md), a [shelf under a shock](job-shock/README.md), a [plastic snap-fit hook](job-clip/README.md) and a [hydraulic cylinder](job-cylinder/README.md) from working pressure to bursting and fatigue. December 2026, FieldCraft develop 816c2382; the cylinder on 1 January 2027.
+to a quad shell mesh, a [hanger on preloaded bolts](job-bolt/README.md) until it slips and yields, a [bracket on a truck](job-truck/README.md) under vibration and shock, an [arm between hot and cold](job-hot-arm/README.md), an [open tank](job-tank/README.md) under water and wind, a [lifting lug](job-lug/README.md) on a pin, a [machine frame](job-frame/README.md) with all its load combinations, a [bracket from a messy supplier file](job-cleanup/README.md), cleaned up without going back to CAD, a [hub shrunk on a shaft](job-hub/README.md), a [shelf under a shock](job-shock/README.md), a [plastic snap-fit hook](job-clip/README.md), a [hydraulic cylinder](job-cylinder/README.md) from working pressure to bursting and fatigue, and a [hot pipe with an elbow](job-pipe/README.md). December 2026, FieldCraft develop 816c2382; the cylinder and the pipe on 1 January 2027.
 
 **What can be signed today:** deflections, support forces, natural frequencies, stresses away from corners, and peak stresses in
 real fillets on a fine mesh. In the solid parts they agree with the hand calculation or published tables within about 2 %; in the
@@ -12,7 +12,7 @@ platform, a structure of thin plates, stresses within 8 %, sway and buckling wit
 **What cannot be signed from the program alone:** a weld, a fatigue life, a frame drawn with beams, and a joint that holds by friction (on develop it does not solve). The bracket, the shaft and the platform
 were each decided by a number worked out beside it.
 
-The gaps across all jobs, the most important first (25 came last and belongs beside 9, 26 beside 20). Ranked by how likely a structural engineer is to meet it and by what it does: a wrong number nobody notices comes before a missing function. The full list of silent
+The gaps across all jobs, the most important first (the last ones are not sorted in: 25 and 27 belong beside 9, 26 and 28 beside 20). Ranked by how likely a structural engineer is to meet it and by what it does: a wrong number nobody notices comes before a missing function. The full list of silent
 errors is on [its own page](trust/silent.md).
 
 | | Gap | What it does | Which job | Covered by |
@@ -43,8 +43,10 @@ errors is on [its own page](trust/silent.md).
 | 24 | Buckling and section class rules of the standard | by hand | bracket, platform | no issue; an outline exists |
 | 25 | The stress of a bent part after an implicit dynamic step is far too low: eight times in the shelf | **wrong**, said or fixed in a PR | [shelf](job-shock/README.md) | #2349, PR 2350 warns |
 | 26 | Fatigue of a part that already has stress in it: after an overload, beside a weld, in a shrink fit. *Fatigue* reads one linear step and takes the part as free of stress | by hand, from two states of a nonlinear step | [cylinder](job-cylinder/README.md) | no issue yet |
+| 27 | Shell elements (`quad4`) longer than wide are too stiff where they bend in their own plane: a pipe with pieces twice as long as its diameter moves 40 % too little | **wrong**, said or fixed in a PR | [pipe](job-pipe/README.md) | PR 2202 warns |
+| 28 | Pipe elbows: no elbow element and no factor for their softness; piping codes' factors and limits | by hand, or the elbow in shells | [pipe](job-pipe/README.md) | no issue yet |
 
-Of the 26, numbers 24 and 26 have nobody working on them. Eleven are wrong numbers without a word on develop: for 9 an open pull request brings a fix or a warning, 2 wait for an answer from the maintainers. Most of the distance is review and merging, not new work.
+Of the 28, numbers 24, 26 and 28 have nobody working on them. Eleven are wrong numbers without a word on develop: for 9 an open pull request brings a fix or a warning, 2 wait for an answer from the maintainers. Most of the distance is review and merging, not new work.
 
 **The meshing route** (from the post and channel jobs): import, check, absorb, mesh in bricks and join the parts all
 worked; from a sheet-metal solid to quad shells worked with one workaround. Every number agreed with the hand calculation.
@@ -142,6 +144,11 @@ Items 3, 5 and 6 are fixed on the fork branch `claude/meshing-stuck-points`, not
 - The pressure at which the part gives way is the one at which the step stops, and has to be read from an error message.
 - With *Large displacements* off the step goes on past that pressure and ends normally, with movements of metres (#2203).
 - After unloading it warned of a difference between loads and reactions that is only rounding (PR 2001 cures it).
+
+**From the hot pipe**: the [job](job-pipe/README.md) works on develop, in seconds per run.
+
+- Beams and shells take no thermal strain (said; PR 1674 of another contributor). For an even temperature the anchor can be moved instead.
+- The elbow has to be modelled in shells, and joined to the beams by reference points.
 
 **From the tank (thin shells)**: the [job](job-tank/README.md) works on develop, in seconds per run, within 1 to 2 % of the formulas.
 
