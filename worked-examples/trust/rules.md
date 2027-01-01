@@ -274,6 +274,29 @@ A nonlinear step that ends without an error has found a balance. That is all it 
 
 ---
 
+## What it still does not tell you
+
+Our changes cure or name most of the silent errors. These 16 stay, and nobody warns you: catch them yourself. The numbers are those of [the list](silent.md). The first five are worth trying once, [two minutes each](../course/silent.md).
+
+| | What happens | How to catch it |
+|---|---|---|
+| 3 | A linear step goes far past yield | Write the yield stress on your sheet before you solve. A higher number in the legend is no result |
+| 10 | A slender part is long past its buckling load | Anything thin and pressed gets a buckling step. Its factor must be well above 1 |
+| 12 | A part bends far in a linear step | Look at scale 1. If you see it bend, or it got longer, take *Nonlinear geometry* |
+| 6 | The largest stress sits in a sharp corner | Look where *Max* sits. In a sharp inner corner, at a single node or the edge of a support it is no result |
+| 13 | Two parts pass through each other | The force that goes in must come out. Look from the side at scale 1 |
+| 73 | A mesh that looks fine is too coarse | Start with [the size for your kind of part](mesh/README.md#start-with-this-size), then halve it once |
+| 8 | Springs show no reaction | Force = stiffness × movement, added up by hand |
+| 26 | The bolts are tightened in step 1, and step 2 forgets it | Open every step and see that the tightening is ticked. Read the bolt force at the end of each |
+| 27 | The joint has slipped | Compare the sideways force with friction × clamping force. As large as that, and it has slipped |
+| 30 | A shrink fit loses its overlap between flat facets | Second-order elements. The pressure must be near the one by hand (Lamé) |
+| 37 | An I section without its root radius | Compare its area with the steel table. 3 to 5 % too small is this |
+| 41 | Loads that do not rise and fall together | One *Fatigue* result knows one step. For a turning shaft with steady torque add the two up by hand ([how](../job-shaft/README.md)) |
+| 47 | Curved tet10 elements, few round the circle | Four or more along a quarter circle |
+| 48 | A strongly twisted strip in flat shells | Up to 3 % too soft. If that matters, solids |
+| 66 | Temperatures copied from a step, then a finer mesh | After every new mesh: heat step, copy, stress step, in this order |
+| 67 | The heat step is solved again, the copy stays old | The same order again, always all three |
+
 ## When the model and a measurement differ
 
 This will happen, and neither is right just because of what it is. Go through the possible causes one at a time, changing only one thing in each run:

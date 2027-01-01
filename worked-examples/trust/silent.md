@@ -2,7 +2,7 @@
 
 Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 73 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
 
-The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 17 cases, it **warns** in 39, and 17 stay **silent**. Counted again on the evening of 1 January, with our 78 ready changes on that day's FieldCraft. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
+The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 17 cases, it **warns** in 40, and 16 stay **silent**: [how to catch those yourself](rules.md#what-it-still-does-not-tell-you). Counted again on the evening of 1 January, with our 78 ready changes on that day's FieldCraft; the warning for 38 came that night. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
 
 ## The ten you will meet first
 
@@ -97,7 +97,7 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 35 | A beam that goes on from one shell node | 12 to 157 times too soft, worse with every finer mesh | a coupling over the whole edge | warns |
 | 36 | Water pressure with the level part-way up an element | 0 instead of 50 N, 1,076 instead of 1,250 | a mesh line at the water level | right |
 | 37 | Rolled I sections without their root radius | area and bending 3 to 5 % low, torsion 19 to 29 % | table values as a general section | silent |
-| 38 | A stiffener drawn as a beam under a plate, without its offset | bends 3 to 4 times too far, and looks twice as highly stressed: 239 MPa for 117 in the [platform](../job-platform/README.md) | draw it in shells | silent |
+| 38 | A stiffener drawn as a beam under a plate, without its offset | bends 3 to 4 times too far, and looks twice as highly stressed: 239 MPa for 117 in the [platform](../job-platform/README.md) | draw it in shells | warns |
 | 39 | S355 from the library | strength 510 MPa; the corrected design standard says 490, the steel standard 470 | 490, or 470 where the National Annex asks for it | right |
 | 68 | A pipe, a web or a panel in shells (`quad4`) that are longer than wide, bent in their own plane | a [pipe](../job-pipe/stiff.py) with pieces twice as long as its diameter moves 41 % too little, as long as it 14 % | pieces half as long as the diameter, or shorter | warns |
 | 69 | A post (a beam) that stands on a plate by one node, and is twisted | its foot turns 600 times too far on an 8 × 8 plate, four times more with each finer mesh. Bending and pressing it are right | a coupling over the foot's real width | warns |

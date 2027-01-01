@@ -45,7 +45,7 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 | 35 | A beam that goes on from one shell node | PR 1941 (no longer a draft) | **warned** | ● |
 | 36 | Water pressure with the level part-way up an element | PR 1934 | **gone** | ● |
 | 37 | Rolled I sections without their root radius | #2005, PR 2010 | still there (draft PR 2010) | ● |
-| 38 | A stiffener drawn as a beam under a plate, without its offset | #2259 | still there | ● |
+| 38 | A stiffener drawn as a beam under a plate, without its offset | PR 1941 warns (night of 1 January); the offset itself: #2259 | **warned**¹, newer than our merged version | ● |
 | 39 | S355 from the library | PR 2004 | **gone** | ● |
 | 40 | The life in a sharp corner | PR 2234 | **warned** | ● |
 | 41 | Loads that do not go up and down together, such as a turning shaft with steady torque | #1723, PR 1893 | still there | ○ |
@@ -88,18 +88,31 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 
 ³ hex8 only. With tet4 a column buckles at 1.6 times its load, still without a word.
 
-## The 17 that stay silent, and who they wait for
+## The 17 that were still silent on 1 January, one line each
 
-31 and 64 are in the table too: they are only said in part.
+Counted with our 78 ready changes merged. One of them, 38, got its warning the same night, so 16 stay. **Could we warn?** means: a plain warning from us that decides no question a maintainer has in front of them.
 
-| Waits for | Cases |
-|---|---|
-| An answer from the maintainers; we build nothing before it | 3, 10 and 12, a linear step past yield, past buckling or far moved (#2203); 13, 26 and 27, parts without contact, forgotten tightening, a joint that slips (#2274); 38, beam offsets (#2259, finished on a fork branch); 47, curved tet10 (#1908); 48, twisted flat shells (#1077) |
-| A word on a draft of ours that is finished | 30, shrink fits with straight facets (PR 1943); 37, root radius of I sections (PR 2010) |
-| A merge of PR 1956 | 8, a part on springs without a reaction (draft PR 1995) |
-| Other contributors | 6, 64 and 73, stress in a sharp corner and on a coarse mesh (#1652, PR 1698; the life in both is warned of by PR 2234); 31, a tie that loses the moment (#1843, its reporter has a patch); 41, loads that do not go up and down together (PR 1893); 66 and 67, copied temperatures that no longer fit (#1714, PR 1715) |
+| | The user sees | It costs them | Who moves next | Could we warn? |
+|---|---|---|---|---|
+| 3 | 1,004 MPa in a steel of 250, step finished | the part has collapsed | jyviko or another maintainer, #2203 | no: whether to warn is the question |
+| 10 | 55 MPa in a strut at three times its buckling load | the part has buckled | the same, #2203 | no: the same question, and the sure answer costs another solve |
+| 12 | 399 mm of movement where 241 is right | wrong fit, wrong force; a hook that never snaps | the same, #2203 | no: the same question |
+| 13 | a part 3 mm inside another, reaction 0 | the load goes nowhere, both parts look safe | a maintainer, #2274 | no: it is option B there |
+| 26 | bolt force halved in the second step | the joint opens | a maintainer, #2274 | no: it is option A there |
+| 27 | a slipped joint, step finished | the bolts bend instead of clamp | a maintainer, #2274 | no: it is option A there |
+| 6 | a stress that rises with every finer mesh | a wrong number in the report, either way | a maintainer, asked on #1652 on 1 January; AXKore has the study over several meshes (PR 1698) | no: we have just asked, and wait |
+| 73 | 3.4 in an elbow where 4.6 is right | a stress that reads 26 % too low | the same | no: the same |
+| 30 | no pressure in a shrink fit | the fit is thought loose, or safe | a maintainer, #1939 | it is written, draft PR 1943, and waits for that answer |
+| 8 | reaction 0 under a part on springs | the check of the loads fails for no reason | us, after PR 1956 is merged (draft PR 1995) | no need: it gives the right sum |
+| 37 | an IPE 200 with 2,725 mm² for 2,848 | 3 to 5 % too soft, torsion 19 to 29 % | a maintainer, #2005 (draft PR 2010) | no: the program cannot know that a drawn I is a rolled one |
+| 38 | a plate with a rib that bends 3.2 times too far | a stiffer plate than needed | a maintainer for the offset itself, #2259 | **yes, done:** PR 1941 names beams that run along the middle of shells |
+| 41 | a life for one step of two | the wrong place is named, safety 1.81 for 1.62 | AXKore and jyviko, PR 1893 | no: a note would speak in every model with two load cases |
+| 47 | 0.3 to 2 % too little or too much at a round edge | little | a maintainer, #1908 | not worth it: the error is smaller than the mesh's |
+| 48 | 3 % too much movement of a twisted strip | little | jyviko, #1077 | not worth it: the same |
+| 66 | the old temperatures on other places of a finer mesh | 0.0075 mm for 0.0600 | AXKore and jyviko, #1714 and PR 1715 | no: it is their subject, and our case is on the issue |
+| 67 | the copy of a heat step that has changed since | half the movement | the same, asked on #1714 | no: a copy does not remember its step, that needs a new field in the file |
 
-None of these fits as a small warning into a pull request of ours that is already open. Those that did are in: 5, 17, 19, 35, 46, 52, 57, 61 and the life in 64.
+So of 17: six wait for one letter on #2203 or #2274, two for the answer on #1652, and one is now said. 31 and 64 are said in part only.
 
 **Which of them an ordinary job meets first.** Our own judgement, by how often such a model is built and how wrong it gets:
 

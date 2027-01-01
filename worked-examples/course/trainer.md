@@ -9,6 +9,7 @@ Belongs to [FieldCraft in two days](README.md). AI-assisted.
 - One computer for two people, FieldCraft installed. Try exercise 2 on the version you will use: [which version do you have?](../README.md#which-version-do-you-have)
 - For everybody: the [checklist](../trust/README.md) on one page, the [eight rules](../trust/rules.md) and [seven meshing steps](../meshing/README.md), on paper.
 - The file [post.step](../job-post/post.step) for session 5.
+- The six files of [What the program won't tell you](silent.md), for five short breaks between the sessions.
 - The solved bracket for session 8. Make it once: `cd job-bracket; SAVE=bracket.fieldcraft FC=path/to/fieldcraft-cli python3 job.py 25`.
 - For session 8, the pages of EN 1993-1-8 and 1993-1-9 on fillet welds and weld details. **Our values are not checked against the standard yet**, see the [list](../code-values.md).
 

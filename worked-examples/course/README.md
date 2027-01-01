@@ -265,6 +265,7 @@ learned the most.
 
 ## After the course
 
+- [What the program won't tell you](silent.md): five files to open and solve, two minutes each. Good to open a session with, too.
 - The pages to keep: [the checklist](../trust/README.md), [eight rules](../trust/rules.md), [meshing](../meshing/README.md), [silent errors](../trust/silent.md), [what is missing](../gaps.md).
 - Three jobs for a second course: a [hub shrunk on a shaft](../job-hub/README.md) (contact, and a peak that is no result), a [shelf under a shock](../job-shock/README.md) (a still load is not enough), and a [plastic snap-fit hook](../job-clip/README.md) (large movements). The first and the last need our test version.
 - And one on paper and screen together: the [hydraulic cylinder](../job-cylinder/README.md), where a nonlinear step and a hand calculation give the life after an overload.

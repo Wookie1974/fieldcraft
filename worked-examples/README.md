@@ -106,6 +106,8 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [Pipe elbows](elbow/README.md): five sizes, bent both ways and under pressure, against theory and strain gauges, and how fine the mesh has to be.
 
+[What the program won't tell you](course/silent.md): five finished-looking models that are wrong, two minutes each.
+
 [How fine must the mesh be?](trust/mesh/README.md) An element size to start with for each kind of part, and how well the program could warn by itself.
 
 [Where FieldCraft is wrong and does not say so](trust/silent.md): 73 known cases on one page, with the ten most likely on top, the size of each error and what to do.
