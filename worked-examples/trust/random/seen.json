@@ -239,5 +239,69 @@
     "ok": 200
    }
   }
+ },
+ "develop 24a0926a with our 78 ready PRs": {
+  "full": {
+   "glued and contact, steps against one step": {
+    "CHAIN REFUSED": 4,
+    "friction": 20,
+    "ok": 85,
+    "refused": 11
+   },
+   "the same with stiff points and fields": {
+    "CHAIN REFUSED": 2,
+    "ok": 91,
+    "refused": 27
+   },
+   "yielding, the same way in steps and in one": {
+    "ok": 116,
+    "refused": 4
+   },
+   "shells and beams": {
+    "ok": 112,
+    "refused": 88
+   },
+   "glued between inclined planes": {
+    "ok": 150
+   },
+   "friction, two and three steps": {
+    "ok": 120
+   },
+   "vibration": {
+    "ok": 200
+   },
+   "heat": {
+    "ok": 100
+   },
+   "solids, shells and beams, still loads": {
+    "LOOK": 7,
+    "ok": 140,
+    "refused": 53
+   },
+   "every kind of solid element": {
+    "ok": 200
+   },
+   "flat and round models": {
+    "LOOK": 2,
+    "ok": 198
+   },
+   "direction-dependent materials": {
+    "ok": 200
+   },
+   "tightened bolts": {
+    "ok": 60
+   },
+   "numbers read out": {
+    "ok": 200
+   },
+   "lines that touch a face": {
+    "ok": 200
+   },
+   "written and read back": {
+    "ok": 194,
+    "refused": 15,
+    "told": 91
+   }
+  }
  }
 }

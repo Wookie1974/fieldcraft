@@ -27,22 +27,22 @@ It can look at how far neighbouring elements disagree about the stress where the
 
 > the mesh is coarse for the largest stress, at node 5444: neighbouring elements disagree so much there that it may be about 18 % higher. Halve the element size there, and solve again until the stress stays
 
-The measure is that of Zienkiewicz and Zhu (1987). The factors two and four and the limit are our choice, from these same parts and 400 random ones. The random row below is from 600 others.
+The measure is that of Zienkiewicz and Zhu (1987). The factors two and four and the limit are our choice, from these same parts and 400 random ones. The two random rows below are from others.
 
 | | Stress more than 10 % off | of them warned | Stress within 5 % | of them warned needlessly |
 |---|---|---|---|---|
-| Parts with known stress (holes, fillets, shafts, tanks, thin sections, elbows) | 144 | **139** | 135 | **59** |
-| 600 random parts with a formula | 353 | **327** | 181 | **46** |
-| Together | 497 | **94 %** | 316 | **33 %** |
+| Parts with known stress (holes, fillets, shafts, tanks, thin sections, elbows) | 144 | **141** | 135 | **59** |
+| 600 random parts with a formula | 353 | **342** | 181 | **46** |
+| 600 more, made after everything was fixed | 368 | **354** | 176 | **54** |
+| Together | 865 | **97 %** | 492 | **32 %** |
 
-**How to read it.** Silence can be trusted, but for the two cases below. A warning says *check*, not *wrong*: on a good mesh one in three is needless, and most of those come with linear bricks, wedges and triangles, and in shells. The percentage is no measurement of the error. It costs no time: less than a second for 660,000 unknowns.
+**How to read it.** Silence can nearly be trusted. A warning says *check*, not *wrong*: on a good mesh one in three is needless, and most of those come with linear bricks, wedges and triangles, and in shells. The percentage is no measurement of the error. It costs no time: less than a second for 660,000 unknowns.
 
-**Where it stays silent and should not:**
+**One element through a thick wall** has no neighbour to disagree with, so it is counted from the mesh: an element at the largest stress with two opposite free sides. That alone is no fault. A thin plate or a bar in hex20 is right with one, and a plain count would blame 33 good solves. So it speaks only where the two sides differ more than 1.22 times in size. There the mean of both sides would be 10 % too low in a tube under pressure, by Lamé's formula. It found all 28 such misses, with up to 66 % of the stress missing, and blamed 3 good meshes, of quad8. It does not see walls of triangles or tetrahedra.
 
-- **One element through the wall of a thick tube.** It has no neighbour to disagree with: 15 of the 26 misses among the random parts, with up to 66 % missing.
-- A hole with 4 to 12 linear elements along its quarter, or 3 to 8 through a thick wall, just under the limit: 10 to 32 % missing.
+**Where it stays silent and should not:** mostly just under the limit, at a hole with 4 to 12 linear elements along its quarter, or with 2 to 8 through a thick wall: 10 to 32 % missing.
 
-**With a limit of 20 % instead of 10** it would warn needlessly for 18 % of the good ones, and find only 76 % of the wrong ones.
+**With a limit of 20 % instead of 10** it would warn needlessly for 18 % of the good ones, and find only 76 % of the wrong ones (first two rows, without the count through the wall).
 
 **Sharp corners** get words of their own ("the exact stress there is infinite"): 17 of 20 solves of a bracket without a fillet, and the other three, coarse meshes, were told that the mesh is coarse. No part without a corner was told that it has one. A single pushed or held node has its own words too.
 
@@ -56,7 +56,7 @@ With a tool built from that branch:
 
 ```
 FC=path/to/fieldcraft-cli python3 known.py list    # the parts, every solve; about 6 minutes
-FC=path/to/fieldcraft-cli python3 rnd.py 2600 2000 # random parts 2000 to 2599; 2 minutes
+FC=path/to/fieldcraft-cli python3 rnd.py 2600 2000 # random parts 2000 to 2599, and 4600 4000 for the second row; 2 minutes
 ```
 
 `bank.py` holds the parts. The STEP files are our own, made with SolidCraft.

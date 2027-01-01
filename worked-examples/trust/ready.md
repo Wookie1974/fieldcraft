@@ -109,6 +109,8 @@ A case picked by hand proves that case. So on 1 January programs put together **
 
 **No new wrong number without a word.** One that was known came back on develop: the moment of the reactions where shells or a coupled point meet the support ([case 7](silent.md)). The first round had found one new one, [case 72](silent.md), which is cured in PR 2386.
 
+The same 2,690 models on the evening of 1 January, on today's FieldCraft and with our 78 ready changes: **2,105 and 2,366** right, **181 and 6** refused or stopped although the model is right, 49 and 9 that differ when turned or meshed finer. Of those nine, four are [a known question](https://github.com/tangency-labs/fieldcraft/issues/2390) with a warning, four are coarse meshes, one is round-off. The rest is refused with a reason, or told.
+
 | Covered | Not covered |
 |---|---|
 | all 13 kinds of solid element, also mixed in one mesh | shells of wood or fibres; fibres at an angle to the axes |
