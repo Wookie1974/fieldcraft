@@ -16,6 +16,18 @@ How two parts, or a part and a point, can be held together, and what proves it. 
 | Preloaded bolt | [bolt job](../job-bolt/README.md): force and opening by hand | tightening must be listed in every step |
 | Cyclic sector | the whole disc, on develop | linear static only |
 
+## A pin in a hole, pushed by a force
+
+Today's version refuses it: "the model can move without straining". A round pin in a larger hole touches along one line, and that does not count as contact yet (PR 2153). The way round, with the numbers in the [lug job](../job-lug/README.md#todays-version-and-ours):
+
+1. **Step A**, *Static, nonlinear*: a support of type *Displacement* moves the middle of the pin by **0.01 mm** towards the plate. Not the force yet.
+2. **Step B**, *Static, nonlinear*, *Continues from* **A**: the force, and all supports **except** the one that moved the pin.
+3. **Mesh:** at least 100 elements round half the hole, and small ones towards it. Then the pressure is within 3 % of the exact one, and the stress beside the pin within 1 %.
+4. **Put the real play into the model.** Half a millimetre on a 35 mm pin doubles the pressure.
+5. **Check:** the reaction of the plate is the force.
+
+With friction **and** yielding it stops before the full load (PR 2140). Leave the friction out then, and say so.
+
 ## A bar glued from two halves
 
 A clamped steel bar of 200 × 10 × 10 mm is cut in the middle and tied, one half with 4 × 4 elements across, the other with 3 × 3. It should behave like one bar. All numbers are over the exact value: Timoshenko's

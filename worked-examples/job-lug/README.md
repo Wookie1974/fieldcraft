@@ -49,10 +49,35 @@ The paper pulled two pairs of plates on a 36 mm pin until they failed at 628 kN,
 | 15 mm behind the pin: begins to yield | about 250 kN | 230 kN |
 | 6.5 mm beside the hole, 476 kN | 9,800 | **4,150** |
 
-- **Up to the first yielding the model is right.** The printed curves can be read to about ± 200.
+- **The test cannot say how good the model is beside the pin.** The printed curves can be read to about ± 200, which is 13 % of 1,575. At 203 kN it has 1,140 and the model 857, and the next gauge shows the same 710 at 203 and at 303 kN. What moves the model's value at 373 kN: a mesh with two layers −1 %, a pin half a millimetre thinner +16 %, a friction of 0.3 +38 %, since the steel then yields earlier. The paper gives no friction.
+- **So the proof is an exact solution,** in the next step. The test shows only that nothing large is wrong up to the first yielding.
 - **After that the test is softer than the model,** so the model is no proof for the load at failure. We do not use it for that.
 - **The paper contradicts itself on the yield stress.** Its table says 395 MPa. But when the whole cross-section yields, load divided by area must be the yield stress, and that is 510 kN / 1,691 mm² = 302 MPa. The steel is named S275. The table above uses 302; with
   395 the strains before yielding are nearly the same.
+
+## Step 1b: a pin in a wide plate, exact
+
+For a round pin in a hole of a very wide plate, same steel, no friction, the whole answer is known (Persson, 1964), also for a loose pin. We checked the formula with a series of our own before using it. [`exact.py`](exact.py), pin 35 mm, 6.4 kN per mm of thickness, elastic, develop:
+
+| Hole | Contact pressure: exact | FieldCraft, 48 and 96 elements round half the hole | Stress beside the pin (90°): exact | FieldCraft |
+|---|---|---|---|---|
+| 35 mm, no play | 219.3 MPa | −0.2 and −0.2 % | 152.1 MPa | 152.4 |
+| 35.5 | 467 | +4.3 and +2.3 % | 118.7 | 118.2 |
+| 36.5 | 753 | +5.9 and +3.0 % | 113.0 | 112.5 |
+| 40 | 1,338 | +2.2 and +0.3 % | 102.2 | 101.7 |
+
+- **The highest stress on the edge** sits where the contact ends, at 85, 30, 18 and 10 degrees from the pull. There FieldCraft has 162 (exact 166), 258 (253 to 257), 268 (256 to 267) and 256 (238 to 272). The exact theory takes pin and hole as equally large, so for a loose pin it gives a range.
+- **A little play changes more than anything else:** half a millimetre doubles the pressure.
+- **In a lug of ordinary width** the [NASA example](../lug/README.md) is the check: 0 to 3 % for steel, a pin without play.
+
+**A second measured lug,** Tolbert and Hackett, [*AISC Engineering Journal* 1974](https://ej.aisc.org/index.php/engj/article/download/1289/1288): a square end, a hole of 1 inch, five pins. Largest shear stress a quarter of an inch under the edge of the hole, from a coating that shows the strain ([`tolbert.py`](tolbert.py)):
+
+| Pin, inches | 1 (no play) | 7/8 | 3/4 | 5/8 | 1/2 |
+|---|---|---|---|---|---|
+| Measured, ksi | 6.5 | 13.5 | 15.0 | 16.6 | **23.2** |
+| FieldCraft | 7.3 | 14.5 | 14.7 | 14.8 | **14.9** |
+
+Four of five within 12 %, and both say that play doubles the stress. We cannot explain the fifth. To the sides the measured values of neighbouring pins differ by a factor of two, so this test is a rough one too.
 
 ## Step 2: by hand, linear, and with contact
 
@@ -66,7 +91,7 @@ In service, 128 kN, hole 40 mm:
 | With the pin, yielding | 301 MPa | 328 MPa | 760 MPa, spread wider |
 
 - **The linear step is good enough beside the hole**, within 5 %. It says nothing about the pin's pressure, which decides here, and it puts the highest stress in the wrong place.
-- **The contact pressure is 5 % above exact theory** when the plate is held flat as the theory assumes (1,341 to 1,366 MPa, three meshes), and up to 7 % with free faces.
+- **The contact pressure is 5 % above Hertz's theory** when the plate is held flat as the theory assumes (1,341 to 1,366 MPa, three meshes), and up to 7 % with free faces.
 - **Mesh:** 60 and 120 elements round half the hole give the same stresses within 1 %.
 
 ## Step 3: more load
@@ -85,11 +110,20 @@ At 400 kN the strain is past the end of our steel curve, so nothing beyond is a 
 | | develop | with our open pull requests |
 |---|---|---|
 | Linear step | yes | the same numbers |
-| Pin pushed by a force, elastic or yielding | **refused**: "the stiffness is singular", in every variant we tried | solves in 2 to 90 seconds |
+| Pin pushed by a force, elastic or yielding | **refused** as it is: "the stiffness is singular". **With one of the two tricks below it solves** | solves in 2 to 90 seconds |
 | Pin moved by a given distance instead | yes | the same numbers |
 | The tested joint with both pairs of plates and a free pin | **refused** | starts and follows to 415 kN with a coarse mesh; with a finer one it was too slow to finish |
 
-**On develop the job can be done only by moving the pin** and reading the force. The reason: a round pin in a larger hole touches along one line, and develop does not count that as contact. PR 2153 cures it.
+**Why it is refused:** a round pin in a larger hole touches along one line, and develop does not count that as contact. So nothing holds the pin when the force starts. PR 2153 cures it.
+
+**Two tricks for develop** ([`push.py`](push.py)), same numbers as with our pull requests:
+
+1. **Move first, then let go.** Step A: a *Displacement* support moves the middle of the pin by 0.01 mm into the hole. Step B *continues from* A, without that support and with the force. 0.001 to 0.05 mm give the same result to all digits.
+2. **A soft spring** that holds the middle of the pin. It keeps a little of the force: with 100 N/mm in all nothing one can see, with 1,000 half a per cent, with 10,000 five per cent. Mind that a spring on a set counts at every node.
+
+With 191 kN and yielding steel trick 1 solves in 5 to 18 seconds, large displacements too. **Friction and yielding together still stop** at 88 % of the load; that needs PR 2140.
+
+*Corrected on 1 January 2027: this page used to say that develop could only do it by moving the pin all the way.*
 
 ## What got in the way
 
@@ -103,4 +137,4 @@ No new silent error turned up.
 
 ## Run it
 
-`python3 hand.py`, then `job.py linear contact yield_`, `test2.py 24 302` and `picture.py`; `test1.py 16` for the whole tested joint. Set `FC` to the command line tool, built from the branch above. About ten minutes.
+`python3 hand.py`, then `job.py linear contact yield_`, `exact.py`, `tolbert.py`, `push.py`, `test2.py 24 302` and `picture.py`; `test1.py 16` for the whole tested joint. Set `FC` to the command line tool, built from the branch above. About ten minutes.

@@ -8,7 +8,7 @@ Measured on eighteen whole jobs, done as for a client and checked by hand, again
 
 **Ready today,** with the [checklist](trust/README.md) in hand, and with quadratic elements (hex20, tet10), not those the program starts with. In most cases the numbers agree within 1 to 3 % with the exact or hand calculation; 5 to 6 % in tight roundings and where a thin wall bends. [What stands behind each line, and where it ends](trust/ready.md):
 
-- Solid parts under steady load: brackets, posts, shafts, machined parts. Deflection, support forces, stress away from corners and in real fillets.
+- Solid parts under steady load: brackets, posts, shafts, machined parts, and lugs on a pin with [one small trick](trust/joints.md#a-pin-in-a-hole-pushed-by-a-force). Deflection, support forces, stress away from corners and in real fillets.
 - Parts that vibrate: natural frequencies, random vibration, and how far a part swings over a range of speeds (its stress then takes an extra static step).
 - Thin-walled parts and tanks in shells: stress, deflection, and the first buckling load of the perfect part. A real one may hold half of it.
 - Heat and the stress it makes, in solid parts.
@@ -16,7 +16,7 @@ Measured on eighteen whole jobs, done as for a client and checked by hand, again
 
 **Ready with our open pull requests,** because today's version refuses the model or is wrong without a word:
 
-- Joints that hold by friction: tightened bolts, press fits, snap-fits, a lug on a pin pushed by a force.
+- Joints that hold by friction: tightened bolts, press fits, snap-fits, a lug with friction that also yields.
 - Frames and platforms with beams: today the stress in the beams is not shown at all.
 - Sheet metal with holes or ribs, meshed in quads from a STEP file.
 - Any bent part with the elements the program starts with. Today you have to know which to take.
@@ -40,7 +40,7 @@ Ranked again on 1 January over all eighteen jobs, by three questions: how many j
 | 3 | The largest stress leaves out the beams and the underside of shells | platform, channel, tank, frame, pipe | **wrong** | our PR 1956 warns; 2319, 2326 and 2327 show the stress in beams |
 | 4 | Welds: strength in the throat, fatigue at the toe and from the root | bracket, post, lug, platform | by hand. Nothing hints that a weld decides | others' PRs 2146 and 1817; from the root: our branch `claude/weld-root` |
 | 5 | A fatigue life read in a sharp corner or on a coarse mesh: up to 14 times too long, or "endless" | bracket, truck, cylinder | **wrong** | our PR 2234 warns |
-| 6 | Joints with friction, a pin in a larger hole, a press fit with torque do not solve | bolt, lug, hub, clip | no result | our PRs 2140, 2153, 2169, 2183 |
+| 6 | Joints with friction and a press fit with torque do not solve; a pin pushed in a larger hole only with a trick | bolt, lug, hub, clip | no result | our PRs 2140, 2153, 2169, 2183 |
 | 7 | Load cases with their factors, limits and the worst case in one table | bracket, platform, frame | by hand: 28 loads typed for 12 cases in the frame | others' PRs 1793 and 1670; our draft 1807 |
 | 8 | Fatigue data as standards give them: a range, a safety factor, surface and size | bracket, shaft, truck, lug | by hand | PR 2096 of another contributor, then our branch `claude/fatigue-data` |
 | 9 | Fatigue of a part that already has stress in it, or whose loads do not go up and down together: a tightened bolt, a press fit, after an overload, a turning shaft | shaft, bolt, hub, cylinder | by hand, and **wrong** for loads out of step | PR 1893 for loads out of step; stress already there: our branch [`claude/fatigue-between`](https://github.com/Wookie1974/fieldcraft/tree/claude/fatigue-between), built on 1 January |

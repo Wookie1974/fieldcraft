@@ -4,6 +4,13 @@
 
 **One condition holds for all five: quadratic elements** (hex20, tet10), or quad4 for shells. The elements the program starts with are too stiff when something bends, and it does not say so.
 
+**What is official and what is only ours.** Every case without a mark comes out of today's official program (*develop*) as it is; the command files are in these pages, so anybody can repeat it. Two marks are exceptions:
+
+- **◐** The official program gives the number, but the check is a test on our own branch [`claude/solid-coverage`](https://github.com/Wookie1974/fieldcraft/tree/claude/solid-coverage). Nobody runs it when the official program changes.
+- **◇** Made with our changes, which the official program does not have yet. **It says nothing about today's version.**
+
+Without the marked cases every promise still has two proofs or more, with one exception: the swing over a range of speeds then rests on the fan alone. *Develop* is newer than the last download (23 December); the download cannot make the heated plate.
+
 ## 1. Solid parts under steady load
 
 | Promise | Case | By hand, exact or measured | FieldCraft |
@@ -12,15 +19,19 @@
 | | [post](../course/README.md#the-post) pushed sideways | 0.313 mm | 0.315 (+0.6 %) |
 | | [crane beam](../runway/README.md) in beams, shells and solids | | the three agree within 2 % |
 | Stress away from corners | post, 100 mm above the foot | 33.2 MPa | 33.2 |
-| | upright of a [bracket](../job-cleanup/README.md), 10 and 15 mm under its top | 13.28 and 17.95 MPa | −0.2 and −2.0 % |
+| | upright of a [bracket](../job-cleanup/README.md), 10 and 15 mm under its top ◇ | 13.28 and 17.95 MPa | −0.2 and −2.0 % |
 | Stress at a rounded place | shaft shoulders, bending and torque | 96.8 / 121.0 / 110.2 MPa (Noda) | 98.6 / **121 to 127** / 111 |
 | | **new:** a round cavity in a pulled block, tet10 | 204.5 MPa (exact) | −0.2 to ± 0.8 % with 4 to 32 elements along a quarter circle |
 | | edge of a [hole](coverage.md#fatigue-life-at-a-hole-31-december) in a pulled plate, 4 or more elements along a quarter of it | 188.9 MPa (Heywood) | tet10 up to +1.4 %, hex20 within 0.4 % |
+| Lug on a pin: pressure | **new:** a [pin in a wide plate](../job-lug/README.md#step-1b-a-pin-in-a-wide-plate-exact), no play to 5 mm of play (Persson) | 219 to 1,338 MPa | −0.2 to +3.0 % with 96 elements round half the hole |
+| Lug on a pin: stress beside it | the same | 152.1 / 118.7 / 113.0 / 102.2 MPa | 152.4 / 118.2 / 112.5 / 101.7 |
+| | [plates of four widths](../lug/README.md), a pin without play (NASA) | steel: benchmark | +0.3 to +3.1 % |
 | Forces on supports that depend on the stiffness | [hot arm](../job-hot-arm/README.md) between two walls | 82.4 kN | 79.9 (−3 %) |
 | | [pipe](../job-pipe/README.md) between two anchors, in beams | 4,016 N | 4,017 |
 
 **Where it ends**
-- **A lug with its pin does not belong here,** and the list had it until today. Measured strains beside the hole were met within 3 % at 303 kN, but 13 % off at 373 kN ([lug](../job-lug/README.md)). And a pin pushed by a force does not solve on today's version.
+- **A lug is ready with three conditions.** The pin needs a [small trick](joints.md#a-pin-in-a-hole-pushed-by-a-force), or today's version refuses it. The real play has to be in the model: half a millimetre doubles the pressure. And the numbers hold for an elastic lug, or one that yields without friction. Friction and yielding together stop before the full load.
+- **In a real lug expect 15 to 40 % between model and strain gauge beside the pin,** once the steel begins to yield there. The play and the friction, which nobody knows exactly, move it that much ([lug](../job-lug/README.md#step-1-is-the-model-right-a-measured-joint)). The load at which a lug breaks is not proven.
 - One shoulder moved from 121 to 127 MPa with the finest mesh. So for rounded places, say 5 %, not 3.
 - Support forces that follow from the balance alone are always right. They prove nothing.
 
@@ -32,9 +43,9 @@
 | | shaft | 275.6 Hz | 273.1 (−0.9 %) |
 | | NAFEMS FV32, a tapered plate | benchmark | met, runs on every change |
 | How far it swings over a range of speeds | fan, 20 to 50 Hz, through the resonance | 0.02363 to 0.7278 mm | within 0.1 % |
-| | slender bar, [below and between](coverage.md) its first three frequencies | exact beam | within 0.3 % in solids, 0.2 % in shells |
+| | slender bar, [below and between](coverage.md) its first three frequencies ◐ | exact beam | within 0.3 % in solids, 0.2 % in shells |
 | Random vibration | [truck bracket](../job-truck/README.md) | 0.1038 mm, another way of calculating | 0.1037 |
-| | slender bar shaken at random | exact beam | within 0.1 % |
+| | slender bar shaken at random ◐ | exact beam | within 0.1 % |
 | | weight on a bar | Miles's formula | met, runs on every change |
 
 **Where it ends**
@@ -65,10 +76,11 @@
 | Promise | Case | By hand, published or measured | FieldCraft |
 |---|---|---|---|
 | Temperature | hot arm, middle: bare, without radiation, insulated | 28.2 / 38.0 / 135.1 °C | 28.0 / 37.7 / 135.0 |
-| | NAFEMS T2, T3, T4: radiation, heating over time, cooling by a fluid | benchmarks | met ([table](coverage.md)), the tests are on our fork |
+| | flat wall, thick cylinder, and a long bar heated suddenly at one end | exact | met, runs on every change |
+| | NAFEMS T2, T3, T4: radiation, heating over time, cooling by a fluid ◐ | benchmarks | met ([table](coverage.md)) |
 | Stress and force | hot arm, three cases | 82.4 / 108.4 / 267.3 kN | −3 / −2 / −1 % |
 | | [heated plate](../heated-plate/README.md), strain gauges of NACA | | as close to the gauges as the report's own theory |
-| | NAFEMS LE11 | −105 MPa | −101.5 to −102.9 with 4 elements through the wall (−2 to −3 %), −105.7 in the limit |
+| | NAFEMS LE11 ◐ | −105 MPa | −101.5 to −102.9 with 4 elements through the wall (−2 to −3 %), −105.7 in the limit |
 
 **Where it ends**
 - **Type in the temperature at which the part was built.** Left out, it is 0 °C and not 20, and the force was 59 % too high without a word.
