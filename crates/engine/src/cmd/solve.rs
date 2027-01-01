@@ -373,18 +373,33 @@ fn run_all(s: &mut Session, _: &Value) -> Result<Value> {
 /// turn about the line through its supports ([`fieldcraft_model`]'s spin check), as a sentence to
 /// add to the solver's error; empty otherwise.
 fn turn_cause(s: &Session, step: &str, e: &EngineError) -> String {
+    turn_cause_in(s, Some(step), e)
+}
+
+/// [`turn_cause`] for a step named or not (a single-step solve that picks the only step of its
+/// kind: then any step the check names).
+fn turn_cause_in(s: &Session, step: Option<&str>, e: &EngineError) -> String {
     if !e.to_string().contains("singular") {
         return String::new();
     }
-    let subject = format!("step `{step}`");
+    let subject = step.map(|step| format!("step `{step}`"));
     let causes: Vec<String> = s
         .model
         .check()
         .into_iter()
-        .filter(|d| d.subject == subject && (d.message.contains("can spin about its own axis") || d.message.contains("can turn about the line")))
+        .filter(|d| {
+            subject.as_ref().is_none_or(|x| &d.subject == x)
+                && (d.message.contains("can spin about its own axis") || d.message.contains("can turn about the line"))
+        })
         .map(|d| d.message)
         .collect();
     if causes.is_empty() { String::new() } else { format!(". The model check finds a likely cause: {}", causes.join("; ")) }
+}
+
+/// A single-step solve's error with the turn the model check finds, if any (as solve.run says it).
+fn explained(s: &Session, step: Option<&str>, e: EngineError) -> EngineError {
+    let cause = turn_cause_in(s, step, &e);
+    if cause.is_empty() { e } else { EngineError::Params(format!("{e}{cause}")) }
 }
 
 /// A sum's component below this fraction of its terms' magnitudes is round-off.
@@ -499,7 +514,8 @@ fn run_static(s: &mut Session, p: &Value) -> Result<Value> {
     let limits = limits(s, p)?;
     let step = opt::<String>(p, "step")?;
     let model = &s.model;
-    let mut r = with_threads(threads(s, p)?, || solve_static(model, step.as_deref(), &limits))?;
+    let mut r = with_threads(threads(s, p)?, || solve_static(model, step.as_deref(), &limits))
+        .map_err(|e| explained(s, step.as_deref(), EngineError::from(e)))?;
     if !r.beams.is_empty() && crate::results::has_nodal_stress(&r) {
         let count = r.beams.len();
         let beams = if count == 1 { "1 beam element is".to_string() } else { format!("{count} beam elements are") };
@@ -661,7 +677,8 @@ fn run_frequency(s: &mut Session, p: &Value) -> Result<Value> {
     let mass = opt::<MassKind>(p, "mass")?.unwrap_or_default();
     let shift = opt::<f64>(p, "shift")?;
     let model = &s.model;
-    let r = with_threads(threads(s, p)?, || solve_frequency(model, step.as_deref(), &FrequencyOptions { mass, shift }, &limits))?;
+    let r = with_threads(threads(s, p)?, || solve_frequency(model, step.as_deref(), &FrequencyOptions { mass, shift }, &limits))
+        .map_err(|e| explained(s, step.as_deref(), EngineError::from(e)))?;
     let cumulative = r.cumulative_mass_fraction();
     let total_cumulative = r.total_cumulative_mass_fraction();
     let summary = json!({
@@ -820,7 +837,8 @@ fn run_buckle(s: &mut Session, p: &Value) -> Result<Value> {
     let limits = limits(s, p)?;
     let step = opt::<String>(p, "step")?;
     let model = &s.model;
-    let r = with_threads(threads(s, p)?, || solve_buckle(model, step.as_deref(), &limits))?;
+    let r = with_threads(threads(s, p)?, || solve_buckle(model, step.as_deref(), &limits))
+        .map_err(|e| explained(s, step.as_deref(), EngineError::from(e)))?;
     let summary = json!({
         "step": r.step,
         "dofs": r.stats.dofs,
