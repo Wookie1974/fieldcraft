@@ -34,6 +34,8 @@ The values are the hand calculation's, except stability and deflection, which ar
 An I-shaped arm of S355 steel, 1000 mm long and 300 mm deep, flanges 150 × 15 mm, web 10 mm. It is welded to an end plate
 200 × 400 × 20 mm, which sits on a column. A 10 mm plate closes the free end and takes the hoist load.
 
+**The welds:** fillet welds with a 5 mm throat, without penetration, on both sides of each flange and of the web, where the arm meets the end plate. They are not drawn in the model.
+
 | Load case | Hoist | Sideways | Own weight |
 |---|---|---|---|
 | LC1 | 60 kN × 1.5 | | × 1.35 |
@@ -52,6 +54,7 @@ hook and its eye, corrosion, impact.
 | Rule | Value | Read in |
 |---|---|---|
 | Fillet weld, directional method, EN 1993-1-8 | σ⊥² + 3(τ⊥² + τ∥²) ≤ (fu / (βw γM2))², σ⊥ ≤ 0.9 fu / γM2 | [Dlubal](https://www.dlubal.com/en/support-and-learning/support/knowledge-base/001469) |
+| Partial factors, EN 1993-1-1 and 1-8 | γM0 1.0 for the steel, γM2 1.25 for the welds | from memory |
 | βw for S355 | 0.9 | [SolidWorks help](https://help.solidworks.com/2012/English/SolidWorks/Cworks/r_Correlation_Factor_EuroCode.htm) |
 | Fatigue curve, EN 1993-1-9 | slope 3 to 5 million cycles, constant-amplitude limit 0.737 × category, γMf 1.35 | [IDEA StatiCa](https://www.ideastatica.com/support-center/support-center-knowledge-base/fatigue-analysis-according-to-en-1993-1-9) |
 | Weld toe of the cross plate, up to 50 mm long | category 80 | [TU Eindhoven](https://pure.tue.nl/ws/files/348032488/1-s2.0-S0142112323005042-main.pdf) |
