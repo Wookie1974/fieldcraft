@@ -3543,7 +3543,13 @@ impl ModelApp {
         if self.pick.selected_overlay.0 != Some(selected) {
             self.hex_marks.clear();
             let sel = std::mem::take(&mut self.pick.selection);
-            let mut s = self.with_picker(|p| p.overlay(&sel, None, theme::rgb(t.pick_selected), theme::rgb(t.pick_hover)));
+            // Nothing selected draws nothing: the picker, and under a section view its cut of the
+            // whole mesh (a second on a million nodes), is left for the first pick or hover.
+            let mut s = if sel.is_empty() {
+                Scene::default()
+            } else {
+                self.with_picker(|p| p.overlay(&sel, None, theme::rgb(t.pick_selected), theme::rgb(t.pick_hover)))
+            };
             self.pick.selection = sel;
             if !fill {
                 s.tris.clear();
