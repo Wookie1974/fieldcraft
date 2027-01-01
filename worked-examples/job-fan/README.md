@@ -65,6 +65,14 @@ Largest difference 0.1 %. With the real steel the plate is 2.5 % stiffer, since 
 | 20 mm plate, real steel, 60 mm from the wall: the worst | 27.8 MPa at 30.75 Hz | 27.3 |
 | 35 mm plate, same place: the worst | 1.00 MPa at 50 Hz | 1.05 |
 
+![Stress over the speed](stress-curve.svg)
+
+*60 mm from the wall, without sideways contraction in both, so that the dots are the exact answer. The 20 mm plate peaks at its resonance, the 35 mm plate hardly notices. `curve.py` draws it.*
+
+![Stress at the resonance](stress-peak.png)
+
+*The 20 mm plate at 30.75 turns a second, real steel: the largest stress over the whole cycle, not at one moment.*
+
 The last two hand values leave out that a wide plate is stiffer at the wall. A stress from a dead weight comes on top.
 
 ## Two ways to a wrong answer without a word
