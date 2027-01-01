@@ -137,6 +137,11 @@ pub fn under(rgba: Vec<u8>, w: usize, h: usize, bar: &Bar, colors: &Colors) -> (
         right = right.saturating_sub(text_width(&l.high, px));
         p.text((right, y), px, &l.high, colors.dim);
         right = right.saturating_sub(px * font::ADVANCE + sw * bands.len());
+        // A thin frame in the text's colour round the bands, so an end as dark as the bar (white
+        // to black's black) still shows where it is.
+        if !bands.is_empty() {
+            p.fill((right.saturating_sub(1), y.saturating_sub(1)), (sw * bands.len() + 2, sh + 2), colors.dim);
+        }
         for (k, c) in bands.iter().enumerate() {
             p.fill((right + k * sw, y), (sw, sh), *c);
         }

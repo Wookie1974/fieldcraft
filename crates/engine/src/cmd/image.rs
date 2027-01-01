@@ -27,6 +27,40 @@ pub const SAVE: CommandSpec = CommandSpec {
 /// The picture's size when none is given, in pixels.
 pub const DEFAULT_SIZE: [u32; 2] = [1600, 1000];
 
+/// The viewport's camera `aim` narrowed to what the free part `part` of a viewport of `aspect`
+/// shows, filling a picture of `picture` (width over height): the target moved to the free part's
+/// centre and the distance scaled so all of it fits. The panels over the viewport's edges leave
+/// the part off their middle and smaller than the window, so the viewport's camera alone frames
+/// the model small and off centre in a picture without them. Lengths stay in the aim's units:
+/// the move and the scale are linear in them.
+fn free_part_aim(aim: &Aim, aspect: f64, part: [f64; 4], picture: f64) -> Aim {
+    let [x0, y0, x1, y1] = part;
+    let (pw, ph) = (x1 - x0, y1 - y0);
+    let (Some(distance), Some(crate::view::Target::Point(target))) = (aim.at.distance, aim.target.as_ref()) else { return aim.clone() };
+    if !(pw > 0.0 && ph > 0.0 && aspect > 0.0 && picture > 0.0 && pw <= 1.0 && ph <= 1.0) {
+        return aim.clone();
+    }
+    let cam = fieldcraft_render::Camera {
+        target: *target,
+        yaw: aim.at.yaw.to_radians(),
+        pitch: aim.at.pitch.to_radians(),
+        roll: aim.roll.to_radians(),
+        distance,
+        fov: aim.fov.unwrap_or(0.0).to_radians(),
+    };
+    let (right, up, _) = cam.basis();
+    let half = cam.half_height();
+    // The free part's centre in the viewport's normalised coordinates (y up).
+    let (cx, cy) = (x0 + x1 - 1.0, 1.0 - (y0 + y1));
+    let moved = *target + right * (cx * half * aspect) + up * (cy * half);
+    // As tall as the part, and wide enough for its width at the picture's shape.
+    let scale = ph.max(pw * aspect / picture);
+    let mut out = aim.clone();
+    out.at.distance = Some(distance * scale);
+    out.target = Some(crate::view::Target::Point(moved));
+    out
+}
+
 fn save(s: &mut Session, p: &Value) -> Result<Value> {
     let [w, h] = opt::<[u32; 2]>(p, "size")?.unwrap_or(DEFAULT_SIZE);
     if [w, h].iter().any(|side| !(MIN_SIDE..=MAX_SIDE).contains(side)) {
@@ -34,10 +68,16 @@ fn save(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let aim = match super::views::camera_param(s, p)? {
         Some(aim) => aim,
-        None => s
-            .camera
-            .as_ref()
-            .map_or_else(|| Aim::new(fieldcraft_render::Orientation::of(fieldcraft_render::StandardView::Iso)).targeted(), Aim::targeted),
+        None => {
+            let aim = s
+                .camera
+                .as_ref()
+                .map_or_else(|| Aim::new(fieldcraft_render::Orientation::of(fieldcraft_render::StandardView::Iso)).targeted(), Aim::targeted);
+            match s.view_part {
+                Some((aspect, part)) => free_part_aim(&aim, aspect, part, f64::from(w) / f64::from(h)),
+                None => aim,
+            }
+        }
     };
     let path = file_param(s, p, "path", Access::Write)?;
     let framed = crate::view::frame_at(s, &aim, w as usize, h as usize, &Palette::LIGHT, None)?;
@@ -64,6 +104,27 @@ mod tests {
     fn png_size(bytes: &[u8]) -> (u32, u32) {
         let d = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
         (d.info().width, d.info().height)
+    }
+
+    /// A picture from the viewport's camera shows what the panels leave free: the whole viewport
+    /// of the picture's shape is the camera as it is; a free part half as tall in the middle halves
+    /// the distance; one off to the right moves the target right.
+    #[test]
+    fn a_picture_frames_the_free_part_of_the_viewport() {
+        use crate::view::{Aim, Target};
+        let mut aim = Aim::new(fieldcraft_render::Orientation { yaw: 0.0, pitch: 0.0, distance: Some(100.0) });
+        aim.target = Some(Target::Point(fieldcraft_render::Vec3::ZERO));
+        let same = super::free_part_aim(&aim, 1.6, [0.0, 0.0, 1.0, 1.0], 1.6);
+        assert_eq!(same.at.distance, Some(100.0));
+        let half = super::free_part_aim(&aim, 1.6, [0.25, 0.25, 0.75, 0.75], 1.6);
+        assert!((half.at.distance.unwrap() - 50.0).abs() < 1e-9, "{:?}", half.at.distance);
+        let Some(Target::Point(p)) = half.target else { panic!("a point") };
+        assert!(p.len() < 1e-9, "centred: {p:?}");
+        let right = super::free_part_aim(&aim, 1.6, [0.5, 0.0, 1.0, 1.0], 1.6);
+        let Some(Target::Point(q)) = right.target else { panic!("a point") };
+        assert!(q.len() > 1.0, "moved: {q:?}");
+        // No distance (a camera to fit) or a bad part: as it was.
+        assert_eq!(super::free_part_aim(&aim, 1.6, [0.5, 0.5, 0.5, 1.0], 1.6).at.distance, Some(100.0));
     }
 
     /// A1-13: a picture of an unsolved model, at the size asked, from the session's camera or

@@ -3936,6 +3936,7 @@ impl ModelApp {
             }
         }
         self.session.camera = Some(fieldcraft_engine::view::aim_of(&self.cam, &self.session));
+        self.session.view_part = self.viewport.rect.is_some().then(|| self.free_part());
     }
 
     /// Do the framing asked for ([`framing::Reframe`]) once there is something to frame; the
