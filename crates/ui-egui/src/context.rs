@@ -538,6 +538,7 @@ fn form(app: &mut ModelApp, ui: &mut egui::Ui, t: &Tokens, bounds: Rect, anchor:
     if spec.id == crate::material_form::LIBRARY {
         hidden.push("entry");
     }
+    hidden.extend(csv_export_hidden(spec.id, given));
     let tuned = tuning(spec.id);
     hidden.extend(tuned);
     if no_amplitude(&app.session.model, spec.id, given) {
@@ -1200,8 +1201,46 @@ fn no_amplitude(model: &fieldcraft_model::Model, command: &str, given: &serde_js
     !taken && text("amplitude").is_empty()
 }
 
+/// The fields of Export Results (CSV) the chosen export does not read, left out of the form
+/// unless they hold a value (fork prototype: the form showed the reactions', the probe's and the
+/// fluid forces' fields all at once).
+pub(crate) fn csv_export_hidden(command: &str, given: &serde_json::Map<String, Value>) -> Vec<&'static str> {
+    if command != "results.export.csv" {
+        return Vec::new();
+    }
+    let what = given.get("what").and_then(Value::as_str).unwrap_or("reactions");
+    let reads: &[&str] = match what {
+        "probe" => &["nodes", "probe", "set", "at", "mode", "frame"],
+        "forces" => &["walls"],
+        _ => &["sets", "about"],
+    };
+    ["sets", "about", "nodes", "walls", "probe", "set", "at", "mode", "frame"]
+        .into_iter()
+        .filter(|k| !reads.contains(k) && given.get(*k).is_none_or(Value::is_null))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    /// Export Results (CSV) shows only the fields of the chosen export, and any field given a value.
+    #[test]
+    fn the_csv_export_form_shows_the_chosen_export_s_fields() {
+        let of = |v: Value| super::csv_export_hidden("results.export.csv", v.as_object().unwrap());
+        let reactions = of(json!({}));
+        assert!(!reactions.contains(&"sets") && !reactions.contains(&"about"), "{reactions:?}");
+        assert!(["nodes", "walls", "probe", "set", "at", "mode", "frame"].iter().all(|k| reactions.contains(k)), "{reactions:?}");
+        let probe = of(json!({"what": "probe"}));
+        assert!(
+            probe.contains(&"sets") && probe.contains(&"about") && probe.contains(&"walls") && !probe.contains(&"set") && !probe.contains(&"at"),
+            "{probe:?}"
+        );
+        let forces = of(json!({"what": "forces"}));
+        assert!(!forces.contains(&"walls") && forces.contains(&"nodes"), "{forces:?}");
+        // A value is never hidden, and other commands hide nothing.
+        assert!(!of(json!({"what": "probe", "about": [0, 0, 0]})).contains(&"about"));
+        assert!(super::csv_export_hidden("results.probe", json!({}).as_object().unwrap()).is_empty());
+    }
+
     use egui::vec2;
     use serde_json::json;
 
