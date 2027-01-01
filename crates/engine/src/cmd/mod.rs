@@ -6,7 +6,6 @@ mod auto_study;
 pub(crate) mod beam_diagram;
 pub(crate) mod beam_stress;
 mod block;
-mod mesh_fuzz;
 pub(crate) mod bond_find;
 mod cells;
 #[cfg(test)]
@@ -41,8 +40,10 @@ mod line_mesh;
 mod linearize;
 pub mod member_line;
 pub(crate) mod mesh;
+mod mesh_fuzz;
 #[cfg(test)]
 mod offset_probe;
+mod proto_fuzz;
 mod refine_here;
 #[cfg(test)]
 mod sections_census;

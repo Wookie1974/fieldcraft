@@ -5,82 +5,93 @@
 //! `FC_FUZZ_N=300 FC_FUZZ_SEED=1 FC_FUZZ_OUT=out.jsonl cargo test -p fieldcraft-engine --lib mesh_fuzz -- --ignored --nocapture`.
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::f64::consts::PI;
     use std::io::Write;
 
     use serde_json::{Value, json};
 
     /// A small, fixed random source (xorshift), so a seed gives the same parts everywhere.
-    struct Rng(u64);
+    pub(crate) struct Rng(pub(crate) u64);
     impl Rng {
-        fn next(&mut self) -> f64 {
+        pub(crate) fn next(&mut self) -> f64 {
             self.0 ^= self.0 << 13;
             self.0 ^= self.0 >> 7;
             self.0 ^= self.0 << 17;
             (self.0 >> 11) as f64 / (1u64 << 53) as f64
         }
         /// A value in [a, b], rounded to 0.5 mm.
-        fn range(&mut self, a: f64, b: f64) -> f64 {
+        pub(crate) fn range(&mut self, a: f64, b: f64) -> f64 {
             ((a + (b - a) * self.next()) * 2.0).round() / 2.0
         }
-        fn int(&mut self, a: usize, b: usize) -> usize {
+        pub(crate) fn int(&mut self, a: usize, b: usize) -> usize {
             a + ((b - a + 1) as f64 * self.next()) as usize % (b - a + 1)
         }
     }
 
     /// What is expected of an assembly's bodies where they meet.
     #[derive(Clone, Copy, PartialEq, Debug)]
-    enum Meet {
+    pub(crate) enum Meet {
         One,
         Touch,
         Overlap,
         Gap,
     }
 
-    struct Part {
-        name: String,
-        family: &'static str,
-        script: Vec<Value>,
+    pub(crate) struct Part {
+        pub(crate) name: String,
+        pub(crate) family: &'static str,
+        pub(crate) script: Vec<Value>,
         /// Exact volume (mm³) and surface area (mm²) of all bodies, each counted on its own.
-        volume: f64,
-        area: f64,
-        bodies: Vec<String>,
-        curved: bool,
-        meet: Meet,
+        pub(crate) volume: f64,
+        pub(crate) area: f64,
+        pub(crate) bodies: Vec<String>,
+        pub(crate) curved: bool,
+        pub(crate) meet: Meet,
         /// The part's smallest feature (a wall, a hole's diameter), mm.
-        small: f64,
+        pub(crate) small: f64,
         /// Where two bodies meet, the area of their touching faces (mm²): a mesh that joins them
         /// has that much less skin on each side.
-        contact: f64,
+        pub(crate) contact: f64,
     }
 
-    fn b(corner: [f64; 3], l: f64, w: f64, h: f64, name: &str) -> Value {
+    pub(crate) fn b(corner: [f64; 3], l: f64, w: f64, h: f64, name: &str) -> Value {
         json!({"command": "solid.box", "params": {"corner": corner, "length": l, "width": w, "height": h, "body_name": name, "operation": "new"}})
     }
-    fn cut_box(corner: [f64; 3], l: f64, w: f64, h: f64, target: &str) -> Value {
+    pub(crate) fn cut_box(corner: [f64; 3], l: f64, w: f64, h: f64, target: &str) -> Value {
         json!({"command": "solid.box", "params": {"corner": corner, "length": l, "width": w, "height": h, "operation": "cut", "targets": [target]}})
     }
-    fn join_box(corner: [f64; 3], l: f64, w: f64, h: f64, target: &str) -> Value {
+    pub(crate) fn join_box(corner: [f64; 3], l: f64, w: f64, h: f64, target: &str) -> Value {
         json!({"command": "solid.box", "params": {"corner": corner, "length": l, "width": w, "height": h, "operation": "join", "targets": [target]}})
     }
-    fn cyl(base: [f64; 3], r: f64, h: f64, op: &str, target: &str) -> Value {
+    pub(crate) fn cyl(base: [f64; 3], r: f64, h: f64, op: &str, target: &str) -> Value {
         if op == "new" {
             json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": r, "height": h, "body_name": target, "operation": "new"}})
         } else {
             json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": r, "height": h, "operation": op, "targets": [target]}})
         }
     }
-    fn box_area(l: f64, w: f64, h: f64) -> f64 {
+    pub(crate) fn box_area(l: f64, w: f64, h: f64) -> f64 {
         2.0 * (l * w + l * h + w * h)
     }
 
     /// The `i`-th part: families in turn, sizes at random.
-    fn part(i: usize, r: &mut Rng) -> Part {
+    pub(crate) fn part(i: usize, r: &mut Rng) -> Part {
         let families = ["plate-holes", "pocket", "shaft", "ribs", "rounded", "thin-box", "touch", "overlap", "gap", "block"];
         let family = families[i % families.len()];
         let name = format!("{family}-{i}");
-        let one = |script, volume, area, curved, small| Part { name: name.clone(), family, script, volume, area, bodies: vec!["P".into()], curved, meet: Meet::One, small, contact: 0.0 };
+        let one = |script, volume, area, curved, small| Part {
+            name: name.clone(),
+            family,
+            script,
+            volume,
+            area,
+            bodies: vec!["P".into()],
+            curved,
+            meet: Meet::One,
+            small,
+            contact: 0.0,
+        };
         match family {
             "plate-holes" => {
                 let (l, w, t) = (r.range(40.0, 120.0), r.range(30.0, 80.0), r.range(2.0, 12.0));
@@ -185,7 +196,7 @@ mod tests {
 
     /// The area (mm²) of the skin of the solid mesh: the element faces no other element shares,
     /// quadratic faces over their facets.
-    fn skin_area(m: &fieldcraft_model::Model) -> f64 {
+    pub(crate) fn skin_area(m: &fieldcraft_model::Model) -> f64 {
         let mut faces: std::collections::HashMap<Vec<u32>, (usize, Vec<u32>)> = std::collections::HashMap::new();
         for e in m.elements().values() {
             let corners = e.kind.corner_count();
@@ -209,7 +220,7 @@ mod tests {
         area
     }
 
-    fn words(v: &Value) -> String {
+    pub(crate) fn words(v: &Value) -> String {
         let mut out = Vec::new();
         for k in ["warnings", "notes"] {
             if let Some(a) = v.get(k).and_then(Value::as_array) {
@@ -254,7 +265,8 @@ mod tests {
             let extent = p.volume.cbrt();
             let mut sizes = vec![(extent / 4.0).max(p.small * 0.8), (p.small / 2.0).max(extent / 40.0)];
             // FC_FUZZ_SIZES=a,b,… meshes at these sizes instead, every route at each (to look at one part).
-            let given: Vec<f64> = std::env::var("FC_FUZZ_SIZES").ok().map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
+            let given: Vec<f64> =
+                std::env::var("FC_FUZZ_SIZES").ok().map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
             if !given.is_empty() {
                 sizes = given;
             }
@@ -311,7 +323,8 @@ mod tests {
                                 let at = |c: &Value| -> Option<Value> {
                                     let e = s.model.element(u32::try_from(c["element"].as_u64()?).ok()?)?;
                                     let local = e.kind.faces().get(usize::try_from(c["face"].as_u64()?).ok()?.checked_sub(1)?)?;
-                                    let pts: Vec<[f64; 3]> = local.iter().filter_map(|&k| s.model.node(*e.nodes.get(k)?).map(|n| n.xyz.map(|v| v * 1000.0))).collect();
+                                    let pts: Vec<[f64; 3]> =
+                                        local.iter().filter_map(|&k| s.model.node(*e.nodes.get(k)?).map(|n| n.xyz.map(|v| v * 1000.0))).collect();
                                     let n = pts.len().max(1) as f64;
                                     Some(json!([0, 1, 2].map(|k| (pts.iter().map(|p| p[k]).sum::<f64>() / n * 100.0).round() / 100.0)))
                                 };
@@ -333,16 +346,23 @@ mod tests {
                             }
                             let tol = if p.curved { 0.03 } else { 0.005 };
                             let low = said.to_lowercase();
-                            let named = ["touch", "crack", "not connected", "loose", "overlap", "apart", "tie", "join"].iter().any(|w| low.contains(w));
+                            let named =
+                                ["touch", "crack", "not connected", "loose", "overlap", "apart", "tie", "join"].iter().any(|w| low.contains(w));
                             if !lost.is_empty() {
                                 "WRONG-lost-body"
                             } else if invalid > 0 {
                                 "WRONG-invalid"
                             } else if !ev.is_finite() || ev.abs() > tol {
                                 "WRONG-volume"
-                            } else if !ea.is_finite() || (ea.abs() > tol.max(0.01) && ((area - (p.area - 2.0 * p.contact)) / p.area).abs() > tol.max(0.01)) {
+                            } else if !ea.is_finite()
+                                || (ea.abs() > tol.max(0.01) && ((area - (p.area - 2.0 * p.contact)) / p.area).abs() > tol.max(0.01))
+                            {
                                 "WRONG-area"
-                            } else if p.meet != Meet::One && cracks > 0 && v["shared"]["refused"].as_array().is_some_and(Vec::is_empty) && v["shared"]["faces"].as_u64().unwrap_or(0) > 0 {
+                            } else if p.meet != Meet::One
+                                && cracks > 0
+                                && v["shared"]["refused"].as_array().is_some_and(Vec::is_empty)
+                                && v["shared"]["faces"].as_u64().unwrap_or(0) > 0
+                            {
                                 "WRONG-shared-but-cracked"
                             } else if p.meet == Meet::Touch && cracks > 0 && !named {
                                 "WRONG-loose-unsaid"
@@ -366,12 +386,12 @@ mod tests {
     }
 
     /// The nodes of `m` (mm) where `keep` holds.
-    fn nodes_where(m: &fieldcraft_model::Model, keep: impl Fn([f64; 3]) -> bool) -> Vec<u32> {
+    pub(crate) fn nodes_where(m: &fieldcraft_model::Model, keep: impl Fn([f64; 3]) -> bool) -> Vec<u32> {
         m.nodes().iter().filter(|(_, n)| keep(n.xyz.map(|v| v * 1000.0))).map(|(l, _)| *l).collect()
     }
 
     /// The skin faces of `m` whose corners all satisfy `keep` (mm).
-    fn faces_where(m: &fieldcraft_model::Model, keep: impl Fn([f64; 3]) -> bool) -> Vec<Value> {
+    pub(crate) fn faces_where(m: &fieldcraft_model::Model, keep: impl Fn([f64; 3]) -> bool) -> Vec<Value> {
         let mut seen: std::collections::HashMap<Vec<u32>, (usize, u32, usize)> = std::collections::HashMap::new();
         for (label, e) in m.elements() {
             let corners = e.kind.corner_count();

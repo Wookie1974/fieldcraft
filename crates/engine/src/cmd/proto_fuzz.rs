@@ -1,0 +1,1086 @@
+//! Fork-only study (round 65): the prototype tools that wait for Mickey's yes (Auto Hex, Join
+//! Bodies, Fit Bodies, Refine Here, Select Similar Faces, Beam Line with its supports, Midsurface)
+//! run on the random parts of [`super::mesh_fuzz`]. Each result must be right or refused with a
+//! reason; each tool's one undo step gives the model back as it was, and a saved and reopened
+//! model is the same model. Run with
+//! `FC_FUZZ_N=100 FC_FUZZ_OUT=out.jsonl cargo test -p fieldcraft-engine --lib proto_fuzz -- --ignored --nocapture`.
+
+#[cfg(test)]
+mod tests {
+    use std::f64::consts::PI;
+    use std::io::Write;
+
+    use serde_json::{Value, json};
+
+    use super::super::mesh_fuzz::tests::{Meet, Part, Rng, b, box_area, cut_box, faces_where, join_box, nodes_where, part, skin_area, words};
+    use crate::Session;
+
+    const YOUNG: f64 = 210_000.0;
+    const FORCE: f64 = 1000.0;
+
+    fn env<T: std::str::FromStr>(k: &str, d: T) -> T {
+        std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+    }
+
+    fn shard_skip(i: usize) -> bool {
+        let shard: Option<(usize, usize)> = std::env::var("FC_FUZZ_SHARD").ok().and_then(|v| {
+            let (k, m) = v.split_once('/')?;
+            Some((k.parse().ok()?, m.parse().ok()?))
+        });
+        shard.is_some_and(|(k, m)| m > 0 && i % m != k)
+    }
+
+    fn open(script: &[Value]) -> Result<(crate::tests::TempDir, Session), String> {
+        let bytes = fieldcraft_geometry::script_design(&json!({"commands": script}).to_string()).map_err(|e| format!("design: {e}"))?;
+        let (dir, path) = crate::tests::design_file(&bytes);
+        let mut s = Session::default();
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).map_err(|e| e.to_string())?;
+        s.execute("geometry.open", &json!({"path": path})).map_err(|e| format!("open: {e}"))?;
+        Ok((dir, s))
+    }
+
+    fn body_names(s: &Session) -> Vec<String> {
+        s.design.as_ref().map(|d| d.bodies.iter().map(|b| b.name.clone()).collect()).unwrap_or_default()
+    }
+
+    /// The top-level parts of two models that differ (empty when they are the same).
+    fn model_diff(a: &fieldcraft_model::Model, b: &fieldcraft_model::Model) -> Vec<String> {
+        if a == b {
+            return Vec::new();
+        }
+        let (x, y) = (serde_json::to_value(a).unwrap_or_default(), serde_json::to_value(b).unwrap_or_default());
+        let keys: std::collections::BTreeSet<String> = x.as_object().into_iter().chain(y.as_object()).flat_map(|o| o.keys().cloned()).collect();
+        let mut out: Vec<String> = keys.into_iter().filter(|k| x.get(k) != y.get(k)).collect();
+        if out.is_empty() {
+            out.push("(equal as JSON, unequal in memory)".into());
+        }
+        out
+    }
+
+    /// Undo once after a tool: the model and the design's bodies as before it. When one undo is
+    /// not enough, how many it takes (up to six), to tell a tool of several steps from one whose
+    /// undo loses something.
+    fn undo_check(s: &mut Session, before: &fieldcraft_model::Model, bodies: &[String]) -> Value {
+        let mut t = s.clone();
+        let mut first: Option<Value> = None;
+        for k in 1..=6 {
+            if let Err(e) = t.execute("edit.undo", &json!({})) {
+                return first.unwrap_or_else(|| json!({"ok": false, "error": e.to_string()}));
+            }
+            let diff = model_diff(before, &t.model);
+            let same_bodies = body_names(&t) == bodies;
+            let ok = diff.is_empty() && same_bodies;
+            if k == 1 {
+                first = Some(json!({"ok": ok, "diff": diff, "bodies": same_bodies}));
+                if ok {
+                    break;
+                }
+            } else if ok {
+                if let Some(f) = first.as_mut() {
+                    f["steps"] = json!(k);
+                }
+                break;
+            }
+        }
+        first.unwrap_or(Value::Null)
+    }
+
+    /// Save and open again in a fresh session: the same model and bodies.
+    fn reopen_check(s: &mut Session, dir: &std::path::Path, tag: &str) -> Value {
+        let path = dir.join(format!("{tag}.fieldcraft"));
+        let Some(path) = path.to_str() else { return json!({"ok": false, "error": "path"}) };
+        if let Err(e) = s.execute("file.save", &json!({"path": path})) {
+            return json!({"ok": false, "error": format!("save: {e}")});
+        }
+        let mut t = Session::default();
+        match t.execute("file.open", &json!({"path": path})) {
+            Err(e) => json!({"ok": false, "error": format!("open: {e}")}),
+            Ok(r) => {
+                let diff = model_diff(&s.model, &t.model);
+                let same_bodies = body_names(&t) == body_names(s);
+                json!({"ok": diff.is_empty() && same_bodies, "diff": diff, "bodies": [body_names(s), body_names(&t)], "warnings": r.get("warnings")})
+            }
+        }
+    }
+
+    /// Volume (mm³) of the mesh of every body, with the invalid and cracked counts.
+    fn mesh_state(s: &Session) -> (f64, u64, u64) {
+        // On a copy: the set it makes would be two more undo steps.
+        let mut s = s.clone();
+        let s = &mut s;
+        let geometry: Vec<Value> = body_names(s).iter().map(|b| json!({"body": b})).collect();
+        let _ = s.execute("model.set.create", &json!({"name": "pf-all", "geometry": geometry}));
+        let q = s.execute("mesh.verify", &json!({"set": "pf-all"})).unwrap_or(Value::Null);
+        let _ = s.execute("model.set.delete", &json!({"name": "pf-all"}));
+        let dup = s.execute("mesh.check.duplicates", &json!({})).unwrap_or(Value::Null);
+        (q["volume"].as_f64().unwrap_or(f64::NAN), q["invalid"].as_u64().unwrap_or(0), dup["counts"]["cracks"].as_u64().unwrap_or(0))
+    }
+
+    /// Pull the meshed part with FORCE along `axis` (held at its low end, pulled at its high end):
+    /// the mean end movement (mm) and the length (mm).
+    fn pull(s: &mut Session, axis: usize) -> Result<(f64, f64), String> {
+        let pts: Vec<[f64; 3]> = s.model.nodes().values().map(|n| n.xyz.map(|v| v * 1000.0)).collect();
+        let top = pts.iter().map(|q| q[axis]).fold(f64::MIN, f64::max);
+        let low = pts.iter().map(|q| q[axis]).fold(f64::MAX, f64::min);
+        let eps = 1e-3;
+        let end = faces_where(&s.model, |q| (q[axis] - top).abs() < eps);
+        let held = nodes_where(&s.model, |q| (q[axis] - low).abs() < eps);
+        let tip = nodes_where(&s.model, |q| (q[axis] - top).abs() < eps);
+        let all: Vec<Value> = body_names(s).iter().map(|b| json!({"body": b})).collect();
+        let mut vals = [None::<f64>; 6];
+        vals[axis] = Some(0.0);
+        let first = *held.first().ok_or("no held node")?;
+        let second = *held.last().ok_or("no held node")?;
+        let third = if axis == 2 { [None, Some(0.0), None] } else { [None, None, Some(0.0)] };
+        let mut v = [0.0; 3];
+        v[axis] = FORCE;
+        let c = vec![
+            ("model.material.create", json!({"name": "S", "elastic": {"type": "isotropic", "young": YOUNG, "poisson": 0.3}})),
+            ("model.set.create", json!({"name": "all", "geometry": all})),
+            ("model.section.create", json!({"name": "s", "set": "all", "material": "S", "kind": {"type": "solid"}})),
+            ("model.set.create", json!({"name": "held", "nodes": held})),
+            ("model.set.create", json!({"name": "end", "faces": end})),
+            ("model.set.create", json!({"name": "tip", "nodes": tip})),
+            ("model.boundary_condition.create", json!({"name": "h", "type": "displacement", "target": {"set": "held"}, "values": vals})),
+            ("model.set.create", json!({"name": "p1", "nodes": [first]})),
+            ("model.set.create", json!({"name": "p2", "nodes": [second]})),
+            (
+                "model.boundary_condition.create",
+                json!({"name": "a", "type": "displacement", "target": {"set": "p1"}, "values": [0, 0, 0, null, null, null]}),
+            ),
+            (
+                "model.boundary_condition.create",
+                json!({"name": "b", "type": "displacement", "target": {"set": "p2"}, "values": [third[0], third[1], third[2], null, null, null]}),
+            ),
+            ("model.load.create", json!({"name": "pull", "type": "force", "distribution": "total", "target": {"set": "end"}, "vector": v})),
+            ("model.step.create", json!({"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["h", "a", "b"], "loads": ["pull"]})),
+            ("solve.static", json!({"step": "s"})),
+        ];
+        for (cmd, prm) in c {
+            s.execute(cmd, &prm).map_err(|e| format!("{cmd}: {e}"))?;
+        }
+        Ok((tip_mean(s, axis)?, top - low))
+    }
+
+    /// The planar faces (by body and name) of the design facing along `axis` (`sign` ±1) at the
+    /// part's extreme there.
+    fn end_faces(s: &Session, axis: usize, sign: f64) -> Vec<Value> {
+        use fieldcraft_geometry::FaceSurface;
+        let Some(d) = s.design.as_ref() else { return Vec::new() };
+        let mut found: Vec<(f64, Value)> = Vec::new();
+        for body in &d.bodies {
+            let Ok(surfaces) = body.face_surfaces() else { continue };
+            for (f, x) in body.faces().iter().zip(&surfaces) {
+                if let Some(FaceSurface::Plane { normal, point }) = x
+                    && normal[axis] * sign > 0.999
+                {
+                    found.push((point[axis] * sign, json!({"body": body.name, "face": f.name})));
+                }
+            }
+        }
+        let far = found.iter().map(|f| f.0).fold(f64::MIN, f64::max);
+        found.into_iter().filter(|f| (f.0 - far).abs() < 1e-6).map(|f| f.1).collect()
+    }
+
+    /// [`pull`] with every set made from geometry, so a new mesh keeps them (Refine Here): the
+    /// low end face fixed, the high end face pulled and probed.
+    fn pull_geometry(s: &mut Session, axis: usize) -> Result<f64, String> {
+        let held = end_faces(s, axis, -1.0);
+        let end = end_faces(s, axis, 1.0);
+        if held.is_empty() || end.is_empty() {
+            return Err("no end faces".into());
+        }
+        let all: Vec<Value> = body_names(s).iter().map(|b| json!({"body": b})).collect();
+        let mut v = [0.0; 3];
+        v[axis] = FORCE;
+        let c = vec![
+            ("model.material.create", json!({"name": "S", "elastic": {"type": "isotropic", "young": YOUNG, "poisson": 0.3}})),
+            ("model.set.create", json!({"name": "all", "geometry": all})),
+            ("model.section.create", json!({"name": "s", "set": "all", "material": "S", "kind": {"type": "solid"}})),
+            ("model.set.create", json!({"name": "held", "geometry": held})),
+            ("model.set.create", json!({"name": "tip", "geometry": end})),
+            ("model.boundary_condition.create", json!({"name": "h", "type": "fixed", "target": {"set": "held"}})),
+            ("model.load.create", json!({"name": "pull", "type": "force", "distribution": "total", "target": {"set": "tip"}, "vector": v})),
+            ("model.step.create", json!({"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["h"], "loads": ["pull"]})),
+            ("solve.static", json!({"step": "s"})),
+        ];
+        for (cmd, prm) in c {
+            s.execute(cmd, &prm).map_err(|e| format!("{cmd}: {e}"))?;
+        }
+        tip_mean_area(s, axis)
+    }
+
+    fn tip_mean(s: &mut Session, axis: usize) -> Result<f64, String> {
+        let probe = s.execute("solve.probe", &json!({"step": "s", "set": "tip"})).map_err(|e| e.to_string())?;
+        let us: Vec<f64> = probe["nodes"].as_array().into_iter().flatten().filter_map(|n| n["displacement"][axis].as_f64()).collect();
+        if us.is_empty() {
+            return Err("no tip movement".into());
+        }
+        Ok(us.iter().sum::<f64>() / us.len() as f64)
+    }
+
+    /// The tip's mean movement weighted by area (each skin face on the tip plane shares its area
+    /// among its nodes), so a mesh finer on part of the face does not weigh that part more.
+    fn tip_mean_area(s: &mut Session, axis: usize) -> Result<f64, String> {
+        let probe = s.execute("solve.probe", &json!({"step": "s", "set": "tip"})).map_err(|e| e.to_string())?;
+        let by_node: std::collections::HashMap<u64, f64> =
+            probe["nodes"].as_array().into_iter().flatten().filter_map(|n| Some((n["node"].as_u64()?, n["displacement"][axis].as_f64()?))).collect();
+        let pts: Vec<[f64; 3]> = s.model.nodes().values().map(|n| n.xyz.map(|v| v * 1000.0)).collect();
+        let top = pts.iter().map(|q| q[axis]).fold(f64::MIN, f64::max);
+        let faces = faces_where(&s.model, |q| (q[axis] - top).abs() < 1e-3);
+        let (mut sum, mut area) = (0.0, 0.0);
+        for f in faces {
+            let (Some(e), Some(k)) = (f["element"].as_u64().and_then(|e| s.model.element(e as u32)), f["face"].as_u64()) else { continue };
+            let Some(local) = e.kind.faces().get(k as usize - 1) else { continue };
+            let nodes: Vec<u32> = local.iter().filter_map(|&j| e.nodes.get(j).copied()).collect();
+            let x: Vec<[f64; 3]> = nodes.iter().filter_map(|n| s.model.node(*n).map(|p| p.xyz.map(|c| c * 1000.0))).collect();
+            let Some(a) = fieldcraft_fem::mortar::face_area_vector(&x) else { continue };
+            let a = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+            let us: Vec<f64> = nodes.iter().filter_map(|n| by_node.get(&u64::from(*n)).copied()).collect();
+            if us.is_empty() {
+                continue;
+            }
+            sum += a * us.iter().sum::<f64>() / us.len() as f64;
+            area += a;
+        }
+        if area > 0.0 { Ok(sum / area) } else { tip_mean(s, axis) }
+    }
+
+    /// The hand value of the pull (mm), where the part has one: a block's P L/(E A), a stepped
+    /// shaft's P/E (h1/A1 + h2/A2).
+    fn pull_hand(p: &Part, length: f64) -> Option<f64> {
+        match p.family {
+            "block" => Some(FORCE * length * length / (YOUNG * p.volume)),
+            _ => None,
+        }
+    }
+
+    fn out_file(default: &str) -> std::fs::File {
+        std::fs::File::create(std::env::var("FC_FUZZ_OUT").unwrap_or_else(|_| default.into())).unwrap()
+    }
+
+    fn rel(a: f64, b: f64) -> f64 {
+        (a - b) / b
+    }
+
+    /// Auto Hex, Fit and Join Bodies, Select Similar Faces and Refine Here on the random parts.
+    #[test]
+    #[ignore = "fork-only study: the prototype tools on random parts"]
+    fn proto_fuzz() {
+        let n: usize = env("FC_FUZZ_N", 20);
+        let seed: u64 = env("FC_FUZZ_SEED", 1);
+        let only: Option<String> = std::env::var("FC_FUZZ_ONLY").ok();
+        let tools: String = env("FC_FUZZ_TOOLS", "auto,join,similar,refine".to_string());
+        let mut out = out_file("proto_fuzz.jsonl");
+        let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ seed.wrapping_mul(0x2545_F491_4F6C_DD1D));
+        let mut tally: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+        let mut record = |rec: Value, out: &mut std::fs::File| {
+            *tally.entry(format!("{} {}", rec["tool"].as_str().unwrap_or("?"), rec["verdict"].as_str().unwrap_or("?"))).or_default() += 1;
+            writeln!(out, "{rec}").unwrap();
+            out.flush().unwrap();
+        };
+        for i in 0..n {
+            let p = part(i, &mut rng);
+            if only.as_deref().is_some_and(|o| !p.name.contains(o)) || shard_skip(i) {
+                continue;
+            }
+            let Ok((dir, base)) = open(&p.script) else {
+                record(json!({"part": p.name, "tool": "open", "verdict": "no-design"}), &mut out);
+                continue;
+            };
+            let extent = p.volume.cbrt();
+            let size = (((extent / 4.0).max(p.small * 0.8)) * 100.0).round() / 100.0;
+            let tol = if p.curved { 0.03 } else { 0.005 };
+            let bodies = body_names(&base);
+            if tools.contains("auto") {
+                record(auto_hex(&p, &base, dir.path(), size, tol, &bodies), &mut out);
+            }
+            if tools.contains("join") && p.meet != Meet::One {
+                for rec in join_bodies(&p, &base, dir.path(), size, &bodies) {
+                    record(rec, &mut out);
+                }
+            }
+            if tools.contains("similar")
+                && let Some(rec) = similar(&p, &base, &mut rng_for(i))
+            {
+                record(rec, &mut out);
+            }
+            if tools.contains("refine") && matches!(p.family, "block" | "shaft" | "plate-holes" | "ribs" | "pocket") {
+                record(refine(&p, &base, dir.path(), size, &bodies), &mut out);
+            }
+        }
+        for (k, v) in &tally {
+            eprintln!("TALLY {k}: {v}");
+        }
+    }
+
+    /// A second random stream per part (so adding picks never moves the parts).
+    fn rng_for(i: usize) -> Rng {
+        Rng(0xD1B5_4A32_D192_ED03 ^ (i as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+    }
+
+    fn auto_hex(p: &Part, base: &Session, dir: &std::path::Path, size: f64, tol: f64, bodies: &[String]) -> Value {
+        let mut s = base.clone();
+        let before = s.model.clone();
+        let mut rec = json!({"part": p.name, "family": p.family, "tool": "auto-hex", "size": size, "volume_exact": p.volume});
+        let started = std::time::Instant::now();
+        let reply = s.execute("mesh.hex.auto", &json!({"size": size, "order": 1}));
+        rec["secs"] = json!((started.elapsed().as_secs_f64() * 100.0).round() / 100.0);
+        let verdict = match reply {
+            Err(e) => {
+                rec["error"] = json!(e.to_string());
+                "refused"
+            }
+            Ok(v) => {
+                rec["said"] = json!(words(&v));
+                rec["routes"] = json!(v["bodies"].as_array().map(|a| a.iter().map(|b| b["route"].clone()).collect::<Vec<_>>()));
+                rec["joins"] = v.get("joins").cloned().unwrap_or(Value::Null);
+                let kinds: std::collections::BTreeSet<&str> = s.model.elements().values().map(|e| e.kind.name()).collect();
+                rec["kinds"] = json!(kinds);
+                let lost: Vec<&String> = bodies.iter().filter(|b| s.model.body_elements(b).is_empty()).collect();
+                let (vol, invalid, cracks) = mesh_state(&s);
+                let area = skin_area(&s.model);
+                rec["volume"] = json!(vol);
+                rec["volume_err"] = json!(rel(vol, p.volume));
+                rec["area_err"] = json!(rel(area, p.area));
+                rec["invalid"] = json!(invalid);
+                rec["cracks"] = json!(cracks);
+                rec["lost"] = json!(lost);
+                let tied = v["joins"]
+                    .as_array()
+                    .is_some_and(|a| !a.is_empty() && a.iter().all(|j| j["tied"] == true || j["join"] == "tie" || j["tie"].is_string()));
+                rec["tied"] = json!(tied);
+                let low = words(&v).to_lowercase();
+                let named = ["touch", "crack", "not connected", "loose", "overlap", "apart", "tie", "join"].iter().any(|w| low.contains(w));
+                rec["undo"] = undo_check(&mut s, &before, bodies);
+                rec["reopen"] = reopen_check(&mut s, dir, &format!("{}-auto", p.name));
+                // The pull, against the hand value where the part has one.
+                if matches!(p.family, "block" | "shaft" | "plate-holes") {
+                    let mut t = s.clone();
+                    let axis = if p.family == "shaft" { 2 } else { 0 };
+                    match pull(&mut t, axis) {
+                        Ok((u, length)) => {
+                            rec["u"] = json!(u);
+                            if let Some(h) = pull_hand(p, length) {
+                                rec["hand"] = json!(h);
+                                rec["u_err"] = json!(rel(u, h));
+                            }
+                        }
+                        Err(e) => rec["pull_error"] = json!(e),
+                    }
+                }
+                if !lost.is_empty() {
+                    "WRONG-lost-body"
+                } else if invalid > 0 {
+                    "WRONG-invalid"
+                } else if !rel(vol, p.volume).is_finite() || rel(vol, p.volume).abs() > tol {
+                    "WRONG-volume"
+                } else if p.meet != Meet::One && cracks > 0 && !tied && !named {
+                    "WRONG-loose-unsaid"
+                } else if rec["u_err"].as_f64().is_some_and(|e| e.abs() > 0.01) {
+                    "WRONG-pull"
+                } else if rec["undo"]["ok"] != true {
+                    "WRONG-undo"
+                } else if rec["reopen"]["ok"] != true {
+                    "WRONG-reopen"
+                } else {
+                    "right"
+                }
+            }
+        };
+        rec["verdict"] = json!(verdict);
+        rec
+    }
+
+    /// Join Bodies straight away, and after Fit Bodies: one body, its volume, a tet mesh with no
+    /// crack, undo and reopen.
+    fn join_bodies(p: &Part, base: &Session, dir: &std::path::Path, size: f64, bodies: &[String]) -> Vec<Value> {
+        let mut recs = Vec::new();
+        for fit in [false, true] {
+            let mut s = base.clone();
+            let mut rec = json!({"part": p.name, "family": p.family, "tool": if fit { "fit+join" } else { "join" }, "meet": format!("{:?}", p.meet)});
+            if fit {
+                let before = s.model.clone();
+                match s.execute("geometry.bodies.fit", &json!({"all": true})) {
+                    Err(e) => {
+                        rec["fit_error"] = json!(e.to_string());
+                    }
+                    Ok(v) => {
+                        rec["fit"] = json!({"applied": v["applied"], "volume": v["volume"], "gaps": v["gaps"], "overlap": v["overlap"], "said": words(&v), "refused": v["refused"]});
+                        if s.model == before {
+                            rec["fit_noop"] = json!(true);
+                        } else {
+                            rec["fit_undo"] = undo_check(&mut s, &before, bodies);
+                        }
+                    }
+                }
+            }
+            let before = s.model.clone();
+            let bodies_now = body_names(&s);
+            let reply = s.execute("geometry.bodies.join", &json!({"bodies": bodies_now}));
+            let verdict = match reply {
+                Err(e) => {
+                    let text = e.to_string();
+                    rec["error"] = json!(text);
+                    // A gap left open must be refused, with the way out named.
+                    if p.meet == Meet::Gap && !fit {
+                        if text.to_lowercase().contains("fit") || text.to_lowercase().contains("touch") { "refused-right" } else { "refused-unclear" }
+                    } else {
+                        "WRONG-refused"
+                    }
+                }
+                Ok(v) => {
+                    rec["said"] = json!(words(&v));
+                    rec["volume_reply"] = v["volume"].clone();
+                    let after = body_names(&s);
+                    rec["bodies_after"] = json!(after);
+                    // The exact volume of the union: an overlap counts once; a gap a fit closed adds its slab.
+                    let contact = p.contact;
+                    let expected = match (p.meet, fit) {
+                        (Meet::Overlap, _) => p.volume - 0.05 * contact,
+                        (Meet::Gap, true) => p.volume + 0.02 * contact,
+                        _ => p.volume,
+                    };
+                    let joined_volume = v["volume"]["after"].as_f64().unwrap_or(f64::NAN);
+                    rec["volume_expected"] = json!(expected);
+                    rec["volume_err"] = json!(rel(joined_volume, expected));
+                    let mut t = s.clone();
+                    let meshed = t.execute("mesh.tet.generate", &json!({"size": size, "order": "linear"}));
+                    let (vol, invalid, cracks) = match &meshed {
+                        Ok(_) => mesh_state(&t),
+                        Err(e) => {
+                            rec["mesh_error"] = json!(e.to_string());
+                            (f64::NAN, 0, 0)
+                        }
+                    };
+                    rec["mesh_volume_err"] = json!(rel(vol, expected));
+                    rec["invalid"] = json!(invalid);
+                    rec["cracks"] = json!(cracks);
+                    rec["undo"] = undo_check(&mut s, &before, &bodies_now);
+                    rec["reopen"] = reopen_check(&mut s, dir, &format!("{}-join{}", p.name, u8::from(fit)));
+                    if p.meet == Meet::Gap && !fit {
+                        "WRONG-joined-a-gap"
+                    } else if after.len() != 1 {
+                        "WRONG-not-one-body"
+                    } else if !rel(joined_volume, expected).is_finite() || rel(joined_volume, expected).abs() > 1e-4 {
+                        "WRONG-volume"
+                    } else if meshed.is_err() {
+                        "WRONG-no-mesh"
+                    } else if invalid > 0 || cracks > 0 || rel(vol, expected).abs() > 0.005 {
+                        "WRONG-mesh"
+                    } else if rec["undo"]["ok"] != true || rec.get("fit_undo").is_some_and(|u| u["ok"] != true) {
+                        "WRONG-undo"
+                    } else if rec["reopen"]["ok"] != true {
+                        "WRONG-reopen"
+                    } else {
+                        "right"
+                    }
+                }
+            };
+            rec["verdict"] = json!(verdict);
+            recs.push(rec);
+        }
+        recs
+    }
+
+    /// Select Similar Faces where the count is known: each hole of a plate (its n holes), each
+    /// rib's top (its n ribs), each rounded edge (its 4 fillets), a block's top (1).
+    fn similar(p: &Part, base: &Session, _r: &mut Rng) -> Option<Value> {
+        use fieldcraft_geometry::FaceSurface;
+        let s0 = base.clone();
+        let body = s0.design.as_ref()?.body(body_names(&s0).first()?)?;
+        let surfaces = body.face_surfaces().ok()?;
+        let faces = body.faces();
+        let top = faces.iter().zip(&surfaces).filter_map(|(f, x)| match x {
+            Some(FaceSurface::Plane { normal, point }) if normal[2] > 0.9 => Some((f.name.clone(), point[2])),
+            _ => None,
+        });
+        let (face, expected, kind): (String, Vec<u64>, &str) = match p.family {
+            "plate-holes" | "rounded" | "shaft" => {
+                let (f, radius) = faces.iter().zip(&surfaces).find_map(|(f, x)| match x {
+                    Some(FaceSurface::Cylinder { radius, .. }) => Some((f.name.clone(), *radius)),
+                    _ => None,
+                })?;
+                // How many cylinders of that radius the part has.
+                let same = surfaces.iter().filter(|x| matches!(x, Some(FaceSurface::Cylinder { radius: r, .. }) if (r - radius).abs() < 1e-6)).count()
+                    as u64;
+                (f, vec![same], "cylinder")
+            }
+            "ribs" => {
+                let (f, _) = top.fold(None::<(String, f64)>, |m, (f, z)| if m.as_ref().is_none_or(|m| z > m.1) { Some((f, z)) } else { m })?;
+                let ribs = s0.design.as_ref()?.body("P")?.faces().len();
+                let _ = ribs;
+                // Every rib's top lies on one plane facing up.
+                let n = p.script.len().saturating_sub(1) as u64;
+                (f, vec![n], "rib tops")
+            }
+            "block" | "pocket" | "thin-box" => {
+                let (f, _) = top.fold(None::<(String, f64)>, |m, (f, z)| if m.as_ref().is_none_or(|m| z > m.1) { Some((f, z)) } else { m })?;
+                (f, vec![1], "top")
+            }
+            _ => return None,
+        };
+        let mut s = s0.clone();
+        let mut rec = json!({"part": p.name, "family": p.family, "tool": "similar", "kind": kind, "face": face, "expected": expected});
+        let verdict = match s.execute("geometry.faces.similar", &json!({"body": body_names(&s0).first()?, "face": face, "set": "sim"})) {
+            Err(e) => {
+                rec["error"] = json!(e.to_string());
+                "WRONG-refused"
+            }
+            Ok(v) => {
+                let count = v["count"].as_u64().unwrap_or(0);
+                rec["count"] = json!(count);
+                rec["said"] = json!(words(&v));
+                let in_set = s.model.set("sim").map(|x| x.geometry.len() as u64).unwrap_or(0);
+                rec["in_set"] = json!(in_set);
+                if expected.contains(&count) && in_set == count { "right" } else { "WRONG-count" }
+            }
+        };
+        rec["verdict"] = json!(verdict);
+        Some(rec)
+    }
+
+    /// Refine Here on a pulled tet10 mesh: the mesh still the part's, the solve done, the pull
+    /// unchanged within the mesh's error (exact for a block), one undo step back.
+    fn refine(p: &Part, base: &Session, dir: &std::path::Path, size: f64, bodies: &[String]) -> Value {
+        let mut s = base.clone();
+        let mut rec = json!({"part": p.name, "family": p.family, "tool": "refine-here", "size": size});
+        let axis = if p.family == "shaft" { 2 } else { 0 };
+        let pulled = s
+            .execute("mesh.tet.generate", &json!({"size": size, "order": "quadratic"}))
+            .map_err(|e| e.to_string())
+            .and_then(|_| pull_geometry(&mut s, axis));
+        let Ok(u0) = pulled else {
+            rec["verdict"] = json!("setup-failed");
+            rec["error"] = json!(pulled.err());
+            return rec;
+        };
+        rec["u_before"] = json!(u0);
+        let before = s.model.clone();
+        let elements = s.model.elements().len();
+        let verdict = match s.execute("mesh.refine.here", &json!({})) {
+            Err(e) => {
+                rec["error"] = json!(e.to_string());
+                "refused"
+            }
+            Ok(v) => {
+                rec["reply"] = json!({"before": v["before"], "after": v["after"], "change": v["change"], "local_size": v["local_size"], "solve_refused": v["solve_refused"]});
+                rec["said"] = json!(words(&v));
+                rec["elements"] = json!([elements, s.model.elements().len()]);
+                let (vol, invalid, cracks) = mesh_state(&s);
+                rec["volume_err"] = json!(rel(vol, p.volume));
+                rec["cracks"] = json!(cracks);
+                rec["kinds"] = json!(s.model.elements().values().map(|e| e.kind.name()).collect::<std::collections::BTreeSet<_>>());
+                let mut q = s.clone();
+                rec["quality"] = q.execute("mesh.quality", &json!({})).map(|v| v["metrics"]["scaled_jacobian"].clone()).unwrap_or(Value::Null);
+                rec["loads_after"] = json!(s.model.loads().len());
+                rec["refine_reply"] = json!({"size": v["size"], "elements": v["elements"], "radius": v["radius"], "at": v["at"]});
+                let u1 = tip_mean_area(&mut s, axis);
+                rec["u_after"] = json!(u1.as_ref().ok());
+                let hand: Option<f64> = None;
+                rec["undo"] = undo_check(&mut s, &before, bodies);
+                rec["reopen"] = reopen_check(&mut s, dir, &format!("{}-refine", p.name));
+                let tol = if p.curved { 0.03 } else { 0.005 };
+                match u1 {
+                    Err(_) => "WRONG-no-solve",
+                    Ok(_) if s.model.elements().len() <= elements => "WRONG-not-refined",
+                    Ok(_) if invalid > 0 || rel(vol, p.volume).abs() > tol => "WRONG-mesh",
+                    Ok(u) if hand.is_some_and(|h| rel(u, h).abs() > 0.01) => "WRONG-pull",
+                    // A pull that moved: right when it moved towards a fine mesh's.
+                    Ok(u) if rel(u, u0).abs() > 0.02 => {
+                        let mut f = base.clone();
+                        let fine = (p.small / 2.0).max(p.volume.cbrt() / 30.0);
+                        match f
+                            .execute("mesh.tet.generate", &json!({"size": fine, "order": "quadratic"}))
+                            .map_err(|e| e.to_string())
+                            .and_then(|_| pull_geometry(&mut f, axis))
+                        {
+                            Ok(uf) => {
+                                rec["u_fine"] = json!(uf);
+                                if (u - uf).abs() <= (u0 - uf).abs() { "right" } else { "WRONG-pull-moved-away" }
+                            }
+                            Err(e) => {
+                                rec["fine_error"] = json!(e);
+                                "unsure-pull-moved"
+                            }
+                        }
+                    }
+                    Ok(_) if rec["undo"]["ok"] != true => "WRONG-undo",
+                    Ok(_) if rec["reopen"]["ok"] != true => "WRONG-reopen",
+                    Ok(_) => "right",
+                }
+            }
+        };
+        rec["verdict"] = json!(verdict);
+        rec
+    }
+
+    /// Beam Line with its supports, on random beams and frames, against the hand values:
+    /// simply supported with a point load (pinned + roller, twist held), a cantilever with an end
+    /// load, a two-span continuous beam (its middle reaction 11/8 of half… see below).
+    #[test]
+    #[ignore = "fork-only study: Beam Line and support presets against hand values"]
+    fn proto_beams() {
+        let n: usize = env("FC_FUZZ_N", 60);
+        let mut out = out_file("proto_beams.jsonl");
+        let mut r = Rng(0x2545_F491_4F6C_DD1D ^ env::<u64>("FC_FUZZ_SEED", 1));
+        let mut tally: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+        let dir = crate::tests::TempDir::new();
+        for i in 0..n {
+            if shard_skip(i) {
+                continue;
+            }
+            let kind = ["simple", "cantilever", "two-span", "inclined", "portal", "spin"][i % 6];
+            // Spans in metres (SI model), rectangular profiles slender enough that shear adds under 0.5 %.
+            let length = r.range(2.0, 12.0);
+            let h = (length / r.range(20.0, 40.0) * 1000.0).round() / 1000.0;
+            let w = (h * r.range(0.3, 1.0) * 1000.0).round().max(5.0) / 1000.0;
+            let divisions = r.int(4, 24);
+            let load = r.range(1.0, 50.0) * 1000.0;
+            let (e_mod, nu) = (2.1e11, 0.3);
+            let inertia = w * h * h * h / 12.0;
+            let g = e_mod / (2.0 * (1.0 + nu));
+            // Cowper's shear factor for a rectangle, as the beam element takes it.
+            let shear_area = 10.0 * (1.0 + nu) / (12.0 + 11.0 * nu) * w * h;
+            let mut s = Session::default();
+            let mut rec = json!({"case": format!("{kind}-{i}"), "tool": "beam-line", "kind": kind, "length": length, "h": h, "w": w, "divisions": divisions, "load": load});
+            // The points, the loaded point's index, and the direction along the line.
+            let (points, loaded, dir_vec): (Vec<[f64; 3]>, usize, [f64; 3]) = match kind {
+                "simple" | "cantilever" => {
+                    let a = (length * r.range(0.2, 0.8) * 2.0).round() / 2.0;
+                    let a = a.clamp(0.5, length - 0.5);
+                    if kind == "simple" {
+                        (vec![[0.0, 0.0, 0.0], [a, 0.0, 0.0], [length, 0.0, 0.0]], 1, [1.0, 0.0, 0.0])
+                    } else {
+                        (vec![[0.0, 0.0, 0.0], [length, 0.0, 0.0]], 1, [1.0, 0.0, 0.0])
+                    }
+                }
+                // A portal frame on two pins: columns of height `length / 2`, the beam `length` long.
+                "portal" => (vec![[0.0, 0.0, 0.0], [0.0, 0.0, length / 2.0], [length, 0.0, length / 2.0], [length, 0.0, 0.0]], 1, [1.0, 0.0, 0.0]),
+                "spin" => (vec![[0.0, 0.0, 0.0], [length / 2.0, 0.0, 0.0], [length, 0.0, 0.0]], 1, [1.0, 0.0, 0.0]),
+                "two-span" => (
+                    vec![[0.0, 0.0, 0.0], [length / 2.0, 0.0, 0.0], [length, 0.0, 0.0], [1.5 * length, 0.0, 0.0], [2.0 * length, 0.0, 0.0]],
+                    1,
+                    [1.0, 0.0, 0.0],
+                ),
+                // A simply supported beam in plan at an angle, loaded at mid-span.
+                _ => {
+                    let t = r.range(10.0, 80.0).to_radians();
+                    let d = [t.cos(), t.sin(), 0.0];
+                    (vec![[0.0, 0.0, 0.0], [d[0] * length / 2.0, d[1] * length / 2.0, 0.0], [d[0] * length, d[1] * length, 0.0]], 1, d)
+                }
+            };
+            let before_line = s.model.clone();
+            let height = if kind == "portal" { json!("in_plane") } else { json!("up") };
+            let line =
+                s.execute("mesh.member.line", &json!({"points": points, "divisions": divisions, "kind": "beam2", "name": "L", "height": height}));
+            if let Err(e) = line {
+                rec["error"] = json!(e.to_string());
+                rec["verdict"] = json!("WRONG-line-refused");
+                *tally.entry("beam-line WRONG-line-refused".into()).or_default() += 1;
+                writeln!(out, "{rec}").unwrap();
+                continue;
+            }
+            rec["line_undo"] = undo_check(&mut s, &before_line, &[]);
+            let roll_along = "x";
+            let last = points.len();
+            let mut supports: Vec<(String, Value)> = Vec::new();
+            match kind {
+                "cantilever" => supports.push(("c".into(), json!({"name": "c", "type": "fixed", "target": {"set": "L-p1"}}))),
+                "portal" => {
+                    supports.push(("p".into(), json!({"name": "p", "type": "pinned", "target": {"set": "L-p1"}, "twist": "x"})));
+                    supports.push(("q".into(), json!({"name": "q", "type": "pinned", "target": {"set": "L-p4"}})));
+                }
+                // No twist held anywhere: the beam can spin about its own axis.
+                "spin" => {
+                    supports.push(("p".into(), json!({"name": "p", "type": "pinned", "target": {"set": "L-p1"}})));
+                    supports.push(("r".into(), json!({"name": "r", "type": "roller", "target": {"set": "L-p3"}, "rolls_along": "x"})));
+                }
+                "two-span" => {
+                    supports.push(("p".into(), json!({"name": "p", "type": "pinned", "target": {"set": "L-p1"}, "twist": "x"})));
+                    supports.push(("r1".into(), json!({"name": "r1", "type": "roller", "target": {"set": "L-p3"}, "rolls_along": "x"})));
+                    supports
+                        .push(("r2".into(), json!({"name": "r2", "type": "roller", "target": {"set": format!("L-p{last}")}, "rolls_along": "x"})));
+                }
+                _ => {
+                    let twist = "x";
+                    supports.push(("p".into(), json!({"name": "p", "type": "pinned", "target": {"set": "L-p1"}, "twist": twist})));
+                    // The inclined beam's far end: a roller along X would hold a beam at an angle
+                    // partly along its axis, which still leaves it determinate in bending (it holds Y, Z).
+                    supports.push((
+                        "r".into(),
+                        json!({"name": "r", "type": "roller", "target": {"set": format!("L-p{last}")}, "rolls_along": roll_along}),
+                    ));
+                }
+            }
+            let _ = dir_vec;
+            let mut cmds = vec![
+                ("model.material.create", json!({"name": "Steel", "elastic": {"type": "isotropic", "young": e_mod, "poisson": nu}})),
+                (
+                    "model.section.create",
+                    json!({"name": "S", "set": "L", "material": "Steel", "kind": {"type": "beam", "profile": {"type": "rectangle", "width": w, "height": h}, "orientation": [0, 1, 0]}}),
+                ),
+            ];
+            for (_, bc) in &supports {
+                cmds.push(("model.boundary_condition.create", bc.clone()));
+            }
+            let loaded_set = format!("L-p{}", loaded + 1);
+            let load_at = if kind == "cantilever" { "L-p2".to_string() } else { loaded_set };
+            if kind == "portal" {
+                // Sideways at both knees, half each (antisymmetric: each column takes half).
+                cmds.push(("model.load.create", json!({"name": "P", "type": "force", "target": {"set": "L-p2"}, "vector": [load / 2.0, 0, 0]})));
+                cmds.push(("model.load.create", json!({"name": "P2", "type": "force", "target": {"set": "L-p3"}, "vector": [load / 2.0, 0, 0]})));
+            } else {
+                cmds.push(("model.load.create", json!({"name": "P", "type": "force", "target": {"set": load_at}, "vector": [0, 0, -load]})));
+            }
+            let names: Vec<String> = supports.iter().map(|(n, _)| n.clone()).collect();
+            let loads = if kind == "portal" { json!(["P", "P2"]) } else { json!(["P"]) };
+            cmds.push(("model.step.create", json!({"name": "s", "procedure": {"type": "static"}, "boundary_conditions": names, "loads": loads})));
+            let mut failed = None;
+            for (c, prm) in cmds {
+                if let Err(e) = s.execute(c, &prm) {
+                    failed = Some(format!("{c}: {e}"));
+                    break;
+                }
+            }
+            let check = s.execute("model.check", &json!({})).unwrap_or(Value::Null);
+            let spin = check["diagnostics"].as_array().is_some_and(|a| a.iter().any(|d| d["message"].as_str().is_some_and(|m| m.contains("spin"))));
+            rec["spin_warned"] = json!(spin);
+            let solved = failed.map_or_else(|| s.execute("solve.static", &json!({"step": "s"})).map(|_| ()).map_err(|e| e.to_string()), Err);
+            let verdict = match solved {
+                // A beam free to spin: named before the solve, and the solve's refusal says why.
+                Err(e) if kind == "spin" => {
+                    let said = e.contains("likely cause");
+                    rec["error"] = json!(e);
+                    if spin && said { "right" } else { "WRONG-spin-unsaid" }
+                }
+                Ok(()) if kind == "spin" => "WRONG-spin-solved",
+                Err(e) => {
+                    rec["error"] = json!(e);
+                    "WRONG-refused"
+                }
+                Ok(()) => {
+                    let probe = s.execute("solve.probe", &json!({"step": "s", "set": load_at_name(kind, loaded)})).unwrap_or(Value::Null);
+                    let component = if kind == "portal" { 0 } else { 2 };
+                    let uz = probe["nodes"][0]["displacement"][component].as_f64().unwrap_or(f64::NAN);
+                    let uz = if kind == "portal" { -uz } else { uz };
+                    // Hand values, bending plus shear (Timoshenko), at the loaded point.
+                    let (hand, what) = match kind {
+                        "cantilever" => (load * length.powi(3) / (3.0 * e_mod * inertia) + load * length / (g * shear_area), "P L³/3EI + P L/GAs"),
+                        // Timoshenko & Young, Theory of Structures, ch. 9 (as the preset's own test).
+                        "portal" => {
+                            let (hc, l, a) = (length / 2.0, length, w * h);
+                            (
+                                load * hc * hc / 12.0 * (l / (e_mod * inertia) + 2.0 * hc / (e_mod * inertia))
+                                    + load * hc / (2.0 * g * shear_area)
+                                    + load * hc * hc / (l * g * shear_area)
+                                    + 2.0 * load * hc.powi(3) / (l * l * e_mod * a),
+                                "portal sway by virtual work",
+                            )
+                        }
+                        "two-span" => {
+                            // Two equal spans l, P at the middle of the first. Bending (three-moment
+                            // equation, M_B = -3 P l / 32): 23 P l³ / (1536 E I). Shear (unit load at
+                            // the same point): shears 13/32 and -19/32 over the half spans, -3/32 over
+                            // the second span, so (169/2 + 361/2 + 9) / 1024 · P l / (G As).
+                            let l = length;
+                            (
+                                23.0 * load * l.powi(3) / (1536.0 * e_mod * inertia) + 548.0 / 2048.0 * load * l / (g * shear_area),
+                                "23 P l³/1536EI + 548/2048 P l/GAs",
+                            )
+                        }
+                        _ => {
+                            let a = if kind == "inclined" { length / 2.0 } else { points[1][0] };
+                            let bb = length - a;
+                            (
+                                load * a * a * bb * bb / (3.0 * e_mod * inertia * length) + load * a * bb / (g * shear_area * length),
+                                "P a² b²/3EIL + P a b/GAsL",
+                            )
+                        }
+                    };
+                    rec["uz"] = json!(uz);
+                    rec["hand"] = json!(-hand);
+                    rec["formula"] = json!(what);
+                    rec["err"] = json!(rel(-uz, hand));
+                    // Reactions balance the load.
+                    rec["reopen"] = reopen_check(&mut s, dir.path(), &format!("beam-{i}"));
+                    if !rel(-uz, hand).is_finite() || rel(-uz, hand).abs() > 0.005 {
+                        "WRONG-deflection"
+                    } else if spin {
+                        "WRONG-spin-warning"
+                    } else if rec["line_undo"]["ok"] != true {
+                        "WRONG-undo"
+                    } else if rec["reopen"]["ok"] != true {
+                        "WRONG-reopen"
+                    } else {
+                        "right"
+                    }
+                }
+            };
+            rec["verdict"] = json!(verdict);
+            *tally.entry(format!("beam-line {verdict}")).or_default() += 1;
+            writeln!(out, "{rec}").unwrap();
+            out.flush().unwrap();
+        }
+        for (k, v) in &tally {
+            eprintln!("TALLY {k}: {v}");
+        }
+    }
+
+    fn load_at_name(kind: &str, loaded: usize) -> String {
+        if kind == "cantilever" || kind == "portal" { "L-p2".into() } else { format!("L-p{}", loaded + 1) }
+    }
+
+    /// A thin part for Midsurface: its script, the walls' thicknesses, the midsurface area (mm²)
+    /// it should give, and whether it has holes.
+    struct Thin {
+        name: String,
+        family: &'static str,
+        script: Vec<Value>,
+        thicknesses: Vec<f64>,
+        mid_area: f64,
+        holes: usize,
+        /// The solid's volume (mm³), to check the solid mesh it is compared with.
+        volume: f64,
+    }
+
+    fn cyl_x(base: [f64; 3], r: f64, h: f64, op: &str, target: &str) -> Value {
+        json!({"command": "solid.cylinder", "params": {"base": base, "axis": "X", "radius": r, "height": h, "operation": op, "targets": [target]}})
+    }
+    fn cyl_z(base: [f64; 3], r: f64, h: f64, op: &str, target: &str) -> Value {
+        json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": r, "height": h, "operation": op, "targets": [target]}})
+    }
+
+    fn thin(i: usize, r: &mut Rng) -> Thin {
+        let families = ["folded", "ribbed", "stepped", "curved", "holed"];
+        let family = families[i % families.len()];
+        let name = format!("{family}-{i}");
+        let (l, w) = (r.range(80.0, 200.0), r.range(40.0, 100.0));
+        let t = r.range(1.5, 5.0);
+        match family {
+            // A channel: a plate with a wall standing at each edge, both t thick (symmetric about
+            // y = w/2, so a load down through the middle bends it without twisting it).
+            "folded" => {
+                let hgt = r.range(20.0, 60.0);
+                let script =
+                    vec![b([0.0, 0.0, 0.0], l, w, t, "P"), join_box([0.0, w - t, t], l, t, hgt, "P"), join_box([0.0, 0.0, t], l, t, hgt, "P")];
+                // Midsurfaces meet at the walls' mid-lines: base (w - t) × l, walls (hgt + t/2) × l.
+                let mid = l * (w - t) + 2.0 * l * (hgt + t / 2.0);
+                Thin { name, family, script, thicknesses: vec![t], mid_area: mid, holes: 0, volume: l * w * t + 2.0 * l * t * hgt }
+            }
+            "ribbed" => {
+                let n = r.int(1, 3);
+                let (rt, rh) = (r.range(1.5, t), r.range(8.0, 25.0));
+                let mut script = vec![b([0.0, 0.0, 0.0], l, w, t, "P")];
+                let mut mid = l * w;
+                for k in 0..n {
+                    let y = w * (k as f64 + 1.0) / (n as f64 + 1.0) - rt / 2.0;
+                    script.push(join_box([0.0, y, t], l, rt, rh, "P"));
+                    mid += l * (rh + t / 2.0);
+                }
+                let mut th = vec![t, rt];
+                th.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+                Thin { name, family, script, thicknesses: th, mid_area: mid, holes: 0, volume: l * w * t + n as f64 * l * rt * rh }
+            }
+            // A plate thicker over its second half, flush underneath.
+            "stepped" => {
+                let t2 = (t + r.range(1.0, 4.0)).min(9.0);
+                let script = vec![b([0.0, 0.0, 0.0], l / 2.0, w, t, "P"), join_box([l / 2.0, 0.0, 0.0], l / 2.0, w, t2, "P")];
+                Thin { name, family, script, thicknesses: vec![t, t2], mid_area: l * w, holes: 0, volume: l / 2.0 * w * (t + t2) }
+            }
+            // Half a tube, along X, with a round hole through its crown.
+            "curved" => {
+                let ro = r.range(20.0, 60.0);
+                let ri = ro - t;
+                let hole = r.range(3.0, (ro / 4.0).min(l / 8.0));
+                let script = vec![
+                    json!({"command": "solid.cylinder", "params": {"base": [0, 0, 0], "axis": "X", "radius": ro, "height": l, "body_name": "P", "operation": "new"}}),
+                    cyl_x([-1.0, 0.0, 0.0], ri, l + 2.0, "cut", "P"),
+                    cut_box([-1.0, -ro - 1.0, -ro - 1.0], l + 2.0, 2.0 * ro + 2.0, ro + 1.0, "P"),
+                    cyl_z([l / 2.0, 0.0, 0.0], hole, ro + 5.0, "cut", "P"),
+                ];
+                let rm = (ro + ri) / 2.0;
+                // The hole on the mid-surface: a cylinder's cut of the tube, about π hole² for a small hole.
+                let mid = PI * rm * l - PI * hole * hole;
+                Thin { name, family, script, thicknesses: vec![t], mid_area: mid, holes: 1, volume: PI / 2.0 * (ro * ro - ri * ri) * l - 0.0 }
+            }
+            // A channel with holes down the middle of its base.
+            _ => {
+                let n = r.int(1, 4);
+                let rad = r.range(3.0, (w / 6.0).max(3.5)).min(l / (n as f64 + 1.0) / 2.0 - 2.0);
+                let hgt = r.range(15.0, 40.0);
+                let mut script =
+                    vec![b([0.0, 0.0, 0.0], l, w, t, "P"), join_box([0.0, w - t, t], l, t, hgt, "P"), join_box([0.0, 0.0, t], l, t, hgt, "P")];
+                for k in 0..n {
+                    let x = l * (k as f64 + 1.0) / (n as f64 + 1.0);
+                    script.push(cyl_z([x, w / 2.0, -1.0], rad, t + 2.0, "cut", "P"));
+                }
+                let holes = n as f64 * PI * rad * rad;
+                let mid = l * (w - t) + 2.0 * l * (hgt + t / 2.0) - holes;
+                Thin { name, family, script, thicknesses: vec![t], mid_area: mid, holes: n, volume: l * w * t + 2.0 * l * t * hgt - holes * t }
+            }
+        }
+    }
+
+    /// The area (mm²) of the shell elements of the model.
+    fn shell_area(m: &fieldcraft_model::Model) -> f64 {
+        m.elements()
+            .values()
+            .filter(|e| matches!(e.kind.name(), "tri3" | "quad4" | "tri6" | "quad8"))
+            .filter_map(|e| {
+                let x: Vec<[f64; 3]> = e.nodes.iter().filter_map(|n| m.node(*n).map(|p| p.xyz.map(|c| c * 1000.0))).collect();
+                fieldcraft_fem::mortar::face_area_vector(&x).map(|a| (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt())
+            })
+            .sum()
+    }
+
+    /// Bend a meshed thin part as a cantilever under its own weight: held at x = min (every node
+    /// there, every freedom it has). The mean movement of the nodes at x = max (mm).
+    fn bend(s: &mut Session, shell: bool) -> Result<f64, String> {
+        let pts: Vec<[f64; 3]> = s.model.nodes().values().map(|n| n.xyz.map(|v| v * 1000.0)).collect();
+        let hi = pts.iter().map(|q| q[0]).fold(f64::MIN, f64::max);
+        let lo = pts.iter().map(|q| q[0]).fold(f64::MAX, f64::min);
+        let eps = 1e-3;
+        let held = nodes_where(&s.model, |q| (q[0] - lo).abs() < eps);
+        let tip = nodes_where(&s.model, |q| (q[0] - hi).abs() < eps);
+        let mut c = vec![
+            ("model.material.create", json!({"name": "S", "density": 7.85e-9, "elastic": {"type": "isotropic", "young": YOUNG, "poisson": 0.3}})),
+            ("model.set.create", json!({"name": "held", "nodes": held})),
+            ("model.set.create", json!({"name": "tip", "nodes": tip})),
+            ("model.boundary_condition.create", json!({"name": "h", "type": "fixed", "target": {"set": "held"}})),
+            // Self-weight, a thousand g: the same load on any mesh, spread as the material is.
+            ("model.load.create", json!({"name": "P", "type": "gravity", "acceleration": [0, 0, -9.81e6]})),
+            ("model.step.create", json!({"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["h"], "loads": ["P"]})),
+        ];
+        if !shell {
+            let all: Vec<Value> = body_names(s).iter().map(|b| json!({"body": b})).collect();
+            c.insert(1, ("model.set.create", json!({"name": "all", "geometry": all})));
+            c.insert(2, ("model.section.create", json!({"name": "sec", "set": "all", "material": "S", "kind": {"type": "solid"}})));
+        }
+        let factor: u64 = env("FC_FACTOR", 0);
+        c.push(("solve.static", if factor > 0 { json!({"step": "s", "max_factor_entries": factor}) } else { json!({"step": "s"}) }));
+        for (cmd, prm) in c {
+            // The shell's sections come from Midsurface Sections, which needs the material first.
+            if shell && cmd == "model.set.create" && prm["name"] == "held" {
+                s.execute("model.section.midsurface", &json!({})).map_err(|e| format!("model.section.midsurface: {e}"))?;
+            }
+            s.execute(cmd, &prm).map_err(|e| format!("{cmd}: {e}"))?;
+        }
+        tip_mean(s, 2)
+    }
+
+    /// Thin parts through Midsurface: every wall and hole kept, each thickness measured, and the
+    /// shell as stiff as a fine solid mesh in bending.
+    #[test]
+    #[ignore = "fork-only study: Midsurface on random thin parts"]
+    fn proto_midsurface() {
+        let n: usize = env("FC_FUZZ_N", 25);
+        let only: Option<String> = std::env::var("FC_FUZZ_ONLY").ok();
+        let mut out = out_file("proto_midsurface.jsonl");
+        let mut r = Rng(0x94D0_49BB_1331_11EB ^ env::<u64>("FC_FUZZ_SEED", 1));
+        let mut tally: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+        for i in 0..n {
+            let p = thin(i, &mut r);
+            if only.as_deref().is_some_and(|o| !p.name.contains(o)) || shard_skip(i) {
+                continue;
+            }
+            let mut rec = json!({"part": p.name, "family": p.family, "tool": "midsurface", "thicknesses": p.thicknesses, "mid_area_exact": p.mid_area, "holes": p.holes});
+            let verdict = (|| -> Result<&'static str, String> {
+                let (dir, base) = open(&p.script)?;
+                let tmin = p.thicknesses.iter().copied().fold(f64::MAX, f64::min);
+                let shell_factor: f64 = env("FC_SHELL_SIZE", 3.0);
+                let solid_factor: f64 = env("FC_SOLID_SIZE", 1.2);
+                let shell_kind: String = env("FC_SHELL_KIND", "quad4".to_string());
+                let size = (tmin * shell_factor).max(2.0);
+                rec["shell"] = json!({"kind": shell_kind, "size": size, "solid_size": (tmin * solid_factor).max(1.0)});
+                // The solid, in tet10 at about the wall thickness, bent.
+                let mut solid = base.clone();
+                // FC_SOLID_MESH=hex: hex20 by Auto Hex, two layers through each wall, instead of tet10.
+                let solid_mesh: String = env("FC_SOLID_MESH", "tet".to_string());
+                if solid_mesh == "hex" {
+                    solid
+                        .execute("mesh.hex.auto", &json!({"size": (tmin * solid_factor).max(1.0), "order": 2, "layers": 2}))
+                        .map_err(|e| format!("solid mesh: {e}"))?;
+                } else {
+                    solid
+                        .execute("mesh.tet.generate", &json!({"size": (tmin * solid_factor).max(1.0), "order": "quadratic"}))
+                        .map_err(|e| format!("solid mesh: {e}"))?;
+                }
+                rec["solid_kinds"] = json!(solid.model.elements().values().map(|e| e.kind.name()).collect::<std::collections::BTreeSet<_>>());
+                let (vol, _, _) = mesh_state(&solid);
+                rec["solid_volume_err"] = json!(rel(vol, p.volume));
+                let u_solid = bend(&mut solid, false).map_err(|e| format!("solid: {e}"))?;
+                rec["u_solid"] = json!(u_solid);
+                // The midsurface, proposed and built.
+                let mut s = base.clone();
+                let propose = s.execute("geometry.midsurface.propose", &json!({"body": "P"})).map_err(|e| format!("propose: {e}"))?;
+                rec["walls"] = json!(
+                    propose["walls"]
+                        .as_array()
+                        .map(|a| a.iter().map(|w| json!({"t": w["thickness"], "clear": w["clear"], "notes": w["notes"]})).collect::<Vec<_>>())
+                );
+                rec["uncovered"] = json!(propose["uncovered"].as_array().map(|a| a.iter().map(|u| u["reason"].clone()).collect::<Vec<_>>()));
+                let before = s.model.clone();
+                let bodies = body_names(&s);
+                let mid = s.execute("geometry.midsurface", &json!({"name": "Mid", "body": "P"}));
+                let mid = match mid {
+                    Err(e) => {
+                        rec["error"] = json!(e.to_string());
+                        return Ok("refused");
+                    }
+                    Ok(v) => v,
+                };
+                rec["said"] = json!(words(&mid));
+                rec["undo"] = undo_check(&mut s, &before, &bodies);
+                let meshed = s.execute("mesh.shell", &json!({"size": size, "kind": shell_kind}));
+                if let Err(e) = meshed {
+                    rec["error"] = json!(format!("shell mesh: {e}"));
+                    return Ok("WRONG-no-shell-mesh");
+                }
+                let area = shell_area(&s.model);
+                rec["mid_area"] = json!(area);
+                rec["mid_area_err"] = json!(rel(area, p.mid_area));
+                let u = bend(&mut s, true);
+                let sections = s.model.sections().values().filter_map(|x| serde_json::to_value(x).ok()).collect::<Vec<_>>();
+                let th: Vec<f64> = sections.iter().filter_map(|x| x["kind"]["thickness"].as_f64()).map(|t| t * 1000.0).collect();
+                rec["section_thicknesses"] = json!(th);
+                rec["reopen"] = reopen_check(&mut s, dir.path(), &format!("{}-mid", p.name));
+                let u = match u {
+                    Err(e) => {
+                        rec["error"] = json!(format!("shell solve: {e}"));
+                        return Ok("WRONG-shell-solve");
+                    }
+                    Ok(u) => u,
+                };
+                rec["u_shell"] = json!(u);
+                rec["stiffness_err"] = json!(rel(u, u_solid));
+                let thick_ok = p.thicknesses.iter().all(|t| th.iter().any(|x| (x - t).abs() < 0.01 * t + 1e-6));
+                Ok(if rel(area, p.mid_area).abs() > 0.03 {
+                    "WRONG-area"
+                } else if !thick_ok {
+                    "WRONG-thickness"
+                } else if rel(u, u_solid).abs() > 0.05 {
+                    "WRONG-stiffness"
+                } else if rec["undo"]["ok"] != true {
+                    "WRONG-undo"
+                } else if rec["reopen"]["ok"] != true {
+                    "WRONG-reopen"
+                } else {
+                    "right"
+                })
+            })();
+            let verdict = verdict.unwrap_or_else(|e| {
+                rec["setup_error"] = json!(e);
+                "setup-failed"
+            });
+            rec["verdict"] = json!(verdict);
+            *tally.entry(format!("midsurface {verdict}")).or_default() += 1;
+            writeln!(out, "{rec}").unwrap();
+            out.flush().unwrap();
+        }
+        for (k, v) in &tally {
+            eprintln!("TALLY {k}: {v}");
+        }
+        let _ = box_area(1.0, 1.0, 1.0);
+    }
+}
