@@ -388,9 +388,11 @@ mod tests {
         }
         let (_d, mut s) = scripted(Value::Array(script.clone()));
         s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        // The default limit takes the 5 mm plate in (#2280): thin for its size, and clear once the
+        // limit leaves the stiffeners' far faces out.
         let r = s.execute("geometry.midsurface", &json!({"name": "Mid", "body": "Panel"})).unwrap();
-        let said = r["warnings"].to_string();
-        assert!(said.contains("in no surface") && said.contains("max_thickness"), "{r}");
+        assert!(r["area"].as_f64().unwrap() > 100_000.0 && !r["warnings"].to_string().contains("in no surface"), "{r}");
+        assert!((5.0..=7.5).contains(&r["max_thickness"].as_f64().unwrap()), "{r}");
         let script_again = script.clone();
         let (_d, mut s) = scripted(Value::Array(script));
         s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();

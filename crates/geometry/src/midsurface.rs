@@ -165,13 +165,57 @@ fn analyze(source: &Shape, max_thickness: Option<f64>) -> Result<(mid::Analysis,
         Some(t) if t > 0.0 && t.is_finite() => t,
         Some(_) => return Err(Error::Invalid("the largest thickness must be a positive length".into())),
         None => guard("midsurface", || {
-            Ok(kernel(mid::suggested_max_thickness(body, defaults.min_thickness))?.unwrap_or_else(|| mid::probe_max_thickness(body)))
+            let suggested = kernel(mid::suggested_max_thickness(body, defaults.min_thickness))?;
+            match suggested {
+                Some(limit) => taking_thin_walls(body, limit, &defaults),
+                None => Ok(mid::probe_max_thickness(body)),
+            }
         })?,
     };
     fieldcraft_model::progress::check()?;
     let options = mid::Options { max_thickness: limit, ..defaults };
     let analysis = guard("midsurface", || kernel(mid::analyze(body, &options))).map_err(|e| by_name(e.into(), source))?;
     Ok((analysis, limit))
+}
+
+/// Span over thickness from which a wall counts as thin: a plate (Ventsel & Krauthammer, *Thin
+/// Plates and Shells*, Marcel Dekker 2001, §1.1: thin plates from about 8–10 up).
+const THIN_ASPECT: f64 = 10.0;
+
+/// Thicker walls a default limit is raised for, at most.
+const MAX_RAISES: usize = 8;
+
+/// The default limit `suggested` (the thickest cluster of clear walls, SolidCraft's suggestion),
+/// raised past each thicker wall that is thin for its size and is clear once the limit takes it
+/// in (#2280): a plate whose face stiffeners split needs a decision at the probe's generous
+/// limit, where the stiffeners' far faces compete, and none once the limit leaves them out. The
+/// limit for such a wall is halfway to the next thicker thickness, as SolidCraft parts two, and at
+/// most half as thick again as the wall, as SolidCraft's own clusters reach.
+fn taking_thin_walls(body: &Body, suggested: f64, defaults: &mid::Options) -> solidcraft_kernel::Result<f64> {
+    let probe = mid::Options { max_thickness: mid::probe_max_thickness(body), ..*defaults };
+    let seen = kernel(mid::analyze(body, &probe))?;
+    // The thicknesses past the suggestion, thinnest first.
+    let mut thicker: Vec<f64> = seen.pairs.iter().filter(|p| p.aspect >= THIN_ASPECT).map(|p| p.thickest).filter(|t| *t > suggested).collect();
+    thicker.sort_by(f64::total_cmp);
+    thicker.dedup_by(|a, b| (*a - *b).abs() <= 0.01 * *b);
+    let all: Vec<f64> = {
+        let mut v: Vec<f64> = seen.pairs.iter().map(|p| p.thickest).chain(seen.beyond.iter().copied()).collect();
+        v.sort_by(f64::total_cmp);
+        v
+    };
+    let mut limit = suggested;
+    for t in thicker.into_iter().take(MAX_RAISES) {
+        let next = all.iter().copied().find(|u| *u > t * 1.01).unwrap_or(1.5 * t);
+        // Halfway to the next, and no more than half as thick again (SolidCraft's own reach).
+        let trial = (0.5 * (t + next)).min(1.5 * t);
+        let at = kernel(mid::analyze(body, &mid::Options { max_thickness: trial, ..*defaults }))?;
+        let clear = at.pairs.iter().any(|p| (p.thickest - t).abs() <= 0.01 * t && p.aspect >= THIN_ASPECT && p.confidence == mid::Confidence::High);
+        if !clear {
+            break;
+        }
+        limit = trial;
+    }
+    Ok(limit)
 }
 
 /// Why a face is in no wall, as a code, and the distance to the face that looks back at it.
