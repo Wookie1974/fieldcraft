@@ -207,7 +207,35 @@ Two or three blocks with meshes that do not match, glued or in contact. From ste
 - **What was refused said so.** We found no job that ended with a wrong number and no word.
 - **With friction only the forces were checked:** they balance, and no contact carries more than friction allows. The movements depend on the way, so one step is no measure for them. Where both versions solve, they agree within 0.1 %.
 - **Another user's model** of a tightened bolt ([PR 2169](https://github.com/tangency-labs/fieldcraft/pull/2169)): develop stops in four of six cases, with our pull requests all six solve.
-- **Not in it:** large movements with friction, yielding, shells and beams, bolts tightened by a cut.
+
+### Yielding, large movements, shells and beams
+
+**Where the end depends on the way** (yielding, friction), the same way was walked twice: in two or three steps, and in one step in which each load has its own path. One or two blocks, free, glued or in contact ([script](../questions/steps/path.py)).
+
+- **200 jobs: no wrong number.** With the same increments both ways end alike to the 12th digit. Where the program had to cut increments differently, they agree within 1.5 % (12 jobs); yielding then goes another way in detail.
+- **49 of the 200 were refused.** In 38 of them the upper block slides away under its loads, or is on the point of it: there is no end to find. But the message does not say so, it says *did not converge* (part of the question in [#2274](https://github.com/tangency-labs/fieldcraft/issues/2274)). Every job with small movements in which nothing slides away was solved.
+- **The other 11 have large movements.** Ten are 20-node bricks in contact, with and without friction: the second cause in [#2168](https://github.com/tangency-labs/fieldcraft/issues/2168), which waits for the maintainers. Use `tet10` or small movements there. One yields far under a pull, and we did not find out whether it can carry its load.
+- All this is with our open pull requests.
+
+**Shells and beams** ([script](../questions/steps/thin.py)): plates of 3- or 4-node shells with ribs and a post of beams, a stiff point, moving supports. Linear steps do not know each other, so each must be the sum of its loads taken one at a time.
+
+- **500 jobs: 267 right, to the 13th digit.** The other 233 are refused for a good reason that the message names: the part can turn about its hinges, or a moment acts on a direction that nothing holds.
+- **Nonlinear steps refuse shells and beams** in every case, and say so.
+- **Heat does not strain them yet.** A warm shell stays still; the solve says so in a warning.
+
+### A small effect: glued 20-node bricks beside an inclined symmetry plane
+
+The same glued part, once along the axes and once turned by 20 or 45 degrees, should move alike. With 8-node bricks and tetrahedra it does, to the last digit. With 20-node bricks it moves a little differently, when the **finer** of the two meshes is the one that follows (*secondary*):
+
+| Elements along a side of the joint | develop 24a0926a | with PR 2386 |
+|---|---|---|
+| 1 and 2 | 0.63 % | 0.20 % |
+| 2 and 3 | refused | 0.11 % |
+| 4 and 3 | refused | 0.05 % |
+| 4 and 6 | refused | 0.04 % |
+| 8 and 6 | refused | 0.02 % |
+
+Largest difference of any node, in percent of the largest movement; two blocks of 10 × 10 × 8 mm pressed and pulled sideways. It halves when the elements halve. **From four elements along the joint on you need not think of it.** With the coarser mesh as the one that follows, it is gone. ([script](../questions/steps/turn.py))
 
 ## Steps in sequence, axisymmetric parts, wood and fibres, 1 January 2027
 

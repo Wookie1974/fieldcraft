@@ -37,8 +37,8 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 1 | Bending with linear bricks (hex8) or flat shells (quad4), the default elements | deflection 70 % of the real one, down to 9 % with one element through a long bar; frequency 20 % too high | order 2, or *Incompatible modes* in the section | warns |
 | 2 | Bending with linear tetrahedra (tet4) | deflection 35 %, four times finer still 89 % | tet10 | warns |
 | 3 | The stress in a linear step goes far past yield | 1,004 MPa shown in a steel of 250 | compare with yield, then a nonlinear step | silent |
-| 4 | Beams are left out of the largest stress and the safety factor | 10.8 MPa shown, 100 MPa in the beam; safety 6.2 shown, 1.3 real in a platform | work the beam's stress out by hand from its bending moment | warns |
-| 5 | A shell's largest stress is that of its top face only | 58 MPa shown, 162 underneath | both faces by the command line ([rule 7](rules.md#7-read-both-faces-of-a-shell)); with our pull requests in *Probe*, field *Elements* | warns |
+| 4 | Beams are left out of the largest stress and the safety factor | 10.8 MPa shown, 100 MPa in the beam; safety 6.2 shown, 1.3 real in the columns of a platform | work the beam's stress out by hand from its bending moment | warns |
+| 5 | A shell's largest stress is that of its top face only | 58 MPa shown, 162 underneath | both faces by the command line ([rule 7](rules.md#7-read-both-faces-of-a-shell)); with our pull requests in *Probe*, field *Elements*, and in the legend (PR 2012) | warns |
 | 6 | The highest stress sits in a sharp corner, and grows with every finer mesh | 35 MPa, then 114 | model the fillet, or read the stress a little away | silent |
 | 7 | The moment at the clamp of a beam or a shell is missing from the reactions | 0 instead of 16,667 N mm | take it from the element at the clamp | right |
 | 8 | A part that stands on springs shows no reaction at all | 0 of 1,000 N, and a warning about something else | force = stiffness × movement | right |
@@ -95,7 +95,7 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 35 | A beam that goes on from one shell node | 12 to 157 times too soft, worse with every finer mesh | a coupling over the whole edge | warns |
 | 36 | Water pressure with the level part-way up an element | 0 instead of 50 N, 1,076 instead of 1,250 | a mesh line at the water level | right |
 | 37 | Rolled I sections without their root radius | area and bending 3 to 5 % low, torsion 19 to 29 % | table values as a general section | silent |
-| 38 | A stiffener drawn as a beam under a plate, without its offset | bends 3 to 4 times too far | draw it in shells | silent |
+| 38 | A stiffener drawn as a beam under a plate, without its offset | bends 3 to 4 times too far, and looks twice as highly stressed: 239 MPa for 117 in the [platform](../job-platform/README.md) | draw it in shells | silent |
 | 39 | S355 from the library | strength 510 MPa; the corrected design standard says 490, the steel standard 470 | 490, or 470 where the National Annex asks for it | right |
 | 68 | A pipe, a web or a panel in shells (`quad4`) that are longer than wide, bent in their own plane | a [pipe](../job-pipe/stiff.py) with pieces twice as long as its diameter moves 41 % too little, as long as it 14 % | pieces half as long as the diameter, or shorter | warns |
 | 69 | A post (a beam) that stands on a plate by one node, and is twisted | its foot turns 600 times too far on an 8 × 8 plate, four times more with each finer mesh. Bending and pressing it are right | a coupling over the foot's real width | warns |
