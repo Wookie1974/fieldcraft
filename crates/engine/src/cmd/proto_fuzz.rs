@@ -401,15 +401,9 @@ mod tests {
         let mut base_volume = l * w * t;
         let mut volume = 0.0;
         let (mut gaps, mut overlaps, mut kinds) = (Vec::new(), Vec::new(), Vec::new());
-        let cut = |target: &str, base: [f64; 3], rad: f64, h: f64| {
-            json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": rad, "height": h, "operation": "cut", "targets": [target]}})
-        };
-        let new_cyl = |name: &str, base: [f64; 3], rad: f64, h: f64| {
-            json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": rad, "height": h, "body_name": name, "operation": "new"}})
-        };
-        let join_cyl = |target: &str, base: [f64; 3], rad: f64, h: f64| {
-            json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": rad, "height": h, "operation": "join", "targets": [target]}})
-        };
+        let cut = |target: &str, base: [f64; 3], rad: f64, h: f64| json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": rad, "height": h, "operation": "cut", "targets": [target]}});
+        let new_cyl = |name: &str, base: [f64; 3], rad: f64, h: f64| json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": rad, "height": h, "body_name": name, "operation": "new"}});
+        let join_cyl = |target: &str, base: [f64; 3], rad: f64, h: f64| json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": rad, "height": h, "operation": "join", "targets": [target]}});
         for k in 0..items {
             let (x0, y0) = ((k % cols) as f64 * cl, (k / cols) as f64 * cw);
             let (cx, cy) = (x0 + cl / 2.0, y0 + cw / 2.0);
@@ -417,7 +411,13 @@ mod tests {
             let name = format!("I{k}");
             // How the item meets the plate: most touch, some stand a hair off, some press in.
             let roll = r.next();
-            let dz = if roll < 0.1 { 0.02 } else if roll < 0.2 { -0.05 } else { 0.0 };
+            let dz = if roll < 0.1 {
+                0.02
+            } else if roll < 0.2 {
+                -0.05
+            } else {
+                0.0
+            };
             let kind = ["block", "bracket", "washer", "tube", "bolt"][r.int(0, 4)];
             kinds.push(kind);
             match kind {
@@ -501,6 +501,26 @@ mod tests {
         Assembly { name: format!("asm-{i}"), script, bodies, volume: volume + base_volume, gaps, overlaps, kinds }
     }
 
+    /// The planar faces of body `Base` (or of the only body) facing down at its lowest.
+    fn base_bottom(s: &Session) -> Vec<Value> {
+        use fieldcraft_geometry::FaceSurface;
+        let Some(d) = s.design.as_ref() else { return Vec::new() };
+        let body = d.body("Base").or_else(|| if d.bodies.len() == 1 { d.bodies.first() } else { None });
+        let Some(body) = body else { return Vec::new() };
+        let Ok(surfaces) = body.face_surfaces() else { return Vec::new() };
+        let found: Vec<(f64, Value)> = body
+            .faces()
+            .iter()
+            .zip(&surfaces)
+            .filter_map(|(f, x)| match x {
+                Some(FaceSurface::Plane { normal, point }) if normal[2] < -0.999 => Some((point[2], json!({"body": body.name, "face": f.name}))),
+                _ => None,
+            })
+            .collect();
+        let low = found.iter().map(|f| f.0).fold(f64::MAX, f64::min);
+        found.into_iter().filter(|f| (f.0 - low).abs() < 1e-6).map(|f| f.1).collect()
+    }
+
     /// The routes an assembly goes through: develop's tet and Partitioned meshes, Auto Hex, and
     /// Fit Bodies with Join Bodies before a tet mesh.
     fn assembly_routes(size: f64) -> Vec<(&'static str, Vec<(&'static str, Value)>)> {
@@ -508,7 +528,14 @@ mod tests {
             ("tet", vec![("mesh.tet.generate", json!({"size": size, "order": "linear"}))]),
             ("cells", vec![("mesh.cells", json!({"default": "auto", "size": size, "order": 1}))]),
             ("auto-hex", vec![("mesh.hex.auto", json!({"size": size, "order": 1}))]),
-            ("fit+join", vec![("geometry.bodies.fit", json!({"all": true})), ("JOIN", Value::Null), ("mesh.tet.generate", json!({"size": size, "order": "linear"}))]),
+            (
+                "fit+join",
+                vec![
+                    ("geometry.bodies.fit", json!({"all": true})),
+                    ("JOIN", Value::Null),
+                    ("mesh.tet.generate", json!({"size": size, "order": "linear"})),
+                ],
+            ),
         ]
     }
 
@@ -579,7 +606,11 @@ mod tests {
                 let verdict = if let Some(e) = failed {
                     rec["error"] = json!(e);
                     let low = e.to_lowercase();
-                    if low.contains("touch") || low.contains("fit bodies") || low.contains("gap") || low.contains("loose") { "refused" } else { "refused-unclear" }
+                    if low.contains("touch") || low.contains("fit bodies") || low.contains("gap") || low.contains("loose") {
+                        "refused"
+                    } else {
+                        "refused-unclear"
+                    }
                 } else {
                     let now = body_names(&s);
                     let lost: Vec<&String> = now.iter().filter(|b| s.model.body_elements(b).is_empty()).collect();
@@ -587,25 +618,22 @@ mod tests {
                     rec["ties"] = json!(s.model.ties().len());
                     // The mass of the mesh, against the bodies' own.
                     let mut c = vec![
-                        ("model.material.create", json!({"name": "Steel", "density": rho, "elastic": {"type": "isotropic", "young": 210000.0, "poisson": 0.3}})),
+                        (
+                            "model.material.create",
+                            json!({"name": "Steel", "density": rho, "elastic": {"type": "isotropic", "young": 210000.0, "poisson": 0.3}}),
+                        ),
                         ("model.set.create", json!({"name": "all", "geometry": now.iter().map(|b| json!({"body": b})).collect::<Vec<_>>()})),
                         ("model.section.create", json!({"name": "sec", "set": "all", "material": "Steel", "kind": {"type": "solid"}})),
                     ];
-                    let held = {
-                        let mut t = s.clone();
-                        t.design.as_ref().map(|_| ()).and_then(|_| {
-                            let f = end_faces(&t, 2, -1.0);
-                            let _ = &mut t;
-                            Some(f)
-                        })
-                    }
-                    .unwrap_or_default();
-                    // Only the base's underside is held.
-                    let held: Vec<Value> = held.into_iter().filter(|f| f["body"] == "Base" || now.len() == 1).collect();
+                    // The base's own underside (a tube or a bolt reaching below it is not held).
+                    let held = base_bottom(&s);
                     c.push(("model.set.create", json!({"name": "held", "geometry": held})));
                     c.push(("model.boundary_condition.create", json!({"name": "h", "type": "fixed", "target": {"set": "held"}})));
                     c.push(("model.load.create", json!({"name": "g", "type": "gravity", "acceleration": [0, 0, -g]})));
-                    c.push(("model.step.create", json!({"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["h"], "loads": ["g"]})));
+                    c.push((
+                        "model.step.create",
+                        json!({"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["h"], "loads": ["g"]}),
+                    ));
                     let mut setup = None;
                     for (cmd, prm) in c {
                         if let Err(e) = s.execute(cmd, &prm) {
@@ -621,9 +649,16 @@ mod tests {
                         Err(e) => {
                             rec["solve_error"] = json!(e.chars().take(500).collect::<String>());
                             let low = e.to_lowercase();
-                            // A part left loose must be named: by the mesher, or by the solve.
-                            let named = low.contains("not connected") || low.contains("loose") || said.iter().any(|w| w.to_lowercase().contains("not connected"));
-                            if named { "refused-loose-named" } else { "WRONG-solve-unclear" }
+                            // A part left loose must be named: by the mesher, or by the solve (the
+                            // solver's list of possible causes alone names no part).
+                            let named = low.contains("loose") || said.iter().any(|w| w.to_lowercase().contains("not connected"));
+                            if named {
+                                "refused-loose-named"
+                            } else if low.contains("a part not connected to the rest") {
+                                "refused-generic-singular"
+                            } else {
+                                "WRONG-solve-unclear"
+                            }
                         }
                         Ok(_) => {
                             let probe = s.execute("solve.probe", &json!({"step": "s", "set": "held"})).unwrap_or(Value::Null);
