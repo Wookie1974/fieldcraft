@@ -569,4 +569,29 @@ mod tests {
         assert!(e.contains("different materials") && e.contains("Alu") && e.contains("Tie"), "{e}");
         assert!(s.model.joins().is_empty());
     }
+
+    /// A block on a washer on a plate seals the washer's hole into a cavity: the joined body is
+    /// one piece with a void (two shells), which is joined; the same block 0.2 mm above the
+    /// washer is a loose piece, refused.
+    #[test]
+    fn parts_that_seal_a_cavity_join_and_a_loose_one_is_refused() {
+        let stack = |lift: f64| {
+            json!([
+                {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 60, "width": 60, "height": 8, "body_name": "Plate"}},
+                {"command": "solid.cylinder", "params": {"base": [30, 30, 8], "axis": "Z", "radius": 12, "height": 3, "body_name": "Washer", "operation": "new"}},
+                {"command": "solid.cylinder", "params": {"base": [30, 30, 7], "axis": "Z", "radius": 5, "height": 5, "operation": "cut", "targets": ["Washer"]}},
+                {"command": "solid.box", "params": {"corner": [22, 22, 11.0 + lift], "length": 16, "width": 16, "height": 10, "body_name": "Block"}},
+            ])
+        };
+        let (_d, mut s) = super::super::datum::tests::scripted(stack(0.0));
+        let r = s.execute("geometry.bodies.join", &json!({"bodies": ["Plate", "Washer", "Block"], "into": "Plate"})).unwrap();
+        let body = s.design.as_ref().unwrap().body("Plate").unwrap();
+        assert_eq!((body.shells().unwrap(), body.pieces().unwrap()), (2, 1), "{r}");
+        let hole = std::f64::consts::PI * 25.0 * 3.0;
+        let expected = 60.0 * 60.0 * 8.0 + std::f64::consts::PI * (144.0 - 25.0) * 3.0 + 16.0 * 16.0 * 10.0;
+        assert!((r["volume"]["after"].as_f64().unwrap() - expected).abs() < 1e-6 * expected, "{r} (the cavity {hole} mm³ is no material)");
+        let (_d, mut s) = super::super::datum::tests::scripted(stack(0.2));
+        let e = s.execute("geometry.bodies.join", &json!({"bodies": ["Plate", "Washer", "Block"], "into": "Plate"})).unwrap_err().to_string();
+        assert!(e.contains("loose pieces"), "{e}");
+    }
 }
