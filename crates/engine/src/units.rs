@@ -1080,6 +1080,8 @@ const GEOMETRY_REPLIES: &[(&str, Numbers)] = &[
 /// A static step's summary.
 const STATIC: &[(&str, Dim)] = &[
     ("/max_displacement/value", Dim::Length),
+    ("/mesh_at_peak/stress", Dim::Stress),
+    ("/mesh_at_peak/largest", Dim::Stress),
     ("/max_von_mises/value", Dim::Stress),
     ("/applied_total", Dim::Force),
     ("/reaction_total", Dim::Force),

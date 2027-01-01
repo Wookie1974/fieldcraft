@@ -404,11 +404,15 @@ fn run_static(s: &mut Session, p: &Value) -> Result<Value> {
     let model = &s.model;
     let r = with_threads(threads(s, p)?, || solve_static(model, step.as_deref(), &limits))?;
 
+    let mesh = crate::mesh_error::at_the_peak(&s.model, &r)?;
+    let mut warnings = warnings_with(&r.warnings, &r.table_ranges, s.units(), "the step's heat conduction: ");
+    warnings.extend(mesh.as_ref().and_then(crate::mesh_error::MeshError::warning));
     let summary = json!({
         "step": r.step,
         "dofs": r.stats.dofs,
         "equations": r.stats.equations,
         "factor_entries": r.stats.factor_entries,
+        "mesh_at_peak": mesh.as_ref().map(crate::mesh_error::MeshError::to_json),
         "max_displacement": largest(r.nodes.iter().zip(&r.displacement).map(|(l, u)| (*l, crate::results::magnitude(*u)))),
         "max_von_mises": largest(r.nodes.iter().zip(&r.von_mises).map(|(l, v)| (*l, *v))),
         "applied_total": settled(r.applied_total, &r.reaction),
@@ -420,7 +424,7 @@ fn run_static(s: &mut Session, p: &Value) -> Result<Value> {
             "reaction": p.reaction,
         })).collect::<Vec<_>>(),
         "max_temperature": r.temperature.as_ref().map(|t| largest(r.nodes.iter().copied().zip(t.iter().copied()))),
-        "warnings": warnings_with(&r.warnings, &r.table_ranges, s.units(), "the step's heat conduction: "),
+        "warnings": warnings,
     });
     s.store_result(StepResult::Implicit(ImplicitResult::Static(r)));
     Ok(summary)

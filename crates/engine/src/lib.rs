@@ -23,6 +23,7 @@ pub mod flow;
 pub mod fv;
 pub mod logfile;
 pub mod machine;
+pub mod mesh_error;
 
 pub use cmd::analytic_surfaces;
 pub use cmd::define::fitting_section_kind;
