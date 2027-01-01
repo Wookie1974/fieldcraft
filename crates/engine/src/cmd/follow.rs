@@ -14,6 +14,9 @@
 //! [`BEFORE_THE_CHANGE`](fieldcraft_model::geometry::BEFORE_THE_CHANGE), which no design has. The old mesh keeps it, a new mesh does not, so the check refuses to solve a new
 //! mesh until it is settled. `geometry.follow` lists what waits and settles it.
 //!
+//! What is followed changes no number by itself: the shares and thresholds below decide when to ask, or to say how
+//! a face changed, and are choices.
+//!
 //! The comparison needs both designs. The old one is open, or in the model file: a model on a STEP or IGES file
 //! is saved with a copy of it (`file.save` with `geometry` "embed", its default then).
 
@@ -42,6 +45,8 @@ const MOST: f64 = 0.5;
 /// A flat face with this share of it built upon could have moved with what was built. Where to ask is a choice: a rib
 /// is less, an end made longer by a narrower piece more.
 const BUILT_UPON: f64 = 0.1;
+/// A face that followed with an area this far from what it was is said: a pressure on it adds up to as much more.
+const GROWN: f64 = 0.05;
 /// Areas that differ by less than this share are equal.
 const SAME_AREA: f64 = 1e-3; // unit-factors: a share of the area
 /// Directions that differ by less than this (1 − cosine) are equal: 0.08 degrees.
@@ -635,6 +640,8 @@ pub(crate) struct Followed {
     to: Vec<GeometryRef>,
     why: String,
     owners: Vec<String>,
+    /// For a face, its area now over its area before.
+    area: Option<f64>,
 }
 
 /// What opening a changed design did to the names.
@@ -658,6 +665,14 @@ impl Report {
         let mut out: Vec<String> = self.waiting.iter().map(Waiting::message).collect();
         if !out.is_empty() {
             out.push("what waits is on no face of the design until geometry.follow settles it, or it is picked again".into());
+        }
+        for (f, area) in self.followed.iter().filter_map(|f| Some((f, f.area?))).filter(|(_, area)| (area - 1.0).abs() > GROWN) {
+            out.push(format!(
+                "the {} was followed and has {:.0} % of its former area ({}): a pressure on it now adds up to that share of the force it did, and a total force on it is spread over that share of the area",
+                f.from,
+                100.0 * area,
+                f.owners.join(", ")
+            ));
         }
         out
     }
@@ -684,7 +699,12 @@ pub(crate) fn carry(model: &mut Model, before: &Design, after: &Design) -> Repor
         }
         // Whether `body` is the old one at its place.
         let stands = |body: &Shape| {
-            whole(body) && compare(old, body).is_ok_and(|f| f.len() == body.faces().len() && f.iter().all(|x| x.status == Status::Same))
+            // The cheap things first: an assembly is compared body by body.
+            let alike = |a: f64, b: f64| (a - b).abs() <= SAME_LENGTH * a.max(b);
+            whole(body)
+                && body.faces().len() == old.faces().len()
+                && matches!((old.size(), body.size()), (Ok(a), Ok(b)) if alike(a, b))
+                && compare(old, body).is_ok_and(|f| f.len() == body.faces().len() && f.iter().all(|x| x.status == Status::Same))
         };
         let Some(new) = after.body(&old.name) else {
             // Its name is gone: the one body with a new name that is just this one.
@@ -739,7 +759,7 @@ fn rename_body(model: &mut Model, old: &Shape, new: &Shape, report: &mut Report)
     let body = |n: &str| GeometryRef::body(n.to_string()).ok();
     if let (false, Some(from), Some(to)) = (owners.is_empty(), body(&old.name), body(&new.name)) {
         let why = "the same body at the same place, under another name".into();
-        report.followed.push(Followed { from, to: vec![to], why, owners: owners.into_iter().collect() });
+        report.followed.push(Followed { from, to: vec![to], why, owners: owners.into_iter().collect(), area: None });
     }
 }
 
@@ -765,13 +785,22 @@ fn carry_body(model: &mut Model, old: &Shape, new: &Shape, fates: &[Fate], repor
         };
         moves.push((r, fate, to));
     }
+    let areas = fates.iter().any(|f| f.status == Status::Reshaped).then(|| Some((Located::new(old)?.areas, Located::new(new)?.areas))).flatten();
+    let grown = |was: &GeometryRef, to: &[GeometryRef]| -> Option<f64> {
+        let (before, after) = areas.as_ref().filter(|_| matches!(was.entity, Entity::Face(_)))?;
+        let on = |s: &Shape, areas: &[f64], named: &[GeometryRef]| -> f64 {
+            let picked = |n: &str| named.iter().any(|r| renamed(r, n).is_some_and(|g| r.selects(&g)));
+            s.faces().iter().zip(areas).filter(|(f, _)| picked(&f.name)).map(|(_, a)| a).sum()
+        };
+        Some(on(new, after, to) / on(old, before, std::slice::from_ref(was))).filter(|x| x.is_finite())
+    };
     // What stays as it is named stays; everything else leaves its name first, so names can change places.
     moves.retain(|(r, fate, to)| {
         let stays = fate.status.certain() && matches!(&to[..], [only] if only == r);
         if stays && fate.status == Status::Reshaped {
             let named_by = owners(r);
             if !named_by.is_empty() {
-                report.followed.push(Followed { from: r.clone(), to: to.clone(), why: fate.why.clone(), owners: named_by });
+                report.followed.push(Followed { from: r.clone(), to: to.clone(), why: fate.why.clone(), owners: named_by, area: grown(r, to) });
             }
         }
         !stays
@@ -794,7 +823,8 @@ fn carry_body(model: &mut Model, old: &Shape, new: &Shape, fates: &[Fate], repor
             match settle(model, &name, &to) {
                 Ok(()) => {
                     if !named_by.is_empty() {
-                        report.followed.push(Followed { from: was, to, why, owners: named_by });
+                        let area = grown(&was, &to);
+                        report.followed.push(Followed { from: was, to, why, owners: named_by, area });
                     }
                     continue;
                 }
@@ -852,6 +882,17 @@ impl<'a> Ends<'a> {
         if matches!(r.entity, Entity::Vertex(_)) {
             let v = self.old.1.iter().find(|v| is(&v.name))?;
             let near = self.new.1.iter().find(|n| length(sub(n.point, v.point)) <= self.eps);
+            // Another corner can lie where this one was: it is this one where the faces that met there still meet.
+            let became: BTreeSet<u32> = self
+                .meeting(&self.old.0, v.point)
+                .iter()
+                .filter_map(|&f| self.fates.get(f as usize))
+                .filter(|f| f.status.certain())
+                .flat_map(|f| f.to.iter().copied())
+                .collect();
+            if near.is_some_and(|n| !self.meeting(&self.new.0, n.point).is_subset(&became)) {
+                return unsure("a corner is where it was, but between other faces", near.and_then(|n| renamed(r, &n.name)).into_iter().collect());
+            }
             return match near.and_then(|n| renamed(r, &n.name)) {
                 Some(to) => Some((Fate { status: Status::Same, to: Vec::new(), why: "where it was".into() }, vec![to])),
                 None => unsure("no corner of the design is where it was", Vec::new()),
@@ -886,6 +927,12 @@ impl<'a> Ends<'a> {
             }
             _ => unsure("its faces meet in more than one edge", names),
         }
+    }
+
+    /// The faces that meet at a corner: those of the edges that end there.
+    fn meeting(&self, edges: &[fieldcraft_geometry::Edge], at: [f64; 3]) -> BTreeSet<u32> {
+        let ends = |e: &fieldcraft_geometry::Edge| [e.points.first(), e.points.last()].into_iter().flatten().any(|p| length(sub(*p, at)) <= self.eps);
+        edges.iter().filter(|e| ends(e)).flat_map(|e| e.faces.iter().copied()).collect()
     }
 
     fn same_place(&self, a: &fieldcraft_geometry::Edge, b: &fieldcraft_geometry::Edge) -> bool {
@@ -1336,6 +1383,8 @@ mod tests {
         write(bracket(100.0, [[75.0, 15.0], BOLTS[1]], 50.0, false, &[block([90.0, 25.0, 0.0], [10.0, 10.0, 10.0], "cut")]));
         let r = s.execute("geometry.open", &json!({"path": step})).unwrap();
         assert_eq!(r["follow"]["waiting"], 2, "{r}");
+        // 600 mm² with a notch of 100.
+        assert!(r["warnings"].to_string().contains("was followed and has 83 % of its former area"), "{r}");
         let names = |s: &Session, set: &str| s.model.sets()[set].geometry.iter().map(|g| serde_json::to_value(g).unwrap()).collect::<Vec<_>>();
         let sorted = |mut v: Vec<Value>| {
             v.sort_by_key(|x| x.to_string());
@@ -1373,5 +1422,22 @@ mod tests {
         s.execute("edit.undo", &json!({})).unwrap();
         s.execute("edit.undo", &json!({})).unwrap();
         assert_eq!(s.execute("geometry.follow", &json!({})).unwrap()["waiting"][0]["status"], "likely", "undone");
+    }
+
+    /// A corner where the end of a base was, now of a step that ends there: another corner, so it asks. The corner on the
+    /// other side, whose faces are the same, follows.
+    #[test]
+    fn a_corner_between_other_faces_asks() {
+        let shape = |bytes: &[u8]| fieldcraft_geometry::open_design(bytes).unwrap().bodies.remove(0);
+        let before = shape(&bracket(100.0, BOLTS, 50.0, false, &[]));
+        let after = shape(&bracket(90.0, BOLTS, 50.0, false, &[block([90.0, 0.0, 0.0], [10.0, 20.0, 5.0], "join")]));
+        let fates = compare(&before, &after).unwrap();
+        let ends = Ends::new(&before, &after, &fates);
+        let at = |p: [f64; 3]| {
+            let v = ends.old.1.iter().find(|v| length(sub(v.point, p)) < 1e-6).unwrap();
+            ends.fate(&GeometryRef::new("Part", Entity::Vertex(v.name.clone())).unwrap()).unwrap().0.status
+        };
+        assert_eq!(at([100.0, 0.0, 0.0]), Status::Unsure);
+        assert_eq!(at([0.0, 0.0, 0.0]), Status::Same);
     }
 }
