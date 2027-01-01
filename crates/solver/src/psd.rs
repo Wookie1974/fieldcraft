@@ -1824,7 +1824,11 @@ mod tests {
                 ModelSection {
                     set: "stiffener".into(),
                     material: "Al".into(),
-                    kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.04 }, orientation: [0.0, 1.0, 0.0] },
+                    kind: SectionKind::Beam {
+                        profile: BeamProfile::Rectangle { width: 0.02, height: 0.04 },
+                        orientation: [0.0, 1.0, 0.0],
+                        offset: None,
+                    },
                     formulation: Formulation::default(),
                     reference_point: None,
                 },
@@ -1883,7 +1887,7 @@ mod tests {
                 ModelSection {
                     set: "all".into(),
                     material: "Steel".into(),
-                    kind: SectionKind::Beam { profile: BeamProfile::Circle { radius: 0.02 }, orientation: [0.0, 0.0, 1.0] },
+                    kind: SectionKind::Beam { profile: BeamProfile::Circle { radius: 0.02 }, orientation: [0.0, 0.0, 1.0], offset: None },
                     formulation: Formulation::default(),
                     reference_point: None,
                 },

@@ -284,6 +284,9 @@ fn plan<'a>(model: &'a Model, r: &Resolved) -> Result<Plan<'a>> {
                 "section `{name}`: {points} integration points through the thickness (LS-DYNA's Gauss rule takes at most {MAX_SHELL_POINTS})"
             ));
         }
+        if matches!(sec.kind, SectionKind::Beam { offset: Some(_), .. }) {
+            refused.insert(format!("section `{name}`: a beam's offset from its nodes"));
+        }
         let beam = match sec.kind {
             SectionKind::Beam { profile, .. } => beam_properties(model, name, sec, profile).map_err(|why| refused.insert(why)).ok(),
             _ => None,

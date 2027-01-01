@@ -355,7 +355,7 @@ fn stiffened(formulation: Formulation) -> Model {
     m.set_element(10, ElementKind::Beam2, vec![1, 2]).unwrap();
     m.set_element(11, ElementKind::Beam2, vec![2, 3]).unwrap();
     m.add_set("rib", Set { elements: vec![10, 11], ..Set::default() }).unwrap();
-    let kind = SectionKind::Beam { profile: BeamProfile::Rectangle { width: 2.0, height: 4.0 }, orientation: [0.0, 0.0, 1.0] };
+    let kind = SectionKind::Beam { profile: BeamProfile::Rectangle { width: 2.0, height: 4.0 }, orientation: [0.0, 0.0, 1.0], offset: None };
     m.add_section("rib", Section { set: "rib".into(), material: "Steel".into(), kind, formulation: Formulation::default(), reference_point: None })
         .unwrap();
     m.remove_step("Load").unwrap();
@@ -364,6 +364,20 @@ fn stiffened(formulation: Formulation) -> Model {
     s.loads.insert("press".into());
     m.add_step(s, None).unwrap();
     m
+}
+
+/// A beam's offset from its nodes changes the stiffness, so no deck leaves it out silently.
+#[test]
+fn a_beams_offset_is_refused_by_every_writer() {
+    let mut m = stiffened(Formulation::default());
+    let mut rib = m.section("rib").unwrap().clone();
+    let SectionKind::Beam { offset, .. } = &mut rib.kind else { panic!("{rib:?}") };
+    *offset = Some(fieldcraft_model::BeamOffset::Global { vector: [0.0, -3.0, 0.0] });
+    m.replace_section("rib", rib).unwrap();
+    for (format, e) in [("abaqus", abaqus::write(&m).err()), ("nastran", nastran::write(&m).err()), ("lsdyna", lsdyna::write(&m).err())] {
+        let e = e.map(|e| e.to_string()).unwrap_or_default();
+        assert!(e.contains("section `rib`: a beam's offset from its nodes"), "{format}: {e}");
+    }
 }
 
 /// A three-node beam along the plate's bottom edge is the planar B22, and reads back as beam3.
@@ -482,7 +496,7 @@ fn general_rib() -> Model {
     let mut rib = m.section("rib").unwrap().clone();
     let p = BeamProfile::Rectangle { width: 2.0, height: 4.0 }.properties(0.3);
     let profile = BeamProfile::General { area: p.area, iy: p.iy, iz: p.iz, torsion: p.torsion, shear_y: p.shear_y, shear_z: p.shear_z };
-    rib.kind = SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0] };
+    rib.kind = SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0], offset: None };
     m.replace_section("rib", rib).unwrap();
     m
 }

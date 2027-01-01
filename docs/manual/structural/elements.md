@@ -61,6 +61,7 @@ Timoshenko beam and an Euler–Bernoulli beam:
 | `type` | `beam` | — | two-node beam (beam2): Timoshenko, or Euler–Bernoulli by the formulation; three-node beam (beam3), straight or curved: Timoshenko |
 | `profile` | `rectangle {width, height}`, `circle {radius}`, `pipe {radius, thickness}`, `i {height, width, web, flange}`, `box {width, height, thickness}`, `general {area, iy, iz, torsion, shear_y, shear_z}` | — | the cross-section; `width` along local y, `height` along local z; a general profile gives the section properties directly in the principal local axes (iy = ∫ z² dA, iz = ∫ y² dA), refused when no section could have them: a shear area above the area, a torsion constant above iy + iz, or iy + iz below A²/2π (a disc's) |
 | `orientation` | `[x, y, z]`, nonzero, not along the beam | — | the profile's local y direction, projected normal to each beam's axis (to the tangent at each point of a beam3, which it may not be along anywhere); in a 2D model along Z (`[0, 0, 1]`): the width out of the plane, the height in it |
+| `offset` | `{"type": "global", "vector": [x, y, z]}` or `{"type": "local", "vector": [along width, along height]}` | the nodes are at the centroid | beam2 in static, frequency and the other linear steps: from the nodes to the profile's centroid. A stiffener under a plate shares the plate's nodes and lies under them by half the plate's thickness plus the distance from the profile's edge to its centroid: a flat 80 high under a 6 thick plate has `[0, 0, -43]`. `global` is one direction for the whole set and must be square to each beam; `local` follows each beam's own width and height. In a 2D model it lies in the plane |
 | `type` | `rod` | — | truss (rod2, rod3) |
 | `area` | > 0 | — | truss cross-sectional area |
 
@@ -435,6 +436,14 @@ z = x × y (its `height` direction).
   [22L, 4L², 13L, −3L²], [54, 13L, 156, −22L], [−13L, −3L², −22L, 4L²]] (Przemieniecki 1968, §11;
   Cook et al. 2002, §11.3), with no bending rotary inertia ρI. The lumped mass keeps its rule, so the
   bending rotary diagonal at each node is ρAL³/78.
+- **Offset.** With the centroidal axis at e = (0, e_y, e_z) from the nodes, the axis moves with the
+  nodes like a rigid body: u_c = u + θ × e, θ_c = θ at each end, together u_c = T u. The element
+  above is that of the axis, and K = Tᵀ K_c T, M = Tᵀ M_c T and f = Tᵀ f_c are what the nodes see (McGuire,
+  Gallagher & Ziemian, *Matrix Structural Analysis*, 2nd ed., Wiley 2000, chapter 13). The section forces are those of the
+  axis, K_c T u. A plate and an offset stiffener then bend as one section, by the parallel axis
+  theorem. Between nodes the axial displacement of the axis is linear but the plate's bending
+  gives it a quadratic part, so the force in the stiffener converges with the square of the
+  element length; use at least 8 elements over a span.
 - Lumped mass: half the mass on each node's translations, half the polar inertia on the twist,
   the consistent bending rotary diagonal scaled like the translations.
 - End forces are K u minus the consistent loads of the element's body force: N, V_y, V_z, T,
@@ -922,7 +931,7 @@ explicit, engine and io test suites hashed identically before and after.
   damage, erosion, hyperelasticity, orthotropic/composite layups, contact on shell faces, and
   thermal strain are refused or warned as unsupported); buckling uses the initial-stress stiffness
   of the membrane forces only, nonlinear static refuses shells, no heat conduction.
-- Beams: beam2 (Timoshenko or Euler–Bernoulli) and beam3 (Timoshenko; no pipe pressure, Abaqus decks only); isotropic material; no warping of open sections; refused in
+- Beams: beam2 (Timoshenko or Euler–Bernoulli) and beam3 (Timoshenko; no pipe pressure, Abaqus decks only); isotropic material; no warping of open sections; an offset only on beam2, not in explicit steps, and in no deck yet (each refuses it by name); refused in
   buckling, nonlinear and heat transfer steps; no thermal strain.
 - Pipes under pressure: uniform pressures per load, closed ends only (an open end takes an opposite nodal force); corners are rigid joints with no elbow flexibility or Bourdon effect; no stiffening of a pressurised pipe against bending (second order); the fluid's mass is not added in frequency steps; Abaqus decks only.
 - Trusses: isotropic Young's modulus only; refused in nonlinear steps.

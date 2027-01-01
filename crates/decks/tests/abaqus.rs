@@ -137,7 +137,7 @@ fn general_frame(girder: BeamProfile) -> Model {
     for (e, (name, nodes, profile)) in (1..).zip([("column", [1, 2], frame_i()), ("girder", [2, 3], girder)]) {
         m.set_element(e, ElementKind::Beam2, nodes.to_vec()).unwrap();
         m.add_set(name, elements([e])).unwrap();
-        let kind = SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0] };
+        let kind = SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0], offset: None };
         m.add_section(name, Section { set: name.into(), material: "Steel".into(), kind, formulation: Formulation::default(), reference_point: None })
             .unwrap();
     }
@@ -870,7 +870,7 @@ fn orthotropic_solids_beams_and_rods_are_written() {
     f.add_set("base", Set { nodes: vec![1, 3], ..Set::default() }).unwrap();
     f.add_material("Steel", steel()).unwrap();
     let i = BeamProfile::I { height: 100.0, width: 50.0, web: 5.0, flange: 8.0 };
-    let beam = SectionKind::Beam { profile: i, orientation: [0.0, 1.0, 0.0] };
+    let beam = SectionKind::Beam { profile: i, orientation: [0.0, 1.0, 0.0], offset: None };
     f.add_section(
         "b",
         Section { set: "beam".into(), material: "Steel".into(), kind: beam, formulation: Formulation::default(), reference_point: None },
@@ -925,7 +925,7 @@ fn pipes() -> Model {
     for (e, (name, profile)) in (1..).zip(profiles) {
         m.set_element(e, ElementKind::Beam2, vec![e, e + 1]).unwrap();
         m.add_set(name, elements([e])).unwrap();
-        let kind = SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0] };
+        let kind = SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0], offset: None };
         m.add_section(name, Section { set: name.into(), material: "Steel".into(), kind, formulation: Formulation::default(), reference_point: None })
             .unwrap();
     }
@@ -1303,7 +1303,7 @@ fn three_node_beams_are_b32_or_refused_by_name() {
     m.set_element(1, ElementKind::Beam3, vec![1, 2, 3]).unwrap();
     m.add_set("arc", elements([1])).unwrap();
     m.add_set("base", Set { nodes: vec![1], ..Set::default() }).unwrap();
-    let kind = SectionKind::Beam { profile: BeamProfile::Rectangle { width: 10.0, height: 20.0 }, orientation: [0.0, 0.0, 1.0] };
+    let kind = SectionKind::Beam { profile: BeamProfile::Rectangle { width: 10.0, height: 20.0 }, orientation: [0.0, 0.0, 1.0], offset: None };
     m.add_section("arc", Section { set: "arc".into(), material: "Steel".into(), kind, formulation: Formulation::default(), reference_point: None })
         .unwrap();
     m.add_boundary_condition("clamp", BoundaryCondition::Fixed { target: Target::Set("base".into()) }).unwrap();

@@ -397,7 +397,7 @@ fn a_beam_frame_is_the_sum_of_its_bars() {
                 Section {
                     set: "all".into(),
                     material: "Steel".into(),
-                    kind: SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0] },
+                    kind: SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0], offset: None },
                     formulation: Formulation { beam_theory: theory, ..Formulation::default() },
                     reference_point: None,
                 },
@@ -539,7 +539,7 @@ fn point_masses_are_counted_apart_and_in_the_total() {
 /// taken in the solver's order whatever the labels, so it is the frequency solve's to the bit.
 #[test]
 fn a_mixed_model_weighs_the_same_in_a_frequency_solve() {
-    let beam = SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.03 }, orientation: [0.0, 0.0, 1.0] };
+    let beam = SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.03 }, orientation: [0.0, 0.0, 1.0], offset: None };
     let rod = SectionKind::Rod { area: 1e-4 };
     let weight = |model: &mut Model, node: u32| {
         model.add_set("tip", Set { nodes: vec![node], ..Set::default() }).unwrap();

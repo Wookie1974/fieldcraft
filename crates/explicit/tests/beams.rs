@@ -49,7 +49,7 @@ fn beam_model(n_elems: usize, length: f64, profile: BeamProfile, orientation: [f
         Section {
             set: "beam".into(),
             material: "Steel".into(),
-            kind: SectionKind::Beam { profile, orientation },
+            kind: SectionKind::Beam { profile, orientation, offset: None },
             formulation,
             reference_point: None,
         },
@@ -352,7 +352,7 @@ fn planar_beam_and_mixed_continuum_coupling() {
         Section {
             set: "beam".into(),
             material: "Steel".into(),
-            kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.03 }, orientation: [0.0, 0.0, 1.0] },
+            kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.03 }, orientation: [0.0, 0.0, 1.0], offset: None },
             formulation: Formulation::default(),
             reference_point: None,
         },
@@ -524,6 +524,13 @@ fn refuses_unsupported_beam_features() {
         assert!(msg.contains(needle), "{label}: expected `{needle}` in `{msg}`");
     };
 
+    // 0. An offset of the axis from the nodes.
+    let mut m_off = beam_model(1, 0.2, profile, [0.0, 1.0, 0.0], BeamTheory::Timoshenko, ExplicitDynamic::new(1.0e-4));
+    let mut sec = m_off.section("BeamSec").unwrap().clone();
+    sec.kind = SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0], offset: Some(BeamOffset::Local { vector: [0.0, 0.05] }) };
+    m_off.replace_section("BeamSec", sec).unwrap();
+    expect_not_supported("offset", &m_off, "beams with an offset");
+
     // 1. Reduced integration or incompatible modes on Beam2 refused.
     let mut m_red = beam_model(1, 0.2, profile, [0.0, 1.0, 0.0], BeamTheory::Timoshenko, ExplicitDynamic::new(1.0e-4));
     let mut sec = m_red.section("BeamSec").unwrap().clone();
@@ -548,7 +555,7 @@ fn refuses_unsupported_beam_features() {
         Section {
             set: "all".into(),
             material: "Mat".into(),
-            kind: SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0] },
+            kind: SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0], offset: None },
             formulation: Formulation::default(),
             reference_point: None,
         },
@@ -789,7 +796,7 @@ fn planar_beam_accepts_2d_i33_rotary_inertia() {
             Section {
                 set: "beam".into(),
                 material: "Steel".into(),
-                kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.03 }, orientation: [0.0, 0.0, 1.0] },
+                kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.03 }, orientation: [0.0, 0.0, 1.0], offset: None },
                 formulation: Formulation::default(),
                 reference_point: None,
             },
@@ -989,7 +996,7 @@ fn beam_and_axisymmetric_mix_is_refused() {
         Section {
             set: "beam".into(),
             material: "Steel".into(),
-            kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.01, height: 0.02 }, orientation: [0.0, 0.0, 1.0] },
+            kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.01, height: 0.02 }, orientation: [0.0, 0.0, 1.0], offset: None },
             formulation: Formulation::default(),
             reference_point: None,
         },

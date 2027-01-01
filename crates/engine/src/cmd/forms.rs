@@ -686,6 +686,28 @@ pub const SECTION: &[Field] = &[
                         .help("A direction that sets the beam section's first axis (not along the beam).")
                         .req()
                         .def("[0, 0, 1]"),
+                    variants(
+                        "offset",
+                        "Offset",
+                        &[
+                            variant(
+                                "global",
+                                "In one direction",
+                                &[xyz("vector", "Offset", D::Length)
+                                    .help("From the nodes to the profile's centroid, the same for every beam of the set and square to each: 0, 0, -83 puts beams 83 below their nodes.")
+                                    .req()],
+                            ),
+                            variant(
+                                "local",
+                                "Along the profile",
+                                &[vector("vector", "Offset", D::Length, &["width", "height"])
+                                    .help("From the nodes to the profile's centroid, along each beam's own section axes: the profile's width and height. For rings and sloping beams.")
+                                    .req()],
+                            ),
+                        ],
+                    )
+                    .help("For a stiffener or beam that lies under or over the plate whose nodes it shares: half the plate's thickness plus the distance from the profile's edge to its centroid. The plate then works as its flange. Two-node beams in static, frequency, harmonic and implicit dynamic steps.")
+                    .hint("the nodes are at the centroid"),
                 ],
             ),
             variant("rod", "Rod", &[positive("area", "Area", D::Area).help("Cross-section area of the rod.").req()]),

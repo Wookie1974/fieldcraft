@@ -512,7 +512,7 @@ fn a_round_off_in_a_2d_axis_leaves_its_rotation_free() {
             m.add_set(name, Set { nodes, ..Set::default() }).unwrap();
         }
         m.add_material("steel", Material { elastic: Some(iso(1000.0, 0.3)), ..Material::default() }).unwrap();
-        let beam = SectionKind::Beam { profile: BeamProfile::Circle { radius: 0.05 }, orientation: [0.0, 0.0, 1.0] };
+        let beam = SectionKind::Beam { profile: BeamProfile::Circle { radius: 0.05 }, orientation: [0.0, 0.0, 1.0], offset: None };
         for (name, kind) in [("plate", SectionKind::PlaneStress { thickness: 0.1 }), ("beams", beam)] {
             let section = Section { set: name.into(), material: "steel".into(), kind, formulation: full(), reference_point: None };
             m.add_section(name, section).unwrap();

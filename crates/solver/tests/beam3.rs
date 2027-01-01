@@ -48,7 +48,7 @@ impl Build {
 
     fn section(&mut self, profile: BeamProfile, orientation: [f64; 3]) {
         self.model.add_set("beam", Set { elements: self.elements.clone(), ..Set::default() }).unwrap();
-        let kind = SectionKind::Beam { profile, orientation };
+        let kind = SectionKind::Beam { profile, orientation, offset: None };
         self.model
             .add_section(
                 "beam",

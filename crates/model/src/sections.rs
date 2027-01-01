@@ -282,6 +282,26 @@ fn rectangle_torsion(width: f64, height: f64) -> f64 {
     a * b * b * b / 3.0 * (1.0 - 192.0 * b / (pi.powi(5) * a) * series)
 }
 
+/// How far the axis of a beam (its profile's centroid) lies from the line of its nodes: a stiffener
+/// under a plate shares the plate's nodes and lies under it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum BeamOffset {
+    /// The same direction for every beam of the section, square to each of them.
+    Global { vector: [f64; 3] },
+    /// Along each beam's own local 1 and 2 directions (the profile's width and height).
+    Local { vector: [f64; 2] },
+}
+
+impl BeamOffset {
+    pub fn components(&mut self) -> &mut [f64] {
+        match self {
+            BeamOffset::Global { vector } => vector,
+            BeamOffset::Local { vector } => vector,
+        }
+    }
+}
+
 /// What a section describes.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -301,7 +321,13 @@ pub enum SectionKind {
     /// Beam elements with a library profile. `orientation` is a vector giving the profile's
     /// local 1 direction (projected normal to each beam's axis); it must not be parallel to a
     /// beam.
-    Beam { profile: BeamProfile, orientation: [f64; 3] },
+    Beam {
+        profile: BeamProfile,
+        orientation: [f64; 3],
+        /// From the nodes to the profile's centroid; the nodes are at the centroid without it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        offset: Option<BeamOffset>,
+    },
     /// Axial members (rods, trusses) with a cross-sectional area.
     Rod { area: f64 },
     /// 2D continuum in plane stress (σzz = 0: thin plates loaded in their plane), of the given
@@ -462,8 +488,11 @@ impl SectionKind {
                     )));
                 }
             }
-            SectionKind::Beam { profile, orientation } => {
+            SectionKind::Beam { profile, orientation, offset } => {
                 profile.validate()?;
+                for c in offset.map(|mut o| o.components().to_vec()).into_iter().flatten() {
+                    finite("offset", c)?;
+                }
                 for c in orientation {
                     finite("orientation", *c)?;
                 }
@@ -676,7 +705,7 @@ mod tests {
             SectionKind::Shell { thickness: 2.0, offset: 0.6, points: 5 },
             SectionKind::Shell { thickness: 2.0, offset: 0.0, points: 0 },
             SectionKind::Shell { thickness: 0.0, offset: 0.0, points: 5 },
-            SectionKind::Beam { profile: BeamProfile::Circle { radius: 1.0 }, orientation: [0.0; 3] },
+            SectionKind::Beam { profile: BeamProfile::Circle { radius: 1.0 }, orientation: [0.0; 3], offset: None },
             SectionKind::Rod { area: -1.0 },
         ] {
             assert!(bad.validate().is_err(), "{bad:?}");
@@ -693,7 +722,7 @@ mod tests {
 
     #[test]
     fn beam_theory_is_a_beam_section_formulation() {
-        let beam = SectionKind::Beam { profile: BeamProfile::Circle { radius: 1.0 }, orientation: [0.0, 0.0, 1.0] };
+        let beam = SectionKind::Beam { profile: BeamProfile::Circle { radius: 1.0 }, orientation: [0.0, 0.0, 1.0], offset: None };
         let shear_rigid = Formulation { beam_theory: BeamTheory::EulerBernoulli, ..Formulation::default() };
         shear_rigid.validate_for(&beam).unwrap();
         for other in [SectionKind::Solid {}, SectionKind::Shell { thickness: 1.0, offset: 0.0, points: 5 }, SectionKind::Rod { area: 1.0 }] {

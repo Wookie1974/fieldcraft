@@ -436,7 +436,7 @@ fn decks_handle_connectors_honestly() {
         Section {
             set: "beam".into(),
             material: "Steel".into(),
-            kind: SectionKind::Beam { profile: fieldcraft_model::BeamProfile::Circle { radius: 5.0 }, orientation: [0.0, 0.0, 1.0] },
+            kind: SectionKind::Beam { profile: fieldcraft_model::BeamProfile::Circle { radius: 5.0 }, orientation: [0.0, 0.0, 1.0], offset: None },
             formulation: Formulation::default(),
             reference_point: None,
         },
@@ -526,7 +526,11 @@ fn decks_handle_connectors_honestly() {
             Section {
                 set: "all".into(),
                 material: "Steel".into(),
-                kind: SectionKind::Beam { profile: fieldcraft_model::BeamProfile::Circle { radius: 1.0 }, orientation: [0.0, 0.0, 1.0] },
+                kind: SectionKind::Beam {
+                    profile: fieldcraft_model::BeamProfile::Circle { radius: 1.0 },
+                    orientation: [0.0, 0.0, 1.0],
+                    offset: None,
+                },
                 formulation: Formulation::default(),
                 reference_point: None,
             },

@@ -192,35 +192,38 @@ impl Quantities for Section {
         match kind {
             SectionKind::Solid {} | SectionKind::Axisymmetric { .. } => {}
             SectionKind::Shell { thickness, offset: _, points: _ } => f(Q::Length, thickness),
-            SectionKind::Beam { profile, orientation: _ } => match profile {
-                BeamProfile::Rectangle { width, height } => {
-                    f(Q::Length, width);
-                    f(Q::Length, height);
-                }
-                BeamProfile::Circle { radius } => f(Q::Length, radius),
-                BeamProfile::Pipe { radius, thickness } => {
-                    f(Q::Length, radius);
-                    f(Q::Length, thickness);
-                }
-                BeamProfile::I { height, width, web, flange } => {
-                    for v in [height, width, web, flange] {
-                        f(Q::Length, v);
+            SectionKind::Beam { profile, orientation: _, offset } => {
+                offset.iter_mut().flat_map(|o| o.components()).for_each(|c| f(Q::Length, c));
+                match profile {
+                    BeamProfile::Rectangle { width, height } => {
+                        f(Q::Length, width);
+                        f(Q::Length, height);
+                    }
+                    BeamProfile::Circle { radius } => f(Q::Length, radius),
+                    BeamProfile::Pipe { radius, thickness } => {
+                        f(Q::Length, radius);
+                        f(Q::Length, thickness);
+                    }
+                    BeamProfile::I { height, width, web, flange } => {
+                        for v in [height, width, web, flange] {
+                            f(Q::Length, v);
+                        }
+                    }
+                    BeamProfile::Box { width, height, thickness } => {
+                        for v in [width, height, thickness] {
+                            f(Q::Length, v);
+                        }
+                    }
+                    BeamProfile::General { area, iy, iz, torsion, shear_y, shear_z } => {
+                        for v in [area, shear_y, shear_z] {
+                            f(Q::Area, v);
+                        }
+                        for v in [iy, iz, torsion] {
+                            f(Q::SecondMomentOfArea, v);
+                        }
                     }
                 }
-                BeamProfile::Box { width, height, thickness } => {
-                    for v in [width, height, thickness] {
-                        f(Q::Length, v);
-                    }
-                }
-                BeamProfile::General { area, iy, iz, torsion, shear_y, shear_z } => {
-                    for v in [area, shear_y, shear_z] {
-                        f(Q::Area, v);
-                    }
-                    for v in [iy, iz, torsion] {
-                        f(Q::SecondMomentOfArea, v);
-                    }
-                }
-            },
+            }
             SectionKind::Rod { area } => f(Q::Area, area),
             SectionKind::PlaneStress { thickness } | SectionKind::PlaneStrain { thickness } | SectionKind::GeneralizedPlaneStrain { thickness } => {
                 f(Q::Length, thickness)
@@ -1146,7 +1149,7 @@ mod tests {
         m.set_element(1, crate::ElementKind::Beam2, vec![1, 2]).unwrap();
         m.add_set("all", crate::Set { elements: vec![1], ..crate::Set::default() }).unwrap();
         let profile = BeamProfile::General { area: 1e-3, iy: 2e-6, iz: 3e-6, torsion: 4e-6, shear_y: 5e-4, shear_z: 6e-4 };
-        let kind = SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0] };
+        let kind = SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0], offset: None };
         m.add_material(
             "Steel",
             crate::Material { elastic: Some(crate::Elastic::Isotropic { young: 2.1e11, poisson: 0.3 }), ..crate::Material::default() },

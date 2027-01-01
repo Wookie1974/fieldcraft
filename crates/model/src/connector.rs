@@ -406,7 +406,7 @@ mod tests {
             Section {
                 set: "all_elems".into(),
                 material: "steel".into(),
-                kind: SectionKind::Beam { profile: crate::BeamProfile::Circle { radius: 0.02 }, orientation: [0.0, 0.0, 1.0] },
+                kind: SectionKind::Beam { profile: crate::BeamProfile::Circle { radius: 0.02 }, orientation: [0.0, 0.0, 1.0], offset: None },
                 formulation: Formulation { integration: Integration::Full, ..Formulation::default() },
                 reference_point: None,
             },
@@ -510,7 +510,7 @@ mod tests {
             Section {
                 set: "beams".into(),
                 material: "steel".into(),
-                kind: SectionKind::Beam { profile: crate::BeamProfile::Circle { radius: 0.02 }, orientation: [0.0, 0.0, 1.0] },
+                kind: SectionKind::Beam { profile: crate::BeamProfile::Circle { radius: 0.02 }, orientation: [0.0, 0.0, 1.0], offset: None },
                 formulation: Formulation::default(),
                 reference_point: None,
             },
@@ -566,7 +566,7 @@ mod tests {
                 Section {
                     set: "all_beams".into(),
                     material: "steel".into(),
-                    kind: SectionKind::Beam { profile: crate::BeamProfile::Circle { radius: 0.02 }, orientation: [0.0, 0.0, 1.0] },
+                    kind: SectionKind::Beam { profile: crate::BeamProfile::Circle { radius: 0.02 }, orientation: [0.0, 0.0, 1.0], offset: None },
                     formulation: Formulation::default(),
                     reference_point: None,
                 },
@@ -751,7 +751,7 @@ mod tests {
                 Section {
                     set: "beams".into(),
                     material: "steel".into(),
-                    kind: SectionKind::Beam { profile: crate::BeamProfile::Circle { radius: 0.02 }, orientation: [0.0, 0.0, 1.0] },
+                    kind: SectionKind::Beam { profile: crate::BeamProfile::Circle { radius: 0.02 }, orientation: [0.0, 0.0, 1.0], offset: None },
                     formulation: Formulation::default(),
                     reference_point: None,
                 },
@@ -799,7 +799,7 @@ mod tests {
                 Section {
                     set: "all".into(),
                     material: "steel".into(),
-                    kind: SectionKind::Beam { profile: crate::BeamProfile::Circle { radius: 0.02 }, orientation: [0.0, 0.0, 1.0] },
+                    kind: SectionKind::Beam { profile: crate::BeamProfile::Circle { radius: 0.02 }, orientation: [0.0, 0.0, 1.0], offset: None },
                     formulation: Formulation::default(),
                     reference_point: None,
                 },

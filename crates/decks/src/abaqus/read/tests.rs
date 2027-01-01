@@ -157,7 +157,7 @@ fn all_writer_beam_profiles_and_engineering_elasticity_retain_their_dimensions()
             "*NODE\n1,0,0,0\n2,1000,0,0\n*ELEMENT,TYPE=B31,ELSET=Beam\n1,1,2\n*MATERIAL,NAME=Steel\n*ELASTIC,TYPE=ENGINEERING CONSTANTS\n140000,10000,10000,0.3,0.3,0.4,5000,5000\n3800\n*BEAM SECTION,ELSET=Beam,MATERIAL=Steel,SECTION={shape}\n{data}\n0,1,0\n"
         );
         let mut got = read_in(&source, Preset::MmTonneS).unwrap();
-        assert_eq!(got.model.sections().values().next().unwrap().kind, SectionKind::Beam { profile, orientation: [0., 1., 0.] });
+        assert_eq!(got.model.sections().values().next().unwrap().kind, SectionKind::Beam { profile, orientation: [0., 1., 0.], offset: None });
         assert_eq!(got.model.node(2).unwrap().xyz, [length("1000 mm"), 0., 0.]);
         let material = got.model.material("Steel").unwrap();
         if let Some(Elastic::EngineeringConstants { young, poisson, shear }) = material.elastic {

@@ -218,7 +218,7 @@ fn the_check_names_what_is_missing() {
         Section {
             set: "beam".into(),
             material: "Steel".into(),
-            kind: SectionKind::Beam { profile, orientation: [-3.0, 0.0, 0.0] },
+            kind: SectionKind::Beam { profile, orientation: [-3.0, 0.0, 0.0], offset: None },
             formulation: Formulation::default(),
             reference_point: None,
         },
@@ -239,7 +239,7 @@ fn a_pipe_pressure_needs_pipes_with_a_bore() {
     let section = |profile| Section {
         set: "run".into(),
         material: "Steel".into(),
-        kind: SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0] },
+        kind: SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0], offset: None },
         formulation: Formulation::default(),
         reference_point: None,
     };
@@ -277,7 +277,7 @@ fn three_node_beams_are_checked() {
     let section = |orientation, theory| Section {
         set: "arc".into(),
         material: "Steel".into(),
-        kind: SectionKind::Beam { profile: BeamProfile::Pipe { radius: 0.02, thickness: 0.002 }, orientation },
+        kind: SectionKind::Beam { profile: BeamProfile::Pipe { radius: 0.02, thickness: 0.002 }, orientation, offset: None },
         formulation: Formulation { beam_theory: theory, ..Formulation::default() },
         reference_point: None,
     };
@@ -883,7 +883,7 @@ fn whole_body_sets_resolve_beam3_and_axisymmetric_shell_meridians() {
         Section {
             set: "arch".into(),
             material: "Steel".into(),
-            kind: SectionKind::Beam { profile: BeamProfile::Pipe { radius: 0.02, thickness: 0.002 }, orientation: [0.0, 0.0, 1.0] },
+            kind: SectionKind::Beam { profile: BeamProfile::Pipe { radius: 0.02, thickness: 0.002 }, orientation: [0.0, 0.0, 1.0], offset: None },
             formulation: Formulation { beam_theory: BeamTheory::Timoshenko, ..Formulation::default() },
             reference_point: None,
         },

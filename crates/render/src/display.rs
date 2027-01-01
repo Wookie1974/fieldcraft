@@ -572,7 +572,7 @@ impl DisplayMesh {
         use fieldcraft_model::SectionKind;
 
         for section in model.sections().values() {
-            let SectionKind::Beam { profile, orientation } = section.kind else { continue };
+            let SectionKind::Beam { profile, orientation, offset } = section.kind else { continue };
             let Ok(resolved) = model.resolve_set(&section.set) else { continue };
             for &elem_label in &resolved.elements {
                 if hidden.contains(&elem_label) {
@@ -588,7 +588,17 @@ impl DisplayMesh {
                     let (Some(a_node), Some(b_node)) = (model.node(na), model.node(nb)) else { continue };
                     let a = Vec3::from(a_node.xyz);
                     let b = Vec3::from(b_node.xyz);
-                    extrude_beam_profile(a, b, orientation, &profile, elem_label, el.kind, [na, nb], &mut self.beam_tris, &mut self.beam_edges);
+                    extrude_beam_profile(
+                        a,
+                        b,
+                        (orientation, offset),
+                        &profile,
+                        elem_label,
+                        el.kind,
+                        [na, nb],
+                        &mut self.beam_tris,
+                        &mut self.beam_edges,
+                    );
                 }
             }
         }
@@ -869,7 +879,7 @@ fn beam_profile_loops(profile: &fieldcraft_model::BeamProfile) -> Vec<Vec<[f64; 
 fn extrude_beam_profile(
     a: Vec3,
     b: Vec3,
-    orientation: [f64; 3],
+    (orientation, offset): ([f64; 3], Option<fieldcraft_model::BeamOffset>),
     profile: &fieldcraft_model::BeamProfile,
     element: u32,
     kind: ElementKind,
@@ -881,6 +891,12 @@ fn extrude_beam_profile(
     let v = Vec3::from(orientation);
     let Some(local1) = (v - axis * v.dot(axis)).normalized() else { return };
     let local2 = axis.cross(local1);
+    let off = match offset {
+        None => Vec3::from([0.0; 3]),
+        Some(fieldcraft_model::BeamOffset::Global { vector }) => Vec3::from(vector),
+        Some(fieldcraft_model::BeamOffset::Local { vector: [y, z] }) => local1 * y + local2 * z,
+    };
+    let (a, b) = (a + off, b + off);
     for loop_pts in beam_profile_loops(profile) {
         let n = loop_pts.len();
         if n < 3 {
@@ -1308,7 +1324,7 @@ mod tests {
             Section {
                 set: "beams".into(),
                 material: "Steel".into(),
-                kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.2, height: 0.4 }, orientation: [0.0, 1.0, 0.0] },
+                kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.2, height: 0.4 }, orientation: [0.0, 1.0, 0.0], offset: None },
                 formulation: Formulation::default(),
                 reference_point: None,
             },
@@ -1332,6 +1348,26 @@ mod tests {
             }
         }
 
+        // An offset moves the drawn section off its nodes: under them by a global one, along the
+        // profile's own width and height by a local one.
+        let mut under = m.section("B").unwrap().clone();
+        let plain = under.kind;
+        for (offset, by) in [
+            (fieldcraft_model::BeamOffset::Global { vector: [0.0, 0.0, -0.3] }, Vec3::new(0.0, 0.0, -0.3)),
+            (fieldcraft_model::BeamOffset::Local { vector: [0.5, 0.3] }, Vec3::new(0.0, 0.5, 0.3)),
+        ] {
+            let SectionKind::Beam { offset: at, .. } = &mut under.kind else { panic!("a beam section") };
+            *at = Some(offset);
+            m.replace_section("B", under.clone()).unwrap();
+            let off = DisplayMesh::from_model(&m);
+            assert_eq!(off.beam_tris.len(), d.beam_tris.len());
+            for (a, b) in d.beam_tris.iter().zip(&off.beam_tris) {
+                assert!(a.p.iter().zip(&b.p).all(|(p, q)| (*p + by - *q).len() < 1e-12), "{offset:?}: {:?} {:?}", a.p, b.p);
+            }
+        }
+        under.kind = plain;
+        m.replace_section("B", under).unwrap();
+
         // The element's own orientation turns the section: width along Z, height along Y.
         m.set_beam_orientation(1, [0.0, 0.0, 1.0]).unwrap();
         let turned = DisplayMesh::from_model(&m);
@@ -1347,6 +1383,7 @@ mod tests {
                 kind: SectionKind::Beam {
                     profile: BeamProfile::I { height: 0.4, width: 0.2, web: 0.02, flange: 0.03 },
                     orientation: [0.0, 1.0, 0.0],
+                    offset: None,
                 },
                 formulation: Formulation::default(),
                 reference_point: None,

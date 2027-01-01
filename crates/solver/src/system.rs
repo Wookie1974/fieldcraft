@@ -400,6 +400,7 @@ pub enum Section {
     Beam {
         section: BeamSection,
         orientation: [f64; 3],
+        offset: Option<fieldcraft_model::BeamOffset>,
     },
     /// The meridian of an axisymmetric shell ([`AxiShell`]), its mid-surface at the nodes.
     AxiShell(ShellSection),
@@ -411,8 +412,8 @@ impl Section {
         Ok(Some(match kind {
             SectionKind::Shell { thickness, offset, .. } => Section::Shell(ShellSection::new(*thickness, *offset, elastic)?),
             SectionKind::AxisymmetricShell { thickness } => Section::AxiShell(ShellSection::new(*thickness, 0.0, elastic)?),
-            SectionKind::Beam { profile, orientation } => {
-                Section::Beam { section: BeamSection::new(profile, elastic, theory)?, orientation: *orientation }
+            SectionKind::Beam { profile, orientation, offset } => {
+                Section::Beam { section: BeamSection::new(profile, elastic, theory)?, orientation: *orientation, offset: *offset }
             }
             _ => return Ok(None),
         }))
@@ -460,10 +461,15 @@ impl StructuralKernel {
     pub fn new(kind: ElementKind, xyz: &[[f64; 3]], section: &Section) -> fieldcraft_fem::Result<StructuralKernel> {
         match *section {
             Section::Shell(s) => Shell::new(kind, xyz, s).map(StructuralKernel::Shell),
-            Section::Beam { section, orientation } if kind == ElementKind::Beam3 => {
+            Section::Beam { offset: Some(_), .. } if kind == ElementKind::Beam3 => {
+                Err(fieldcraft_fem::Error::NotSupported("an offset on the three-node beam: use beam2".into()))
+            }
+            Section::Beam { section, orientation, .. } if kind == ElementKind::Beam3 => {
                 Beam3::new(xyz, orientation, section).map(|b| StructuralKernel::Beam3(Box::new(b)))
             }
-            Section::Beam { section, orientation } => Beam::new(xyz, orientation, section).map(StructuralKernel::Beam),
+            Section::Beam { section, orientation, offset } => {
+                Beam::new(xyz, orientation, section).and_then(|b| offset.map_or(Ok(b), |o| b.with_offset(&o))).map(StructuralKernel::Beam)
+            }
             Section::AxiShell(s) => AxiShell::new(xyz, s).map(StructuralKernel::AxiShell),
         }
     }
@@ -755,14 +761,25 @@ impl Mesh {
                 for &label in &set.elements {
                     let el = model.element(label).ok_or_else(|| Error::Invalid(format!("element {label} is missing")))?;
                     let body = match body {
-                        Section::Beam { section: beam_sec, orientation } => {
+                        Section::Beam { section: beam_sec, orientation, offset } => {
                             let orient = model.beam_orientation(label).unwrap_or(orientation);
                             if planar.is_some() && (orient[0] != 0.0 || orient[1] != 0.0) {
                                 return Err(Error::Invalid(format!(
                                     "element {label} in section `{name}`: in a 2D model a beam's orientation vector is along Z (the profile's width out of the plane, its height in it)"
                                 )));
                             }
-                            Section::Beam { section: beam_sec, orientation: orient }
+                            // Out of the plane it would twist the model, which has no unknowns for it.
+                            if planar.is_some()
+                                && offset.is_some_and(|o| match o {
+                                    fieldcraft_model::BeamOffset::Global { vector } => vector[2] != 0.0,
+                                    fieldcraft_model::BeamOffset::Local { vector } => vector[0] != 0.0,
+                                })
+                            {
+                                return Err(Error::Invalid(format!(
+                                    "element {label} in section `{name}`: in a 2D model a beam's offset lies in the plane (global Z and the local width direction are out of it)"
+                                )));
+                            }
+                            Section::Beam { section: beam_sec, orientation: orient, offset }
                         }
                         other => other,
                     };

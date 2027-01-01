@@ -814,7 +814,13 @@ fn frame_sections(s: &mut Session, members: &[FrameMember], material: Option<&st
             Ok(name) => generated(s, m, name)?,
             Err(_) => (Vec::new(), None),
         };
-        let earlier = ours.as_ref().and_then(|own| s.model.section(own)).map(|sec| sec.material.clone());
+        let before = ours.as_ref().and_then(|own| s.model.section(own));
+        let earlier = before.map(|sec| sec.material.clone());
+        // The frame gives no offset: one the user gave the section stays.
+        let offset = before.and_then(|sec| match sec.kind {
+            fieldcraft_model::SectionKind::Beam { offset, .. } => offset,
+            _ => None,
+        });
         let material = material.map(str::to_string).or(earlier);
         let mut sectioned = None;
         // Why it has no section: its profile, else its name, else the run.
@@ -831,7 +837,7 @@ fn frame_sections(s: &mut Session, members: &[FrameMember], material: Option<&st
                 let section = fieldcraft_model::Section {
                     set: name.clone(),
                     material,
-                    kind: fieldcraft_model::SectionKind::Beam { profile: beam_profile(section), orientation: m.x_axis },
+                    kind: fieldcraft_model::SectionKind::Beam { profile: beam_profile(section), orientation: m.x_axis, offset },
                     formulation: Default::default(),
                     reference_point: None,
                 };
@@ -2896,7 +2902,7 @@ mod tests {
             let expected = if m["curve"] == "l2" { 3 } else { 4 };
             assert_eq!(set.elements.len(), expected, "{m}");
             let section = s.model.section(body).unwrap();
-            let fieldcraft_model::SectionKind::Beam { profile: fieldcraft_model::BeamProfile::Pipe { radius, thickness }, orientation } =
+            let fieldcraft_model::SectionKind::Beam { profile: fieldcraft_model::BeamProfile::Pipe { radius, thickness }, orientation, .. } =
                 section.kind
             else {
                 panic!("{section:?}")
@@ -2909,11 +2915,22 @@ mod tests {
                 assert!(orientation[1].abs() > 1.0 - 1e-9, "{m}");
             }
         }
-        // Meshed again: the elements and the sections are replaced, not added.
+        // Meshed again: the elements and the sections are replaced, not added; an offset the user gave
+        // a member's section stays.
+        let shifted = fieldcraft_model::suggest_name(members[0]["body"].as_str().unwrap()).unwrap();
+        let given = Some(fieldcraft_model::BeamOffset::Local { vector: [0.0, -0.05] });
+        let mut section = s.model.section(&shifted).unwrap().clone();
+        let fieldcraft_model::SectionKind::Beam { offset, .. } = &mut section.kind else { panic!("{section:?}") };
+        *offset = given;
+        s.model.replace_section(&shifted, section).unwrap();
         let again = mesh(&mut s, json!({"frame": f, "size": 1000, "material": "Steel"}));
         assert_eq!((again["elements"].as_u64(), again["sections"].as_u64()), (Some(11), Some(3)), "{again}");
         assert_eq!(s.model.elements().len(), 11);
         assert_eq!(s.model.sections().len(), 3);
+        for (name, section) in s.model.sections() {
+            let fieldcraft_model::SectionKind::Beam { offset, .. } = section.kind else { panic!("{section:?}") };
+            assert_eq!(offset, given.filter(|_| *name == shifted), "{name}");
+        }
         // Without a material the sections keep the one they had; as rods they are removed (a rod
         // carries no beam section), and the sets stay.
         let kept = mesh(&mut s, json!({"frame": f, "size": 1000}));
@@ -3040,6 +3057,7 @@ mod tests {
             kind: fieldcraft_model::SectionKind::Beam {
                 profile: fieldcraft_model::BeamProfile::Circle { radius: 0.01 },
                 orientation: [0.0, 1.0, 0.0],
+                offset: None,
             },
             formulation: Default::default(),
             reference_point: None,
@@ -3066,6 +3084,7 @@ mod tests {
             kind: fieldcraft_model::SectionKind::Beam {
                 profile: fieldcraft_model::BeamProfile::Circle { radius: 0.01 },
                 orientation: [0.0, 1.0, 0.0],
+                offset: None,
             },
             formulation: Default::default(),
             reference_point: None,

@@ -33,7 +33,7 @@ fn beam_model(nodes: &[(u32, [f64; 3])], elems: &[(u32, [u32; 2])], young: f64, 
         Section {
             set: "beams".into(),
             material: "steel".into(),
-            kind: SectionKind::Beam { profile: BeamProfile::Circle { radius }, orientation: [0.0, 0.0, 1.0] },
+            kind: SectionKind::Beam { profile: BeamProfile::Circle { radius }, orientation: [0.0, 0.0, 1.0], offset: None },
             formulation: Formulation { beam_theory: BeamTheory::EulerBernoulli, ..Formulation::default() },
             reference_point: None,
         },

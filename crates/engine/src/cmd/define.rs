@@ -344,7 +344,7 @@ definition_commands!(
     Section,
     "section",
     "Section",
-    r#"{"name": "web", "set": "all", "material": "Steel", "kind": {"type": "solid"} | {"type": "shell", "thickness": 2, "offset": 0 (-0.5..=0.5 of the thickness), "points": 5} | {"type": "beam", "profile": {"type": "rectangle", "width", "height"} | {"type": "circle", "radius"} | {"type": "pipe", "radius", "thickness"} | {"type": "i", "height", "width", "web", "flange"} | {"type": "box", "width", "height", "thickness"} | {"type": "general", "area", "iy", "iz", "torsion", "shear_y", "shear_z"} (section properties in the local axes: iy = ∫ z² dA, iz = ∫ y² dA, shear areas along local 1 and 2), "orientation": [x, y, z]} | {"type": "rod", "area": 10} | {"type": "plane_stress", "thickness": 1} | {"type": "plane_strain", "thickness": 1 (default)} | {"type": "generalized_plane_strain", "thickness": 1 (default)} (with "reference_point": "RP", whose Z motion and rotations about X and Y are the bounding planes' relative motion: εzz = (w + θx (y − y_RP) − θy (x − x_RP)) / thickness; an axial force and moments about X and Y act on it) | {"type": "axisymmetric", "twist": false} (2D: elements in the XY plane; axisymmetric about Y with x the radius, forces totals over the circumference; with the twist flag set to true the hoop displacement is added as degree of freedom 3, for torsion: forces and tractions may then have a Z (hoop) component and a moment [0, T, 0] on a set is a torque about the axis) | {"type": "axisymmetric_shell", "thickness": 2} (beam2 meridians of a shell of revolution about Y in an axisymmetric model, nodes on the mid-surface; the normal is node 1 → node 2 turned clockwise, and a positive pressure pushes against it), "formulation": {"integration": "full|reduced", "incompatible_modes": false, "hybrid": false, "beam_theory": "timoshenko|euler_bernoulli" (beam sections)}}"#,
+    r#"{"name": "web", "set": "all", "material": "Steel", "kind": {"type": "solid"} | {"type": "shell", "thickness": 2, "offset": 0 (-0.5..=0.5 of the thickness), "points": 5} | {"type": "beam", "profile": {"type": "rectangle", "width", "height"} | {"type": "circle", "radius"} | {"type": "pipe", "radius", "thickness"} | {"type": "i", "height", "width", "web", "flange"} | {"type": "box", "width", "height", "thickness"} | {"type": "general", "area", "iy", "iz", "torsion", "shear_y", "shear_z"} (section properties in the local axes: iy = ∫ z² dA, iz = ∫ y² dA, shear areas along local 1 and 2), "orientation": [x, y, z], "offset"?: {"type": "global", "vector": [x, y, z]} | {"type": "local", "vector": [along width, along height]} (from the nodes to the profile's centroid, square to the beams, for a stiffener under the plate whose nodes it shares: half the plate's thickness plus the distance to its centroid; beam2 only, not in explicit steps or decks)} | {"type": "rod", "area": 10} | {"type": "plane_stress", "thickness": 1} | {"type": "plane_strain", "thickness": 1 (default)} | {"type": "generalized_plane_strain", "thickness": 1 (default)} (with "reference_point": "RP", whose Z motion and rotations about X and Y are the bounding planes' relative motion: εzz = (w + θx (y − y_RP) − θy (x − x_RP)) / thickness; an axial force and moments about X and Y act on it) | {"type": "axisymmetric", "twist": false} (2D: elements in the XY plane; axisymmetric about Y with x the radius, forces totals over the circumference; with the twist flag set to true the hoop displacement is added as degree of freedom 3, for torsion: forces and tractions may then have a Z (hoop) component and a moment [0, T, 0] on a set is a torque about the axis) | {"type": "axisymmetric_shell", "thickness": 2} (beam2 meridians of a shell of revolution about Y in an axisymmetric model, nodes on the mid-surface; the normal is node 1 → node 2 turned clockwise, and a positive pressure pushes against it), "formulation": {"integration": "full|reduced", "incompatible_modes": false, "hybrid": false, "beam_theory": "timoshenko|euler_bernoulli" (beam sections)}}"#,
     super::forms::SECTION,
     super::forms::SECTION_DELETE,
     add_section,
@@ -1238,6 +1238,50 @@ pub(crate) mod tests {
     use super::fitting_section_kind;
 
     use crate::Session;
+
+    /// A beam's offset is a length in the display units, kept by the file; a section without one is
+    /// written as before; values that are not numbers, or of the wrong count, are refused.
+    #[test]
+    fn a_beams_offset_is_a_length_and_is_saved() {
+        use fieldcraft_model::{BeamOffset, SectionKind};
+        let mut s = Session::default();
+        for (label, x) in [(1, 0.0), (2, 1000.0)] {
+            s.execute("mesh.node.add", &json!({"label": label, "xyz": [x, 0, 0]})).unwrap();
+        }
+        s.execute("mesh.element.add", &json!({"label": 1, "kind": "beam2", "nodes": [1, 2]})).unwrap();
+        s.execute("model.set.create", &json!({"name": "all", "elements": [1]})).unwrap();
+        s.execute("model.material.create", &json!({"name": "M", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})).unwrap();
+        let section = |name: &str, offset: serde_json::Value| {
+            let mut kind = json!({"type": "beam", "profile": {"type": "rectangle", "width": 8, "height": 80}, "orientation": [0, 1, 0]});
+            if !offset.is_null() {
+                kind["offset"] = offset;
+            }
+            json!({"name": name, "set": "all", "material": "M", "kind": kind})
+        };
+        s.execute("model.section.create", &section("under", json!({"type": "global", "vector": [0, 0, -43]}))).unwrap();
+        s.execute("model.section.create", &section("plain", json!(null))).unwrap();
+        for bad in [
+            json!({"type": "global", "vector": [0, 0]}),
+            json!({"type": "local", "vector": [0, 0, 1]}),
+            json!({"type": "local", "vector": [0, "x"]}),
+            json!({"type": "nope", "vector": [0, 0]}),
+            json!([0, 0, 1]),
+        ] {
+            assert!(s.execute("model.section.create", &section("bad", bad.clone())).is_err(), "{bad}");
+        }
+        let dir = crate::tests::TempDir::new();
+        let file = dir.path().join("offset.fc").to_string_lossy().into_owned();
+        s.execute("file.save", &json!({"path": file})).unwrap();
+        let mut back = Session::default();
+        back.execute("file.open", &json!({"path": file})).unwrap();
+        for m in [&s.model, &back.model] {
+            let SectionKind::Beam { offset: Some(BeamOffset::Global { vector }), .. } = m.section("under").unwrap().kind else {
+                panic!("{:?}", m.section("under"))
+            };
+            assert!((vector[2] + 0.043).abs() < 1e-15 && vector[0] == 0.0 && vector[1] == 0.0, "{vector:?}");
+            assert!(!serde_json::to_string(m.section("plain").unwrap()).unwrap().contains("offset"));
+        }
+    }
 
     /// A two-element bar tagged with body `Bar` and faces `left` and `right`.
     pub(crate) fn tagged_bar(s: &mut Session) {

@@ -11,8 +11,8 @@
 use std::collections::BTreeMap;
 
 use fieldcraft_model::{
-    BeamProfile, BeamTheory, BoundaryCondition, Direction, Distribution, Elastic, ElementFace, ElementKind, Formulation, Load, Material, Model,
-    PointMass, Procedure, Section, SectionKind, Set, Spring, Step, Target,
+    BeamOffset, BeamProfile, BeamTheory, BoundaryCondition, Direction, Distribution, Elastic, ElementFace, ElementKind, Formulation, Load, Material,
+    Model, PointMass, Procedure, Section, SectionKind, Set, Spring, Step, Target,
 };
 use fieldcraft_solver::{FrequencyOptions, Limits, MassKind, StaticResult, solve_buckle, solve_frequency, solve_static};
 
@@ -337,7 +337,7 @@ fn cantilever(n: usize, length: f64, profile: BeamProfile, procedure: Procedure)
         b.node(i as u32 + 1, dir.map(|c| c * s));
     }
     let elements: Vec<u32> = (1..=n as u32).map(|i| b.element(ElementKind::Beam2, vec![i, i + 1])).collect();
-    b.section("beam", elements, SectionKind::Beam { profile, orientation });
+    b.section("beam", elements, SectionKind::Beam { profile, orientation, offset: None });
     b.hold_nodes("clamp", [Some(0.0); 6], vec![1]);
     // Local y: the orientation made normal to the axis; local z = x × y.
     let dot = dir[2];
@@ -469,8 +469,8 @@ fn portal_frame_matches_the_slope_deflection_solution() {
     }
     // Both members bend in the x–z plane: their profile height (local z) must lie in it, so
     // the orientation (local y, the width) is along global y.
-    b.section("columns", columns, SectionKind::Beam { profile: column, orientation: [0.0, 1.0, 0.0] });
-    b.section("girder", beam, SectionKind::Beam { profile: girder, orientation: [0.0, 1.0, 0.0] });
+    b.section("columns", columns, SectionKind::Beam { profile: column, orientation: [0.0, 1.0, 0.0], offset: None });
+    b.section("girder", beam, SectionKind::Beam { profile: girder, orientation: [0.0, 1.0, 0.0], offset: None });
     b.hold_nodes("bases", [Some(0.0); 6], vec![1, count]);
     b.force("push", vec![n as u32 + 1], [load, 0.0, 0.0]);
     let r = b.solve();
@@ -558,8 +558,8 @@ fn sway_frame(n: usize, shear_rigid: bool) -> [f64; 4] {
         if (left..right).contains(&i) { beam.push(el) } else { columns.push(el) }
     }
     // Both members bend in the x–z plane: the orientation (local y, the width) is along global y.
-    b.section("columns", columns, SectionKind::Beam { profile: SWAY_COLUMN, orientation: [0.0, 1.0, 0.0] });
-    b.section("girder", beam, SectionKind::Beam { profile: SWAY_GIRDER, orientation: [0.0, 1.0, 0.0] });
+    b.section("columns", columns, SectionKind::Beam { profile: SWAY_COLUMN, orientation: [0.0, 1.0, 0.0], offset: None });
+    b.section("girder", beam, SectionKind::Beam { profile: SWAY_GIRDER, orientation: [0.0, 1.0, 0.0], offset: None });
     if shear_rigid {
         b.euler_bernoulli("columns");
         b.euler_bernoulli("girder");
@@ -618,7 +618,7 @@ fn planar_cantilever(n: usize, length: f64, profile: BeamProfile, shear_rigid: b
         b.node(i as u32 + 1, [length * i as f64 / n as f64, 0.0, 0.0]);
     }
     let elements: Vec<u32> = (1..=n as u32).map(|i| b.element(ElementKind::Beam2, vec![i, i + 1])).collect();
-    b.section("beam", elements, SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0] });
+    b.section("beam", elements, SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0], offset: None });
     if shear_rigid {
         b.euler_bernoulli("beam");
     }
@@ -762,7 +762,7 @@ fn a_pressurised_pipe_loop_between_two_anchors() {
         b.node(i as u32 + 1, *x);
     }
     let elements: Vec<u32> = (1..7).map(|i| b.element(ElementKind::Beam2, vec![i, i + 1])).collect();
-    b.section("loop", elements, SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0] });
+    b.section("loop", elements, SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0], offset: None });
     b.hold_nodes("anchors", [Some(0.0); 6], vec![1, 7]);
     b.load("steam", Load::PipePressure { set: "loop".into(), internal, external: 0.0 });
     let r = b.solve();
@@ -826,7 +826,7 @@ fn planar_cantilever_beam_is_exact() {
                 b.node(i as u32 + 1, dir.map(|c| c * s));
             }
             let elements: Vec<u32> = (1..=n as u32).map(|i| b.element(ElementKind::Beam2, vec![i, i + 1])).collect();
-            b.section("beam", elements, SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0] });
+            b.section("beam", elements, SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0], offset: None });
             for (label, xy) in [(901, [-100.0, -100.0]), (902, [0.0, -100.0]), (903, [-100.0, 0.0])] {
                 b.node(label, [xy[0], xy[1], 0.0]);
             }
@@ -902,8 +902,8 @@ fn planar_portal_frame_matches_the_slope_deflection_solution() {
         let el = b.element(ElementKind::Beam2, vec![i, i + 1]);
         if (n as u32 + 1..2 * n as u32 + 1).contains(&i) { beam.push(el) } else { columns.push(el) }
     }
-    b.section("columns", columns, SectionKind::Beam { profile: column, orientation: [0.0, 0.0, 1.0] });
-    b.section("girder", beam, SectionKind::Beam { profile: girder, orientation: [0.0, 0.0, 1.0] });
+    b.section("columns", columns, SectionKind::Beam { profile: column, orientation: [0.0, 0.0, 1.0], offset: None });
+    b.section("girder", beam, SectionKind::Beam { profile: girder, orientation: [0.0, 0.0, 1.0], offset: None });
     // The bases stand on the foundation's top corners.
     b.node(901, [0.0, -1000.0, 0.0]);
     b.node(902, [l, -1000.0, 0.0]);
@@ -933,6 +933,131 @@ fn planar_portal_frame_matches_the_slope_deflection_solution() {
     assert!((r.reaction_total[0] + load).abs() < 1e-9 * load);
 }
 
+/// A cantilever whose nodes lie off its axis by e = (e_y, e_z), loaded at its tip node by P. About the
+/// axis P also acts with the moment −e × P, and the node moves with u − θ × e, so by the closed forms of
+/// Timoshenko beam theory it moves along P by
+/// x: P L/EA + P L (e_z²/EI_y + e_y²/EI_z), y: P L³/3EI_z + P L/GA_y + P L e_z²/GJ, and z likewise.
+/// The section forces are those of the axis: N = P with the moments −e_z P about y and e_y P about z.
+/// Clamped at a node, it swings as the same cantilever with its nodes on the axis.
+#[test]
+fn an_offset_cantilever_follows_the_closed_forms_of_its_axis() {
+    let profile = BeamProfile::I { height: 200.0, width: 100.0, web: 6.0, flange: 10.0 };
+    let (length, load): (f64, f64) = (1000.0, 1000.0);
+    let (ey, ez) = (30.0, -120.0);
+    let p = profile.properties(0.3);
+    let (e, g) = (210e3, 210e3 / 2.6);
+    let offset = |b: &mut Build| {
+        let mut section = b.model.section("beam").unwrap().clone();
+        section.kind = SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0], offset: Some(BeamOffset::Local { vector: [ey, ez] }) };
+        b.model.replace_section("beam", section).unwrap();
+    };
+    let x = [2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0];
+    for n in [1u32, 4] {
+        for axis in 0..3 {
+            let (mut b, y, z) = cantilever(n as usize, length, profile, Procedure::Static {});
+            offset(&mut b);
+            let d = [x, y, z][axis];
+            b.force("tip", vec![n + 1], d.map(|c| load * c));
+            let r = b.solve();
+            let u = r.displacement[at(&r, n + 1)];
+            let got = u[0] * d[0] + u[1] * d[1] + u[2] * d[2];
+            let want = load
+                * match axis {
+                    0 => length / (e * p.area) + length * (ez * ez / (e * p.iy) + ey * ey / (e * p.iz)),
+                    1 => length.powi(3) / (3.0 * e * p.iz) + length / (g * p.shear_y) + length * ez * ez / (g * p.torsion),
+                    _ => length.powi(3) / (3.0 * e * p.iy) + length / (g * p.shear_z) + length * ey * ey / (g * p.torsion),
+                };
+            assert!(rel(got, want) < 1e-9, "{n} axis {axis}: {got} {want}");
+            if axis == 0 {
+                for end in r.beams.iter().flat_map(|b| b.forces.ends) {
+                    for (v, w) in end.iter().zip([load, 0.0, 0.0, 0.0, -ez * load, ey * load]) {
+                        assert!((v - w).abs() < 1e-7 * load * length, "{end:?}");
+                    }
+                }
+            }
+        }
+    }
+    let frequencies = |shifted: bool, mass: MassKind| -> Vec<f64> {
+        let (mut b, ..) = cantilever(6, length, profile, Procedure::Frequency { modes: 8, min_hz: None, max_hz: None });
+        if shifted {
+            offset(&mut b);
+        }
+        let options = FrequencyOptions { mass, ..FrequencyOptions::default() };
+        solve_frequency(&b.model, None, &options, &Limits::default()).unwrap().modes.iter().map(|m| m.frequency).collect()
+    };
+    for mass in [MassKind::Consistent, MassKind::Lumped] {
+        for (a, b) in frequencies(true, mass).iter().zip(frequencies(false, mass)) {
+            assert!(rel(*a, b) < 1e-8, "{mass:?}: {a} {b}");
+        }
+    }
+}
+
+/// A plate strip with a flat under it, simply supported at the plate's ends and free to slide: one beam
+/// with the section of a T. With ν = 0 and a slender, shear-rigid stiffener, the middle sinks by 5 q L⁴/384 E I and
+/// the first frequency is (π/2L²) √(E I/m), I that of the whole T about its own centroid (parallel axes). At midspan
+/// the stiffener carries N = M A_s c/I, c its distance from that centroid, and M I_s/I. The error of N falls with the
+/// square of the element length. With the nodes at the stiffener's centroid it has a quarter of the stiffness.
+#[test]
+fn a_plate_with_an_offset_stiffener_is_a_t_beam() {
+    let (length, width, t, e, rho): (f64, f64, f64, f64, f64) = (2000.0, 100.0, 6.0, 210e3, 7.85e-9);
+    let (web, height, q) = (8.0, 80.0, 0.01);
+    let (ap, a_s) = (width * t, web * height);
+    let arm = 0.5 * (t + height);
+    let centroid = a_s * arm / (ap + a_s);
+    let (ip, is) = (width * t.powi(3) / 12.0, web * height.powi(3) / 12.0);
+    let i = ip + ap * centroid * centroid + is + a_s * (arm - centroid) * (arm - centroid);
+    let model = |n: usize, offset: Option<BeamOffset>, procedure: Procedure| {
+        let mut b = Build::new(Elastic::Isotropic { young: e, poisson: 0.0 }, rho, procedure);
+        let plate = b.surface([n, 2], ElementKind::Quad4, 1, |r, s| [length * r, width * (s - 0.5), 0.0]);
+        let mut line = b.nodes_where(|x| x[1].abs() < 1e-9);
+        line.sort_by(|a, c| b.xyz[a][0].total_cmp(&b.xyz[c][0]));
+        let stiffener: Vec<u32> = line.windows(2).map(|w| b.element(ElementKind::Beam2, w.to_vec())).collect();
+        b.section("plate", plate.clone(), SectionKind::Shell { thickness: t, offset: 0.0, points: 5 });
+        b.section(
+            "flat",
+            stiffener.clone(),
+            SectionKind::Beam { profile: BeamProfile::Rectangle { width: web, height }, orientation: [0.0, 1.0, 0.0], offset },
+        );
+        b.euler_bernoulli("flat");
+        b.hold("ends", [FREE, FREE, Some(0.0), FREE, FREE, FREE], |x| x[0] < 1e-9 || x[0] > length - 1e-9);
+        b.hold("slide", [Some(0.0), FREE, FREE, FREE, FREE, FREE], |x| (x[0] - 0.5 * length).abs() < 1e-9 && x[1].abs() < 1e-9);
+        b.hold("upright", [FREE, Some(0.0), FREE, Some(0.0), FREE, Some(0.0)], |x| x[1].abs() < 1e-9);
+        (b, plate, stiffener)
+    };
+    let below = Some(BeamOffset::Global { vector: [0.0, 0.0, -arm] });
+    let moment = q * width * length * length / 8.0;
+    let sink = 5.0 * q * width * length.powi(4) / (384.0 * e * i);
+    let first = std::f64::consts::PI / (2.0 * length * length) * (e * i / (rho * (ap + a_s))).sqrt();
+    let bent = |n: usize, offset| {
+        let (mut b, plate, stiffener) = model(n, offset, Procedure::Static {});
+        b.model.add_set("top", Set { faces: plate.iter().map(|&element| ElementFace { element, face: 1 }).collect(), ..Set::default() }).unwrap();
+        b.load("q", Load::Pressure { set: "top".into(), magnitude: q });
+        let r = b.solve();
+        let middle = b.nodes_where(|x| (x[0] - 0.5 * length).abs() < 1e-9 && x[1].abs() < 1e-9)[0];
+        let before = r.beams.iter().find(|x| x.label == stiffener[n / 2 - 1]).unwrap().forces.ends[1];
+        (-r.displacement[at(&r, middle)][2], before)
+    };
+    let mut errors = Vec::new();
+    for n in [8usize, 16, 32] {
+        let (w, ends) = bent(n, below);
+        let (b, ..) = model(n, below, Procedure::Frequency { modes: 1, min_hz: None, max_hz: None });
+        let f = solve_frequency(&b.model, None, &FrequencyOptions::default(), &Limits::default()).unwrap().modes[0].frequency;
+        eprintln!(
+            "T beam, {n} elements: sinks {w:.4} vs {sink:.4}, N {:.1} vs {:.1}, M {:.1} vs {:.1}, {f:.4} vs {first:.4} Hz",
+            ends[0],
+            moment * a_s * (arm - centroid) / i,
+            ends[4].abs(),
+            moment * is / i
+        );
+        errors.push([rel(w, sink), rel(ends[0], moment * a_s * (arm - centroid) / i), rel(ends[4].abs(), moment * is / i), rel(f, first)]);
+    }
+    eprintln!("{errors:?}");
+    assert!(errors[2].iter().all(|e| *e < 5e-3), "{errors:?}");
+    assert!(errors[0][1] / errors[1][1] > 3.0 && errors[1][1] / errors[2][1] > 3.0, "the force in the stiffener: {errors:?}");
+    let (loose, _) = bent(32, None);
+    assert!(rel(loose, 5.0 * q * width * length.powi(4) / (384.0 * e * (ip + is))) < 5e-3, "{loose}");
+}
+
 /// A plane stress plate with a beam along each loaded edge, sharing its nodes: in uniform
 /// tension (ν = 0) the plate and the beams are springs in parallel, u = F L / (E t w + E A).
 #[test]
@@ -946,7 +1071,7 @@ fn plane_beams_stiffen_a_plane_stress_plate() {
     let plate = b.element(ElementKind::Quad4, vec![1, 2, 3, 4]);
     b.section("plate", vec![plate], SectionKind::PlaneStress { thickness: t });
     let stiffeners = vec![b.element(ElementKind::Beam2, vec![1, 2]), b.element(ElementKind::Beam2, vec![4, 3])];
-    b.section("stiffeners", stiffeners, SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0] });
+    b.section("stiffeners", stiffeners, SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0], offset: None });
     b.hold_nodes("left", [Some(0.0), FREE, FREE, FREE, FREE, FREE], vec![1, 4]);
     b.hold_nodes("corner", [FREE, Some(0.0), FREE, FREE, FREE, FREE], vec![1]);
     b.model.add_set("right", Set { nodes: vec![2, 3], ..Set::default() }).unwrap();
@@ -983,7 +1108,7 @@ fn pin_ended_double_cross_in_plane_frequencies() {
         }
         ends.push(previous);
     }
-    b.section("arms", elements, SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0] });
+    b.section("arms", elements, SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0], offset: None });
     // The pins: every arm end held in X and Y, its rotation free. The plate between four of
     // them makes the model 2D and carries nothing.
     let plate = b.element(ElementKind::Quad4, vec![ends[0], ends[2], ends[4], ends[6]]);
@@ -1032,7 +1157,7 @@ fn planar_beam_models_that_cannot_be_solved_are_errors() {
             b.node(label, xyz);
         }
         let beam = b.element(ElementKind::Beam2, vec![1, 3]);
-        b.section("beam", vec![beam], SectionKind::Beam { profile: BeamProfile::Circle { radius: 0.1 }, orientation });
+        b.section("beam", vec![beam], SectionKind::Beam { profile: BeamProfile::Circle { radius: 0.1 }, orientation, offset: None });
         let quad = b.element(ElementKind::Quad4, vec![901, 902, 2, 1]);
         b.section("plate", vec![quad], plate);
         b.hold_nodes("base", [Some(0.0); 6], vec![901, 902]);
@@ -1075,13 +1200,58 @@ fn planar_beam_cantilever(profile: BeamProfile, length: f64, procedure: Procedur
     b.node(1, [0.0; 3]);
     b.node(2, [length, 0.0, 0.0]);
     let beam = b.element(ElementKind::Beam2, vec![1, 2]);
-    b.section("beam", vec![beam], SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0] });
+    b.section("beam", vec![beam], SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0], offset: None });
     for (label, xyz) in [(901, [0.0, -1.0, 0.0]), (902, [1.0, -1.0, 0.0]), (903, [1.0, -2.0, 0.0]), (904, [0.0, -2.0, 0.0])] {
         b.node(label, xyz);
     }
     foundation(&mut b, [904, 903, 902, 901], [Some(0.0); 6]);
     b.hold_nodes("clamp", [Some(0.0); 6], vec![1]);
     b
+}
+
+/// In a 2D model an offset lies in the plane: pulled at its node, the tip moves by P L/EA + P L e²/EI.
+/// An offset out of the plane, one along the beam and one on a three-node beam are refused by name.
+#[test]
+fn an_offset_in_the_plane_is_exact_and_the_others_are_refused() {
+    let profile = BeamProfile::Rectangle { width: 2.0, height: 4.0 };
+    let (length, arm): (f64, f64) = (50.0, 7.0);
+    let shifted = |offset: BeamOffset| {
+        let mut b = planar_beam_cantilever(profile, length, Procedure::Static {});
+        let mut section = b.model.section("beam").unwrap().clone();
+        section.kind = SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0], offset: Some(offset) };
+        b.model.replace_section("beam", section).unwrap();
+        b.force("tip", vec![2], [1e-4, 0.0, 0.0]);
+        b
+    };
+    let p = profile.properties(0.3);
+    let want = 1e-4 * length * (1.0 / p.area + arm * arm / p.iy);
+    for offset in [BeamOffset::Global { vector: [0.0, -arm, 0.0] }, BeamOffset::Local { vector: [0.0, arm] }] {
+        let r = shifted(offset).solve();
+        let got = r.displacement[at(&r, 2)][0];
+        assert!(rel(got, want) < 1e-9, "{offset:?}: {got} {want}");
+    }
+    for (offset, why) in [
+        (BeamOffset::Global { vector: [0.0, 0.0, arm] }, "lies in the plane"),
+        (BeamOffset::Local { vector: [arm, 0.0] }, "lies in the plane"),
+        (BeamOffset::Global { vector: [arm, arm, 0.0] }, "not square to the beam"),
+    ] {
+        let e = solve_static(&shifted(offset).model, None, &Limits::default()).unwrap_err().to_string();
+        assert!(e.contains(why), "{offset:?}: {e}");
+    }
+    let mut b = Build::new(Elastic::Isotropic { young: 1.0, poisson: 0.3 }, 1.0, Procedure::Static {});
+    for (label, x) in [(1, 0.0), (2, 1.0), (3, 2.0)] {
+        b.node(label, [x, 0.0, 0.0]);
+    }
+    let beam = b.element(ElementKind::Beam3, vec![1, 3, 2]);
+    b.section(
+        "beam",
+        vec![beam],
+        SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0], offset: Some(BeamOffset::Local { vector: [0.0, arm] }) },
+    );
+    b.hold_nodes("clamp", [Some(0.0); 6], vec![1]);
+    b.force("tip", vec![3], [1.0, 0.0, 0.0]);
+    let e = solve_static(&b.model, None, &Limits::default()).unwrap_err().to_string();
+    assert!(e.contains("an offset on the three-node beam"), "{e}");
 }
 
 /// A rotary inertia I33 at the tip of a planar cantilever beam acts on Rz alone. The tip's
@@ -1329,7 +1499,7 @@ fn structural_models_that_cannot_be_solved_are_errors() {
             Section {
                 set: "beam".into(),
                 material: "Mat".into(),
-                kind: SectionKind::Beam { profile: BeamProfile::Circle { radius: 1.0 }, orientation: [2.0, 2.0, 1.0] },
+                kind: SectionKind::Beam { profile: BeamProfile::Circle { radius: 1.0 }, orientation: [2.0, 2.0, 1.0], offset: None },
                 formulation: Formulation::default(),
                 reference_point: None,
             },

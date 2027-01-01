@@ -1566,7 +1566,10 @@ impl Deck {
                     push_number(&mut self.out, thickness)?;
                     let _ = writeln!(self.out, ", {points}");
                 }
-                SectionKind::Beam { profile, orientation } => {
+                SectionKind::Beam { offset: Some(_), .. } => {
+                    return Err(Error::Unsupported { format: FORMAT, what: format!("section `{name}`: a beam's offset from its nodes") });
+                }
+                SectionKind::Beam { profile, orientation, offset: None } => {
                     if let Some(resolved_set) = r.sets.get(set)
                         && resolved_set.elements.iter().any(|e| model.beam_orientation(*e).is_some_and(|o| o != orientation))
                     {

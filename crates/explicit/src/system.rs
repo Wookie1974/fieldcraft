@@ -545,7 +545,10 @@ impl System {
                     has_rod = true;
                     SectionShape::Rod(*area)
                 }
-                SectionKind::Beam { profile, orientation } => {
+                SectionKind::Beam { offset: Some(_), .. } => {
+                    return Err(Error::NotSupported(format!("beams with an offset in explicit steps (section `{name}`)")));
+                }
+                SectionKind::Beam { profile, orientation, offset: None } => {
                     has_beam = true;
                     SectionShape::Beam { profile, orientation: *orientation, theory: section.formulation.beam_theory }
                 }

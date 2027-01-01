@@ -1787,7 +1787,7 @@ mod tests {
             Section {
                 set: "all".into(),
                 material: "Steel".into(),
-                kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.04 }, orientation: [0.0, 1.0, 0.0] },
+                kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.04 }, orientation: [0.0, 1.0, 0.0], offset: None },
                 formulation: fieldcraft_model::Formulation::default(),
                 reference_point: None,
             },
@@ -1818,7 +1818,7 @@ mod tests {
             Section {
                 set: "all".into(),
                 material: "Steel".into(),
-                kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.04 }, orientation: [0.0, 1.0, 0.0] },
+                kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.04 }, orientation: [0.0, 1.0, 0.0], offset: None },
                 formulation: fieldcraft_model::Formulation { beam_theory: BeamTheory::Timoshenko, ..Default::default() },
                 reference_point: None,
             },
@@ -1866,7 +1866,7 @@ mod tests {
             Section {
                 set: "all".into(),
                 material: "Steel".into(),
-                kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.04 }, orientation: [0.0, 1.0, 0.0] },
+                kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.04 }, orientation: [0.0, 1.0, 0.0], offset: None },
                 formulation: fieldcraft_model::Formulation { beam_theory: BeamTheory::Timoshenko, ..Default::default() },
                 reference_point: None,
             },

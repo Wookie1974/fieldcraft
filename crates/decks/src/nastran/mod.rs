@@ -520,7 +520,10 @@ impl<'m> Deck<'m> {
                     let offset = (offset != 0.0).then_some(-offset * thickness);
                     self.add_property(sname, Property::Shell { mid, thickness, offset, mcid }, elements.iter().copied())?;
                 }
-                SectionKind::Beam { profile, orientation } => {
+                SectionKind::Beam { profile, orientation, offset } => {
+                    if offset.is_some() {
+                        self.problems.insert(format!("section `{sname}`: a beam's offset from its nodes"));
+                    }
                     if elements.iter().any(|e| kind_of(*e) == Some(ElementKind::Beam3)) {
                         self.problems.insert(format!("section `{sname}`: three-node beams (beam3; the CBEAM written here has two grids)"));
                     }

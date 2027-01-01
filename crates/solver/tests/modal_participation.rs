@@ -174,7 +174,7 @@ fn cantilever_beam_first_mode_effective_mass_matches_euler_bernoulli() {
             Section {
                 set: "all".into(),
                 material: "Mat".into(),
-                kind: SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0] },
+                kind: SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0], offset: None },
                 formulation: Formulation::default(),
                 reference_point: None,
             },

@@ -528,7 +528,7 @@ fn shells_and_beams_keep_no_stress_and_say_so() {
     model.set_element(2, ElementKind::Beam2, vec![2, 3]).unwrap();
     model.add_set("beam", Set { elements: vec![1, 2], ..Set::default() }).unwrap();
     model.add_material("Mat", Material { elastic: Some(iso(1000.0, 0.3)), density: Some(1.0), ..Material::default() }).unwrap();
-    let kind = SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.1, height: 0.1 }, orientation: [0.0, 0.0, 1.0] };
+    let kind = SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.1, height: 0.1 }, orientation: [0.0, 0.0, 1.0], offset: None };
     model
         .add_section("beam", Section { set: "beam".into(), material: "Mat".into(), kind, formulation: Formulation::default(), reference_point: None })
         .unwrap();
@@ -732,7 +732,7 @@ fn nafems_test_5t_simply_supported_deep_beam_step_response() {
                 Section {
                     set: "beam".into(),
                     material: "Steel".into(),
-                    kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width, height }, orientation: [0.0, 0.0, 1.0] },
+                    kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width, height }, orientation: [0.0, 0.0, 1.0], offset: None },
                     formulation: Formulation::default(),
                     reference_point: None,
                 },

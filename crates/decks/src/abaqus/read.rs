@@ -1063,7 +1063,7 @@ fn section_kind(raw: &SectionRecord, typ: Type, units: &DisplaySystem) -> Result
         } else {
             [v.get(count).copied().unwrap_or_default(), v.get(count + 1).copied().unwrap_or_default(), v.get(count + 2).copied().unwrap_or_default()]
         };
-        return Ok(SectionKind::Beam { profile, orientation });
+        return Ok(SectionKind::Beam { profile, orientation, offset: None });
     }
     if raw.keyword == "SHELLSECTION" {
         if typ.family != Family::Shell || v.is_empty() || v.len() > 2 {

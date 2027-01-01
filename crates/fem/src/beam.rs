@@ -39,13 +39,20 @@
 //! torsion constant and the shear areas; the polar moment I_y + I_z is the rotary inertia of
 //! torsion.
 //!
+//! **Offset.** The nodes may lie off the axis: a rigid arm e = (0, e_y, e_z) leads from each node to
+//! the beam's end on the centroidal axis, u_c = u + θ × e, θ_c = θ, or u_c = T u. Then
+//! K = Tᵀ K_c T, M = Tᵀ M_c T and f = Tᵀ f_c with the matrices and loads of the axis, and the section
+//! forces are those of the axis, from u_c (Przemieniecki 1968, chapter 5; W. McGuire, R. H. Gallagher, R. D.
+//! Ziemian, *Matrix Structural Analysis*, 2nd ed., Wiley 2000, chapter 13). A plate that shares the nodes works as
+//! the beam's flange.
+//!
 //! **2D models.** A beam in the XY plane of a 2D model keeps the in-plane block of these
 //! matrices, Ux, Uy and Rz at each node: the plane frame element (Przemieniecki 1968, §5.6, with
 //! the shear of the interdependent interpolation). The section's orientation is then along Z, so
 //! Z is a principal axis of the profile and the block is uncoupled from Uz, Rx and Ry. The
 //! solver takes the block (`fieldcraft_solver::system::structural_kinds`).
 
-use fieldcraft_model::{BeamProfile, BeamProperties, BeamTheory, Elastic};
+use fieldcraft_model::{BeamOffset, BeamProfile, BeamProperties, BeamTheory, Elastic};
 
 use crate::dense::Matrix;
 use crate::dof::{DofSet, ElementDofs};
@@ -159,6 +166,8 @@ pub struct Beam {
     axes: Axes,
     length: f64,
     section: BeamSection,
+    /// From the nodes to the centroidal axis, along local y and z.
+    offset: [f64; 2],
 }
 
 /// A line element's unit axis (node 1 to node 2) and length.
@@ -175,6 +184,11 @@ fn line_axis(xyz: &[[f64; 3]]) -> Result<(Vec3, f64)> {
 
 /// An orientation vector within this sine of the beam's axis is parallel to it.
 const PARALLEL: f64 = fieldcraft_model::ORIENTATION_PARALLEL;
+
+/// The sine of the angle by which a global offset may miss being square to the beam, half a degree: a choice,
+/// for a beam drawn a little out of line with an offset typed along an axis. The part along the beam moves the
+/// axis along itself and is left out.
+const SQUARE: f64 = 0.01;
 
 /// The largest rotation of a beam end relative to the corotational frame the element takes, 81°
 /// (0.45 π). The corotational formulation assumes small rotations of the ends relative to the
@@ -236,7 +250,69 @@ fn bending_rotational_stiffness(ei: f64, shear: Option<f64>, length: f64) -> (f6
 impl Beam {
     pub fn new(xyz: &[[f64; 3]], orientation: Vec3, section: BeamSection) -> Result<Beam> {
         let (axes, length) = beam_axes(xyz, orientation)?;
-        Ok(Beam { axes, length, section })
+        Ok(Beam { axes, length, section, offset: [0.0; 2] })
+    }
+
+    /// The same beam with its centroidal axis off the line of its nodes: in the stiffness, both masses, the loads
+    /// and the section forces. [`Beam::corotational_forces`] refuses it, and the explicit solver, whose forces and
+    /// lumped masses are those of the axis, refuses it by name before it starts.
+    pub fn with_offset(self, offset: &BeamOffset) -> Result<Beam> {
+        let offset = match offset {
+            BeamOffset::Local { vector } => *vector,
+            BeamOffset::Global { vector } => {
+                let [along, y, z] = to_local(&self.axes, *vector);
+                if along.abs() > SQUARE * norm(*vector) {
+                    return Err(Error::Invalid(
+                        "the beam's offset is not square to the beam: give a beam at an angle a local offset, along its width and height".into(),
+                    ));
+                }
+                [y, z]
+            }
+        };
+        if offset.iter().any(|c| !c.is_finite()) {
+            return Err(Error::Invalid("the beam's offset must be finite".into()));
+        }
+        Ok(Beam { offset, ..self })
+    }
+
+    /// The displacements and rotations of the axis' ends from those of the nodes (local, 12): T u.
+    fn of_axis(&self, u: &[f64]) -> Vec<f64> {
+        let [y, z] = self.offset;
+        let mut out = u.to_vec();
+        for [ux, uy, uz, rx, ry, rz] in out.as_chunks_mut::<6>().0 {
+            *ux += *ry * z - *rz * y;
+            *uy -= *rx * z;
+            *uz += *rx * y;
+        }
+        out
+    }
+
+    /// The forces and moments on the nodes of those on the axis' ends (local, 12): Tᵀ f.
+    fn on_nodes(&self, f: &[f64]) -> Vec<f64> {
+        let [y, z] = self.offset;
+        let mut out = f.to_vec();
+        for [fx, fy, fz, mx, my, mz] in out.as_chunks_mut::<6>().0 {
+            *mx += *fz * y - *fy * z;
+            *my += *fx * z;
+            *mz -= *fx * y;
+        }
+        out
+    }
+
+    /// A symmetric matrix of the axis' ends for the nodes, turned to the global axes: Tᵀ A T.
+    fn of_nodes(&self, a: Matrix) -> Matrix {
+        if self.offset == [0.0; 2] {
+            return rotate_matrix(&a, &self.axes);
+        }
+        let mut out = Matrix::zeros(12);
+        for j in 0..12 {
+            let mut unit = [0.0; 12];
+            unit[j] = 1.0;
+            for (i, v) in self.on_nodes(&a.mul_vec(&self.of_axis(&unit))).into_iter().enumerate() {
+                out.add(i, j, v);
+            }
+        }
+        rotate_matrix(&out, &self.axes)
     }
 
     pub fn axes(&self) -> Axes {
@@ -289,14 +365,15 @@ impl Beam {
     }
 
     pub fn stiffness(&self) -> Matrix {
-        rotate_matrix(&self.local(0.0).0, &self.axes)
+        self.of_nodes(self.local(0.0).0)
     }
 
     pub fn mass(&self, density: f64) -> Matrix {
-        rotate_matrix(&self.local(density).1, &self.axes)
+        self.of_nodes(self.local(density).1)
     }
 
-    /// The lumped mass, block diagonal (3 × 3 rotation blocks) in global axes.
+    /// The lumped mass, block diagonal in global axes: 3 × 3 rotation blocks, or one 6 × 6 block per
+    /// node with an offset.
     pub fn lumped_mass(&self, density: f64) -> Matrix {
         let (_, m) = self.local(density);
         let (p, l) = (self.section.properties, self.length);
@@ -314,7 +391,7 @@ impl Beam {
             }
             d.add(node + 3, node + 3, density * (p.iy + p.iz) * l / 2.0);
         }
-        rotate_matrix(&d, &self.axes)
+        self.of_nodes(d)
     }
 
     /// Consistent nodal loads of a uniform force per volume b, in local axes: the consistent
@@ -325,7 +402,7 @@ impl Beam {
 
     /// Consistent nodal forces and moments (global) of a uniform force per volume b.
     pub fn body_force(&self, b: [f64; 3]) -> Vec<f64> {
-        rotate_to_global(&self.local_body_force(b), &self.axes)
+        rotate_to_global(&self.on_nodes(&self.local_body_force(b)), &self.axes)
     }
 
     /// The axial force pairs of a pipe pressure ([`crate::pipe`]): the closed-end force
@@ -344,7 +421,7 @@ impl Beam {
     /// (1 − 2ν) A A_w of the closed-end force and the wall's Poisson strain.
     pub fn pressure_load(&self, pressure: PipePressure) -> Result<Vec<f64>> {
         let [end, poisson] = self.pressure_pairs(pressure)?;
-        Ok(rotate_to_global(&axial_pair(end + poisson), &self.axes))
+        Ok(rotate_to_global(&self.on_nodes(&axial_pair(end + poisson)), &self.axes))
     }
 
     /// The wall stresses of a pipe under `pressure` whose end forces are `forces`.
@@ -369,7 +446,7 @@ impl Beam {
             Some(p) => axial_pair(self.pressure_pairs(p)?[1]),
             None => [0.0; 12],
         };
-        let ku = self.local(0.0).0.mul_vec(&rotate_to_local(u, &self.axes));
+        let ku = self.local(0.0).0.mul_vec(&self.of_axis(&rotate_to_local(u, &self.axes)));
         let end: Vec<f64> = ku.iter().zip(self.local_body_force(body)).zip(initial).map(|((a, b), c)| a - b - c).collect();
         let at = |i: usize| end.get(i).copied().unwrap_or(0.0);
         Ok(BeamForces { axes: [self.axes; 2], ends: [std::array::from_fn(|c| -at(c)), std::array::from_fn(|c| at(6 + c))] })
@@ -535,6 +612,9 @@ impl Beam {
     /// energy of a closed cycle of finite local rotations is exact to second order in the local
     /// rotation only.
     pub fn corotational_forces(&self, x: [[f64; 3]; 2], triads: [Mat3; 2]) -> Result<CorotationalResponse> {
+        if self.offset != [0.0; 2] {
+            return Err(Error::NotSupported("a beam offset from its nodes in large rotations".into()));
+        }
         let d = sub(x[1], x[0]);
         let l = norm(d);
         let e1 = unit(d).ok_or_else(|| Error::Degenerate("corotational beam element has collapsed to zero length".into()))?;
@@ -640,6 +720,65 @@ mod tests {
                     .collect()
             })
             .collect()
+    }
+
+    /// A beam with an offset is the beam of its axis on rigid arms: for any displacements of the nodes
+    /// the stiffness, both masses, the loads and the section forces are those of the beam between the
+    /// arms' ends, moved with u + θ × e. A global offset is a local one, and one of zero changes no bit.
+    #[test]
+    fn an_offset_beam_is_the_beam_of_its_axis_on_rigid_arms() {
+        let xyz = [[0.1, -0.2, 0.3], [1.3, 0.9, 1.1]];
+        let profile = BeamProfile::I { height: 0.2, width: 0.1, web: 0.006, flange: 0.01 };
+        let section = BeamSection::new(&profile, &STEEL, BeamTheory::Timoshenko).unwrap();
+        let on_nodes = Beam::new(&xyz, [0.0, 0.0, 1.0], section).unwrap();
+        let e = to_global(&on_nodes.axes, [0.0, 0.03, -0.12]);
+        let beam = on_nodes.with_offset(&BeamOffset::Local { vector: [0.03, -0.12] }).unwrap();
+        let global = on_nodes.with_offset(&BeamOffset::Global { vector: e }).unwrap();
+        let axis = Beam::new(&xyz.map(|x| add(x, e)), [0.0, 0.0, 1.0], section).unwrap();
+        let moved = |u: &[f64]| -> Vec<f64> {
+            u.chunks(6).flat_map(|n| [add([n[0], n[1], n[2]], cross([n[3], n[4], n[5]], e)), [n[3], n[4], n[5]]].concat()).collect()
+        };
+        let product = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f64>();
+        let motions: Vec<Vec<f64>> = (0..12).map(|i| (0..12).map(|k| libm::sin(f64::from(1 + 3 * i + 7 * k * k))).collect()).collect();
+        for u in &motions {
+            for v in &motions {
+                for (a, b) in [
+                    (beam.stiffness(), axis.stiffness()),
+                    (global.stiffness(), axis.stiffness()),
+                    (beam.mass(7.85), axis.mass(7.85)),
+                    (beam.lumped_mass(7.85), axis.lumped_mass(7.85)),
+                ] {
+                    let (got, want) = (product(v, &a.mul_vec(u)), product(&moved(v), &b.mul_vec(&moved(u))));
+                    let size = product(&moved(u), &b.mul_vec(&moved(u))) + product(&moved(v), &b.mul_vec(&moved(v)));
+                    assert!((got - want).abs() < 1e-12 * size, "{got} {want}");
+                }
+            }
+            let g = [1.0, -2.0, 3.0];
+            assert!((product(u, &beam.body_force(g)) - product(&moved(u), &axis.body_force(g))).abs() < 1e-12);
+            let (got, want) = (beam.forces(u, g, None).unwrap(), axis.forces(&moved(u), g, None).unwrap());
+            let largest = want.ends.iter().flatten().fold(0.0f64, |m, v| m.max(v.abs()));
+            for (a, b) in got.ends.iter().flatten().zip(want.ends.iter().flatten()) {
+                assert!((a - b).abs() < 1e-11 * largest, "{a} {b}");
+            }
+        }
+        let k = beam.stiffness();
+        for r in rigid_motions(&xyz) {
+            assert!(k.mul_vec(&r).iter().all(|f| f.abs() < 1e-9 * k.get(0, 0).abs()));
+        }
+        let none = on_nodes.with_offset(&BeamOffset::Local { vector: [0.0; 2] }).unwrap();
+        for i in 0..12 {
+            for j in 0..12 {
+                assert_eq!(none.stiffness().get(i, j).to_bits(), on_nodes.stiffness().get(i, j).to_bits());
+            }
+        }
+        assert!(on_nodes.with_offset(&BeamOffset::Global { vector: [0.0, 0.0, 0.1] }).is_err(), "not square to a sloping beam");
+        assert!(on_nodes.with_offset(&BeamOffset::Local { vector: [f64::NAN, 0.0] }).is_err());
+        // A beam drawn a thousandth out of level still takes an offset typed as straight down.
+        let level = Beam::new(&[[0.0; 3], [1.0, 0.0, 0.001]], [0.0, 1.0, 0.0], beam.section).unwrap();
+        assert!(level.with_offset(&BeamOffset::Global { vector: [0.0, 0.0, -0.1] }).is_ok());
+        // Large rotations would leave the offset out, so they refuse it.
+        let triads = [beam.axes; 2];
+        assert!(beam.corotational_forces([[0.0; 3], [1.0, 0.0, 0.0]], triads).is_err());
     }
 
     #[test]

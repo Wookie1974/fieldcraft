@@ -218,7 +218,7 @@ fn frame() -> Model {
     for (e, (name, nodes, profile, orientation)) in (1..).zip(sides) {
         m.set_element(e, ElementKind::Beam2, nodes.to_vec()).unwrap();
         m.add_set(name, Set { elements: vec![e], ..Set::default() }).unwrap();
-        let kind = SectionKind::Beam { profile, orientation };
+        let kind = SectionKind::Beam { profile, orientation, offset: None };
         m.add_section(name, Section { set: name.into(), material: "Steel".into(), kind, formulation: Formulation::default(), reference_point: None })
             .unwrap();
     }
@@ -362,10 +362,10 @@ fn beam_sections_carry_the_profile_properties_in_lsdyna_axes() {
 fn with_general_profiles(m: &Model) -> Model {
     let mut out = m.clone();
     for (name, s) in m.sections() {
-        let SectionKind::Beam { profile, orientation } = s.kind else { continue };
+        let SectionKind::Beam { profile, orientation, .. } = s.kind else { continue };
         let p = profile.properties(0.3);
         let general = BeamProfile::General { area: p.area, iy: p.iy, iz: p.iz, torsion: p.torsion, shear_y: p.shear_y, shear_z: p.shear_z };
-        out.replace_section(name, Section { kind: SectionKind::Beam { profile: general, orientation }, ..s.clone() }).unwrap();
+        out.replace_section(name, Section { kind: SectionKind::Beam { profile: general, orientation, offset: None }, ..s.clone() }).unwrap();
     }
     out
 }
@@ -797,7 +797,7 @@ fn what_lsdyna_cannot_take_is_named() {
 
     // Resultant beams take one shear area: an I's web and flanges differ, as do a box's walls
     // when it is not square.
-    let beam = |profile| SectionKind::Beam { profile, orientation: [0.0, 1.0, 1.0] };
+    let beam = |profile| SectionKind::Beam { profile, orientation: [0.0, 1.0, 1.0], offset: None };
     for (profile, what) in [
         (BeamProfile::I { height: 100.0, width: 50.0, web: 5.0, flange: 8.0 }, "its `i` profile's shear areas differ by direction"),
         (BeamProfile::Box { width: 40.0, height: 60.0, thickness: 3.0 }, "its `box` profile's shear areas differ by direction"),

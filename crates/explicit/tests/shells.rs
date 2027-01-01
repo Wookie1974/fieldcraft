@@ -1082,7 +1082,7 @@ fn mixed_beam_and_shell_updates_shared_triad_once_per_increment() {
         Section {
             set: "stiffener".into(),
             material: "Steel".into(),
-            kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.04 }, orientation: [0.0, 1.0, 0.0] },
+            kind: SectionKind::Beam { profile: BeamProfile::Rectangle { width: 0.02, height: 0.04 }, orientation: [0.0, 1.0, 0.0], offset: None },
             formulation: Formulation { beam_theory: BeamTheory::Timoshenko, ..Formulation::default() },
             reference_point: None,
         },

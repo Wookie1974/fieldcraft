@@ -298,7 +298,7 @@ fn general_frame(girder: BeamProfile) -> Model {
     for (e, (name, nodes, profile)) in (1..).zip([("column", [1, 2], frame_i()), ("girder", [2, 3], girder)]) {
         m.set_element(e, ElementKind::Beam2, nodes.to_vec()).unwrap();
         m.add_set(name, Set { elements: vec![e], ..Set::default() }).unwrap();
-        let kind = SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0] };
+        let kind = SectionKind::Beam { profile, orientation: [0.0, 1.0, 0.0], offset: None };
         m.add_section(name, Section { set: name.into(), material: "Steel".into(), kind, formulation: Formulation::default(), reference_point: None })
             .unwrap();
     }
@@ -620,7 +620,7 @@ fn beams_rods_orthotropy_couplings_and_prescribed_motion() {
         Section {
             set: "beam".into(),
             material: "Steel".into(),
-            kind: SectionKind::Beam { profile: i, orientation: [0.0, 0.0, 1.0] },
+            kind: SectionKind::Beam { profile: i, orientation: [0.0, 0.0, 1.0], offset: None },
             formulation: Formulation::default(),
             reference_point: None,
         },
@@ -727,7 +727,7 @@ fn euler_bernoulli_beams_are_bars_without_shear_flexibility() {
         Section {
             set: "beam".into(),
             material: "Steel".into(),
-            kind: SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0] },
+            kind: SectionKind::Beam { profile, orientation: [0.0, 0.0, 1.0], offset: None },
             formulation: Formulation { beam_theory: BeamTheory::EulerBernoulli, ..Formulation::default() },
             reference_point: None,
         },

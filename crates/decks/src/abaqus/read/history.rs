@@ -1753,7 +1753,7 @@ mod tests {
                 Section {
                     set: "Bar".into(),
                     material: "Steel".into(),
-                    kind: SectionKind::Beam { profile: BeamProfile::Circle { radius: 0.5 }, orientation: [0.0, 1.0, 0.0] },
+                    kind: SectionKind::Beam { profile: BeamProfile::Circle { radius: 0.5 }, orientation: [0.0, 1.0, 0.0], offset: None },
                     formulation: Default::default(),
                     reference_point: None,
                 },
