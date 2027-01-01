@@ -1908,6 +1908,7 @@ impl ModelApp {
                 return Err(e);
             }
         };
+        let beams = self.beam_end_rows(&view.step, node, pick);
         // The probe shows in the results panel and beside the node, not as a reply.
         if self.reply.as_ref().is_some_and(|r| r.command == "solve.probe") {
             self.reply = None;
@@ -1916,9 +1917,50 @@ impl ModelApp {
         if self.status.as_ref().is_some_and(|s| !s.error) {
             self.status = None;
         }
-        self.probe = Some(self.read_probe(&reply, node, view.step, pick));
+        let mut probe = self.read_probe(&reply, node, view.step.clone(), pick);
+        probe.rows.extend(beams);
+        probe.lines = std::iter::once(format!("Node {node}")).chain(probe.rows.iter().map(|(what, value)| format!("{what} {value}"))).collect();
+        self.probe = Some(probe);
         self.shown_units = self.session.units().label();
         Ok(())
+    }
+
+    /// The section forces at `node` of the beams that end there, one row each (fork prototype: a
+    /// frame's probe gave only the movement, not the forces and moments a report quotes): the
+    /// axial force N, the shear V and bending moment M (the resultants of their two components)
+    /// and the torque T, as the beam carries them at that end. Static steps only; at most four.
+    fn beam_end_rows(&mut self, step: &str, node: u32, pick: fieldcraft_engine::results::Pick) -> Vec<(String, String)> {
+        use fieldcraft_model::ElementKind;
+        if pick.frame.is_some() || !self.session.result(step).is_some_and(|r| matches!(r.kind(), fieldcraft_engine::results::Kind::Static(_))) {
+            return Vec::new();
+        }
+        let beams: Vec<(u32, usize)> = self
+            .session
+            .model
+            .elements()
+            .iter()
+            .filter(|(_, e)| matches!(e.kind, ElementKind::Beam2 | ElementKind::Beam3))
+            .filter_map(|(l, e)| e.nodes.iter().position(|n| *n == node).filter(|k| *k == 0 || *k == 1).map(|k| (*l, k)))
+            .take(4)
+            .collect();
+        if beams.is_empty() {
+            return Vec::new();
+        }
+        let labels: Vec<u32> = beams.iter().map(|(l, _)| *l).collect();
+        let Ok(reply) = self.run("solve.probe", json!({"step": step, "nodes": [node], "elements": labels})) else { return Vec::new() };
+        let units = self.session.units();
+        let (force, moment) = (units.symbol(fieldcraft_model::units::Quantity::Force), units.symbol(fieldcraft_model::units::Quantity::Moment));
+        let mut rows = Vec::new();
+        for (label, end) in beams {
+            let entry = reply["elements"].as_array().into_iter().flatten().find(|e| e["element"] == json!(label));
+            let Some(f) = entry.and_then(|e| serde_json::from_value::<[f64; 6]>(e["ends"][end].clone()).ok()) else { continue };
+            let n = |v: f64| results::number(v);
+            rows.push((
+                format!("Beam {label}"),
+                format!("N {} {force}, V {} {force}, M {} {moment}, T {} {moment}", n(f[0]), n(f[1].hypot(f[2])), n(f[4].hypot(f[5])), n(f[3])),
+            ));
+        }
+        rows
     }
 
     /// The probe of `node` from `solve.probe`'s reply, in the display units.
@@ -5380,6 +5422,43 @@ mod tests {
     }
 
     /// probe_rows reads a finite-volume reply (`points[0]`): its pressure row and the vorticity row.
+    /// A probe at a frame's corner gives each beam's forces and moment there (fork prototype): a
+    /// portal 6 m wide and 4 m high, pinned at both feet, pushed sideways by 10 kN at the top
+    /// carries 20 kN·m at each corner by statics, about 5 kN of shear in each column and 6.67 kN
+    /// in the beam.
+    #[test]
+    fn a_probe_at_a_frame_corner_gives_the_beam_forces() {
+        let mut app = ModelApp::new(fieldcraft_engine::Session::default());
+        let script = json!([
+            {"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}},
+            {"command": "mesh.member.line", "params": {"name": "L", "points": [[0, 0, 0], [0, 0, 4000], [6000, 0, 4000], [6000, 0, 0]], "divisions": 4, "kind": "beam2", "height": "in_plane"}},
+            {"command": "model.material.create", "params": {"name": "S", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}},
+            {"command": "model.section.create", "params": {"name": "B", "set": "L", "material": "S", "kind": {"type": "beam", "profile": {"type": "rectangle", "width": 100, "height": 200}, "orientation": [0, 1, 0]}}},
+            {"command": "model.boundary_condition.create", "params": {"name": "a", "type": "pinned", "target": {"set": "L-p1"}, "twist": "x"}},
+            {"command": "model.boundary_condition.create", "params": {"name": "b", "type": "pinned", "target": {"set": "L-p4"}}},
+            {"command": "model.load.create", "params": {"name": "h", "type": "force", "distribution": "total", "target": {"set": "L-p2"}, "vector": [10000, 0, 0]}},
+            {"command": "model.step.create", "params": {"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["a", "b"], "loads": ["h"]}},
+            {"command": "solve.static", "params": {"step": "s"}}
+        ]);
+        for c in script.as_array().unwrap() {
+            app.run(c["command"].as_str().unwrap(), c["params"].clone()).unwrap();
+        }
+        let corner = app.session.model.resolve_set("L-p2").unwrap().nodes[0];
+        app.probe_node(corner).unwrap();
+        let rows: Vec<&(String, String)> = app.probe.as_ref().unwrap().rows.iter().filter(|(what, _)| what.starts_with("Beam ")).collect();
+        assert_eq!(rows.len(), 2, "the column and the beam: {rows:?}");
+        assert!(rows.iter().all(|(_, v)| v.contains("M 2.000e7 N·mm")), "{rows:?}");
+        // The feet share the push nearly evenly (the beam's stretch takes a little): 5.00 kN each.
+        assert!(rows.iter().any(|(_, v)| v.contains("V 5,00")) && rows.iter().any(|(_, v)| v.contains("V 6,667 N")), "{rows:?}");
+        // A solid's probe has no beam rows.
+        let mut solid = ModelApp::new(fieldcraft_engine::Session::default());
+        solid.run("file.sample", json!({"name": "cantilever"})).unwrap();
+        solid.run("solve.run", json!({})).unwrap();
+        solid.run("results.contour", json!({"field": "von_mises"})).unwrap();
+        solid.probe_node(1).unwrap();
+        assert!(solid.probe.as_ref().unwrap().rows.iter().all(|(what, _)| !what.starts_with("Beam ")));
+    }
+
     #[test]
     fn probe_rows_read_a_finite_volume_reply() {
         let reply = json!({"points": [{"velocity": [1.0, 0.0, 0.0], "speed": 1.0, "pressure": 2.0, "vorticity": 3.0}]});
