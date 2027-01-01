@@ -42,6 +42,7 @@ pub(crate) mod edges;
 pub mod eigen;
 pub mod excitation;
 pub mod harmonic;
+pub mod harmonic_stress;
 pub mod heat;
 pub mod implicit_dynamic;
 pub mod ldlt;
@@ -69,6 +70,7 @@ pub use driven::{
     solve_driven, solve_driven_fields, solve_driven_with,
 };
 pub use harmonic::{HarmonicFrame, HarmonicOptions, HarmonicResult, solve_harmonic};
+pub use harmonic_stress::{HarmonicStress, HarmonicStresses, cycle_von_mises};
 pub use heat::{HeatResult, solve_heat};
 pub use implicit_dynamic::{DynamicEnergy, DynamicFrame, DynamicHistory, DynamicResult, ImplicitDynamicOptions, solve_implicit_dynamic};
 pub use magnetostatic::{BodyForce, ElementB, MagnetostaticResult, solve_magnetostatic};

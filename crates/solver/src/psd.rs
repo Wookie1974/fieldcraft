@@ -321,7 +321,7 @@ fn build_frequency_grid(table: &[[f64; 2]], freqs: &[f64], dampings: &[f64]) -> 
 
 /// Von Mises inner product `σ_iᵀ A σ_j` for two 6-component stress tensors
 /// `[σ_xx, σ_yy, σ_zz, τ_xy, τ_yz, τ_xz]` (Segalman et al. 2000).
-fn von_mises_bilinear(a: &[f64; 6], b: &[f64; 6]) -> f64 {
+pub(crate) fn von_mises_bilinear(a: &[f64; 6], b: &[f64; 6]) -> f64 {
     let normal = 0.5 * ((a[0] - a[1]) * (b[0] - b[1]) + (a[1] - a[2]) * (b[1] - b[2]) + (a[2] - a[0]) * (b[2] - b[0]));
     let shear = 3.0 * (a[3] * b[3] + a[4] * b[4] + a[5] * b[5]);
     normal + shear
@@ -329,7 +329,7 @@ fn von_mises_bilinear(a: &[f64; 6], b: &[f64; 6]) -> f64 {
 
 /// The label of the model's first beam element. A beam's stress depends on the point of its
 /// section, so it has no nodal stress to average with its neighbours'.
-fn first_beam(mesh: &Mesh) -> Option<u32> {
+pub(crate) fn first_beam(mesh: &Mesh) -> Option<u32> {
     mesh.structural.iter().find_map(|s| match s.section {
         Section::Beam { .. } => Some(s.label),
         Section::Shell(_) | Section::AxiShell(_) => None,
@@ -338,7 +338,7 @@ fn first_beam(mesh: &Mesh) -> Option<u32> {
 
 /// The stress surfaces of a model's nodes: a shell's top and bottom, and the one stress of every
 /// other element on both. Refuses a model with beams ([`first_beam`]).
-fn stress_layers(mesh: &Mesh) -> Result<usize> {
+pub(crate) fn stress_layers(mesh: &Mesh) -> Result<usize> {
     let mut layers = 1;
     for s in &mesh.structural {
         match s.section {
@@ -353,7 +353,7 @@ fn stress_layers(mesh: &Mesh) -> Result<usize> {
 /// (`layers` of [`stress_layers`]: top, then bottom) for one mode shape
 /// `(shape, rotation, point_shape)` on `mesh`, matching `solve_static`'s extrapolation and
 /// averaging.
-fn mode_nodal_stresses(
+pub(crate) fn mode_nodal_stresses(
     mesh: &Mesh,
     shape: &[[f64; 3]],
     rotation: &[[f64; 3]],

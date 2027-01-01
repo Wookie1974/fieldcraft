@@ -128,6 +128,33 @@ deformed shape at phase 0); the contour fields `amplitude`, `amplitude_x`/`y`/`z
 The result is saved with the model (results encoding MCRSLT10 and later). `results.export.vtu` refuses
 harmonic results for now.
 
+## Stress
+
+The result keeps displacements. `results.harmonic.stress` and the contour field `peak_von_mises` ("Largest von Mises
+stress over the cycle") find the stress from them when it is asked for, averaged over the elements at a node as in a
+static step:
+
+```json
+{"command": "results.harmonic.stress", "params": {"step": "Shake", "set": "fillet"}}
+```
+
+The stress in balance with the loads and the inertia is that of the complex stiffness, S = (1 + iη + iωβ) D B U = R + iI,
+and the part feels σ(t) = R cos ωt − I sin ωt. What is given is the largest over the whole cycle:
+
+- `stress_amplitude`: each component swings by |S_j| to either side.
+- `peak_von_mises`: the components need not peak together, so the von Mises stress is not that of their amplitudes. Its
+  square is a quadratic form Q, and its largest value in the cycle is ½(a + b) + √(¼(a − b)² + c²) with a = Q(R, R),
+  b = Q(I, I), c = Q(R, I): exact, no moments are sampled.
+
+The damping of the material is in S, so the stress is |1 + iη + iωβ| times the elastic one (`raised_by_damping`), at every
+node alike. That is right for a material that resists its rate of strain. Where β stands for joints, or was fitted to one
+mode, its part is not in the material: divide by that number. It is below 1 % while η + ωβ < 0.14, and the reply warns above.
+
+The reply has the largest of every frequency (`sweep`), the `peak` of the sweep, and with `set` or `nodes` each node at
+one frequency. A static load comes on top. Of a shell's two faces the one with more counts, and `face` names it: two neighbours can have different ones. A model with beams is refused:
+their stress depends on the point of the section. Near a resonance the height is set by the damping alone, and a sweep
+that steps over the peak misses it.
+
 ## Verification
 
 | Case | Reference | Error | Tolerance | Test |
@@ -140,6 +167,10 @@ harmonic results for now.
 | The same bar at 1 mHz | the static solve and FL/EA | round-off | 10⁻⁹ | `a_slow_harmonic_load_is_static` |
 | The bar's resonance, η = 0.02, 21 frequencies over f₁ ± 10 % | the frequency step's f₁ and c/(4L) | the peak at f₁; f₁ within 10⁻³ of c/(4L) | as stated | `the_bar_resonates_at_its_first_natural_frequency` |
 | The bar with Rayleigh damping ζ₁ = 0.02 | theory: Q = 1/(2ζ₁) = 25 | about 2·10⁻⁴ | 10⁻³ | `rayleigh_damping_gives_the_first_modes_quality_factor` |
+| The same wave in hex20 solids, η = 0.04 or β = 0.004, five frequencies through f₁: σₓ at every node, both parts | theory: T cos(κx)/cos(κL), κ = ω√(ρ/(E(1 + iη + iωβ))) | 2·10⁻³ at f₁ (the mesh: (κh)²/12) | (κh)²/10 | `a_bar_s_stress_over_the_cycle_follows_the_closed_form` |
+| A slow load on a bent bar of solids, and on a strip of shells pulled and bent | the static step; −3 ± 6 | round-off | 10⁻⁶ | `a_slow_harmonic_stress_is_static` |
+| Tension of 100 and shear of 80 MPa, in step and a quarter cycle apart | theory: √(100² + 3 · 80²) = 171.0 and √3 · 80 = 138.6 MPa | round-off | 10⁻³ MPa | `the_peak_is_that_of_the_cycle_not_of_one_moment` |
+| The largest von Mises stress of a cycle with every component at its own phase | the cycle at 10 000 moments | 10⁻⁵ | 10⁻⁵ | `the_peak_over_a_cycle_is_that_of_the_cycle` |
 | Hex8 cantilever with every damping, a phased load and a dashpot | determinism | identical on 1 and 4 threads | exact | `threads_change_nothing` |
 | Resonance of an undamped model, limits, refusals, cancellation | — | the error names the problem | — | `errors_name_the_problem` |
 | Hex8 cantilever, η = 0.02, sweep over f₁ ± 20 % | the frequency step's f₁ | the peak at f₁, phase π/2 within 0.05 rad; saved and reopened bit for bit | as stated | `harmonic_results_plot_against_frequency_and_reopen` |
@@ -170,6 +201,7 @@ harmonic results for now.
 | `crates/solver/src/discrete.rs` | `add_damping` (dashpots) |
 | `crates/engine/src/cmd/solve.rs` | `HARMONIC` spec, `run_harmonic` |
 | `crates/engine/src/results/harmonic.rs` | `HarmonicField`, the contour fields |
+| `crates/solver/src/harmonic_stress.rs`, `crates/engine/src/cmd/harmonic_stress.rs` | the stress from the displacements, its largest over the cycle, `results.harmonic.stress` |
 | `crates/io/src/results.rs` | the harmonic result in MCRSLT10 |
 
 ## References

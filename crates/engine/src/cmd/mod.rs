@@ -18,6 +18,7 @@ mod fatigue;
 pub(crate) mod file;
 pub(crate) mod forms;
 mod geometry;
+mod harmonic_stress;
 mod hex;
 mod image;
 mod implicit_dynamic;
@@ -366,6 +367,7 @@ pub static ALL: &[CommandSpec] = &[
     linearize::LINEARIZE,
     difference::DIFFERENCE,
     fatigue::REPORT,
+    harmonic_stress::STRESS,
     diagnostics::CRASH_REPORTS,
     diagnostics::CRASH_REPORT,
     diagnostics::CRASH_REPORTS_DELETE,

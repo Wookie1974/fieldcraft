@@ -639,6 +639,10 @@ fn rows(app: &mut ModelApp, plot: &Plot, ui: &mut egui::Ui, t: &Tokens) {
             if ui.selectable_label(plot.view.contour.is_none(), "None").clicked() {
                 run.push(("results.contour", json!({"field": "none"})));
             }
+            // Said where the stress would stand, and above the fold of a long list.
+            if fieldcraft_engine::results::cycle_stress_lacks_beams(&app.session.model, &plot.result) {
+                ui.add_enabled(false, egui::Button::selectable(false, "Stress over the cycle: not with beams yet"));
+            }
             // The fields results.contour takes: the fatigue fields of an assessed step too.
             for f in fieldcraft_engine::results::available_in(&app.session.model, &plot.result) {
                 if ui.selectable_label(plot.view.contour == Some(f), f.label()).clicked() {

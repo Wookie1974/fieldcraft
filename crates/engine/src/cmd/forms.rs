@@ -4594,6 +4594,7 @@ const CONTOUR_FIELDS: &[(&str, &str)] = &[
     ("amplitude_x", "Amplitude X"),
     ("amplitude_y", "Amplitude Y"),
     ("amplitude_z", "Amplitude Z"),
+    ("peak_von_mises", "Largest von Mises stress over the cycle"),
     ("phase_x", "Phase X"),
     ("phase_y", "Phase Y"),
     ("phase_z", "Phase Z"),
@@ -4828,6 +4829,14 @@ pub const RESULTS_PATH: &[Field] = &[
 pub const RESULTS_FATIGUE: &[Field] = &[
     SOLVED,
     reference("set", "Set", C::Set).help("Summarise over this set's nodes only (to leave out a support's singular stress, say).").hint("every node"),
+];
+pub const RESULTS_HARMONIC_STRESS: &[Field] = &[
+    SOLVED,
+    reference("set", "Set", C::Set)
+        .help("Read this set's nodes only, and list each of them (to leave out the edge of a support, say).")
+        .hint("every node"),
+    labels("nodes", "Nodes", LabelOf::Node).help("Node labels to read and list, instead of a set.").hint("none"),
+    int("frame", "Frame", 0, 1_000_000_000).help("The frequency the nodes are listed at, by its index from 0.").hint("that of the peak"),
 ];
 pub const RESULTS_DIFFERENCE: &[Field] = &[
     SOLVED,

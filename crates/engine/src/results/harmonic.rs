@@ -6,7 +6,8 @@
 //! A component's amplitude is |U_j| = √(X_j² + Y_j²) and its phase atan2(Y_j, X_j) (radians), so
 //! u_j(t) = |U_j| cos(ωt + phase); the amplitude of the whole displacement is √(Σ_j |U_j|²).
 
-use fieldcraft_solver::{HarmonicFrame, HarmonicResult};
+use fieldcraft_model::Model;
+use fieldcraft_solver::{HarmonicFrame, HarmonicResult, HarmonicStresses};
 
 use super::{Pick, Quantity};
 use crate::{EngineError, Result};
@@ -26,14 +27,18 @@ pub enum HarmonicField {
     ImaginaryX,
     ImaginaryY,
     ImaginaryZ,
+    /// The largest von Mises stress over the cycle ([`fieldcraft_solver::cycle_von_mises`]), which the step does not keep:
+    /// [`stresses`] finds it.
+    PeakVonMises,
 }
 
 impl HarmonicField {
-    pub const ALL: [HarmonicField; 10] = [
+    pub const ALL: [HarmonicField; 11] = [
         HarmonicField::Amplitude,
         HarmonicField::AmplitudeX,
         HarmonicField::AmplitudeY,
         HarmonicField::AmplitudeZ,
+        HarmonicField::PeakVonMises,
         HarmonicField::PhaseX,
         HarmonicField::PhaseY,
         HarmonicField::PhaseZ,
@@ -55,6 +60,7 @@ impl HarmonicField {
             HarmonicField::ImaginaryX => "displacement_imag_x",
             HarmonicField::ImaginaryY => "displacement_imag_y",
             HarmonicField::ImaginaryZ => "displacement_imag_z",
+            HarmonicField::PeakVonMises => "peak_von_mises",
         }
     }
 
@@ -70,19 +76,21 @@ impl HarmonicField {
             HarmonicField::ImaginaryX => "Displacement imaginary X",
             HarmonicField::ImaginaryY => "Displacement imaginary Y",
             HarmonicField::ImaginaryZ => "Displacement imaginary Z",
+            HarmonicField::PeakVonMises => "Largest von Mises stress over the cycle",
         }
     }
 
-    /// What it measures: a length, or for a phase an angle.
+    /// What it measures: a length, for a phase an angle, or a stress.
     pub fn quantity(self) -> Quantity {
         match self {
             HarmonicField::PhaseX | HarmonicField::PhaseY | HarmonicField::PhaseZ => Quantity::Angle,
+            HarmonicField::PeakVonMises => Quantity::Pressure,
             _ => Quantity::Length,
         }
     }
 
     /// Its value at every node of the harmonic result, in the result's node order, at the frame
-    /// (frequency) `pick` shows.
+    /// (frequency) `pick` shows. The stress is not in the result: [`stresses`] finds it, and here it is no number.
     pub fn values(self, h: &HarmonicResult, pick: Pick) -> Result<Vec<f64>> {
         let f = frame(h, pick)?;
         let of = |re: &[f64; 3], im: &[f64; 3]| {
@@ -98,10 +106,16 @@ impl HarmonicField {
                 HarmonicField::ImaginaryX => im[0],
                 HarmonicField::ImaginaryY => im[1],
                 HarmonicField::ImaginaryZ => im[2],
+                HarmonicField::PeakVonMises => f64::NAN,
             }
         };
         Ok(f.displacement.iter().zip(&f.displacement_imag).map(|(re, im)| of(re, im)).collect())
     }
+}
+
+/// What finds the stresses of `h`'s frequencies from its displacements and the current `model`.
+pub fn stresses(model: &Model, h: &HarmonicResult) -> Result<HarmonicStresses> {
+    Ok(HarmonicStresses::new(model, h, &fieldcraft_solver::Limits::default())?)
 }
 
 /// The frame of a harmonic result `pick` asks for: its frequency, by index from 0 (`None`: the

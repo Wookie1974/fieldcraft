@@ -456,7 +456,7 @@ pub enum Field {
 }
 
 impl Field {
-    pub const ALL: [Field; 52] = [
+    pub const ALL: [Field; 53] = [
         Field::Displacement,
         Field::DisplacementX,
         Field::DisplacementY,
@@ -495,6 +495,7 @@ impl Field {
         Field::Harmonic(HarmonicField::AmplitudeX),
         Field::Harmonic(HarmonicField::AmplitudeY),
         Field::Harmonic(HarmonicField::AmplitudeZ),
+        Field::Harmonic(HarmonicField::PeakVonMises),
         Field::Harmonic(HarmonicField::PhaseX),
         Field::Harmonic(HarmonicField::PhaseY),
         Field::Harmonic(HarmonicField::PhaseZ),
@@ -740,13 +741,15 @@ impl Field {
     /// safety with the yield strength, a fatigue field with the sections' materials, their
     /// fatigue data and the assessment), so that a stale solve cannot be drawn.
     pub fn needs_current_solve(self) -> bool {
-        self == Field::SafetyFactor || self.is_fatigue()
+        self == Field::SafetyFactor || self.is_fatigue() || self == Field::Harmonic(HarmonicField::PeakVonMises)
     }
 
     /// Why a [`Field::needs_current_solve`] field is withheld while the solve is stale.
     pub fn stale_message(self) -> &'static str {
         if self.is_fatigue() {
             "fatigue fields require a current static result; solve again"
+        } else if self.is_harmonic() {
+            "the stress of a harmonic step requires a current result; solve again"
         } else {
             "factor of safety requires a current static result; solve again"
         }
@@ -852,11 +855,23 @@ pub fn plot_units(r: &StepResult, display: &DisplaySystem) -> DisplaySystem {
     display.settled(Quantity::Frequency, largest)
 }
 
+/// Whether the largest stress over the cycle of the harmonic result `r` is withheld because `model` has beams, whose stress
+/// depends on the point of their section ([`fieldcraft_solver::HarmonicStresses`]): said where the fields are listed.
+pub fn cycle_stress_lacks_beams(model: &Model, r: &StepResult) -> bool {
+    // The sections first: a list that is open asks at every frame.
+    matches!(r.kind(), Kind::Harmonic(_))
+        && model.sections().values().any(|s| matches!(s.kind, fieldcraft_model::SectionKind::Beam { .. }))
+        && model.elements().values().any(|e| e.kind.is_beam())
+}
+
 /// The fields `r` has in `model`: [`Field::available`] and, for a linear static step with a
 /// fatigue assessment, the fatigue fields (the safety factor when a material in use has an
 /// endurance limit).
 pub fn available_in(model: &Model, r: &StepResult) -> Vec<Field> {
     let mut fields: Vec<Field> = Field::available(r).collect();
+    if cycle_stress_lacks_beams(model, r) {
+        fields.retain(|f| *f != Field::Harmonic(HarmonicField::PeakVonMises));
+    }
     if let Ok(e) = crate::fatigue::availability(model, r) {
         if !e.once {
             fields.push(Field::FatigueLogLife);
@@ -1288,6 +1303,9 @@ pub fn field_values(model: &Model, r: &StepResult, field: Field, pick: Pick) -> 
             _ => Err(unavailable()),
         },
         Field::Harmonic(h) => match r.kind() {
+            Kind::Harmonic(hr) if h == HarmonicField::PeakVonMises => {
+                Ok(harmonic::stresses(model, hr)?.at(harmonic::frame(hr, pick)?)?.peak_von_mises)
+            }
             Kind::Harmonic(hr) => h.values(hr, pick),
             _ => Err(unavailable()),
         },
@@ -2062,7 +2080,7 @@ mod tests {
         assert_eq!(Field::available(modes).count(), 4);
         assert_eq!(
             Field::available(bend).count(),
-            Field::ALL.len() - 37,
+            Field::ALL.len() - 38,
             "all but velocity, pressure, the thermal, the contact, the electromagnetic, the harmonic, the finite-volume and the fatigue fields"
         );
         assert!(field_values(&s.model, modes, Field::VonMises, Pick { mode: 1, frame: None }).is_err());

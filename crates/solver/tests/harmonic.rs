@@ -12,6 +12,9 @@
 //!   mode's term of the modal sum is φ(L)² F/(i 2ζ₁ω₁²), Q = 1/(2ζ₁) times its static share
 //!   φ(L)² F/ω₁² (Craig & Kurdila, *Fundamentals of Structural Dynamics*, 2nd ed., 2006, §3.4,
 //!   §10.4), and the response peaks there.
+//! - The stress of such a bar in solids, with structural and stiffness-proportional damping: σ(x) = T cos(κx)/cos(κL) with
+//!   the complex κ = ω √(ρ/(E(1 + iη + iωβ))) (the same wave equation with the step's complex modulus), at its resonance
+//!   too; and of a bent strip, slowly, that of the static step.
 //! - The result is the same bit for bit on one thread and on several; caps, cancellation and what
 //!   the solver cannot do are errors that say so.
 
@@ -21,7 +24,9 @@ use std::f64::consts::PI;
 
 use common::{grid, incompatible, iso};
 use fieldcraft_model::*;
-use fieldcraft_solver::{Error, FrequencyOptions, HarmonicOptions, HarmonicResult, Limits, MassKind, solve_frequency, solve_harmonic, solve_static};
+use fieldcraft_solver::{
+    Error, FrequencyOptions, HarmonicOptions, HarmonicResult, HarmonicStresses, Limits, MassKind, solve_frequency, solve_harmonic, solve_static,
+};
 
 /// A grounded oscillator on node 1: a spring `k` and (when `c` > 0) a dashpot `c` to the ground
 /// along X, a point mass `m`, the other directions held, and a harmonic step `Shake` loaded by
@@ -182,6 +187,107 @@ fn bar(harmonic: Harmonic) -> Model {
         m.add_step(step, None).unwrap();
     }
     m
+}
+
+/// A bar 10 × 1 × 1 of hex20 along X, E = 1000, ν = 0, ρ = 1, clamped at x = 0, its end loaded by `traction`.
+fn solid_bar(harmonic: Harmonic, traction: [f64; 3]) -> common::Grid {
+    let mut g = grid([10, 1, 1], ElementKind::Hex20, |q| [10.0 * q[0], q[1], q[2]]);
+    g.define(iso(1000.0, 0.0), Some(1.0), Formulation::default(), Procedure::Harmonic(harmonic));
+    g.fixed("root", |q| q[0] == 0.0);
+    g.face_set("end", |q| q[0] == 1.0);
+    g.load("push", Load::Traction { set: "end".into(), vector: traction });
+    g
+}
+
+#[test]
+fn a_bar_s_stress_over_the_cycle_follows_the_closed_form() {
+    // (re, im) pairs: product, quotient, square root and cosine.
+    let mul = |a: (f64, f64), b: (f64, f64)| (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0);
+    let div = |a: (f64, f64), b: (f64, f64)| {
+        let d = b.0 * b.0 + b.1 * b.1;
+        ((a.0 * b.0 + a.1 * b.1) / d, (a.1 * b.0 - a.0 * b.1) / d)
+    };
+    let root = |a: (f64, f64)| {
+        let m = (0.5 * (a.0.hypot(a.1) + a.0)).sqrt();
+        (m, a.1 / (2.0 * m))
+    };
+    let cos = |a: (f64, f64)| (a.0.cos() * a.1.cosh(), -a.0.sin() * a.1.sinh());
+    let first = 1000f64.sqrt() / 40.0;
+    for (eta, beta) in [(0.04, 0.0), (0.0, 0.004)] {
+        let damping = Damping { alpha: 0.0, beta, structural: eta };
+        let g = solid_bar(Harmonic { damping, ..Harmonic::new(0.5 * first, 1.5 * first, 5) }, [3.0, 0.0, 0.0]);
+        let r = solve_harmonic(&g.model, Some("Step"), &HarmonicOptions { mass: MassKind::Consistent }, &Limits::default()).unwrap();
+        let stresses = HarmonicStresses::new(&g.model, &r, &Limits::default()).unwrap();
+        let mut largest = 0.0f64;
+        for f in &r.frames {
+            let w = 2.0 * PI * f.frequency;
+            let k = mul((w, 0.0), root(div((1.0, 0.0), (1000.0, 1000.0 * (eta + w * beta)))));
+            let got = stresses.at(f).unwrap();
+            // Quadratic elements h = 1 long: at their ends a stress that varies as cos κx is off by some (κh)²/12.
+            let off = (k.0 * k.0 + k.1 * k.1) / 10.0;
+            let scale = 3.0 / cos((10.0 * k.0, 10.0 * k.1)).0.hypot(cos((10.0 * k.0, 10.0 * k.1)).1);
+            for (i, label) in r.nodes.iter().enumerate() {
+                let x = g.model.node(*label).unwrap().xyz[0];
+                let (re, im) = div(mul((3.0, 0.0), cos((x * k.0, x * k.1))), cos((10.0 * k.0, 10.0 * k.1)));
+                let (a, b) = (got.stress[i][0], got.stress_imag[i][0]);
+                assert!((a - re).hypot(b - im) < off * scale, "{} Hz, x {x}: {a} {b} for {re} {im}", f.frequency);
+                assert!((got.peak_von_mises[i] - re.hypot(im)).abs() < off * scale, "{} Hz, x {x}", f.frequency);
+            }
+            largest = largest.max(got.peak_von_mises[0]);
+        }
+        // At resonance some 1/η times what a slow load does.
+        assert!(largest > 50.0, "{largest}");
+    }
+}
+
+/// A slow load gives the static step's stress: a bent bar of solids at every node, and a strip of shells pulled and bent,
+/// of whose faces the one with more stress counts.
+#[test]
+fn a_slow_harmonic_stress_is_static() {
+    let slow = || Harmonic::new(1e-5, 1e-5, 1);
+    let mut g = solid_bar(slow(), [0.0, 0.0, -1.0]);
+    let still = |m: &mut Model| {
+        let mut step = m.step("Step").cloned().unwrap();
+        (step.name, step.procedure) = ("Still".into(), Procedure::Static {});
+        m.add_step(step, None).unwrap();
+        solve_static(m, Some("Still"), &Limits::default()).unwrap()
+    };
+    let stress = |m: &Model| {
+        let r = solve_harmonic(m, Some("Step"), &HarmonicOptions { mass: MassKind::Consistent }, &Limits::default()).unwrap();
+        HarmonicStresses::new(m, &r, &Limits::default()).unwrap().at(&r.frames[0]).unwrap()
+    };
+    let (truth, got) = (still(&mut g.model), stress(&g.model));
+    let most = truth.von_mises.iter().copied().fold(0.0, f64::max);
+    assert!(truth.von_mises.iter().zip(&got.peak_von_mises).all(|(a, b)| (a - b).abs() < 1e-6 * most));
+    // The strip: 4 × 1, one thick, its top in tension by 3 and its underside by −9.
+    let mut m = Model::default();
+    for i in 0..5u32 {
+        m.set_node(1 + i, [f64::from(i), 0.0, 0.0]).unwrap();
+        m.set_node(6 + i, [f64::from(i), 1.0, 0.0]).unwrap();
+    }
+    for i in 1..5 {
+        m.set_element(i, ElementKind::Quad4, vec![i, i + 1, i + 6, i + 5]).unwrap();
+    }
+    m.add_set("strip", Set { elements: (1..5).collect(), ..Set::default() }).unwrap();
+    m.add_set("root", Set { nodes: vec![1, 6], ..Set::default() }).unwrap();
+    m.add_set("end", Set { nodes: vec![5, 10], ..Set::default() }).unwrap();
+    m.add_material("M", Material { elastic: Some(Elastic::Isotropic { young: 1e5, poisson: 0.0 }), density: Some(1.0), ..Material::default() })
+        .unwrap();
+    let kind = SectionKind::Shell { thickness: 1.0, offset: 0.0, points: 5 };
+    m.add_section("skin", Section { set: "strip".into(), material: "M".into(), kind, formulation: Formulation::default(), reference_point: None })
+        .unwrap();
+    m.add_boundary_condition("root", BoundaryCondition::Fixed { target: Target::Set("root".into()) }).unwrap();
+    let end = Target::Set("end".into());
+    m.add_load("pull", Load::Force { target: end.clone(), vector: [-3.0, 0.0, 0.0], distribution: Distribution::Total }).unwrap();
+    m.add_load("bend", Load::Moment { target: end, vector: [0.0, 1.0, 0.0], distribution: Distribution::Total }).unwrap();
+    let mut step = Step::new("Step", Procedure::Harmonic(slow()));
+    step.boundary_conditions.insert("root".into());
+    step.loads = ["pull".to_string(), "bend".to_string()].into();
+    m.add_step(step, None).unwrap();
+    let got = stress(&m);
+    assert!(got.peak_von_mises.iter().all(|v| (v - 9.0).abs() < 1e-6), "{:?}", got.peak_von_mises);
+    assert!(got.stress.iter().all(|s| (s[0] + 9.0).abs() < 1e-6), "{:?}", got.stress);
+    assert!(got.face.iter().all(|f| *f == Some("bottom")), "{:?}", got.face);
 }
 
 /// The tip's index in the result.
