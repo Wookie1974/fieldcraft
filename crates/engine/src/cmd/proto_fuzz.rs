@@ -566,7 +566,7 @@ mod tests {
                     continue;
                 }
                 let mut s = base.clone();
-                let mut rec = json!({"asm": a.name, "route": route, "bodies": a.bodies.len(), "kinds": a.kinds, "gaps": a.gaps.len(), "overlaps": a.overlaps.len(), "size": size, "opened": opened.len()});
+                let mut rec = json!({"asm": a.name, "script": if std::env::var("FC_FUZZ_REPLY").is_ok() { json!(a.script) } else { Value::Null }, "route": route, "bodies": a.bodies.len(), "kinds": a.kinds, "gaps": a.gaps.len(), "overlaps": a.overlaps.len(), "size": size, "opened": opened.len()});
                 let started = std::time::Instant::now();
                 let mut said = Vec::new();
                 let mut failed: Option<String> = None;
@@ -590,6 +590,9 @@ mod tests {
                                 if let Some(after) = v["volume"]["after"].as_f64() {
                                     expected_volume = after;
                                 }
+                            }
+                            if std::env::var("FC_FUZZ_REPLY").is_ok() {
+                                rec[format!("reply_{cmd}")] = v.clone();
                             }
                             if cmd == "mesh.hex.auto" {
                                 rec["joins"] = json!(v["joins"].as_array().map(|j| j.len()));
@@ -648,6 +651,69 @@ mod tests {
                     match solved {
                         Err(e) => {
                             rec["solve_error"] = json!(e.chars().take(500).collect::<String>());
+                            // The bodies no tie names (by the sets its two sides are).
+                            let tied: std::collections::BTreeSet<String> = s
+                                .model
+                                .ties()
+                                .values()
+                                .filter_map(|t| serde_json::to_value(t).ok())
+                                .flat_map(|t| [t["main"].as_str().map(str::to_string), t["secondary"].as_str().map(str::to_string)])
+                                .flatten()
+                                .flat_map(|set| {
+                                    s.model
+                                        .set(&set)
+                                        .map(|x| {
+                                            x.geometry
+                                                .iter()
+                                                .filter_map(|g| serde_json::to_value(g).ok())
+                                                .filter_map(|g| g["body"].as_str().map(str::to_string))
+                                                .collect::<Vec<_>>()
+                                        })
+                                        .unwrap_or_default()
+                                })
+                                .collect();
+                            rec["untied"] = json!(now.iter().filter(|b| !tied.contains(*b)).collect::<Vec<_>>());
+                            // The singular node: its body, and the ties whose sides reach it.
+                            if let Some(node) =
+                                e.split("singular at node ").nth(1).and_then(|t| t.split_whitespace().next()).and_then(|t| t.parse::<u32>().ok())
+                            {
+                                let body = now
+                                    .iter()
+                                    .find(|b| s.model.body_elements(b).iter().any(|el| s.model.element(*el).is_some_and(|x| x.nodes.contains(&node))))
+                                    .cloned();
+                                let nodes_of = |set: &str| -> std::collections::BTreeSet<u32> {
+                                    s.model
+                                        .resolve_set(set)
+                                        .map(|r| r.nodes.into_iter().chain(r.faces.iter().filter_map(|f| s.model.face_nodes(*f)).flatten()).collect())
+                                        .unwrap_or_default()
+                                };
+                                let reaching: Vec<String> = s
+                                    .model
+                                    .ties()
+                                    .iter()
+                                    .filter(|(_, t)| nodes_of(&t.main).contains(&node) || nodes_of(&t.secondary).contains(&node))
+                                    .map(|(n, _)| n.clone())
+                                    .collect();
+                                let body_ties: Vec<String> = body
+                                    .as_ref()
+                                    .map(|b| {
+                                        let mine: std::collections::BTreeSet<u32> = s
+                                            .model
+                                            .body_elements(b)
+                                            .iter()
+                                            .filter_map(|el| s.model.element(*el))
+                                            .flat_map(|x| x.nodes.clone())
+                                            .collect();
+                                        s.model
+                                            .ties()
+                                            .iter()
+                                            .filter(|(_, t)| nodes_of(&t.main).iter().chain(nodes_of(&t.secondary).iter()).any(|n| mine.contains(n)))
+                                            .map(|(n, _)| n.clone())
+                                            .collect()
+                                    })
+                                    .unwrap_or_default();
+                                rec["singular"] = json!({"node": node, "body": body, "ties_at_node": reaching, "ties_of_body": body_ties});
+                            }
                             let low = e.to_lowercase();
                             // A part left loose must be named: by the mesher, or by the solve (the
                             // solver's list of possible causes alone names no part).
