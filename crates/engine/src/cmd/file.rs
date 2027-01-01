@@ -549,6 +549,14 @@ fn load(s: &mut Session, bytes: &[u8], path: Option<String>, saved: bool) -> Res
     };
     opened.migrated_from = on_disk.filter(|&f| f < fieldcraft_io::FORMAT_VERSION);
     opened.path = path;
+    // A model saved with its results opens showing them, as a solve does: the last solved step,
+    // in the field it would show (fork prototype: it opened on the bare mesh).
+    if opened.results_view.is_none() {
+        let last = opened.model.steps().iter().rev().find_map(|st| opened.result(&st.name).cloned());
+        if let Some(result) = last {
+            opened.results_view = Some(crate::results::ResultsView::for_result(&result, &opened.model));
+        }
+    }
     if saved {
         opened.saved_revision = Some(opened.revision);
         opened.kept_results = Some(opened.results_stored);
@@ -1729,6 +1737,12 @@ mod tests {
         assert_eq!(r["results"], json!([{"step": "Bend", "stale": false}, {"step": "Modes", "stale": false}]), "{r}");
         assert_eq!(r["warnings"], json!([]));
         assert!(!t.is_dirty() && !t.would_lose_results(), "opening is not solving");
+        // It opens showing the last solved step, in the field a solve would show it in.
+        let view = t.results_view.clone().expect("the results are shown");
+        assert_eq!(
+            (view.step.as_str(), view.contour),
+            ("Modes", crate::results::ResultsView::for_result(t.result("Modes").unwrap(), &t.model).contour)
+        );
         for step in ["Bend", "Modes"] {
             assert_eq!(bits(&t, step), bits(&s, step), "{step}");
         }
