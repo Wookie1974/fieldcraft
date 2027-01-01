@@ -26,7 +26,7 @@ Measured on eighteen whole jobs, done as for a client and checked by hand, again
 - Welds, and the fatigue life of nearly everything. Other contributors have pull requests open for parts of it.
 - Frames that could buckle or sway, drawn with beams. Draw them in shells, or check them by hand.
 - Shells that yield, move far or touch each other.
-- Any check against a design code: steel members, piping, pressure vessels, cranes.
+- Any check against a design code. For steel beams and columns of rolled I section there is now [a sheet that does it beside the program](steel/README.md). Nothing for boxes, piping, pressure vessels, cranes.
 - Many load cases with their factors, and the report at the end: possible, but by hand.
 
 ## The gaps, the most important first
@@ -57,7 +57,7 @@ Ranked again on 1 January over all eighteen jobs, by three questions: how many j
 | 20 | Life under random vibration, the g a point feels, shocks; the stress of a sweep, and a load that grows with the speed | truck, shelf, fan | by hand | others' PRs 2036, 1748, 1744, 1634; the sweep and the growing load: our branch `claude/harmonic-stress`, not handed in |
 | 21 | Heat in beams and shells | pipe | refused, and said | PR 1674 of another contributor |
 | 22 | Press fits typed in as a number; critical speed of a shaft; the force on a cut | shaft, hub | by hand | others' PRs 1799 and 1805; our PR 2215 |
-| 23 | Buckling and section rules of the steel code | bracket, platform | by hand | nobody |
+| 23 | Buckling and section rules of the steel code | bracket, platform | by hand; I sections with [our sheet](steel/README.md) | nobody |
 | 24 | Pipe elbows, and the piping codes | pipe | by hand, or the elbow in shells | nobody |
 | 25 | Friction with large movements in a tightened joint | bolt | no result | a question, #2168 |
 
