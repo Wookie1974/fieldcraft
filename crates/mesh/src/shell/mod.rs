@@ -88,6 +88,7 @@
 //! and the element count ([`ShellOptions::max_elements`]); the report says which stopped early.
 
 pub mod blocks;
+pub mod bridge;
 mod cleanup;
 mod corners;
 mod exact;
@@ -457,7 +458,7 @@ enum Place {
     Corner,
 }
 
-fn index(n: usize) -> Result<u32> {
+pub(crate) fn index(n: usize) -> Result<u32> {
     u32::try_from(n).map_err(|_| Error::Limit(format!("{n} items exceed the mesh's index range")))
 }
 

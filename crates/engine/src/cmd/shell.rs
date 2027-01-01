@@ -243,8 +243,31 @@ pub(super) fn shell(s: &mut Session, p: &Value) -> Result<Value> {
         reach: 2.0 * largest,
     });
     let exact = exact.as_ref().map(|e| e as &dyn ExactGeometry);
-    let mesh = shell_mesh_on(&input, &options, exact)?;
+    let mut mesh = shell_mesh_on(&input, &options, exact)?;
     let measured = shell_quality(&mesh, size)?;
+    // A wall that steps in thickness on one side leaves its two sheets' rims one over the other,
+    // apart by half the step (#2282): joined by a strip as thick as the thicker wall, where the
+    // two walls' material overlaps across the gap (it is less than their mean thickness). The
+    // strip is left out of the quality measured above: its elements are as long as the gap.
+    let sheet_thickness = |g: u32| -> Option<f64> {
+        let &(b, f) = owner.get(g as usize)?;
+        let input = inputs.get(b)?;
+        let face = input.face_names.get(f as usize)?;
+        design
+            .midsurfaces()
+            .iter()
+            .filter(|m| m.body == input.name)
+            .flat_map(|m| &m.sheets)
+            .find(|sheet| sheet.faces.iter().any(|n| n == face))
+            .map(|sheet| sheet.thickness)
+            .filter(|t| *t > 0.0 && t.is_finite())
+    };
+    let steps = fieldcraft_mesh::shell::bridge::bridge_steps(&mut mesh, size, |a, b, gap| {
+        let (ta, tb) = (sheet_thickness(a)?, sheet_thickness(b)?);
+        (a != b && gap < 0.5 * (ta + tb)).then_some(if ta >= tb { a } else { b })
+    })?;
+    let bridged: std::collections::BTreeSet<u32> = steps.iter().flat_map(|step| step.curves).collect();
+    let bridged_edges: usize = steps.iter().map(|step| 2 * step.elements.len()).sum();
 
     // Replace the bodies' meshes (replace.rs); other bodies and the definitions stay.
     let cleared = super::replace::clear(&mut s.model, names.iter().map(String::as_str));
@@ -340,6 +363,7 @@ pub(super) fn shell(s: &mut Session, p: &Value) -> Result<Value> {
         .iter()
         .enumerate()
         .filter_map(|(c, curve)| Some((u32::try_from(c).ok()?, *curve.faces.as_slice().first().filter(|_| curve.faces.len() == 1)?)))
+        .filter(|(c, _)| !bridged.contains(c))
         .collect();
     // Beside along its length: its quarter, middle and three-quarter points all near one other
     // free curve (a neighbour on the outline meets it only at an end).
@@ -375,13 +399,24 @@ pub(super) fn shell(s: &mut Session, p: &Value) -> Result<Value> {
         format!("{}{}", shown.join(", "), if more > 0 { format!(" and {more} more") } else { String::new() })
     };
     let mut warnings: Vec<String> = Vec::new();
+    let free_edges = mesh.report.free_edges.saturating_sub(bridged_edges);
+    if !steps.is_empty() {
+        let gaps: Vec<String> = steps.iter().map(|step| crate::units::shown_length(s, step.gap)).collect();
+        warnings.push(format!(
+            "{} {} in wall thickness joined by a strip of {} elements across the gap between the sheets ({}), as thick as the thicker wall: the strip stands for the solid at the step",
+            steps.len(),
+            if steps.len() == 1 { "step" } else { "steps" },
+            steps.iter().map(|step| step.elements.len()).sum::<usize>(),
+            gaps.join(", ")
+        ));
+    }
     if !slots.is_empty() {
         warnings.push(format!(
             "the mesh has slots: free edges along {}, each beside another, where faces were meant to meet and do not (check them with mesh.check.duplicates)",
             listed(&slots)
         ));
     } else if !free.is_empty() {
-        warnings.push(format!("the mesh has {} free element edges, all on the surface's open rims: {}", mesh.report.free_edges, listed(&free)));
+        warnings.push(format!("the mesh has {free_edges} free element edges, all on the surface's open rims: {}", listed(&free)));
     }
     if !straightened.is_empty() {
         warnings.push(format!(
@@ -424,8 +459,9 @@ pub(super) fn shell(s: &mut Session, p: &Value) -> Result<Value> {
         "quads": measured.quads,
         "triangles": measured.triangles,
         "quality": quality_reply(&measured),
-        "free_edges": r.free_edges,
+        "free_edges": free_edges,
         "junction_edges": r.junction_edges,
+        "steps": steps.iter().map(|step| json!({"gap": step.gap, "elements": step.elements.len()})).collect::<Vec<_>>(),
         "imprinted": {"vertices": r.imprinted.vertices, "edges": r.imprinted.edges, "left": r.imprinted.left, "scanned": r.imprinted.scanned},
         "stitched": {"merged": stitched.merged, "split": stitched.split, "open_before": stitched.open_before, "open_after": stitched.open_after},
         "stopped": {"split": r.stopped.split, "collapse": r.stopped.collapse, "flip": r.stopped.flip, "delaunay": r.stopped.delaunay, "quality": r.stopped.quality, "slivers": r.stopped.slivers},
@@ -850,6 +886,75 @@ mod tests {
             }
         }
         assert!(checked >= 20, "{checked}");
+    }
+
+    /// How many pieces the model's elements make, joined through shared nodes.
+    fn pieces(s: &Session) -> usize {
+        let mut up: std::collections::BTreeMap<u32, u32> = std::collections::BTreeMap::new();
+        fn root(up: &mut std::collections::BTreeMap<u32, u32>, v: u32) -> u32 {
+            let mut r = v;
+            while let Some(&p) = up.get(&r).filter(|p| **p != r) {
+                r = p;
+            }
+            up.insert(v, r);
+            r
+        }
+        for e in s.model.elements().values() {
+            for &v in &e.nodes {
+                up.entry(v).or_insert(v);
+            }
+            let first = root(&mut up, e.nodes[0]);
+            for &v in &e.nodes[1..] {
+                let r = root(&mut up, v);
+                up.insert(r, first);
+            }
+        }
+        let nodes: Vec<u32> = up.keys().copied().collect();
+        nodes.into_iter().map(|v| root(&mut up, v)).collect::<std::collections::BTreeSet<_>>().len()
+    }
+
+    /// A plate stepping from 4 to 6 mm on one side (#2282): its two sheets lie 1 mm apart at the
+    /// step, and a strip across the gap makes the shell mesh one piece, first and second order,
+    /// with the strip in the thicker wall's face and no slot left to warn of.
+    #[test]
+    fn a_step_in_wall_thickness_is_joined_by_a_strip() {
+        for order in [1, 2] {
+            let (_d, mut s) = crate::cmd::datum::tests::scripted(json!([
+                {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 200, "width": 100, "height": 4, "body_name": "Part"}},
+                {"command": "solid.box", "params": {"corner": [100, 0, 4], "length": 100, "width": 100, "height": 2, "operation": "join", "targets": ["Part"]}}
+            ]));
+            s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+            s.execute("geometry.midsurface", &json!({"name": "Mid", "body": "Part"})).unwrap();
+            let r = s.execute("mesh.shell", &json!({"kind": "quad4", "size": 6, "order": order, "body": "Part/Mid"})).unwrap();
+            let steps = r["steps"].as_array().unwrap();
+            assert_eq!(steps.len(), 1, "{r}");
+            assert!((steps[0]["gap"].as_f64().unwrap() - 1.0).abs() < 0.05, "{r}");
+            assert!(steps[0]["elements"].as_u64().unwrap() >= 10, "{r}");
+            let warnings = r["warnings"].to_string();
+            assert!(!warnings.contains("slots") && warnings.contains("step in wall thickness"), "{r}");
+            assert_eq!(pieces(&s), 1, "order {order}");
+            if order == 2 {
+                // The solver has no quad8 shells yet (#888).
+                continue;
+            }
+            // And it carries the load: a cantilever fixed at x = 0 with 100 N over its end at x = 200 mm bends
+            // between the stepped beam's δ = P/E Σ∫(L − x)²/I dx = 2.172 mm and the plate's
+            // (E/(1 − ν²)), 1.976 mm: I = 100 t³/12 over each half (Gere & Timoshenko, *Mechanics
+            // of Materials*, moment-area method).
+            let at = |x: f64| -> Vec<u32> { s.model.nodes().iter().filter(|(_, n)| (n.xyz[0] - x).abs() < 1e-9).map(|(l, _)| *l).collect() };
+            let (root, tip) = (at(0.0), at(0.2));
+            s.execute("model.material.create", &json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})).unwrap();
+            s.execute("model.section.midsurface", &json!({})).unwrap();
+            s.execute("model.set.create", &json!({"name": "root", "nodes": root})).unwrap();
+            s.execute("model.set.create", &json!({"name": "tip", "nodes": tip})).unwrap();
+            s.execute("model.boundary_condition.create", &json!({"name": "Fix", "type": "fixed", "target": {"set": "root"}})).unwrap();
+            s.execute("model.load.create", &json!({"name": "P", "type": "force", "target": {"set": "tip"}, "vector": [0.0, 0.0, -100.0]})).unwrap();
+            s.execute("model.step.create", &json!({"name": "Load", "procedure": {"type": "static"}, "boundary_conditions": ["Fix"], "loads": ["P"]}))
+                .unwrap();
+            let r = s.execute("solve.static", &json!({"step": "Load"})).unwrap();
+            let d = r["max_displacement"]["value"].as_f64().unwrap();
+            assert!((1.95..=2.2).contains(&d), "order {order}: {d} mm: {r}");
+        }
     }
 
     /// An open cylinder (r 100, h 300) standing on a 300 × 300 patch at z = 0, as two surface
