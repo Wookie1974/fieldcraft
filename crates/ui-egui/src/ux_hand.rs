@@ -256,3 +256,55 @@ fn make_step() {
     s.execute("geometry.open", &json!({"path": design})).unwrap();
     s.execute("geometry.export.step", &json!({"path": format!("{dir}/{name}.step")})).unwrap();
 }
+
+/// One animation cycle of a sample as an animated GIF, as the window plays it (the legend with
+/// it): FC_OUT the file, FC_SAMPLE the sample (cantilever), FC_MODE a mode of its Modes step
+/// (none: the Load step's von Mises stress on the deformed shape), FC_SIZE "640x400".
+#[test]
+#[ignore = "fork-only helper"]
+fn make_cycle_gif() {
+    let Ok(out) = std::env::var("FC_OUT") else { return };
+    let sample = std::env::var("FC_SAMPLE").unwrap_or_else(|_| "cantilever".into());
+    let (w, h) = std::env::var("FC_SIZE")
+        .ok()
+        .and_then(|s| s.split_once('x').and_then(|(a, b)| Some((a.parse::<f32>().ok()?, b.parse::<f32>().ok()?))))
+        .unwrap_or((640.0, 400.0));
+    let mut app = ModelApp::new(Session::default());
+    app.run("file.sample", json!({"name": sample})).unwrap();
+    app.run("solve.run", json!({})).unwrap();
+    match std::env::var("FC_MODE").ok().and_then(|m| m.parse::<u64>().ok()) {
+        Some(mode) => {
+            app.run("results.modes", json!({"step": "Modes", "mode": mode})).unwrap();
+            app.run("results.contour", json!({"step": "Modes", "field": "displacement"})).unwrap();
+        }
+        None => {
+            app.run("results.contour", json!({"step": "Load", "field": "von_mises"})).unwrap();
+            app.run("results.deformed", json!({"step": "Load"})).unwrap();
+        }
+    }
+    app.run("results.animate", json!({})).unwrap();
+    let frames = crate::results::FRAMES;
+    let mut pictures: Vec<(usize, usize, Vec<u8>)> = Vec::new();
+    // One camera for the clip, framed at the peak beside the legend: the first capture lays the
+    // legend out, the second frames the part in the room it leaves.
+    let size = CaptureSize { width: w, height: h, scale: 1.0 };
+    app.clean = true;
+    app.now = crate::results::PERIOD / 4.0;
+    for _ in 0..2 {
+        app.reframe = Some(crate::framing::Reframe::Fit);
+        app.capture(size).unwrap();
+    }
+    for k in 0..frames {
+        app.now = crate::results::PERIOD * k as f64 / frames as f64;
+        app.reframe = None;
+        let image = app.capture(size).unwrap();
+        let [iw, ih] = image.resolution();
+        let rgba: Vec<u8> = image.pixels().iter().flat_map(|c| c.to_array()).collect();
+        pictures.push((iw, ih, rgba));
+    }
+    let delay = (100.0 * crate::results::PERIOD / frames as f64).round() as u16;
+    let clip: Vec<fieldcraft_render::gif::Frame<'_>> =
+        pictures.iter().map(|(w, h, px)| fieldcraft_render::gif::Frame { width: *w, height: *h, rgba: px, delay }).collect();
+    std::fs::write(&out, fieldcraft_render::gif::encode(&clip).unwrap()).unwrap();
+    eprintln!("wrote {out}: {} frames", clip.len());
+}

@@ -68,8 +68,9 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui) {
             None => selection_bar(app, ui, rect, content),
         }
     }
-    // A clean capture is framed over the whole viewport: its hidden cards reserve nothing.
-    app.viewport.overlays = if app.chrome_drawn() { overlays(app, ui, rect, content, &t) } else { Vec::new() };
+    // A clean capture is framed over the whole viewport: its hidden cards reserve nothing, but the
+    // results legend it draws does, so the part is not drawn under it (fork prototype).
+    app.viewport.overlays = if app.chrome_drawn() { overlays(app, ui, rect, content, &t) } else { clean_overlays(app, ui, rect, &t) };
     // The overlays settle a frame or two after a resize or another step: the model is checked
     // again until they have.
     if app.viewport.recheck > 0 {
@@ -244,6 +245,13 @@ pub(crate) fn beside_card(app: &ModelApp, rect: Rect) -> Rect {
         content.max.x = kit::within(right - gap, content.left(), content.right());
     }
     content
+}
+
+/// A clean capture's overlays: the results legend alone, placed as the capture draws it.
+fn clean_overlays(app: &mut ModelApp, ui: &egui::Ui, rect: Rect, t: &Tokens) -> Vec<Rect> {
+    let Some(plot) = app.plot() else { return Vec::new() };
+    let legend = crate::results_panel::legend_rect(&plot, &ui.painter_at(rect), rect, rect, &[], app.ui.legend_anchor, t);
+    vec![legend]
 }
 
 /// Where this frame's overlays go over the viewport `rect`, in its `content` ([`beside_card`]):
