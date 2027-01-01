@@ -156,7 +156,7 @@ A steel bar, 200 × 20 × 20 mm, held at one end, 1,000 N down at the other. **B
 **What to read.** The program first shows the stress on the undeformed bar. The largest value stands in the legend: 118 MPa. It is the *von Mises* stress, one number for all directions together; the hand value is the stress along the bar. In a bent bar the two are nearly the same. For the movement set *Contours* in the *Results* panel to **Displacement magnitude**: the largest is 0.836 mm. Tick
 *Deformed* to see the shape. A click on any point of the bar gives its values.
 
-**Now change the elements.** For the second row only the section changes: open it in the *Browser*, **Edit…**, open *Formulation* and tick the box of **Incompatible modes**. Then solve again. For every other row type the whole bar again in a new model, *File › New*, with another *Element* in step 2; it asks whether to save the old one. (The bar cannot be meshed a second time in the same model.) About ten minutes for each, so share the rows out.
+**Now change the elements.** For the second row only the section changes: open it in the *Browser*, **Edit…**. *Formulation* is already open there (a click on it closes it); tick the box of **Incompatible modes**. Then solve again. For every other row type the whole bar again in a new model, *File › New*, with another *Element* in step 2; it asks whether to save the old one. (The bar cannot be meshed a second time in the same model.) About ten minutes for each, so share the rows out.
 
 | Element | Divisions | Moves | Share of the hand value | Largest stress |
 |---|---|---|---|---|

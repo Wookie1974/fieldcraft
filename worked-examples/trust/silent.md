@@ -1,8 +1,8 @@
 # Where FieldCraft is wrong and does not say so
 
-Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 68 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
+Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 69 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
 
-The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 16 cases, it **warns** in 35, and 17 stay **silent**. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [ten words](../README.md#ten-words).
+The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 16 cases, it **warns** in 36, and 17 stay **silent**. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [ten words](../README.md#ten-words).
 
 ## The ten you will meet first
 
@@ -96,6 +96,7 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 38 | A stiffener drawn as a beam under a plate, without its offset | bends 3 to 4 times too far | draw it in shells | silent |
 | 39 | S355 from the library | strength 510 MPa; the corrected design standard says 490, the steel standard 470 | 490, or 470 where the National Annex asks for it | right |
 | 68 | A pipe, a web or a panel in shells (`quad4`) that are longer than wide, bent in their own plane | a [pipe](../job-pipe/stiff.py) with pieces twice as long as its diameter moves 41 % too little, as long as it 14 % | pieces half as long as the diameter, or shorter | warns |
+| 69 | A post (a beam) that stands on a plate by one node, and is twisted | its foot turns 600 times too far on an 8 × 8 plate, four times more with each finer mesh. Bending and pressing it are right | a coupling over the foot's real width | warns |
 | | **Fatigue** | | | |
 | 40 | The life in a sharp corner | 5.2 million cycles, then 0.13 with a finer mesh | nominal or hot-spot stress | warns |
 | 41 | Loads that do not go up and down together, such as a turning shaft with steady torque | the wrong place is named | by hand | silent |

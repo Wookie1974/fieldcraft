@@ -50,7 +50,7 @@ On the version of 30 December, and ten of them again on 1 January 2027 on our te
 | Portal frame, for going on alone | clicks | 113.5 kN sideways |
 | The other meshes and elements in the tables | command line | as in the tables |
 
-**On our test version** the first nine and the portal frame gave the same numbers, the post among them. Two things differ on the screen: the heated plate needs no typed line (*Load*, *Temperature field* takes the formula, with *in* and *°F* typed into its unit fields), and *Reference temperature* is called *Stress-free temperature*.
+**On our test version** the first nine and the portal frame gave the same numbers, the post among them. Two things differ on the screen: the heated plate needs no typed line (*Load*, *Temperature field* takes the formula, with *in* and *°F* typed into its unit fields), and *Reference temperature* is called *Stress-free temperature* (on develop too).
 
 **What the clicks found that the forms did not:** the *Units* button sits in a menu, and the systems have other names than in the text; *Material* opens the library and not an empty form; an I profile is called *I-beam*; a beam made of nodes is not in the picture until one asks for it; a click on a beam
 shows no values; *Solve* asks nothing; a face can only be picked if it got a name in *Mesh Block*; a nonlinear step is called *Static, nonlinear*;
