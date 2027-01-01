@@ -115,18 +115,22 @@ sees: PR 1956 (the warning, and the moments at the feet) and PR 1993 (the colour
 The first model again, with all our ready pull requests and the four on beam results (#2319, #2320, #2326, #2327). Does a user now see the 1.3?
 
 **Yes, with one more step.** The solve still ends with 38 MPa, and a contour of the safety factor still starts at 6.2: both are the deck's. Beside them now stands *949 beams are not included* (PR 1956),
-in the result's warnings and in the legend. *Beam Stress*, or *Beams: Normal stress / yield* in the results panel, then gives:
+in the result's warnings and in the legend. *Beam Stress*, then gives the second column:
 
-| Members, largest of the load cases | Stress from force and bending | Safety factor | By hand |
-|---|---|---|---|
-| Columns | 152 and −178 MPa | **1.32** | 177 MPa, 1.3 |
-| Long edge beams | ± 83 MPa | 2.8 | 91 MPa for the beam alone |
-| Short edge beams | ± 36 MPa | 6.5 | |
-| Stiffeners | ± 239 MPa | **0.98** | 117 MPa together with the deck |
+| Members, largest of the load cases | Stress from force and bending | **With shear and torsion** | Yield over that | By hand, force and bending |
+|---|---|---|---|---|
+| Columns | 152 and −178 MPa | 178 MPa | **1.32** | 177 MPa |
+| Long edge beams | ± 83 MPa | 83 MPa | 2.8 | 91 MPa for the beam alone |
+| Short edge beams | ± 36 MPa | **60 MPa** | **3.9** | |
+| Stiffeners | ± 239 MPa | 239 MPa | **0.98** | 117 MPa together with the deck |
+
+**Corrected on 1 January 2027.** This table had a safety factor from *Beam Stress*. That factor left out shear and torsion, which is not safe: for the short edge beams it said 6.5, and it is 3.9, because the deck twists them. A shaft that only twists would have had an endless one.
+We took the factor out of PR 2327. The columns do not change: their shear stress is 2 MPa. The third column is worked out from the members' forces in [`section.py`](section.py). PR 2377 by another contributor brings the whole stress into the program; [we checked it](https://github.com/tangency-labs/fieldcraft/pull/2377#pullrequestreview-6582837339) and found
+box profiles 5 to 17 % too low in torsion, which they can cure.
 
 - **The 0.98 of the stiffeners is true for this model and wrong for the platform.** Drawn on the deck's nodes, a stiffener bends alone, with as much tension as compression. In reality it works together with
   the deck. Before, nobody saw that; now the least factor of the whole frame points straight at it. The offset of #2259 is what repairs the model.
-- For the edge beams it adds *Shear or torsion is large here*, because those are not in this stress. They have to be looked at apart.
+- For the edge beams it adds *Shear or torsion is large here*, because those are not in this stress. It is right: see the short ones in the table.
 - So there is still no single number for the whole model. The person who reads only the solve's largest stress sees 38 MPa with a warning.
 
 ## The eight rules
@@ -146,7 +150,7 @@ Applied from [Before you trust a result](../trust/rules.md):
 
 | | Gap | Covered by |
 |---|---|---|
-| 1 | Stress in beams. We worked it out from the forces | PRs 2319, 2326 and 2327 bring it, without shear and torsion; PR 1956 warns beside the largest stress |
+| 1 | Stress in beams. We worked it out from the forces | PRs 2319, 2326 and 2327 bring force and bending, without a safety factor; PR 2377 of another contributor adds shear, torsion and the factor; PR 1956 warns beside the largest stress |
 | 2 | *Buckling* with beams. Every frame has to be built from shells to get its critical factor | #694; the beam part has no pull request yet |
 | 3 | Second-order forces of frames | #1308, PRs 1677 and 1683 for beams; #1307, PR 1682 for shells |
 | 4 | Beams with an offset | #2259, fork branch `claude/beam-offset`, waits for a maintainer |

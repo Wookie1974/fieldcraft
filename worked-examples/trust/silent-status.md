@@ -11,7 +11,7 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 | 1 | Bending with linear bricks (hex8) or flat shells (quad4), the default elements | PR 2202, #2210 | **warned** | ● |
 | 2 | Bending with linear tetrahedra (tet4) | PR 2214 | **warned** | ● |
 | 3 | The stress in a linear step goes far past yield | #2203 | still there | ● |
-| 4 | Beams are left out of the largest stress and the safety factor | PR 1956 warns, also in the legend; PR 2327 gives each beam's stress and factor (1.32 for the columns) | **warned** | ● |
+| 4 | Beams are left out of the largest stress and the safety factor | PR 1956 warns, also in the legend; PR 2327 gives each beam's stress from force and bending, without a safety factor since 1 January, because shear and torsion are not in it; PR 2377 of another contributor adds them | **warned** | ● |
 | 5 | A shell's largest stress is that of its top face only | PR 1956 (the warning, new on 1 January); #1937, draft PR 1940 (the number) | **warned** | ● |
 | 6 | The highest stress sits in a sharp corner, and grows with every finer mesh | #1652, PR 1698 from another contributor; PR 2234 for fatigue | still there | ● |
 | 7 | The moment at the clamp of a beam or a shell is missing from the reactions | PR 1956 | **gone** | ● |

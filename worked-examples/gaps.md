@@ -37,7 +37,7 @@ Ranked again on 1 January over all nineteen jobs, by three questions: how many j
 |---|---|---|---|---|
 | 1 | The elements the program starts with (hex8, tet4; long quad4 shells) are far too stiff in bending | all in solids, pipe | **wrong** | our PRs 2202 and 2214 warn. Safer defaults: a question, #2210 |
 | 2 | A step that goes past yield, past buckling or bends far says nothing | most; clip, cylinder | **wrong** | a question to the maintainers, #2203 |
-| 3 | The largest stress leaves out the beams and the underside of shells | platform, channel, tank, frame, pipe | **wrong** | our PR 1956 warns; 2319, 2326 and 2327 show the stress in beams |
+| 3 | The largest stress leaves out the beams and the underside of shells | platform, channel, tank, frame, pipe | **wrong** | our PR 1956 warns; 2319, 2326 and 2327 show the stress in beams from force and bending. Shear, torsion and a safety factor: PR 2377 of another contributor |
 | 4 | Welds: strength in the throat, fatigue at the toe and from the root | bracket, post, lug, platform | by hand. Nothing hints that a weld decides | others' PRs 2146 and 1817; from the root: our branch `claude/weld-root` |
 | 5 | A fatigue life read in a sharp corner or on a coarse mesh: up to 14 times too long, or "endless" | bracket, truck, cylinder | **wrong** | our PR 2234 warns |
 | 6 | Joints with friction and a press fit with torque do not solve; a pin pushed in a larger hole only with a trick | bolt, lug, hub, clip | no result | our PRs 2140, 2153, 2169, 2183 |

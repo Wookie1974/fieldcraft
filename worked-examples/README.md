@@ -41,7 +41,7 @@ The window says *v0.11.0* in all of them. The pages are written for the first tw
 |---|---|
 | The newest download, of [23 December](https://github.com/tangency-labs/fieldcraft/releases/tag/v0.11.0-nightly.20261223.356.1) | no *Mass Properties* when you search for it (Ctrl+K), and *Fatigue* is grey |
 | *Develop*, the version the programmers work on, built from the source | has both. After the solve of the runway beam the first picture says 0 MPa |
-| Our test version: develop with the changes we have handed in and that are still being read (branch `claude/all-ready-check`) | after the same solve it shows the movement, and *Evaluate* has a button **Beam Stress** |
+| Our test version: develop with the changes we have handed in and that are still being read (branch `claude/all-ready-check`) | after the same solve it shows the movement, and *Evaluate* has a button **Beam Stress**. It still shows a *safety factor* there: **do not use it**, shear and torsion are not in it. Our pull request no longer has one |
 
 ## The words
 

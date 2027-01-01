@@ -22,7 +22,7 @@ Belongs to [FieldCraft in two days](README.md). AI-assisted.
 
 | Session | With our pull requests | Today |
 |---|---|---|
-| 1 | No stress picture instead of 0 MPa for beams, and *Beam Stress* gives 53.7 MPa | say it yourself |
+| 1 | No stress picture instead of 0 MPa for beams, and *Beam Stress* gives 53.7 MPa, from bending alone; say that shear and torsion are not in it | say it yourself |
 | 2 | A warning for elements that cannot bend | none |
 | 3 | A warning for *Per node*; springs in the reactions | none; add them by hand |
 | 4 | The form creates a temperature field | paste one line, see the example |
