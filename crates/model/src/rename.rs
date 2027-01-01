@@ -279,6 +279,9 @@ impl Model {
                         for p in &mut h.phases {
                             swap(&mut p.load, from, to);
                         }
+                        for g in &mut h.speed_squared {
+                            swap(&mut g.load, from, to);
+                        }
                     }
                 }
             }

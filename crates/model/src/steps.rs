@@ -268,6 +268,9 @@ pub const MAX_HARMONIC_POINTS: u32 = 10_000;
 /// Most loads a harmonic step gives a phase of their own.
 pub const MAX_PHASES: usize = 1000;
 
+/// How far past the frequency at which a growing load has its stated size a sweep goes: a cap on hostile input.
+pub const MAX_GROWTH: f64 = 1e6; // unit-factors: a cap on a ratio of frequencies
+
 /// How the frequencies of a harmonic sweep are spaced from its start to its stop.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -294,6 +297,15 @@ pub struct LoadPhase {
     pub phase: f64,
 }
 
+/// A load of a harmonic step that grows with the square of the frequency, as the pull of an unbalance m r ω² does: it has
+/// its stated size at `at_hz` and (f/at_hz)² times that at the frequency f.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpeedSquared {
+    pub load: String,
+    pub at_hz: f64,
+}
+
 /// A steady-state harmonic step: every load of the step acts as F cos(ωt + φ) (φ its phase, 0
 /// unless `phases` gives one) at each of `points` frequencies from `start_hz` to `stop_hz`
 /// (cycles per time unit), spaced by `spacing`; the response u(t) = Re(U e^{iωt}) is found at
@@ -312,12 +324,15 @@ pub struct Harmonic {
     pub damping: Damping,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub phases: Vec<LoadPhase>,
+    /// The loads that grow with the square of the frequency; the others keep their size.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub speed_squared: Vec<SpeedSquared>,
 }
 
 impl Harmonic {
     /// An undamped sweep of `points` frequencies, evenly spaced, with every load at phase 0.
     pub fn new(start_hz: f64, stop_hz: f64, points: u32) -> Harmonic {
-        Harmonic { start_hz, stop_hz, points, spacing: Spacing::Linear, damping: Damping::default(), phases: Vec::new() }
+        Harmonic { start_hz, stop_hz, points, spacing: Spacing::Linear, damping: Damping::default(), phases: Vec::new(), speed_squared: Vec::new() }
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -347,6 +362,23 @@ impl Harmonic {
             finite("phase", p.phase).map_err(|e| context("the phase of load", &p.load, e))?;
             if self.phases.iter().take(i).any(|q| q.load == p.load) {
                 return Err(Error::Invalid(format!("load `{}` is given a phase twice", p.load)));
+            }
+        }
+        if self.speed_squared.len() > MAX_PHASES {
+            return Err(Error::Limit(format!(
+                "a harmonic step lets at most {MAX_PHASES} loads grow with the frequency, got {}",
+                self.speed_squared.len()
+            )));
+        }
+        for (i, g) in self.speed_squared.iter().enumerate() {
+            if !(finite("frequency", g.at_hz).map_err(|e| context("the frequency of load", &g.load, e))? > 0.0 && stop / g.at_hz <= MAX_GROWTH) {
+                return Err(Error::Invalid(format!(
+                    "the frequency at which load `{}` has its stated size is above 0, and the sweep goes to at most {MAX_GROWTH:e} times it; got {}",
+                    g.load, g.at_hz
+                )));
+            }
+            if self.speed_squared.iter().take(i).any(|q| q.load == g.load) {
+                return Err(Error::Invalid(format!("load `{}` is listed twice in `speed_squared`", g.load)));
             }
         }
         Ok(())
@@ -390,6 +422,11 @@ impl Harmonic {
     /// The phase of load `name` in radians (0 when the step gives it none).
     pub fn phase(&self, name: &str) -> f64 {
         self.phases.iter().find(|p| p.load == name).map_or(0.0, |p| p.phase)
+    }
+
+    /// The frequency at which load `name` has its stated size, when it grows with the square of the frequency.
+    pub fn grows_from(&self, name: &str) -> Option<f64> {
+        self.speed_squared.iter().find(|g| g.load == name).map(|g| g.at_hz)
     }
 }
 
@@ -2304,6 +2341,15 @@ impl Model {
         {
             return Err(context("step", &step.name, Error::Invalid(format!("load `{}` has a phase but the step does not list it", p.load))));
         }
+        if let Procedure::Harmonic(h) = &step.procedure
+            && let Some(g) = h.speed_squared.iter().find(|g| !step.loads.contains(&g.load))
+        {
+            return Err(context(
+                "step",
+                &step.name,
+                Error::Invalid(format!("load `{}` is in `speed_squared` but the step does not list it", g.load)),
+            ));
+        }
         Ok(())
     }
 
@@ -2431,9 +2477,10 @@ impl Model {
         if !active && let Procedure::NonlinearStatic(n) = &mut step.procedure {
             n.load_paths.remove(name);
         }
-        // And its phase.
+        // And its phase and growth.
         if !active && let Procedure::Harmonic(h) = &mut step.procedure {
             h.phases.retain(|p| p.load != name);
+            h.speed_squared.retain(|g| g.load != name);
         }
         Ok(())
     }
@@ -2932,7 +2979,15 @@ mod tests {
         let mut m = Model::default();
         m.add_set("s", Set { nodes: vec![1], ..Set::default() }).unwrap();
         m.add_load("q", crate::Load::Pressure { set: "s".into(), magnitude: 1.0 }).unwrap();
-        let h = Harmonic { phases: vec![LoadPhase { load: "q".into(), phase: 0.25 }], ..Harmonic::new(1.0, 2.0, 2) };
+        let growing = |at_hz: f64| SpeedSquared { load: "q".into(), at_hz };
+        let h =
+            Harmonic { phases: vec![LoadPhase { load: "q".into(), phase: 0.25 }], speed_squared: vec![growing(50.0)], ..Harmonic::new(1.0, 2.0, 2) };
+        for bad in [vec![growing(0.0)], vec![growing(-1.0)], vec![growing(f64::NAN)], vec![growing(1e-300)], vec![growing(5.0), growing(6.0)]] {
+            assert!(Harmonic { speed_squared: bad.clone(), ..h.clone() }.validate().is_err(), "{bad:?}");
+        }
+        let alone = Harmonic { phases: Vec::new(), ..h.clone() };
+        let e = m.add_step(Step::new("Bad", Procedure::Harmonic(alone)), None).unwrap_err().to_string();
+        assert!(e.contains("load `q` is in `speed_squared` but the step does not list it"), "{e}");
         let e = m.add_step(Step::new("Bad", Procedure::Harmonic(h.clone())), None).unwrap_err().to_string();
         assert!(e.contains("load `q` has a phase but the step does not list it"), "{e}");
         let mut step = Step::new("Shake", Procedure::Harmonic(h));
@@ -2942,9 +2997,10 @@ mod tests {
         m.rename(crate::rename::Kind::Load, "q", "push").unwrap();
         let Some(Procedure::Harmonic(h)) = m.step("Shake").map(|s| &s.procedure) else { panic!("step") };
         assert_eq!(h.phases, [LoadPhase { load: "push".into(), phase: 0.25 }]);
+        assert_eq!(h.speed_squared, [SpeedSquared { load: "push".into(), at_hz: 50.0 }]);
         m.set_load_active("Shake", "push", false).unwrap();
         let Some(Procedure::Harmonic(h)) = m.step("Shake").map(|s| &s.procedure) else { panic!("step") };
-        assert!(h.phases.is_empty());
+        assert!(h.phases.is_empty() && h.speed_squared.is_empty());
     }
 
     /// An implicit dynamic step: its defaults (average acceleration, undamped, a twentieth of

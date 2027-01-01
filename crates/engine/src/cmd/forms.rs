@@ -2119,6 +2119,16 @@ const PROCEDURE: Field = variants(
                 )
                 .help("Loads that lead or lag the others; a load not listed acts at phase 0.")
                 .hint("every load at phase 0"),
+                rows(
+                    "speed_squared",
+                    "Loads that grow with the speed",
+                    &[
+                        reference("load", "Load", C::Load).help("A load of the step.").req(),
+                        above_zero("at_hz", "Full size at", D::Hertz).help("The frequency at which the load has its stated size.").req(),
+                    ],
+                )
+                .help("Loads that grow with the square of the frequency, as the pull of an unbalance does; a load not listed keeps its size.")
+                .hint("every load keeps its size"),
             ],
         ),
         variant(

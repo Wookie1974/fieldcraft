@@ -41,10 +41,11 @@ and structural damping η) and from the model's dashpots.
 | `damping.beta` | ≥ 0 | 0 | stiffness-proportional Rayleigh damping β (time units) |
 | `damping.structural` | ≥ 0 | 0 | structural (hysteretic) loss factor η |
 | `phases` | `[{"load", "phase"}]` | none | a load's phase φ in radians; each listed load must be one of the step's, listed once; the others have phase 0 |
+| `speed_squared` | `[{"load", "at_hz"}]`, `at_hz` above 0 and the sweep to at most 10⁶ times it | none | loads that grow with the square of the frequency, as the pull m r ω² of an unbalance does: a listed load has its stated size at `at_hz` and (f/`at_hz`)² times that at f; the others keep their size |
 | `boundary_conditions` | names | none | held at zero; a nonzero prescribed motion is refused |
 | `loads` | names | none | the excitation, each as F cos(ωt + φ) |
 
-A load's phase is renamed with the load and dropped when the load leaves the step. Temperature
+A load's phase and growth are renamed with the load and dropped when the load leaves the step. Temperature
 loads are refused by the solve, and so is contact.
 
 ### `solve.harmonic`
@@ -163,6 +164,7 @@ that steps over the peak misses it.
 | Oracle case `harmonic-damped-oscillator`: m = 1, k = 100, c = 2, F₀ = 1 at ω = 5, 10, 15 rad/s | theory (Craig & Kurdila §3.4): \|X\| = 0.0132164, 0.05, 0.00777910; lag 0.132552, π/2, 2.906048 rad | round-off | 10⁻⁹ | `cargo xtask oracle --case harmonic-damped-oscillator` |
 | Spring–mass with η = 0.05 at its natural frequency | theory: F/(ηk), phase −π/2 | round-off | 10⁻¹² | `structural_damping_bounds_the_resonance` |
 | Two forces 8 N and 6 N, a quarter cycle apart | theory: (8 + 6i)/(k − mω² + icω) | round-off | 10⁻¹² | `phases_add_the_loads_as_complex_numbers` |
+| The oscillator with an unbalance m r = 0.02 given by its pull at 3 Hz, and with a steady load a quarter cycle ahead | theory: √((m r ω²)² + G²)/√((k − mω²)² + (cω)²) | round-off | 10⁻¹⁰ | `an_unbalance_grows_with_the_speed_squared` |
 | Clamped bar (40 rod2) at κL = 1 | theory: u(L) = F tan(κL)/(EAκ) | about 3·10⁻⁵ (the mesh's dispersion) | 10⁻³ | `clamped_bar_follows_the_closed_form` |
 | The same bar at 1 mHz | the static solve and FL/EA | round-off | 10⁻⁹ | `a_slow_harmonic_load_is_static` |
 | The bar's resonance, η = 0.02, 21 frequencies over f₁ ± 10 % | the frequency step's f₁ and c/(4L) | the peak at f₁; f₁ within 10⁻³ of c/(4L) | as stated | `the_bar_resonates_at_its_first_natural_frequency` |
@@ -195,7 +197,7 @@ that steps over the peak misses it.
 
 | File | Contents |
 |---|---|
-| `crates/model/src/steps.rs` | `Harmonic`, `Damping`, `Spacing`, `LoadPhase`, `MAX_HARMONIC_POINTS`, the sweep's frequencies |
+| `crates/model/src/steps.rs` | `Harmonic`, `Damping`, `Spacing`, `LoadPhase`, `SpeedSquared`, `MAX_HARMONIC_POINTS`, the sweep's frequencies |
 | `crates/solver/src/harmonic.rs` | `solve_harmonic`, `HarmonicOptions`, `HarmonicResult`, `HarmonicFrame`, `amplitude_and_phase` |
 | `crates/solver/src/ldlt.rs` | the complex-symmetric LDLᵀ |
 | `crates/solver/src/discrete.rs` | `add_damping` (dashpots) |

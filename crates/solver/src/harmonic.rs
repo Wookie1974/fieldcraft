@@ -117,15 +117,25 @@ pub fn amplitude_and_phase(re: f64, im: f64) -> (f64, f64) {
 }
 
 /// The step's load vector as the real and imaginary parts of Σ F e^{iφ}: each load's own vector
-/// (as a static step distributes it) turned by its phase, the loads in name order.
-fn phased_loads(model: &Model, resolved: &Resolved, mesh: &Mesh, step: &Step, harmonic: &Harmonic, active: &[bool]) -> Result<(Vec<f64>, Vec<f64>)> {
+/// (as a static step distributes it) turned by its phase, the loads in name order; with `growing` those that grow with the
+/// square of the frequency, as they are at the sweep's last frequency, else the others.
+fn phased_loads(
+    model: &Model,
+    resolved: &Resolved,
+    mesh: &Mesh,
+    step: &Step,
+    harmonic: &Harmonic,
+    active: &[bool],
+    growing: bool,
+) -> Result<(Vec<f64>, Vec<f64>)> {
     let n = mesh.dofs();
     let (mut re, mut im) = (vec![0.0; n], vec![0.0; n]);
-    for name in &step.loads {
+    for name in step.loads.iter().filter(|name| harmonic.grows_from(name).is_some() == growing) {
         let one = Step { loads: BTreeSet::from([name.clone()]), ..step.clone() };
         let f = loads(model, resolved, mesh, &one, active)?;
         let phase = harmonic.phase(name);
-        let (s, c) = (libm::sin(phase), libm::cos(phase));
+        let size = harmonic.grows_from(name).map_or(1.0, |at| (harmonic.stop_hz / at).powi(2));
+        let (s, c) = (size * libm::sin(phase), size * libm::cos(phase));
         for ((r, i), v) in re.iter_mut().zip(im.iter_mut()).zip(&f) {
             *r += c * v;
             *i += s * v;
@@ -211,13 +221,15 @@ pub fn solve_harmonic(model: &Model, step: Option<&str>, options: &HarmonicOptio
     if red.neq() == 0 {
         return Err(Error::Invalid("every degree of freedom is held; nothing responds".into()));
     }
-    let (f_re, f_im) = phased_loads(model, &resolved, &mesh, step, harmonic, &red.active)?;
+    let (f_re, f_im) = phased_loads(model, &resolved, &mesh, step, harmonic, &red.active, false)?;
+    let (g_re, g_im) = phased_loads(model, &resolved, &mesh, step, harmonic, &red.active, true)?;
     let Assembled { k, m } = assemble(&mesh, &graph, Some(options.mass))?;
     let m = m.ok_or_else(|| Error::Internal("mass matrix".into()))?;
     let mut c = graph.zero_matrix(&mesh.layout);
     mesh.discrete.add_damping(&mut c)?;
     fieldcraft_model::progress::check()?;
     let (q_re, q_im) = (red.rhs(&f_re, &k), red.rhs(&f_im, &k));
+    let (p_re, p_im) = (red.rhs(&g_re, &k), red.rhs(&g_im, &k));
     let [kff, mff, cff] = red.reduce([&k, &m, &c])?;
     drop((k, m, c));
     if [&mff, &cff].iter().any(|x| x.ptr != kff.ptr || x.idx != kff.idx) {
@@ -235,7 +247,9 @@ pub fn solve_harmonic(model: &Model, step: Option<&str>, options: &HarmonicOptio
         FactorError::TooLarge { entries, .. } => Error::factor_limit(entries.saturating_mul(2), limits.max_factor_entries),
         e => factor_error(e, &mesh, &red),
     })?;
-    let rhs: Vec<Complex64> = q_re.iter().zip(&q_im).map(|(r, i)| Complex64::new(*r, *i)).collect();
+    let complex = |re: &[f64], im: &[f64]| -> Vec<Complex64> { re.iter().zip(im).map(|(r, i)| Complex64::new(*r, *i)).collect() };
+    // Those that keep their size, and those that grow, as they are at the last frequency.
+    let (rhs, growing) = (complex(&q_re, &q_im), complex(&p_re, &p_im));
     let mut a = UpperColumns { n: ku.n, ptr: ku.ptr.clone(), idx: ku.idx.clone(), val: vec![Complex64::ZERO; ku.val.len()] };
     // The whole matrix of each frequency (both triangles, on the pattern of K), which the
     // refinement multiplies; the factor reads the upper triangle `a` alone.
@@ -260,7 +274,8 @@ pub fn solve_harmonic(model: &Model, step: Option<&str>, options: &HarmonicOptio
             FactorError::Singular { column } => resonance(f, column, &mesh, &red),
             e => factor_error(e, &mesh, &red),
         })?;
-        let mut u = rhs.clone();
+        let grown = (f / harmonic.stop_hz).powi(2);
+        let mut u: Vec<Complex64> = rhs.iter().zip(&growing).map(|(q, p)| Complex64::new(q.re + grown * p.re, q.im + grown * p.im)).collect();
         let refined = factor.solve_refined(&full, &mut u, REFINEMENT_STEPS)?;
         drop(factor);
         if u.iter().any(|x| !Scalar::is_finite(*x)) {

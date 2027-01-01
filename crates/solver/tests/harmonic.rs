@@ -92,6 +92,28 @@ fn grounded_oscillator_amplitude_and_phase() {
     assert!(r.frames.iter().all(|f| f.displacement[0][1] == 0.0 && f.displacement_imag[0][2] == 0.0), "Y and Z are held");
 }
 
+/// An unbalance m r = 0.02 kg m on the oscillator, given by its pull at 3 Hz: |U| = m r ω²/√((k − mω²)² + (cω)²), which goes
+/// to m r / m far above the resonance. Beside it a load that keeps its size, a quarter cycle ahead: they add.
+#[test]
+fn an_unbalance_grows_with_the_speed_squared() {
+    let (k, m, c, mr) = (400.0, 2.5, 3.0, 0.02);
+    let at = mr * (2.0 * PI * 3.0f64).powi(2);
+    for steady in [0.0, 5.0] {
+        let sweep = Harmonic { speed_squared: vec![SpeedSquared { load: "F".into(), at_hz: 3.0 }], ..Harmonic::new(0.5, 60.0, 9) };
+        let all = [("F", at, 0.0), ("G", steady, PI / 2.0)];
+        let r = solve(&oscillator(k, m, c, sweep, &all[..if steady == 0.0 { 1 } else { 2 }]), "Shake");
+        for (f, x, y) in response(&r, 0, 0) {
+            let w = 2.0 * PI * f;
+            let want = (mr * w * w).hypot(steady) / (k - m * w * w).hypot(c * w);
+            assert!((x.hypot(y) - want).abs() <= 1e-10 * want, "{f} Hz: {} for {want}", x.hypot(y));
+        }
+        if steady == 0.0 {
+            let last = response(&r, 0, 0).pop().unwrap();
+            assert!((last.1.hypot(last.2) / (mr / m) - 1.0).abs() < 2e-3, "{last:?}");
+        }
+    }
+}
+
 /// Structural damping alone (η = 0.05, no dashpot) at the natural frequency √(k/m)/2π: the
 /// spring's k − mω² cancels to round-off, so |U| = F/(kη) = 8/(400 · 0.05) = 0.4 m, lagging the
 /// force by a quarter turn.

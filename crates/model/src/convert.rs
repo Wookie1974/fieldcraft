@@ -573,7 +573,7 @@ impl Quantities for Step {
                 f(Q::Frequency, stop_hz);
             }
             Procedure::Harmonic(h) => {
-                let Harmonic { start_hz, stop_hz, points: _, spacing: _, damping, phases } = h;
+                let Harmonic { start_hz, stop_hz, points: _, spacing: _, damping, phases, speed_squared } = h;
                 f(Q::Frequency, start_hz);
                 f(Q::Frequency, stop_hz);
                 // α is a rate (per time unit), β a time; the loss factor has no unit.
@@ -582,6 +582,9 @@ impl Quantities for Step {
                 f(Q::Time, beta);
                 for LoadPhase { load: _, phase } in phases {
                     f(Q::Angle, phase);
+                }
+                for SpeedSquared { load: _, at_hz } in speed_squared {
+                    f(Q::Frequency, at_hz);
                 }
             }
             // The shift is a load factor.
