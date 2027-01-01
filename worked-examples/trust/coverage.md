@@ -214,7 +214,7 @@ Two or three blocks with meshes that do not match, glued or in contact. From ste
 
 - **200 jobs: no wrong number.** With the same increments both ways end alike to the 12th digit. Where the program had to cut increments differently, they agree within 1.5 % (12 jobs); yielding then goes another way in detail.
 - **49 of the 200 were refused.** In 38 of them the upper block slides away under its loads, or is on the point of it: there is no end to find. But the message does not say so, it says *did not converge* (part of the question in [#2274](https://github.com/tangency-labs/fieldcraft/issues/2274)). Every job with small movements in which nothing slides away was solved.
-- **The other 11 have large movements.** Ten are 20-node bricks in contact, with and without friction: the second cause in [#2168](https://github.com/tangency-labs/fieldcraft/issues/2168), which waits for the maintainers. Use `tet10` or small movements there. One yields far under a pull, and we did not find out whether it can carry its load.
+- **The other 11 have large movements.** Ten are 20-node bricks in contact, with and without friction: the second cause in [#2168](https://github.com/tangency-labs/fieldcraft/issues/2168), which waits for the maintainers. Our two study versions solve such cases. Until then use `tet10` or small movements. One yields far under a pull, and we did not find out whether it can carry its load.
 - All this is with our open pull requests.
 
 **Shells and beams** ([script](../questions/steps/thin.py)): plates of 3- or 4-node shells with ribs and a post of beams, a stiff point, moving supports. Linear steps do not know each other, so each must be the sum of its loads taken one at a time.
