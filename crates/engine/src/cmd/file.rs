@@ -542,7 +542,7 @@ fn load(s: &mut Session, bytes: &[u8], path: Option<String>, saved: bool) -> Res
     opened.migrated_from = on_disk.filter(|&f| f < fieldcraft_io::FORMAT_VERSION);
     opened.path = path;
     // A model saved with its results opens showing them, as a solve does: the last solved step,
-    // in the field it would show (fork prototype: it opened on the bare mesh).
+    // in the field it would show.
     if opened.results_view.is_none() {
         let last = opened.model.steps().iter().rev().find_map(|st| opened.result(&st.name).cloned());
         if let Some(result) = last {
