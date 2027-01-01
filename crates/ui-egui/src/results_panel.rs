@@ -204,8 +204,15 @@ fn extreme_lines(plot: &Plot) -> Option<[(String, u32); 2]> {
         }
         None => format!("at node {node}"),
     };
-    let line = |what: &str, (node, v): (u32, f64)| (format!("{what} {} {}", with_unit(number_in(v, scale), unit.as_deref()), at(node)), node);
-    Some([line("Max", l.max), line("Min", l.min)])
+    let line = |what: &str, (node, v): (u32, f64), kept: Option<(u32, f64)>| match kept {
+        // The section takes the extreme away: the one in view, and the whole part's after it.
+        Some((k, kv)) => (
+            format!("{what} in view {} {} (whole part {} {})", with_unit(number_in(kv, scale), unit.as_deref()), at(k), number_in(v, scale), at(node)),
+            k,
+        ),
+        None => (format!("{what} {} {}", with_unit(number_in(v, scale), unit.as_deref()), at(node)), node),
+    };
+    Some([line("Max", l.max, plot.in_view[0]), line("Min", l.min, plot.in_view[1])])
 }
 
 /// The legend's frame of `n`, `k` counted from 0 like the slider and `results.frame`: a time
@@ -468,7 +475,11 @@ fn markers(app: &ModelApp, plot: &Plot, painter: &egui::Painter, rect: Rect, leg
     let scale = l.max.1.abs().max(l.min.1.abs());
     let (high, low) = (t.contour[4], t.contour[0]);
     // The Min label keeps off the Max label when the two cells are close on screen.
-    for (what, (node, v), color) in [("Max", l.max, high), ("Min", l.min, low)] {
+    let [max_kept, min_kept] = plot.in_view;
+    for (what, (node, v), color) in [
+        (if max_kept.is_some() { "Max in view" } else { "Max" }, max_kept.unwrap_or(l.max), high),
+        (if min_kept.is_some() { "Min in view" } else { "Min" }, min_kept.unwrap_or(l.min), low),
+    ] {
         let Some(at) = extreme_drawn(app, plot, node).and_then(|w| crate::viewport::to_screen(app, w)) else { continue };
         if !rect.contains(at) || legend.is_some_and(|l| l.contains(at)) {
             continue;
@@ -2165,6 +2176,35 @@ mod tests {
         solid.run("solve.run", json!({})).unwrap();
         solid.run("results.contour", json!({"field": "von_mises"})).unwrap();
         assert_eq!(solid.plot().unwrap().shell_faces, None);
+    }
+
+    /// Under a section that takes the Max away, the legend and the marker give the largest value
+    /// on the part in view, at a node in view, with the whole part's after it: a section is
+    /// usually drawn to find a peak away from a load or a support.
+    #[test]
+    fn a_section_that_takes_the_max_away_names_the_max_in_view() {
+        let mut app = ModelApp::new(fieldcraft_engine::Session::default());
+        app.run("file.sample", json!({"name": "cantilever"})).unwrap();
+        app.run("solve.run", json!({})).unwrap();
+        app.run("results.contour", json!({"field": "von_mises"})).unwrap();
+        let plot = app.plot().unwrap();
+        assert_eq!(plot.in_view, [None, None], "no section");
+        let (node, max) = plot.contour.as_ref().unwrap().max;
+        let at = extreme_drawn(&app, &plot, node).unwrap();
+        let normal = fieldcraft_render::Vec3::X;
+        app.session.section = fieldcraft_render::section::Plane::new(at - normal * 1e-6, normal);
+        let plot = app.plot().unwrap();
+        let (kept, v) = plot.in_view[0].expect("a Max in view");
+        assert!(v < max && v > 0.0, "{v} against {max}");
+        assert!(extreme_drawn(&app, &plot, kept).is_some(), "the node in view has its marker");
+        let [line, _] = extreme_lines(&plot).unwrap();
+        assert!(line.0.starts_with("Max in view ") && line.0.contains(&format!("at node {kept}")) && line.0.contains("(whole part "), "{}", line.0);
+        assert_eq!(line.1, kept, "a click on the line goes to the node in view");
+        // With the plane the other way round the Max stays in view and the legend reads as before.
+        app.session.section = fieldcraft_render::section::Plane::new(at + normal * 1e-6, normal);
+        let plot = app.plot().unwrap();
+        assert_eq!(plot.in_view[0], None);
+        assert!(extreme_lines(&plot).unwrap()[0].0.starts_with("Max "), "{:?}", extreme_lines(&plot));
     }
 
     /// A3-14: the Results rows share one control column: the drop-downs and the number fields
