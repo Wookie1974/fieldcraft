@@ -109,6 +109,8 @@ middle of its short edge:
 After the second mesh you can already say: about 11,865 + 276 = 12,141. The finest mesh is heading for 12,143.
 If the changes do not shrink, you are in rule 5.
 
+**How fine to start.** [A table for each kind of part](mesh/README.md#start-with-this-size): hole, fillet, elbow, tank foot, plate, thick tube. At a narrow bend, such as the foot of a tank, two coarse meshes can agree and both be wrong.
+
 *You do this by hand today.*
 
 ## 4. Compare the reactions with the load you meant

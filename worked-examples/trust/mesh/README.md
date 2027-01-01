@@ -1,0 +1,62 @@
+# How fine must the mesh be?
+
+A mesh that is too coarse nearly always shows **too little** stress. The part looks safer than it is, the picture looks right, and today's FieldCraft says nothing. 1 January 2027. AI-assisted.
+
+**Two steps find nearly all of it:** start with the element size below, then halve it once. If the stress you need moves by less than you can accept, the first mesh was good enough ([rule 3](../rules.md#3-halve-the-element-size-once)).
+
+## Start with this size
+
+Measured on parts whose stress is known, from a formula or from a far finer mesh. The stress was then at most about 5 % too low, or as written. Only the place of the largest stress needs this mesh; the rest may be coarser.
+
+| Where the largest stress is | Second order (hex20, tet10, quad8, tri6) | First order (hex8, quad4; **not** tet4) | What a coarse mesh shows |
+|---|---|---|---|
+| **Hole or fillet** | 4 to 6 elements along a quarter circle | 16 along a quarter circle | quad4 with 4: 11 to 32 % too little |
+| **Bar or plate that bends, in solids** | 1 through the thickness, each at most twice as long as the part is thick | *Incompatible modes*, 2 through the thickness, as long as high (7 %) | hex8 as it starts, 1 through the thickness: 15 to 28 % too little. tet4: 66 to 78 % |
+| **Pipe elbow** | solids, 48 round the pipe | shells, 48 round the pipe and 36 along 90 degrees | [16 round the pipe](../../elbow/README.md): 19 to 38 % too little in shells |
+| **Foot of a tank or pipe wall, clamped** | not measured | shells, length up the wall at most √(radius × wall) / 25 (6 %) | length √(radius × wall) / 4: 27 % too little. Eight times as long: no better |
+| **Flat plate under pressure, clamped at the rim** | not measured | shells, 50 across the plate (8 %) | 16 across: 23 to 27 % too little |
+| **Thick tube, pressure inside** | 4 through the wall (9 % where the outer radius is four times the inner) | 8 through the wall (13 %) | 1 through the wall: 10 to 66 % too little, second order too |
+| **Sharp inner corner, one pushed or held node** | no mesh is fine enough | no mesh is fine enough | the stress rises with every finer mesh ([rule 5](../rules.md#5-a-sharp-inner-corner-has-no-real-peak-stress)) |
+
+- **Two meshes that agree can both be wrong.** At the foot of a tank shells of 200, 100 and 50 mm show 26, 29 and 32 % too little: the bend at the foot is narrower than all three. Know how wide the place is before you choose the size. At a clamped foot it is about √(radius × wall).
+- Stresses a few per cent too **high** also happen, mostly with second-order triangles and two elements along a quarter of a hole: up to 18 %.
+
+## Can the program warn? A trial
+
+It can look at how far neighbouring elements disagree about the stress where they meet. In a fine mesh they agree. Our trial version does that after every linear static solve (fork branch [`claude/mesh-error`](https://github.com/Wookie1974/fieldcraft/tree/claude/mesh-error), not handed in). It adds the disagreement to the stress at every node, twice for most elements and four times for second-order ones other than tet10, and warns when that could make the largest stress more than 10 % higher:
+
+> the mesh is coarse for the largest stress, at node 5444: neighbouring elements disagree so much there that it may be about 18 % higher. Halve the element size there, and solve again until the stress stays
+
+The measure is that of Zienkiewicz and Zhu (1987). The factors two and four and the limit are our choice, from these same parts and 400 random ones. The random row below is from 600 others.
+
+| | Stress more than 10 % off | of them warned | Stress within 5 % | of them warned needlessly |
+|---|---|---|---|---|
+| Parts with known stress (holes, fillets, shafts, tanks, thin sections, elbows) | 144 | **139** | 135 | **59** |
+| 600 random parts with a formula | 353 | **327** | 181 | **46** |
+| Together | 497 | **94 %** | 316 | **33 %** |
+
+**How to read it.** Silence can be trusted, but for the two cases below. A warning says *check*, not *wrong*: on a good mesh one in three is needless, and most of those come with linear bricks, wedges and triangles, and in shells. The percentage is no measurement of the error. It costs no time: less than a second for 660,000 unknowns.
+
+**Where it stays silent and should not:**
+
+- **One element through the wall of a thick tube.** It has no neighbour to disagree with: 15 of the 26 misses among the random parts, with up to 66 % missing.
+- A hole with 4 to 12 linear elements along its quarter, or 3 to 8 through a thick wall, just under the limit: 10 to 32 % missing.
+
+**With a limit of 20 % instead of 10** it would warn needlessly for 18 % of the good ones, and find only 76 % of the wrong ones.
+
+**Sharp corners** get words of their own ("the exact stress there is infinite"): 17 of 20 solves of a bracket without a fillet, and the other three, coarse meshes, were told that the mesh is coarse. No part without a corner was told that it has one. A single pushed or held node has its own words too.
+
+In the jobs: the [bracket](../../job-bracket/README.md) is told of its corner. The [hot pipe](../../job-pipe/README.md) is warned at 93 MPa ("may be about 71 % higher") and less with each finer mesh, down to 18 % at 112 MPa.
+
+**Not tried:** plastic steps, large movements, vibration, contact, beams, and stresses other than the largest one.
+
+## Run it again
+
+With a tool built from that branch:
+
+```
+FC=path/to/fieldcraft-cli python3 known.py list    # the parts, every solve; about 6 minutes
+FC=path/to/fieldcraft-cli python3 rnd.py 2600 2000 # random parts 2000 to 2599; 2 minutes
+```
+
+`bank.py` holds the parts. The STEP files are our own, made with SolidCraft.
