@@ -1795,10 +1795,33 @@ fn table(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, rows: &[Value]) {
 }
 
 /// A read-only kit table: `headings` over columns that share the width, one text cell per value.
-/// An unnamed first column holds the rows' names.
+/// An unnamed first column holds the rows' names. Each column is at least as wide as its widest
+/// cell, so a number is never cut to "5.…": where they do not all fit, the table scrolls sideways
+/// with the names held at its left.
 pub(crate) fn text_table(ui: &mut egui::Ui, id: &str, headings: &[&str], rows: &[Vec<String>]) {
-    let columns: Vec<kit::Column<'_>> = headings.iter().map(|h| kit::Column::new(h, 1.0).flex()).collect();
     let named = headings.first().is_some_and(|h| h.is_empty());
+    let k = solidcraft_theme::Tokens::get();
+    let cell = egui::FontId::proportional(k.font_label);
+    let widest = |c: usize| -> f32 {
+        let texts = rows.iter().filter_map(|r| r.get(c)).take(MAX_MEASURED);
+        ui.fonts_mut(|f| texts.map(|t| f.layout_no_wrap(t.clone(), cell.clone(), egui::Color32::WHITE).size().x).fold(0.0, f32::max))
+    };
+    // The text's own room plus the cell's insets on both sides (and its focus stroke).
+    let pad = 2.0 * k.form_inset + 2.0;
+    // The names are held at the left only while they take at most half the panel (the kit's rule
+    // for frozen columns): a long name is cut to stay there, a number never is.
+    let names_at_most = NAMES_SHARE * ui.available_width();
+    let columns: Vec<kit::Column<'_>> = headings
+        .iter()
+        .enumerate()
+        .map(|(c, h)| {
+            if c == 0 && named {
+                kit::Column::new(h, 1.0).flex().min_content_width((widest(c) + pad).min(names_at_most)).frozen()
+            } else {
+                kit::Column::new(h, 1.0).flex().min_content_width(widest(c) + pad)
+            }
+        })
+        .collect();
     kit::table_custom(ui, id, &columns, "", |ui, table| {
         table.headers(ui, |_, _| false);
         for (i, row) in rows.iter().enumerate() {
@@ -1810,6 +1833,14 @@ pub(crate) fn text_table(ui: &mut egui::Ui, id: &str, headings: &[&str], rows: &
         }
     });
 }
+
+/// The most of a table's width its names' column takes, below the half past which the kit stops
+/// holding a column at the left.
+const NAMES_SHARE: f32 = 0.4;
+
+/// Rows whose text sets a column's width: enough to see the widest numbers, few enough to measure
+/// each frame.
+const MAX_MEASURED: usize = 200;
 
 pub(crate) fn more(ui: &mut egui::Ui, t: &Tokens, n: usize) {
     if n > MAX_ROWS {
@@ -1834,6 +1865,44 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// A narrow table of probed movements keeps every number whole (a course reader saw "5.…" and
+    /// "0.…"): its columns take their widest cell, and the table scrolls sideways instead.
+    #[test]
+    fn a_narrow_table_keeps_its_numbers_whole() {
+        crate::theme::install_look();
+        let ctx = egui::Context::default();
+        let rows = vec![vec!["17".to_string(), "-0.0053052".into(), "5.3052e-3".into(), "0.00530517".into(), "42.3917".into()]];
+        let shapes = crate::components::test_support::frame(&ctx, 160.0, Vec::new(), |ui| {
+            text_table(ui, "fc_test_probe", &["Node", "U1", "U2", "U3", "Mises"], &rows);
+        });
+        // Each cell's text as drawn, and whether it was cut short with an ellipsis.
+        let texts: Vec<(String, bool)> = crate::components::test_support::flat(&shapes)
+            .into_iter()
+            .filter_map(|sh| match sh {
+                egui::Shape::Text(t) => Some((t.galley.text().to_string(), t.galley.elided)),
+                _ => None,
+            })
+            .collect();
+        for number in &rows[0] {
+            assert!(texts.iter().any(|(t, cut)| t == number && !cut), "{number} is cut: {texts:?}");
+        }
+        // A long row name stays in its held column, cut if need be; the numbers stay whole.
+        let named = vec![vec!["Mixed temperature at the outlet (°C)".to_string(), "-0.0053052".into(), "42.3917".into()]];
+        let shapes = crate::components::test_support::frame(&ctx, 160.0, Vec::new(), |ui| {
+            text_table(ui, "fc_test_named", &["", "U1", "Mises"], &named);
+        });
+        let texts: Vec<(String, bool)> = crate::components::test_support::flat(&shapes)
+            .into_iter()
+            .filter_map(|sh| match sh {
+                egui::Shape::Text(t) => Some((t.galley.text().to_string(), t.galley.elided)),
+                _ => None,
+            })
+            .collect();
+        for number in &named[0][1..] {
+            assert!(texts.iter().any(|(t, cut)| t == number && !cut), "{number} is cut: {texts:?}");
+        }
+    }
 
     /// A check's rows list the errors first, each with its tone, and a dimensional value in the reply's unit.
     /// The forces toast says from when the average runs and on how many walls, in the reply's time unit.
