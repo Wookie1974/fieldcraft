@@ -35,6 +35,7 @@ A plate with a block tied to it, solved, then changed. *Marked* means: the windo
 | A load, support, set, material or section duplicated | an equal copy, in any unit. A copied load acts only once a step lists it, and the check and the solve say when none does. Two sections on the same elements are refused |
 | A body hidden in the view | **it is still solved.** Hiding is for looking only. To leave a body out, remove its mesh and take it out of the sets |
 | The mesh of one body removed | the check names every set, tie and load that lost its place; the solve is refused |
+| **Temperatures or stresses copied in with *Map Initial Field*, then a new mesh** | **they stay on the old node numbers.** With a finer mesh that is a wrong place each, and nothing is said: 0.0075 mm instead of 0.0600 ([case 66](silent.md)). Copy them again after every new mesh, and after the step they came from was changed |
 | A part cut into cells, or the cut suppressed or deleted | what was on the old bodies is named, one by one; the solve is refused until it is picked again |
 | **CAD file: part longer, or with a new hole** | right after a new mesh |
 | **CAD file: bodies in another order** | right, they are found by name |

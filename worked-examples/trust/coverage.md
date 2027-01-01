@@ -168,3 +168,26 @@ From the two newest jobs. Both compare with exact solutions, the first also with
 - **A tapered plastic hook bent back by 2.4 mm** ([job](../job-clip/README.md)) needs 33.2 N in hex8 with IM; a published worked example says 32.5.
 - **The friction checks need our open pull requests** (2140, 2153). Develop refuses those models.
 - **Still silent for steps in time:** the stress shown. It is [case 65](silent.md).
+
+## Steps in sequence, axisymmetric parts, wood and fibres, 1 January 2027
+
+Looked for errors where no table had a check yet. The scripts are small and not kept as tests. All on our merged version.
+
+| Check | Exact | FieldCraft |
+|---|---|---|
+| Thick tube pressed until it yields to half its wall: hoop stress at the edge of the yielded part | 258.1 MPa | 255.7 |
+| the same after the pressure is taken off: 2 mm from the bore, and outside | −53.3, 33.1 MPa | −53.3, 33.2 |
+| the same as one step that goes up and down | the two steps | the same numbers |
+| A second step after the first one's material or load was changed, or after the file was saved and opened | starts from a first step solved anew | yes, each time |
+| Plate quenched from both sides: temperature in the middle after a while | 129.2 °C | 129.4 |
+| Strip with a stress of ±100 MPa over its thickness, let go: how far it bends, copied to another mesh | 0.9524 mm | 0.9524 |
+| Column between two walls that gets warmer: how much more heat until it buckles | 17.03 times | 16.96 |
+| Tube wound with fibres, under pressure: hoop stress inside, outside | 618.9, 428.3 MPa | 618.8, 428.3 |
+| Sheet with fibres at 0, 30, 45 and 90 degrees: stiffness along the pull | 130,000; 21,181; 13,198; 10,000 MPa | the same |
+| A block with fibres, turned by 90 degrees and then stretched | the fibres turn with it: 133.1 MPa | 133.2 |
+| Two stiff skins on a soft core, bent | 0.974 mm (sandwich theory) | 0.970 |
+| Shaft as a slice, twisted: turn and shear stress | 0.09852 mm, 79.58 MPa | the same |
+| Pipe as a slice: own weight, spin; sphere as a shell slice | by hand | within 0.5 % |
+
+- **Found on the way:** cases 66 and 67 of the [silent errors](silent.md), and case 59 in flat models, where PR 2279 now warns too.
+- **Not possible yet:** heat flow in an axisymmetric slice, water pressure in a flat model, a spin load in a step with large movements, and a temperature that changes with time as the load of a stress step. The program says so each time.

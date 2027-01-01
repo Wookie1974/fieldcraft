@@ -5,7 +5,7 @@ A course outline for engineers who know what a bending moment is and have not us
 **The aim is not to know every button. It is to know when not to believe the picture.** Every session has one exercise that everybody does, one number that must come out, and one trap: a result that looks finished and is wrong,
 without a warning. The numbers of the traps are those of the page [Where FieldCraft is wrong and does not say so](../trust/silent.md).
 
-The exercises were solved on FieldCraft develop 816c2382 (30 December 2026). **"Merged only"** marks what does not work there yet, and does in our test version with all our open pull requests (branch
+The exercises were solved on FieldCraft develop 816c2382 (30 December 2026), and every number again on f849ffb0 on 1 January 2027 with [`check.py`](check.py), there and on the merged version: both give the numbers on this page. **"Merged only"** marks what does not work there yet, and does in our test version with all our open pull requests (branch
 `claude/all-ready-check`). Without that version leave those parts out; nothing else depends on them.
 
 ## The plan
@@ -133,7 +133,7 @@ second does not solve. A contact exercise that works today is the [pin in a hole
 **Trap 40.** *Fatigue life* gives 2.8 million, 1.7 million, 0.9 million lifts with three meshes. All three pass or fail for the wrong reason: the part cracks at the root of a weld that is not in the model. *Merged version: it says that the
 place is a sharp corner. It still knows nothing of the weld.*
 
-**Last half hour:** read [the 57 silent errors](../trust/silent.md) together. Everybody marks the three most likely in their own work.
+**Last half hour:** read [the 67 silent errors](../trust/silent.md) together. Everybody marks the three most likely in their own work.
 
 ---
 
@@ -170,7 +170,7 @@ A steel bar, 200 × 20 × 20 mm, held at one end, 1,000 N down at the other. **B
 | hex8, incompatible modes | (20, 2, 2) | 0.950 mm | 99 % | 148 MPa |
 | hex8, all elements halved | (40, 4, 4) | 0.922 mm | 96 % | 135 MPa |
 | hex20 | (20, 2, 2) | 0.952 mm | 99 % | 153 MPa |
-| tet4 | (20, 2, 2) | **0.494 mm** | **51 %** | **71 MPa** |
+| tet4 | (20, 2, 2) | **0.494 mm** | **51 %** | **70 MPa** |
 | tet10 | (20, 2, 2) | 0.952 mm | 99 % | 150 MPa |
 
 **Talk about:** the stress is too low as well, so the poor model looks *safer*. Eight times as many poor elements are still worse than the good ones.
@@ -272,6 +272,7 @@ learned the most.
 ## After the course
 
 - The pages to keep: [the checklist](../trust/README.md), [eight rules](../trust/rules.md), [meshing](../meshing/README.md), [silent errors](../trust/silent.md), [what is missing](../gaps.md).
+- Three jobs for a second course: a [hub shrunk on a shaft](../job-hub/README.md) (contact, and a peak that is no result), a [shelf under a shock](../job-shock/README.md) (a still load is not enough), and a [plastic snap-fit hook](../job-clip/README.md) (large movements). The first and the last need the merged version.
 - To go on alone: the [portal frame](../portal/README.md), then the [shaft](../job-shaft/README.md), then a part of one's own with a hand calculation beside it.
 
 ## How each exercise was tried

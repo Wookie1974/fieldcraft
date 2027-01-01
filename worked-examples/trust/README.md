@@ -18,6 +18,7 @@ One page to print and tick. It takes about ten minutes for a finished model. Lea
 - [ ] No force, mass or spring says *per node*, unless I meant every node ([table](loads.md)).
 - [ ] Supports hold only what the real part holds. Half a model has half the load.
 - [ ] Every step lists **all** its loads, the bolt tightening too.
+- [ ] Temperatures or stresses copied from another step were **copied after the last mesh** ([table](changes.md)).
 - [ ] Every part is **held by a joint I can name**, and each tie ends where an element ends ([table](joints.md)).
 
 ## The result
