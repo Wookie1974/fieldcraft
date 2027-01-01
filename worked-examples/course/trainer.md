@@ -2,6 +2,8 @@
 
 Belongs to [FieldCraft in two days](README.md). AI-assisted.
 
+**Start with [one page to show](overview.md):** what FieldCraft can be trusted with today, what not, and how we know. Five minutes, in plain words.
+
 ## Before the course
 
 - One computer for two people, FieldCraft installed. Try exercise 2 on the version you will use: [which version do you have?](../README.md#which-version-do-you-have)

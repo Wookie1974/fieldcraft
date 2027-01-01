@@ -90,6 +90,8 @@ What a learner can take from them:
 [A one-page checklist](trust/README.md) to go through before you sign a result, here and at work, and [the eight rules](trust/rules.md) behind it, each with a small example. Read
 the rules first, and go through the checklist at the end of each example. The bolted bracket and the heated plate show how.
 
+[What stands behind "ready today"](trust/ready.md): the five kinds of job FieldCraft can do now, with at least two proofs for each and where they end.
+
 [What is proven, and what is not](trust/coverage.md): every analysis against every kind of element, with the exact solution or published benchmark that checks it, and the empty cells.
 
 [Does the load arrive as typed?](trust/loads.md) Every way to load and hold a part, on a coarse and uneven mesh.

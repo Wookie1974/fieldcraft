@@ -6,17 +6,17 @@ Measured on eighteen whole jobs, done as for a client and checked by hand, again
 
 **"Our open pull requests"** are changes we have handed in and the maintainers have not taken in yet. A test version with all of them is the branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check).
 
-**Ready today,** with the [checklist](trust/README.md) in hand. The numbers agree within 1 to 3 % with the hand calculation:
+**Ready today,** with the [checklist](trust/README.md) in hand, and with quadratic elements (hex20, tet10), not those the program starts with. In most cases the numbers agree within 1 to 3 % with the exact or hand calculation; 5 to 6 % in tight roundings and where a thin wall bends. [What stands behind each line, and where it ends](trust/ready.md):
 
-- Solid parts under steady load: brackets, posts, lugs, shafts, machined parts. Deflection, support forces, stress away from corners and in real fillets.
+- Solid parts under steady load: brackets, posts, shafts, machined parts. Deflection, support forces, stress away from corners and in real fillets.
 - Parts that vibrate: natural frequencies, random vibration, and how far a part swings over a range of speeds (its stress then takes an extra static step).
-- Thin-walled parts and tanks in shells: stress, deflection, and a first buckling load.
+- Thin-walled parts and tanks in shells: stress, deflection, and the first buckling load of the perfect part. A real one may hold half of it.
 - Heat and the stress it makes, in solid parts.
 - Round parts under pressure, also until they yield and give way.
 
 **Ready with our open pull requests,** because today's version refuses the model or is wrong without a word:
 
-- Joints that hold by friction: tightened bolts, press fits, snap-fits, a pin pushed by a force.
+- Joints that hold by friction: tightened bolts, press fits, snap-fits, a lug on a pin pushed by a force.
 - Frames and platforms with beams: today the stress in the beams is not shown at all.
 - Sheet metal with holes or ribs, meshed in quads from a STEP file.
 - Any bent part with the elements the program starts with. Today you have to know which to take.
