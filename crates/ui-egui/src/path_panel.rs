@@ -213,6 +213,29 @@ pub fn controls(app: &mut ModelApp, view: &crate::results::Plot, ui: &mut egui::
         }
         return;
     }
+    // The graph first, then what it was sampled with: the points pushed it out of the panel
+    // (fork prototype).
+    if let Some(plot) = app.session.path_plot.as_ref() {
+        let frame = plot.pick.frame.map_or_else(|| "final state".to_string(), |k| format!("frame {k}"));
+        let mode = plot.mode.map(|mode| format!("mode {mode}"));
+        let result = plot.result.upgrade();
+        let title = result.as_ref().map_or_else(|| plot.field.label().to_owned(), |r| plot.field.title(r, app.session.units()));
+        kit::text(ui, &format!("{} · {}", plot.step, mode.as_deref().unwrap_or(&frame)), kit::Text::Heading("fc_path_plot_step"));
+        kit::status_line(ui, &title, kit::StatusTone::Dim);
+        if !plot.current(&app.session) {
+            kit::status_line(ui, "Plotted result is stale; sample again after solving", kit::StatusTone::Error);
+        } else if let Some(result) = result {
+            let distance: Vec<_> =
+                plot.distance.iter().map(|v| fieldcraft_engine::results::shown(Quantity::Length, *v, app.session.units())).collect();
+            let values: Vec<_> = plot.values.iter().map(|v| v.map(|v| plot.field.shown(&result, v, app.session.units()))).collect();
+            if let Some(selected) = graph(ui, &distance, &values, app.session.units().symbol(Quantity::Length), t) {
+                editor.selected = Some(selected);
+            }
+            let valid = plot.values.iter().filter(|v| v.is_some()).count();
+            kit::status_line(ui, &format!("{valid}/{} values · {} gaps", plot.values.len(), plot.values.len() - valid), kit::StatusTone::Dim);
+        }
+        kit::divider(ui, "fc_path_plot");
+    }
     let mut sample = false;
     let mut export = false;
     ui.add_enabled_ui(!busy, |ui| {
@@ -284,6 +307,12 @@ pub fn controls(app: &mut ModelApp, view: &crate::results::Plot, ui: &mut egui::
         if editor.picking && editor.step != view.view.step {
             kit::status_line(ui, "Show this step before picking its surface", kit::StatusTone::Dim);
         }
+        // The actions right under the points, so two picked points leave them in view (fork
+        // prototype: they were pushed below the panel, under the samples and the frame).
+        ui.horizontal(|ui| {
+            sample = kit::button(ui, "Sample path", kit::Button::Enabled(editor.points.len() >= 2)).clicked();
+            export = kit::button(ui, "Export CSV…", kit::Button::Enabled(editor.points.len() >= 2)).clicked();
+        });
         kit::row(ui, "Samples", |ui| kit::whole_number_field(ui, &mut editor.samples, 2..=fieldcraft_engine::path::MAX_SAMPLES, ""));
         match result.kind().modes() {
             Some(n) => {
@@ -307,32 +336,7 @@ pub fn controls(app: &mut ModelApp, view: &crate::results::Plot, ui: &mut egui::
                 }
             }
         }
-        ui.horizontal(|ui| {
-            sample = kit::button(ui, "Sample path", kit::Button::Enabled(editor.points.len() >= 2)).clicked();
-            export = kit::button(ui, "Export CSV…", kit::Button::Enabled(editor.points.len() >= 2)).clicked();
-        });
     });
-    if let Some(plot) = app.session.path_plot.as_ref() {
-        kit::divider(ui, "fc_path_plot");
-        let frame = plot.pick.frame.map_or_else(|| "final state".to_string(), |k| format!("frame {k}"));
-        let mode = plot.mode.map(|mode| format!("mode {mode}"));
-        let result = plot.result.upgrade();
-        let title = result.as_ref().map_or_else(|| plot.field.label().to_owned(), |r| plot.field.title(r, app.session.units()));
-        kit::text(ui, &format!("{} · {}", plot.step, mode.as_deref().unwrap_or(&frame)), kit::Text::Heading("fc_path_plot_step"));
-        kit::status_line(ui, &title, kit::StatusTone::Dim);
-        if !plot.current(&app.session) {
-            kit::status_line(ui, "Plotted result is stale; sample again after solving", kit::StatusTone::Error);
-        } else if let Some(result) = result {
-            let distance: Vec<_> =
-                plot.distance.iter().map(|v| fieldcraft_engine::results::shown(Quantity::Length, *v, app.session.units())).collect();
-            let values: Vec<_> = plot.values.iter().map(|v| v.map(|v| plot.field.shown(&result, v, app.session.units()))).collect();
-            if let Some(selected) = graph(ui, &distance, &values, app.session.units().symbol(Quantity::Length), t) {
-                editor.selected = Some(selected);
-            }
-            let valid = plot.values.iter().filter(|v| v.is_some()).count();
-            kit::status_line(ui, &format!("{valid}/{} values · {} gaps", plot.values.len(), plot.values.len() - valid), kit::StatusTone::Dim);
-        }
-    }
     app.path_editor = Some(editor);
     if sample && let Err(e) = app.sample_path() {
         app.set_status(e, true);
