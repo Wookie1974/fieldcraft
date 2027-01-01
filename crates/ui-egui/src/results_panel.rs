@@ -219,7 +219,13 @@ fn extreme_lines(plot: &Plot) -> Option<[(String, u32); 2]> {
         }
         None => format!("at node {node}"),
     };
-    let line = |what: &str, (node, v): (u32, f64)| (format!("{what} {} {}", with_unit(extreme_text(l, v), unit.as_deref()), at(node)), node);
+    // While a linear result swings, the labels give the solved peak, and say so.
+    let when = match plot.amplitude {
+        Some(_) if plot.result.kind().modal().is_some() => ", at the mode's peak",
+        Some(_) => ", at full load",
+        None => "",
+    };
+    let line = |what: &str, (node, v): (u32, f64)| (format!("{what} {} {}{when}", with_unit(extreme_text(l, v), unit.as_deref()), at(node)), node);
     Some([line("Max", l.max), line("Min", l.min)])
 }
 

@@ -13,7 +13,7 @@
 use std::sync::Arc;
 
 use fieldcraft_engine::flow::FlowPlot;
-use fieldcraft_engine::results::{Field, Kind, Pick, ResultsView, displacements, field_values, range};
+use fieldcraft_engine::results::{Field, Kind, Pick, ResultsView, displacements, field_values};
 use fieldcraft_engine::{Session, StepResult};
 use fieldcraft_render::contour::{Bands, banded, bands_color, layer_range};
 use fieldcraft_render::{DisplayMesh, Lighting, Scene, Vec3};
@@ -490,9 +490,8 @@ pub fn plot(session: &Session, base: &DisplayMesh, bodies: &[&str], frame: Optio
         for v in &mut c.values {
             *v *= factor;
         }
-        if let Some((min, max)) = range(nodes, &c.values) {
-            (c.min, c.max) = (min, max);
-        }
+        // The Max and Min labels keep the solved result's: a picture taken mid-swing must not
+        // read as a smaller peak (fork prototype). The colours swing with the shape.
         Arc::new(c)
     });
     // The shown scale multiplies the shape as the display units show it.
@@ -1267,7 +1266,8 @@ pub(crate) mod tests {
             for (a, b) in a.values.iter().zip(&b.values) {
                 assert_eq!(*a, if field == "displacement" { *b } else { -*b });
             }
-            assert_eq!((a.min, a.max), if field == "displacement" { (b.min, b.max) } else { ((b.max.0, -b.max.1), (b.min.0, -b.min.1)) });
+            // The Max and Min labels keep the solved mode's, whichever half of the swing shows.
+            assert_eq!((a.min, a.max), (b.min, b.max));
         }
         // Absolute temperatures are not a proportional displacement/stress field. Even in
         // a coupled linear step, animating the mechanical display must not cool 35 °C to 0 °C.

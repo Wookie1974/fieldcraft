@@ -7629,7 +7629,9 @@ mod tests {
         assert!(
             probe.rows.contains(&("Mises".into(), results::with_unit(results::number(expected), field.unit(&half.result, &half.units).as_deref())))
         );
-        assert!((half.contour.as_ref().unwrap().max.1 - expected * 0.5).abs() < expected * 1e-12);
+        // Mid-swing the colours are at half the load, the Max label keeps the solved peak.
+        assert!((half.contour.as_ref().unwrap().max.1 - expected).abs() < expected * 1e-12);
+        assert!(half.contour.as_ref().unwrap().values.iter().all(|v| *v <= expected * 0.5 * (1.0 + 1e-12)));
         app.now = results::PERIOD * 0.5;
         let full = app.plot().unwrap();
         assert!(Arc::ptr_eq(&cached, app.prepared.1.contour.as_ref().unwrap()), "reuse solved nodal values");
