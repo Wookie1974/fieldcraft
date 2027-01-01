@@ -814,13 +814,17 @@ impl DisplayMesh {
         first_hit(origin, dir, self.surface_tris.iter().map(|t| t.p))
     }
 
-    /// The node nearest to where a ray (`origin`, `dir`) first hits an element face ahead of
-    /// its origin: the hit face's closest corner, and the hit point. Line elements and geometry
-    /// are not hit.
+    /// The node nearest to where a ray (`origin`, `dir`) first hits an element face, or a beam's
+    /// drawn section (fork prototype: a frame could not be probed by a click), ahead of its
+    /// origin: the hit face's closest corner, and the hit point. Geometry is not hit.
     pub fn pick(&self, origin: Vec3, dir: Vec3) -> Option<(u32, Vec3)> {
-        let h = self.hit_element_face(origin, dir)?;
-        let t = self.tris.get(h.index)?;
-        let hit = origin + dir * h.t;
+        let face = self.hit_element_face(origin, dir).and_then(|h| Some((h.t, *self.tris.get(h.index)?)));
+        let beam = first_hit(origin, dir, self.beam_tris.iter().map(|t| t.p)).and_then(|h| Some((h.t, *self.beam_tris.get(h.index)?)));
+        let (at, t) = match (face, beam) {
+            (Some(f), Some(b)) if b.0 < f.0 => b,
+            (f, b) => f.or(b)?,
+        };
+        let hit = origin + dir * at;
         let (i, _) = t.p.iter().enumerate().min_by(|a, b| a.1.dist(hit).total_cmp(&b.1.dist(hit)))?;
         Some((*t.nodes.get(i)?, hit))
     }
@@ -1458,6 +1462,14 @@ mod tests {
         assert_eq!(d.beam_edges.len(), 12);
         // Width 0.2 along Y ([-0.1, 0.1]), height 0.4 along Z ([-0.2, 0.2]).
         assert!(d.beam_tris.iter().flat_map(|t| t.p).all(|p| p.y.abs() <= 0.1 + 1e-12 && p.z.abs() <= 0.2 + 1e-12));
+
+        // A ray down onto the section picks the beam's nearer end node (fork prototype: a click
+        // probes a frame); one past it picks nothing.
+        let (first, second) = (d.nodes.first().map(|n| n.p).unwrap(), d.nodes.last().map(|n| n.p).unwrap());
+        let near_first = first + (second - first) * 0.2;
+        let (node, _) = d.pick(near_first + Vec3::new(0.0, 0.0, 5.0), Vec3::new(0.0, 0.0, -1.0)).expect("the beam is hit");
+        assert_eq!(node, d.nodes.first().unwrap().label);
+        assert!(d.pick(near_first + Vec3::new(0.0, 1.0, 5.0), Vec3::new(0.0, 0.0, -1.0)).is_none());
 
         // Deformed and results views keep the section, moved with the nodes.
         let lift = Vec3::new(0.0, 0.0, 1.0);
