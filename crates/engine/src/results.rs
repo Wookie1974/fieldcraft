@@ -35,6 +35,21 @@ pub use electromagnetic::{ElectricField, MagneticField};
 pub mod harmonic;
 pub use harmonic::HarmonicField;
 
+/// The largest von Mises stress (SI) on the top and on the bottom surface of a static step's
+/// shells, or `None` without shells. The nodal stress field, which contours, probes, the factor
+/// of safety and the legend's Max show, averages their top surfaces only
+/// ([`fieldcraft_solver::StaticResult::shells`]).
+pub fn shell_surface_peaks(r: &StepResult) -> Option<[f64; 2]> {
+    let Kind::Static(s) = r.kind() else { return None };
+    if s.shells.is_empty() {
+        return None;
+    }
+    let peak = |of: &dyn Fn(&fieldcraft_fem::shell::ShellStress) -> &Vec<[f64; 6]>| {
+        s.shells.iter().flat_map(|e| of(&e.stress).iter()).map(fieldcraft_fem::material::von_mises).filter(|v| v.is_finite()).fold(0.0_f64, f64::max)
+    };
+    Some([peak(&|x| &x.top), peak(&|x| &x.bottom)])
+}
+
 #[cfg(test)]
 mod grid_tests;
 
