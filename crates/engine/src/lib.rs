@@ -444,6 +444,9 @@ pub struct Session {
     /// What the element faces are coloured by (`view.color`): their type by default, or their
     /// section. View state like the style: not saved, no edit.
     pub color_by: section_colors::ColorBy,
+    /// The colours contour bands run through (`results.colors`): view state, not
+    /// saved.
+    pub contour_scheme: fieldcraft_render::contour::Scheme,
     /// The bodies whose mesh is drawn as wireframe, its element edges only (`view.wireframe`),
     /// while the others are shaded. View state like the style: not saved, no edit.
     pub wireframe: std::collections::BTreeSet<String>,

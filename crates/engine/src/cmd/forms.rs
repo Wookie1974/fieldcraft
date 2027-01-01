@@ -3742,6 +3742,13 @@ pub const VIEW_STYLE: &[Field] =
 pub const VIEW_COLOR: &[Field] = &[choice("by", "Colour by", &[("type", "Element type"), ("section", "Section")])
     .help("What the element faces are coloured by; by section, the elements without one stand out.")
     .req()];
+pub const CONTOUR_COLORS: &[Field] = &[choice(
+    "scheme",
+    "Colours",
+    &[("rainbow", "Blue to red"), ("grey", "White to black"), ("heat", "Yellow to dark red"), ("cool_warm", "Cool to warm (ParaView)")],
+)
+.help("The colours contour bands run through, low to high.")
+.req()];
 pub const VIEW_SAVE: &[Field] = &[
     text("name", "Name").help("The view's name; a view of that name is replaced.").req(),
     group("camera", "Camera", CAMERA).help("The camera kept: where it looks from and at.").hint("the camera last aimed"),

@@ -104,6 +104,7 @@ impl ModelApp {
         let live_dark = self.ui.dark;
         let live_theme = crate::theme::snapshot_live();
         let appearance = solidcraft_ui_kit::prefs_appearance::AppearanceSettings { ui_scale: 1.0, ..self.appearance.clone() };
+        crate::theme::set_contour_scheme(self.session.contour_scheme);
         let applied = crate::theme::apply_appearance(&off.ctx, &appearance, self.system_dark);
         self.ui.dark = applied.dark;
         #[cfg(not(target_arch = "wasm32"))]

@@ -115,7 +115,7 @@ fn bar(s: &Session, render: &Render, report: &Value) -> Bar {
         let (low, high) = (end("min")?, end("max")?);
         let bands = s.results_view.as_ref().map_or(crate::results::DEFAULT_BANDS, |v| v.bands);
         let palette = Palette::LIGHT;
-        let stops = palette.contour;
+        let stops = s.contour_scheme.stops(palette.contour);
         let colors = (0..bands).map(|k| fieldcraft_render::contour::band_color(&stops, k, bands)).collect();
         let title = c["label"].as_str().map(|l| format!("{l}  ")).unwrap_or_default();
         Some(Legend { low: format!("{title}{}{unit}", number(low)), high: format!("{}{unit}", number(high)), bands: colors })
