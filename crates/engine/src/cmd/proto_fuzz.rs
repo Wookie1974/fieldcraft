@@ -375,6 +375,287 @@ mod tests {
         }
     }
 
+    /// A random assembly of 4 to 12 bodies on a base plate: blocks and L brackets standing on
+    /// it (touching, 0.02 mm above it or 0.05 mm into it), a washer with a block on it, a tube
+    /// through a hole in it, a cover plate bolted through it. The exact volume of each body, and
+    /// which bodies stand off the plate (gaps) or into it (overlaps).
+    struct Assembly {
+        name: String,
+        script: Vec<Value>,
+        bodies: Vec<String>,
+        /// Σ of each body's own volume (mm³): overlaps counted in each body.
+        volume: f64,
+        gaps: Vec<(String, f64)>,
+        overlaps: Vec<(String, f64)>,
+        kinds: Vec<&'static str>,
+    }
+
+    fn assembly(i: usize, r: &mut Rng) -> Assembly {
+        let (l, w, t) = (r.range(120.0, 250.0), r.range(80.0, 160.0), r.range(6.0, 15.0));
+        let items = r.int(2, 8);
+        let cols = ((items as f64).sqrt().ceil() as usize).max(1);
+        let rows = items.div_ceil(cols);
+        let (cl, cw) = (l / cols as f64, w / rows as f64);
+        let mut script = vec![b([0.0, 0.0, 0.0], l, w, t, "Base")];
+        let mut bodies = vec!["Base".to_string()];
+        let mut base_volume = l * w * t;
+        let mut volume = 0.0;
+        let (mut gaps, mut overlaps, mut kinds) = (Vec::new(), Vec::new(), Vec::new());
+        let cut = |target: &str, base: [f64; 3], rad: f64, h: f64| {
+            json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": rad, "height": h, "operation": "cut", "targets": [target]}})
+        };
+        let new_cyl = |name: &str, base: [f64; 3], rad: f64, h: f64| {
+            json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": rad, "height": h, "body_name": name, "operation": "new"}})
+        };
+        let join_cyl = |target: &str, base: [f64; 3], rad: f64, h: f64| {
+            json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": rad, "height": h, "operation": "join", "targets": [target]}})
+        };
+        for k in 0..items {
+            let (x0, y0) = ((k % cols) as f64 * cl, (k / cols) as f64 * cw);
+            let (cx, cy) = (x0 + cl / 2.0, y0 + cw / 2.0);
+            let side = cl.min(cw);
+            let name = format!("I{k}");
+            // How the item meets the plate: most touch, some stand a hair off, some press in.
+            let roll = r.next();
+            let dz = if roll < 0.1 { 0.02 } else if roll < 0.2 { -0.05 } else { 0.0 };
+            let kind = ["block", "bracket", "washer", "tube", "bolt"][r.int(0, 4)];
+            kinds.push(kind);
+            match kind {
+                "block" | "bracket" => {
+                    let (a, c) = (r.range(side * 0.3, side * 0.7), r.range(side * 0.3, side * 0.7));
+                    let h = r.range(10.0, 60.0);
+                    let corner = [cx - a / 2.0, cy - c / 2.0, t + dz];
+                    if kind == "block" {
+                        script.push(b(corner, a, c, h, &name));
+                        volume += a * c * h;
+                        if dz < 0.0 {
+                            overlaps.push((name.clone(), -dz * a * c));
+                        }
+                    } else {
+                        let ft = r.range(3.0, 8.0);
+                        script.push(b(corner, a, c, ft, &name));
+                        script.push(join_box([corner[0], corner[1], corner[2] + ft], ft, c, h, &name));
+                        volume += a * c * ft + ft * c * h;
+                        if dz < 0.0 {
+                            overlaps.push((name.clone(), -dz * a * c));
+                        }
+                    }
+                    if dz > 0.0 {
+                        gaps.push((name.clone(), dz));
+                    }
+                    bodies.push(name);
+                }
+                "washer" => {
+                    let ro = r.range(side * 0.2, side * 0.4);
+                    let ri = ro * r.range(0.3, 0.6);
+                    let tw = r.range(2.0, 5.0);
+                    script.push(new_cyl(&name, [cx, cy, t + dz], ro, tw));
+                    script.push(cut(&name, [cx, cy, t + dz - 1.0], ri, tw + 2.0));
+                    volume += PI * (ro * ro - ri * ri) * tw;
+                    if dz > 0.0 {
+                        gaps.push((name.clone(), dz));
+                    } else if dz < 0.0 {
+                        overlaps.push((name.clone(), -dz * PI * (ro * ro - ri * ri)));
+                    }
+                    bodies.push(name.clone());
+                    // A block standing on the washer, over its hole.
+                    let a = ro * 1.2;
+                    let h = r.range(8.0, 30.0);
+                    let top = format!("{name}b");
+                    script.push(b([cx - a / 2.0, cy - a / 2.0, t + dz + tw], a, a, h, &top));
+                    volume += a * a * h;
+                    bodies.push(top);
+                }
+                "tube" => {
+                    // A tube through a hole in the plate, touching its wall.
+                    let ro = r.range(side * 0.15, side * 0.35);
+                    let ri = ro * r.range(0.5, 0.8);
+                    let h = r.range(20.0, 80.0);
+                    script.push(cut("Base", [cx, cy, -1.0], ro, t + 2.0));
+                    base_volume -= PI * ro * ro * t;
+                    script.push(new_cyl(&name, [cx, cy, -10.0], ro, h + t + 10.0));
+                    script.push(cut(&name, [cx, cy, -11.0], ri, h + t + 12.0));
+                    volume += PI * (ro * ro - ri * ri) * (h + t + 10.0);
+                    bodies.push(name);
+                }
+                _ => {
+                    // A cover plate held by a bolt through it and the plate (shank touching both
+                    // holes' walls, head on the cover).
+                    let (a, c, tc) = (side * 0.8, side * 0.8, r.range(3.0, 10.0));
+                    let rb = r.range(3.0, side * 0.12);
+                    let cover = format!("{name}c");
+                    script.push(b([cx - a / 2.0, cy - c / 2.0, t], a, c, tc, &cover));
+                    script.push(cut(&cover, [cx, cy, t - 1.0], rb, tc + 2.0));
+                    script.push(cut("Base", [cx, cy, -1.0], rb, t + 2.0));
+                    base_volume -= PI * rb * rb * t;
+                    volume += a * c * tc - PI * rb * rb * tc;
+                    let hh = r.range(3.0, 8.0);
+                    script.push(new_cyl(&name, [cx, cy, 0.0], rb, t + tc));
+                    script.push(join_cyl(&name, [cx, cy, t + tc], rb * 1.8, hh));
+                    volume += PI * rb * rb * (t + tc) + PI * (rb * 1.8).powi(2) * hh;
+                    bodies.push(cover);
+                    bodies.push(name);
+                }
+            }
+        }
+        Assembly { name: format!("asm-{i}"), script, bodies, volume: volume + base_volume, gaps, overlaps, kinds }
+    }
+
+    /// The routes an assembly goes through: develop's tet and Partitioned meshes, Auto Hex, and
+    /// Fit Bodies with Join Bodies before a tet mesh.
+    fn assembly_routes(size: f64) -> Vec<(&'static str, Vec<(&'static str, Value)>)> {
+        vec![
+            ("tet", vec![("mesh.tet.generate", json!({"size": size, "order": "linear"}))]),
+            ("cells", vec![("mesh.cells", json!({"default": "auto", "size": size, "order": 1}))]),
+            ("auto-hex", vec![("mesh.hex.auto", json!({"size": size, "order": 1}))]),
+            ("fit+join", vec![("geometry.bodies.fit", json!({"all": true})), ("JOIN", Value::Null), ("mesh.tet.generate", json!({"size": size, "order": "linear"}))]),
+        ]
+    }
+
+    /// Random assemblies through every route: the mesh's mass against the bodies' (ρ V), the
+    /// reactions under gravity against the weight, every body meshed, loose parts named.
+    #[test]
+    #[ignore = "fork-only study: random assemblies"]
+    fn proto_assemblies() {
+        let n: usize = env("FC_FUZZ_N", 20);
+        let only_route: Option<String> = std::env::var("FC_FUZZ_ROUTE").ok();
+        let mut out = out_file("proto_assemblies.jsonl");
+        let mut r = Rng(0xBF58_476D_1CE4_E5B9 ^ env::<u64>("FC_FUZZ_SEED", 1));
+        let mut tally: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+        let (rho, g) = (7.85e-9, 9810.0);
+        for i in 0..n {
+            let a = assembly(i, &mut r);
+            if shard_skip(i) {
+                continue;
+            }
+            let Ok((dir, base)) = open(&a.script) else {
+                writeln!(out, "{}", json!({"asm": a.name, "verdict": "no-design"})).unwrap();
+                continue;
+            };
+            let opened = body_names(&base);
+            let size = ((a.volume.cbrt() / 8.0).max(4.0) * 100.0).round() / 100.0;
+            for (route, steps) in assembly_routes(size) {
+                if only_route.as_deref().is_some_and(|o| o != route) {
+                    continue;
+                }
+                let mut s = base.clone();
+                let mut rec = json!({"asm": a.name, "route": route, "bodies": a.bodies.len(), "kinds": a.kinds, "gaps": a.gaps.len(), "overlaps": a.overlaps.len(), "size": size, "opened": opened.len()});
+                let started = std::time::Instant::now();
+                let mut said = Vec::new();
+                let mut failed: Option<String> = None;
+                let mut expected_volume = a.volume;
+                for (cmd, prm) in steps {
+                    let reply = if cmd == "JOIN" {
+                        // Join every body that touches another into one: all of them.
+                        let all = body_names(&s);
+                        s.execute("geometry.bodies.join", &json!({"bodies": all}))
+                    } else {
+                        s.execute(cmd, &prm)
+                    };
+                    match reply {
+                        Ok(v) => {
+                            said.push(words(&v));
+                            if cmd == "geometry.bodies.fit" {
+                                rec["fit"] = json!({"said": words(&v), "refused": v["refused"]});
+                            }
+                            if cmd == "JOIN" {
+                                rec["joined_volume"] = v["volume"].clone();
+                                if let Some(after) = v["volume"]["after"].as_f64() {
+                                    expected_volume = after;
+                                }
+                            }
+                            if cmd == "mesh.hex.auto" {
+                                rec["joins"] = json!(v["joins"].as_array().map(|j| j.len()));
+                                rec["routes"] = json!(v["bodies"].as_array().map(|b| b.iter().map(|x| x["route"].clone()).collect::<Vec<_>>()));
+                            }
+                        }
+                        Err(e) => {
+                            failed = Some(format!("{cmd}: {e}"));
+                            break;
+                        }
+                    }
+                }
+                rec["said"] = json!(said.join(" | ").chars().take(600).collect::<String>());
+                let verdict = if let Some(e) = failed {
+                    rec["error"] = json!(e);
+                    let low = e.to_lowercase();
+                    if low.contains("touch") || low.contains("fit bodies") || low.contains("gap") || low.contains("loose") { "refused" } else { "refused-unclear" }
+                } else {
+                    let now = body_names(&s);
+                    let lost: Vec<&String> = now.iter().filter(|b| s.model.body_elements(b).is_empty()).collect();
+                    rec["lost"] = json!(lost);
+                    rec["ties"] = json!(s.model.ties().len());
+                    // The mass of the mesh, against the bodies' own.
+                    let mut c = vec![
+                        ("model.material.create", json!({"name": "Steel", "density": rho, "elastic": {"type": "isotropic", "young": 210000.0, "poisson": 0.3}})),
+                        ("model.set.create", json!({"name": "all", "geometry": now.iter().map(|b| json!({"body": b})).collect::<Vec<_>>()})),
+                        ("model.section.create", json!({"name": "sec", "set": "all", "material": "Steel", "kind": {"type": "solid"}})),
+                    ];
+                    let held = {
+                        let mut t = s.clone();
+                        t.design.as_ref().map(|_| ()).and_then(|_| {
+                            let f = end_faces(&t, 2, -1.0);
+                            let _ = &mut t;
+                            Some(f)
+                        })
+                    }
+                    .unwrap_or_default();
+                    // Only the base's underside is held.
+                    let held: Vec<Value> = held.into_iter().filter(|f| f["body"] == "Base" || now.len() == 1).collect();
+                    c.push(("model.set.create", json!({"name": "held", "geometry": held})));
+                    c.push(("model.boundary_condition.create", json!({"name": "h", "type": "fixed", "target": {"set": "held"}})));
+                    c.push(("model.load.create", json!({"name": "g", "type": "gravity", "acceleration": [0, 0, -g]})));
+                    c.push(("model.step.create", json!({"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["h"], "loads": ["g"]})));
+                    let mut setup = None;
+                    for (cmd, prm) in c {
+                        if let Err(e) = s.execute(cmd, &prm) {
+                            setup = Some(format!("{cmd}: {e}"));
+                            break;
+                        }
+                    }
+                    let mass = s.execute("model.mass", &json!({})).ok();
+                    let m = mass.as_ref().and_then(|m| m["mass"].as_f64()).unwrap_or(f64::NAN);
+                    rec["mass_err"] = json!(rel(m, rho * expected_volume));
+                    let solved = setup.map_or_else(|| s.execute("solve.static", &json!({"step": "s"})).map_err(|e| e.to_string()), Err);
+                    match solved {
+                        Err(e) => {
+                            rec["solve_error"] = json!(e.chars().take(500).collect::<String>());
+                            let low = e.to_lowercase();
+                            // A part left loose must be named: by the mesher, or by the solve.
+                            let named = low.contains("not connected") || low.contains("loose") || said.iter().any(|w| w.to_lowercase().contains("not connected"));
+                            if named { "refused-loose-named" } else { "WRONG-solve-unclear" }
+                        }
+                        Ok(_) => {
+                            let probe = s.execute("solve.probe", &json!({"step": "s", "set": "held"})).unwrap_or(Value::Null);
+                            let rz: f64 = probe["nodes"].as_array().into_iter().flatten().filter_map(|n| n["reaction"][2].as_f64()).sum();
+                            let weight = m * g;
+                            rec["reaction_err"] = json!(rel(rz, weight));
+                            rec["weight_err"] = json!(rel(rz, rho * expected_volume * g));
+                            if !lost.is_empty() {
+                                "WRONG-lost-body"
+                            } else if !rel(m, rho * expected_volume).is_finite() || rel(m, rho * expected_volume).abs() > 0.02 {
+                                "WRONG-mass"
+                            } else if rel(rz, weight).abs() > 1e-4 {
+                                "WRONG-reactions"
+                            } else {
+                                "right"
+                            }
+                        }
+                    }
+                };
+                rec["secs"] = json!((started.elapsed().as_secs_f64() * 10.0).round() / 10.0);
+                rec["verdict"] = json!(verdict);
+                let _ = &dir;
+                *tally.entry(format!("{route} {verdict}")).or_default() += 1;
+                writeln!(out, "{rec}").unwrap();
+                out.flush().unwrap();
+            }
+        }
+        for (k, v) in &tally {
+            eprintln!("TALLY {k}: {v}");
+        }
+    }
+
     /// A second random stream per part (so adding picks never moves the parts).
     fn rng_for(i: usize) -> Rng {
         Rng(0xD1B5_4A32_D192_ED03 ^ (i as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15))
