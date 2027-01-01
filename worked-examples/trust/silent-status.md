@@ -1,6 +1,6 @@
 # The silent errors: who cures which
 
-For those who work on FieldCraft. The cases themselves are on [the page for users](silent.md). Checked on develop 816c2382 of 30 December 2026, and again on 24a0926a of 1 January 2027: every script gives the same, except the octree of three touching parts, which did not finish in ten minutes on either version this time. After the merges of 31 December (f849ffb0) we ran them all again on our merged version: every fix and warning was still there. Cases 65 to 70, and the warnings for 5, 35 and 64, were added on 1 January 2027. AI-assisted.
+For those who work on FieldCraft. The cases themselves are on [the page for users](silent.md). Checked on develop 816c2382 of 30 December 2026, and again on 24a0926a of 1 January 2027: every script gives the same, except the octree of three touching parts, which did not finish in ten minutes on either version this time. After the merges of 31 December (f849ffb0) we ran them all again on our merged version: every fix and warning was still there. Cases 65 to 71, and the warnings for 5, 35 and 64, were added on 1 January 2027. AI-assisted.
 
 The merged version is the branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check): our open pull requests that are ready, and one draft that only waits for another of them. No code from other contributors.
 
@@ -38,7 +38,7 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 | 28 | A stress above what the material can carry, at the nodes | PR 2225 | **warned** | ● |
 | 29 | A part strained past the end of its material curve | PR 2225 | **warned** | ● |
 | 30 | A shrink fit with linear elements of different size loses its overlap | #1939, PR 1943 | still there (draft PR 1943) | ● |
-| 31 | A tie that ends in the middle of the other part's element passes the force, not the moment | #1843 | still there | ● |
+| 31 | A tie that ends in the middle of the other part's element passes the force, not the moment | #1843; PR 2279 warns (1 January) | still there; the warning is newer than our merged version (`silent2.py` with PR 2279: warned) | ● |
 | 32 | A ribbed plate made into shells: the ribs hang on a few nodes | #2193, PR 2200 | **gone**¹ | ○ |
 | 33 | A stiffened plate made into shells loses its thickest wall, here the base plate, when no largest thickness is given | PR 2281 | **warned**¹ | ○ |
 | 34 | A quad shell mesh covers bolt holes with flat elements | PR 1563 | **gone**¹ | ○ |
@@ -76,6 +76,7 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 | 66 | Temperatures or stresses copied from another step (*Map Initial Field*), and then a **finer mesh**. They sit on node numbers, and the new mesh uses the same numbers for other places | #1714, PR 1715 from another contributor | still there | ● |
 | 67 | The same copy, when the step it came from was changed and solved again | asked on #1714 | still there | ● |
 | 70 | Reaction table and node values that stay after a new solve | issue 2360, PR 2361 (1 January) | still there; the PR is newer than our merged version | ● |
+| 71 | A tie whose main surface ends inside the faces of the other (an overhanging cap, flange or lid; Auto Hex makes such ties) loses moment | #1843 (reporter endazon has the fix, untriaged); PR 2279 warns (1 January); fork `claude/prototypes`: Auto Hex ties the smaller surface as secondary | still there; the warning is newer than our merged version | ● |
 | 69 | A post (a beam) that stands on a plate by one node, and is twisted | PR 1941 (new on 1 January) | **warned** | ● |
 | 68 | A pipe, a web or a panel in shells (`quad4`) that are longer than wide, bent in their own plane | PR 2202 (new on 1 January) | **warned** | ● |
 
@@ -105,7 +106,7 @@ None of these fits as a small warning into a pull request of ours that is alread
 | 3 | 10, past buckling | every slender part under pressure |
 | 4 | 6 and 64, stress in a corner or on a coarse mesh | nearly every part has one; the number is read as the part's |
 | 5 | 13, no contact between two parts | every assembly; seen at scale 1 |
-| 6 | 31, a tie that loses the moment | brackets on plates, when the meshes do not fit |
+| 6 | 31 and 71, a tie that loses the moment | brackets on plates, when the meshes do not fit; caps, flanges and lids wider than what they sit on, tied by Auto Hex |
 | 7 | 26 and 27, forgotten tightening, a joint that slips | bolted joints |
 | 8 | 38, a stiffener drawn as a beam | stiffened plates in frames |
 | 9 | 37, root radius of I sections | every rolled beam, but 3 to 5 % in bending; only torsion is far off |
@@ -125,7 +126,7 @@ Calculation times, refused models and forms that are hard to read are not here; 
 
 ## Run it again
 
-Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56, `silent4.py` 17 and 57, `silent5.py` 58, `silent6.py` 59, `silent7.py` 60, `silent8.py` 62 and 63, `notch/notch.py` 64, `silent9.py` 65, `silent10.py` 66 and 67, `silent11.py` 69. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
+Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56, `silent4.py` 17 and 57, `silent5.py` 58, `silent6.py` 59, `silent7.py` 60, `silent8.py` 62 and 63, `notch/notch.py` 64, `silent9.py` 65, `silent10.py` 66 and 67, `silent11.py` 69, `silent12.py` 71. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
 yield, both faces of a shell, the sharp corner, the load per node, the large movement, the reference temperature and the material curve. The `traps.py` of the [bolt](../job-bolt/README.md) and [truck](../job-truck/README.md)
 jobs, and `job.py traps` of the [hot arm](../job-hot-arm/README.md) and the [tank](../job-tank/README.md) have the rest of the ● rows; the strength of S355 was read in the program's own data file.
 When a pull request is merged, run its row again and take it off.

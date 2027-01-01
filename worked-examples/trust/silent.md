@@ -2,7 +2,7 @@
 
 Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 70 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
 
-The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 16 cases, it **warns** in 36, and 18 stay **silent**. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
+The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 16 cases, it **warns** in 38, and 17 stay **silent**. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
 
 ## The ten you will meet first
 
@@ -60,6 +60,7 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 63 | A changed STEP file is opened again and meshed again. The change numbered its faces anew, and **the support and the load are on each other's faces** | 30 MPa shown, 51 real, after a small notch. The opening warns once, the solve never | after every changed CAD file look at each support and load, and compare the moment of the reactions too ([table](changes.md)) | warns |
 | 65 | The stress of a part that bends, after an *implicit dynamic* step: a sudden load, a shock | 2.3 MPa shown, about 20 real, with one good element through a 5 mm shelf; 13 with four. The movement is right | take the stress from a static step, times the ratio of the movements ([job](../job-shock/README.md)) | warns |
 | 70 | The table of *Reactions* and the values of a clicked node, left open while the model is changed and solved again | the load was halved and solved again: still 1,000 N and 0.836 mm beside a picture with 0.418. No mark | press *Reactions* again, click the node again, after every solve | silent; our PR 2361 cures it (also the sums of an old result over a new mesh) |
+| 71 | Two bodies meshed apart and **tied** where they touch, when one overhangs the other: a cap on a narrower post, a flange, a lid. *Auto Hex* makes such ties by itself | the post's foot holds 485 N m of a 608 N m moment, 20 % short, and its bending stress with it; a plain block test 11.5 % short ([script](silent12.py)). The force is right | compare the moment of the reactions with the loads' own. Make the smaller surface the tie's secondary one: then it is exact | warns (PR 2279); the same cause as 31; the fix is #1843, from its reporter; on our fork *Auto Hex* ties the smaller surface as secondary |
 
 ## Certain jobs
 
@@ -83,7 +84,7 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 28 | A stress above what the material can carry, at the nodes | 305 MPa in a steel that stops at 250 | read the plastic strain | warns |
 | 29 | A part strained past the end of its material curve | 6 times past it, still a normal result | compare the plastic strain with the curve | warns |
 | 30 | A shrink fit with linear elements of different size loses its overlap | force 63 %, or 0 | the same divisions on both, or order 2 | silent |
-| 31 | A tie that ends in the middle of the other part's element passes the force, not the moment | 2.4 of 100 N mm arrive; only a warning about loose nodes | let mesh lines end where the tie ends | silent |
+| 31 | A tie that ends in the middle of the other part's element passes the force, not the moment | 2.4 of 100 N mm arrive; only a warning about loose nodes | let mesh lines end where the tie ends, or make the smaller surface the secondary one | warns (PR 2279, since 1 January); the same cause as 71 |
 | 56 | Both sides of a contact are the same face, picked twice by mistake | every stress 0, reaction 0, and the solve finishes | look at both surfaces in the picture; reaction | warns |
 | | **Rubber** | | | |
 | 52 | Rubber, or any Poisson's ratio near 0.5, in ordinary elements | a rubber pad 40 times too stiff; at 0.49 the movement is 4 % off and the stress three times too high | *Hybrid* in the section, with tet10 or hex20 | warns |
