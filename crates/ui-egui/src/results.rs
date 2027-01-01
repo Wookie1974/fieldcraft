@@ -96,6 +96,10 @@ pub struct Plot {
     /// A harmonic step's animation angle ωt (radians), while it plays: the drawn shape is
     /// X cos ωt − Y sin ωt, the motion at that point of the cycle.
     pub cycle: Option<f64>,
+    /// The largest and smallest value on the part the section view keeps, with their nodes, where
+    /// the contour's own Max or Min lies on the part it takes away (fork prototype): what a
+    /// section is usually drawn to find, a peak away from a load or a support.
+    pub in_view: [Option<(u32, f64)>; 2],
 }
 
 /// The part of a plot that does not change with the animation frame.
@@ -528,6 +532,7 @@ pub fn plot(session: &Session, base: &DisplayMesh, bodies: &[&str], frame: Optio
     for t in &mut display.tris {
         t.wire = false;
     }
+    let in_view = in_view(session, result, contour.as_deref(), &display);
     Some(Plot {
         view: view.clone(),
         result: result.clone(),
@@ -543,6 +548,7 @@ pub fn plot(session: &Session, base: &DisplayMesh, bodies: &[&str], frame: Optio
         flow_error: prepared.flow_error.clone(),
         units: session.units().clone(),
         cycle,
+        in_view,
     })
 }
 
@@ -573,6 +579,33 @@ pub fn scene(plot: &Plot, style: Style, show: crate::scene::Show, t: &Tokens, se
         contour_scene(&mut s, plot, style, show, t, session);
     }
     s
+}
+
+/// The contour's extremes on the part the section view keeps ([`Plot::in_view`]): the largest
+/// (then the smallest) value over the drawn nodes on the kept side of the plane, where the
+/// contour's own lies on the side taken away; `None` without a section, for a lattice fluid's
+/// flow (drawn whole), and where the extreme stays in view.
+fn in_view(session: &Session, result: &StepResult, contour: Option<&Contour>, display: &DisplayMesh) -> [Option<(u32, f64)>; 2] {
+    let (Some(plane), Some(c)) = (session.section, contour) else { return [None, None] };
+    if matches!(result.kind(), Kind::Fluid(_)) || c.values.is_empty() {
+        return [None, None];
+    }
+    let nodes = result.nodes();
+    let kept = |label: u32| display.node_position(label).is_some_and(|w| plane.distance(w) <= 0.0);
+    let mut best: [Option<(u32, f64)>; 2] = [None, None];
+    for (label, v) in nodes.iter().zip(&c.values) {
+        if !v.is_finite() || !kept(*label) {
+            continue;
+        }
+        if best[0].is_none_or(|(_, m)| *v > m) {
+            best[0] = Some((*label, *v));
+        }
+        if best[1].is_none_or(|(_, m)| *v < m) {
+            best[1] = Some((*label, *v));
+        }
+    }
+    let cut_away = |(label, _): (u32, f64)| !kept(label);
+    [best[0].filter(|_| cut_away(c.max)), best[1].filter(|_| cut_away(c.min))]
 }
 
 /// Whether the section view cuts `plot` as [`scene`] draws it: every result but a lattice
