@@ -9,7 +9,7 @@
 | | Tightened | At 40 bar | Limit |
 |---|---|---|---|
 | Force in a bolt | 30.0 kN | 28.7 kN | 191 MPa in the thread, of 640 |
-| Gasket pressure, inner edge | 13 MPa | **1 to 2 MPa** | see below |
+| Gasket pressure, 1 mm from the inner edge | 14 MPa | **2 MPa** | see below |
 | middle | 25 MPa | 20 MPa | |
 | outer edge | 39 MPa | 38 MPa | |
 | Stress in the pipe beside the flange, 2 mm above the corner | 212 MPa | about 240 MPa | 265 (yield) |
@@ -64,12 +64,12 @@ A gasket is like a sponge that has been sat on: it springs back only a little. S
 | What 40 bar change | Gasket as soft as before | **Six times stiffer when let go** | By hand, stiff |
 |---|---|---|---|
 | Force in a bolt | +0.4 kN | **−1.3 kN** | −2.4 kN |
-| Gasket, inner edge | −6.2 MPa | **−12.1 MPa** | −12.8 |
+| Gasket, inner edge (0.3 mm in) | −6.2 MPa | **−12.1 MPa** | −12.8 |
 | middle | −4.2 | −5.6 | −6.5 |
 | outer edge | −2.1 | −0.7 | −0.9 |
 | **Left at the inner edge** | **6.6 MPa** | **0.7 MPa** | 1.0 |
 
-**With one soft value the model shows ten times more pressure at the inner edge than is left.** Nothing looks wrong, and no warning could know.
+**With one soft value the model shows about four times more pressure near the inner edge than is left:** 8 MPa instead of 2, one millimetre in. Nothing looks wrong, and no warning could know.
 
 **How we did it today:** two linear steps, added by hand. The tightening with the soft gasket ([`job.py`](job.py)), then what the pressure changes, with the stiff one and the bolt ends held where they were ([`release.py`](release.py)). That is allowed as long as the gasket stays pressed everywhere.
 
@@ -83,12 +83,29 @@ Our trial branch `claude/gasket` has a material that is soft when pressed, stiff
 | gasket at a bolt, inner / middle / outer edge | −6.0 / −2.8 / −0.4 MPa | −6.0 / −2.8 / −0.4 MPa |
 | 40 bar: force in a bolt | −1.28 kN | −1.28 kN |
 | gasket at a bolt, inner / middle / outer edge | −12.1 / −5.6 / −0.7 MPa | −11.7 / −5.6 / −0.7 MPa |
-| **40 bar: left at the inner edge** | 0.6 to 0.8 MPa | **1.2 MPa at a bolt, 2.1 between** |
+| **40 bar, left 1 mm from the inner edge** | **2.0 MPa** | **2.0 MPa** |
+| 40 bar, 0.3 mm from the edge, lowest to highest round the joint | −0.4 to 1.5 MPa | −0.5 to 3.1 MPa |
 
 - **First proof, one pressed piece:** pressed, let go and pressed further three times, it follows its own two curves exactly, in six kinds of elements ([script](../questions/gasket/piece.py)).
 - **Second proof, where it opens:** a stiff block on the gasket, tipped until a quarter is open. The closure at both edges is within 1.3 % of the exact solution ([script](../questions/gasket/lift.py)).
-- **Here:** at 20 bar, where the gasket stays pressed, both ways agree everywhere. At 40 bar they differ only at the very edge. We take it that the gasket has begun to let go there: the two steps let it pull a little at such spots, the material does not. Either way next to nothing is left at the inner edge.
+- **Here:** at 20 bar, where the gasket stays pressed, both ways agree everywhere. At 40 bar they agree from 1 mm inwards and differ only within the last millimetre. [Why](#what-happens-in-the-last-millimetre).
 - **It is slow:** every share of the pressure is solved several times, about 10 minutes for 40 bar against two for the two steps. Switch the line search on and put the pressure on in tenths; otherwise the solver jumps back and forth where the gasket lets go.
+
+### What happens in the last millimetre
+
+**Do not read the pressure at the very edge. Read it half the thickness of the gasket further in, here 1 mm.** We first took the 1 to 2 MPa at the edge for a real pressure. They are not.
+
+The round model has the same joint without holes, so it can be meshed eight times finer ([script](../questions/gasket/edge.py)). At 40 bar, distance from the inner edge:
+
+| | 0 mm | 0.2 | 0.5 | 1 | 2 | 4 |
+|---|---|---|---|---|---|---|
+| Two added steps | 1.3 | 0.2 | −0.1 | **0.6** | 2.8 | 6.6 |
+| One run | **8.8** | 1.5 | −0.2 | **0.5** | 2.7 | 6.5 |
+| One run, without the water pressing on the gasket's own edge | 0 | 0 | 0 | 0.7 | 2.7 | 6.5 |
+
+- **The gasket does let go,** on about half a millimetre. There the two steps show a small pull, which no gasket can give.
+- **The 8.8 is a corner effect.** The water pushes the gasket's edge outwards, and the gasket is glued to the flange, so its corner is twisted. With four times finer meshes the value there grows from 3.9 to 8.8. Without that push it is gone.
+- **From 1 mm inwards every model and mesh agrees** within 0.2 MPa. In the solids with holes 2.0 MPa are left there, 1.5 to 2.3 round the joint.
 
 ## Recipe
 
