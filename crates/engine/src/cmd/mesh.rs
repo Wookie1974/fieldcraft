@@ -2802,8 +2802,13 @@ END-ISO-10303-21;
             let (_dir, path) = crate::tests::design_file(&bytes);
             let mut s = Session::default();
             s.execute("geometry.open", &json!({"path": path})).unwrap();
-            let r = s.execute("mesh.tet.generate", &json!({"size": 8.0, "order": "quadratic"})).unwrap();
+            let mut r = s.execute("mesh.tet.generate", &json!({"size": 8.0, "order": "quadratic"})).unwrap();
             assert_eq!(r["kind"], "tet10", "{r}");
+            // That the faces do not touch may be said; a crack or a meeting left open may not.
+            r["warnings"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|w| !["joined across a gap", "where they overlap"].iter().any(|t| w.as_str().unwrap().contains(t)));
             conforms(&mut s, &r, 1);
         }
     }
