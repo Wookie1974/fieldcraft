@@ -8,7 +8,8 @@
 //! 24:337-357, 1987. It is read here at every node and added [`TIMES`] (or [`TIMES_QUADRATIC`]) to the stress there: where
 //! the sum passes the largest stress shown, that one may be too low, or the largest may be elsewhere
 //! (a coarse mesh misses the bending at a clamped edge and shows the wall beside it). It is no error
-//! bound: one or two elements through a wall have few neighbours to disagree with.
+//! bound: two elements through a wall have few neighbours to disagree with, and one has none. That one is counted
+//! from the mesh instead ([`one_through`]).
 //!
 //! In a sharp inner corner ([`fieldcraft_model::corners`]), and at a node that is pushed or held
 //! alone, no mesh is fine enough, as the exact stress is infinite. Those get words of their own.
@@ -16,7 +17,7 @@
 use std::collections::BTreeMap;
 
 use fieldcraft_fem::rotation::{Mat3, rotate};
-use fieldcraft_model::{ElementKind, Load, Model, SectionKind};
+use fieldcraft_model::{BoundaryCondition, ElementKind, Load, Model, SectionKind};
 use fieldcraft_solver::StaticResult;
 use serde_json::{Value, json};
 
@@ -35,6 +36,13 @@ const TIMES: f64 = 2.0;
 /// agree far better with one another for the same error, so 2 finds few of them. Those of quadratic
 /// tetrahedra disagree as much as linear elements do while the average is right.
 const TIMES_QUADRATIC: f64 = 4.0;
+
+/// How many times as large the outer side of a wall may be as the inner one before one element through it is
+/// called too few. In a thick tube under pressure the hoop stress is proportional to 1 + b²/r² (Lamé; S. P.
+/// Timoshenko and J. N. Goodier, *Theory of Elasticity*, 3rd ed., §28). An element that shows the mean of the two
+/// sides is then (k² − 1) / 2 (k² + 1) too low at the inner one, k = b/a: that is [`COARSE`] at
+/// k² = (1 + 2 COARSE) / (1 − 2 COARSE) = 1.5.
+const WIDENS: f64 = 1.224_744_871_391_589;
 
 /// How much higher the stress in a sharp corner must be than everywhere else to decide the largest
 /// one, as [`crate::fatigue::decided_by_a_corner`] has it for a life (4 % of stress).
@@ -77,6 +85,8 @@ pub struct MeshError {
     endless: Option<Endless>,
     /// Whether the elements there have second order already.
     quadratic: bool,
+    /// The element at the largest stress that makes up the whole wall, if one does.
+    wall: Option<OneThrough>,
 }
 
 /// One element's stresses on one side, with what decides which neighbours it may be compared with.
@@ -234,7 +244,17 @@ pub fn at_the_peak(model: &Model, r: &StaticResult) -> Result<Option<MeshError>>
     let may_rise = (may / largest - 1.0).max(0.0);
     let found = |node, side, stress, endless| {
         let quadratic = model.elements().values().filter(|e| e.nodes.contains(&node)).all(|e| e.kind.is_quadratic());
-        MeshError { node, side, stress, may_rise, largest, largest_here: node == peak_node, endless, quadratic }
+        MeshError {
+            node,
+            side,
+            stress,
+            may_rise,
+            largest,
+            largest_here: node == peak_node,
+            endless,
+            quadratic,
+            wall: (peak_side == Side::Solid).then(|| one_through(model, &r.step, peak_node)).flatten(),
+        }
     };
     if corners.near.contains(&peak_node) && largest > CORNER_DECIDES * away || corners.near.contains(&node) && may_rise > COARSE {
         let (node, side, stress) = if corners.near.contains(&peak_node) { (peak_node, peak_side, largest) } else { (node, side, stress) };
@@ -276,6 +296,96 @@ fn alone(model: &Model, step: &str, node: u32) -> Option<Endless> {
     if single(&pushed) || beside(&pushed) { Some(Endless::OneNodeLoaded) } else { single(&held).then_some(Endless::OneNodeHeld) }
 }
 
+/// One element from one free side of the part to the other ([`one_through`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct OneThrough {
+    element: u32,
+    /// How many times as large the larger of the two sides is: in a curved wall of inner radius a and
+    /// outer radius b, b/a.
+    widens: f64,
+}
+
+/// An element at `node` with two opposite sides on the part's surface, the node on one of them: counted from
+/// the mesh alone. Of several the one whose sides differ most. Sides held by the step's supports are none (a
+/// symmetry plane, the two ends of a slice), nor are those of shells. Triangles, tetrahedra and pyramids have
+/// no opposite sides and are not judged.
+fn one_through(model: &Model, step: &str, node: u32) -> Option<OneThrough> {
+    // The directions each node is held in.
+    let mut held: BTreeMap<u32, Vec<[f64; 3]>> = BTreeMap::new();
+    for bc in model.step(step)?.boundary_conditions.iter().filter_map(|b| model.boundary_condition(b)) {
+        let axis = |k: usize| std::array::from_fn(|i| if i == k { 1.0 } else { 0.0 });
+        let along: Vec<[f64; 3]> = match bc {
+            BoundaryCondition::Fixed { .. } => (0..3).map(axis).collect(),
+            BoundaryCondition::Displacement { values, .. } => (0..3).filter(|k| values[*k].is_some()).map(axis).collect(),
+            BoundaryCondition::Symmetry { plane, .. } => plane.unit_normal().into_iter().collect(),
+            _ => continue,
+        };
+        for n in bc.target().set().and_then(|set| model.resolve_set_partial(set)).map(|s| s.nodes).unwrap_or_default() {
+            held.entry(n).or_default().extend(&along);
+        }
+    }
+    let revolved = model.sections().values().any(|s| matches!(s.kind, SectionKind::Axisymmetric { .. }));
+    let mut best: Option<OneThrough> = None;
+    for (label, e) in model.elements().iter().filter(|(_, e)| e.nodes.contains(&node)) {
+        let sides: &[&[usize]] = match e.kind.dimension() {
+            3 => e.kind.faces(),
+            2 => e.kind.edges(),
+            _ => continue,
+        };
+        let corners = e.kind.corner_count();
+        let sides: Vec<Vec<u32>> =
+            sides.iter().map(|side| side.iter().filter(|k| **k < corners).filter_map(|k| e.nodes.get(*k).copied()).collect()).collect();
+        let free = |side: &[u32]| {
+            !across(model, side).is_some_and(|d| side.iter().all(|n| held.get(n).is_some_and(|h| h.iter().any(|a| dot(a, &d).abs() > 0.5))))
+                && !model.elements().iter().any(|(other, o)| other != label && side.iter().all(|n| o.nodes.contains(n)))
+        };
+        for (i, a) in sides.iter().enumerate() {
+            for b in sides.iter().skip(i + 1) {
+                if a.iter().any(|n| b.contains(n)) || !(a.contains(&node) || b.contains(&node)) || !free(a) || !free(b) {
+                    continue;
+                }
+                let (Some(x), Some(y)) = (extent(model, a, revolved), extent(model, b, revolved)) else { continue };
+                let widens = x.max(y) / x.min(y);
+                if widens.is_finite() && best.is_none_or(|w| widens > w.widens) {
+                    best = Some(OneThrough { element: *label, widens });
+                }
+            }
+        }
+    }
+    best
+}
+
+fn dot(a: &[f64; 3], b: &[f64; 3]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+/// The vector across a side, by its corners, as long as the side is large: an edge of a model in the XY plane
+/// turned by a right angle, a face's area along its normal.
+fn area(model: &Model, corners: &[u32]) -> Option<[f64; 3]> {
+    let p = corners.iter().map(|n| model.node(*n).map(|n| n.xyz)).collect::<Option<Vec<_>>>()?;
+    let (first, rest) = p.split_first()?;
+    let from: Vec<[f64; 3]> = rest.iter().map(|q| std::array::from_fn(|k| q[k] - first[k])).collect();
+    if let [[x, y, _]] = from[..] {
+        return Some([y, -x, 0.0]);
+    }
+    let twice = from.windows(2).filter_map(|w| Some(fieldcraft_fem::frame::cross(*w.first()?, *w.get(1)?)));
+    Some(twice.fold([0.0; 3], |a, b| std::array::from_fn(|k| a[k] + 0.5 * b[k])))
+}
+
+/// The size of a side; of an edge of a body of revolution about Y the surface it sweeps, per radian.
+fn extent(model: &Model, corners: &[u32], revolved: bool) -> Option<f64> {
+    let a = area(model, corners)?;
+    let radius = || Some(corners.iter().map(|n| model.node(*n).map(|n| n.xyz[0])).sum::<Option<f64>>()? / corners.len() as f64);
+    Some(dot(&a, &a).sqrt() * if revolved { radius()? } else { 1.0 })
+}
+
+/// The unit normal of a side.
+fn across(model: &Model, corners: &[u32]) -> Option<[f64; 3]> {
+    let a = area(model, corners)?;
+    let length = dot(&a, &a).sqrt();
+    (length > 0.0).then(|| a.map(|x| x / length))
+}
+
 impl MeshError {
     /// For the solve's reply.
     pub fn to_json(&self) -> Value {
@@ -286,6 +396,7 @@ impl MeshError {
             "largest": self.largest,
             "may_rise": self.may_rise,
             "settles": self.endless.is_none(),
+            "one_through": self.wall.map(|w| json!({"element": w.element, "widens": w.widens})),
         })
     }
 
@@ -312,11 +423,15 @@ impl MeshError {
             None if *may_rise > COARSE && self.largest_here => Some(format!(
                 "the mesh is coarse for the largest stress, at node {node}{side}: neighbouring elements disagree so much there that it may be about {percent:.0} % higher. {finer}, and solve again until the stress stays"
             )),
-            None => (*may_rise > COARSE).then(|| {
+            None if *may_rise <= COARSE => self.wall.filter(|w| w.widens > WIDENS).map(|w| {
                 format!(
-                    "the largest stress may be in another place than shown, and about {percent:.0} % higher: at node {node}{side} neighbouring elements disagree so much that the mesh is too coarse to tell. {finer}, and solve again until the stress stays"
+                    "the wall at the largest stress, at node {node}, is one element thick (element {}) and its two sides differ {:.1} times in size. The stress changes much through such a wall, and one element shows little of it, without a neighbour to disagree with: use 8 linear or 4 second-order elements through the wall, and solve again until the stress stays",
+                    w.element, w.widens
                 )
             }),
+            None => Some(format!(
+                "the largest stress may be in another place than shown, and about {percent:.0} % higher: at node {node}{side} neighbouring elements disagree so much that the mesh is too coarse to tell. {finer}, and solve again until the stress stays"
+            )),
         }
     }
 }
@@ -401,6 +516,49 @@ mod tests {
         assert!(found["settles"] == json!(false) && warning.contains("pushed by itself"), "{found} {warning}");
         let (found, warning) = pushed(&[[100.0, 0.0, 5.0], [100.0, 5.0, 5.0], [100.0, 10.0, 5.0]]);
         assert!(found["settles"] == json!(true) && !warning.contains("pushed by itself"), "{found} {warning}");
+    }
+
+    /// A thick tube under pressure, inner radius 10 and outer 20 mm, one element through its wall: nothing
+    /// disagrees, and the stress is far too low. A thin tube, of 10 and 11 mm, is not blamed, nor is the thick one
+    /// with two elements for having one.
+    #[test]
+    fn one_element_through_a_thick_wall_is_said() {
+        let tube = |outer: f64, through: u32| {
+            let mut s = Session::default();
+            run(&mut s, "model.units", json!({"system": "mm-t-s-N-MPa"}));
+            for i in 0..=through {
+                for (k, y) in [(0, 0.0), (1, 5.0)] {
+                    let x = 10.0 + (outer - 10.0) * f64::from(i) / f64::from(through);
+                    run(&mut s, "mesh.node.add", json!({"label": 2 * i + k + 1, "xyz": [x, y, 0]}));
+                }
+            }
+            for i in 0..through {
+                run(&mut s, "mesh.element.add", json!({"label": i + 1, "kind": "quad4", "nodes": [2 * i + 1, 2 * i + 3, 2 * i + 4, 2 * i + 2]}));
+            }
+            run(&mut s, "model.set.create", json!({"name": "all", "elements": (1..=through).collect::<Vec<_>>()}));
+            run(&mut s, "model.set.create", json!({"name": "ends", "nodes": (1..=2 * through + 2).collect::<Vec<_>>()}));
+            run(&mut s, "model.set.create", json!({"name": "bore", "edges": [{"element": 1, "edge": 4}]}));
+            run(&mut s, "model.material.create", json!({"name": "M", "elastic": {"type": "isotropic", "young": 200000, "poisson": 0.3}}));
+            run(&mut s, "model.section.create", json!({"name": "s", "set": "all", "material": "M", "kind": {"type": "axisymmetric"}}));
+            run(
+                &mut s,
+                "model.boundary_condition.create",
+                json!({"name": "root", "type": "displacement", "target": {"set": "ends"}, "values": [null, 0, null, null, null, null]}),
+            );
+            step(&mut s, json!({"name": "F", "type": "pressure", "set": "bore", "magnitude": 100}));
+            solved(&mut s)
+        };
+        let (found, warning) = tube(20.0, 1);
+        // Lamé, with nothing along the axis: 166.7 MPa round the bore and −100 across it, ν times their sum along: 231.3 MPa.
+        assert!(found["largest"].as_f64().unwrap() < 200.0 && found["may_rise"].as_f64().unwrap() < 1e-9, "{found}");
+        assert!(
+            (found["one_through"]["widens"].as_f64().unwrap() - 2.0).abs() < 1e-12 && warning.contains("is one element thick"),
+            "{found} {warning}"
+        );
+        let (found, warning) = tube(11.0, 1);
+        assert!(found["one_through"]["element"] == json!(1) && warning.is_empty(), "{found} {warning}");
+        let (found, warning) = tube(20.0, 2);
+        assert!(found["one_through"].is_null() && !warning.contains("one element thick"), "{found} {warning}");
     }
 
     /// A tube of 16 flat shells under pressure has the same stress all round, each element in its own
