@@ -25,7 +25,7 @@ One page to print and tick. It takes about ten minutes for a finished model. Lea
 
 - [ ] The **moved shape at scale 1**, seen from the side, looks like the real part. → *Results* panel, *Deformed*, *Scale* **1**. Nothing passes through anything, nothing hangs in the air.
 - [ ] **One number by hand** agrees: a deflection, a nominal stress or a frequency.
-- [ ] With **half the element size** the number I need changes by less than I can accept ([rule 3](rules.md#3-halve-the-element-size-once)). ______ % 
+- [ ] With **half the element size** the number I need changes by less than I can accept ([rule 3](rules.md#3-halve-the-element-size-once)), and I started with the size for [my kind of part](mesh/README.md#start-with-this-size). ______ % 
 - [ ] The highest stress is **not in a sharp corner**, at a point load or at the edge of a support ([rule 5](rules.md#5-a-sharp-inner-corner-has-no-real-peak-stress)).
 - [ ] Shells: **both faces** read. Beams: their stress is not in the picture. Today work it out by hand from the bending moment; with our pull requests, Evaluate tab, *Beam Forces* and *Beam Stress*, which has force and bending only: **add shear and torsion yourself**. Where two materials or thicknesses meet: each side's own elements ([table](readouts.md)).
 - [ ] The result is **not marked (stale)** in the *Browser*, and every picture and table in the report was made after the last solve ([table](changes.md)).

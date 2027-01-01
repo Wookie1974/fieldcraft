@@ -1,6 +1,6 @@
 # The silent errors: who cures which
 
-For those who work on FieldCraft. The cases themselves are on [the page for users](silent.md). Checked on develop 816c2382 of 30 December 2026, and again on 24a0926a of 1 January 2027: every script gives the same, except the octree of three touching parts, which did not finish in ten minutes on either version this time. After the merges of 31 December (f849ffb0) we ran them all again on our merged version: every fix and warning was still there. Cases 65 to 72, and the warnings for 5, 35 and 64, were added on 1 January 2027. AI-assisted.
+For those who work on FieldCraft. The cases themselves are on [the page for users](silent.md). Checked on develop 816c2382 of 30 December 2026, and again on 24a0926a of 1 January 2027: every script gives the same, except the octree of three touching parts, which did not finish in ten minutes on either version this time. After the merges of 31 December (f849ffb0) we ran them all again on our merged version: every fix and warning was still there. Cases 65 to 73, and the warnings for 5, 35 and 64, were added on 1 January 2027. AI-assisted.
 
 The merged version is the branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check): our open pull requests that are ready, and one draft that only waits for another of them. No code from other contributors.
 
@@ -78,6 +78,7 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 | 70 | Reaction table and node values that stay after a new solve | issue 2360, PR 2361 (1 January) | still there; the PR is newer than our merged version | ● |
 | 71 | A tie whose main surface ends inside the faces of the other (an overhanging cap, flange or lid; Auto Hex makes such ties) loses moment | #1843 (reporter endazon has the fix, untriaged); PR 2279 warns (1 January); fork `claude/prototypes`: Auto Hex ties the smaller surface as secondary | still there; the warning is newer than our merged version | ● |
 | 72 | A kinematic coupling that meets a clamped edge locks its point, when the part is turned and its nodes are rounded | #2389, PR 2386 (1 January) | cured in the PR, which is newer than our merged version | ● |
+| 73 | The stress in a pipe elbow in shells on a mesh that looks fine | #1652, PR 1698 from another contributor, on request only and with several meshes; fork `claude/mesh-error`, a trial: warns after one solve ([how well](mesh/README.md#can-the-program-warn-a-trial)) | still there | ● |
 | 69 | A post (a beam) that stands on a plate by one node, and is twisted | PR 1941 (new on 1 January) | **warned** | ● |
 | 68 | A pipe, a web or a panel in shells (`quad4`) that are longer than wide, bent in their own plane | PR 2202 (new on 1 January) | **warned** | ● |
 
@@ -87,14 +88,14 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 
 ³ hex8 only. With tet4 a column buckles at 1.6 times its load, still without a word.
 
-## The 18 that stay silent, and who they wait for
+## The 19 that stay silent, and who they wait for
 
 | Waits for | Cases |
 |---|---|
 | An answer from the maintainers; we build nothing before it | 3, 10 and 12, a linear step past yield, past buckling or far moved (#2203); 13, 26 and 27, parts without contact, forgotten tightening, a joint that slips (#2274); 38, beam offsets (#2259, finished on a fork branch); 47, curved tet10 (#1908); 48, twisted flat shells (#1077) |
 | A word on a draft of ours that is finished | 30, shrink fits with straight facets (PR 1943); 37, root radius of I sections (PR 2010) |
 | A review | 70, an open table after a new solve: PR 2361 |
-| Other contributors | 6 and 64, stress in a sharp corner and on a coarse mesh (#1652, PR 1698; the life in both is warned of by PR 2234); 31, a tie that loses the moment (#1843, its reporter has a patch); 41, loads that do not go up and down together (PR 1893); 66 and 67, copied temperatures that no longer fit (#1714, PR 1715) |
+| Other contributors | 6, 64 and 73, stress in a sharp corner and on a coarse mesh (#1652, PR 1698; the life in both is warned of by PR 2234); 31, a tie that loses the moment (#1843, its reporter has a patch); 41, loads that do not go up and down together (PR 1893); 66 and 67, copied temperatures that no longer fit (#1714, PR 1715) |
 
 None of these fits as a small warning into a pull request of ours that is already open. Those that did are in: 5, 17, 19, 35, 46, 52, 57, 61 and the life in 64.
 
@@ -105,7 +106,7 @@ None of these fits as a small warning into a pull request of ours that is alread
 | 1 | 3, a linear step past yield | every strength check; nothing says it |
 | 2 | 12, a step that bends far | thin parts, plastics, and yielding: with *Nonlinear geometry* off a [cylinder](../job-cylinder/README.md) past its bursting pressure ends normally, its bore 140 metres wider |
 | 3 | 10, past buckling | every slender part under pressure |
-| 4 | 6 and 64, stress in a corner or on a coarse mesh | nearly every part has one; the number is read as the part's |
+| 4 | 6, 64 and 73, stress in a corner or on a coarse mesh | nearly every part has one; the number is read as the part's |
 | 5 | 13, no contact between two parts | every assembly; seen at scale 1 |
 | 6 | 31 and 71, a tie that loses the moment | brackets on plates, when the meshes do not fit; caps, flanges and lids wider than what they sit on, tied by Auto Hex |
 | 7 | 26 and 27, forgotten tightening, a joint that slips | bolted joints |
@@ -127,7 +128,7 @@ Calculation times, refused models and forms that are hard to read are not here; 
 
 ## Run it again
 
-Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56, `silent4.py` 17 and 57, `silent5.py` 58, `silent6.py` 59, `silent7.py` 60, `silent8.py` 62 and 63, `notch/notch.py` 64, `silent9.py` 65, `silent10.py` 66 and 67, `silent11.py` 69, `silent12.py` 71. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
+Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56, `silent4.py` 17 and 57, `silent5.py` 58, `silent6.py` 59, `silent7.py` 60, `silent8.py` 62 and 63, `notch/notch.py` 64, `silent9.py` 65, `silent10.py` 66 and 67, `silent11.py` 69, `silent12.py` 71, `silent13.py` 73. `silent.py` has the beams, springs, buckling, water, sweep, thick and offset shells, two bonded layers, the beam on one shell node, the re-import and the explicit beam. `silent2.py` has the shrink fit, the tie, the twisted strip, the curved tet10, both solver files, the plastic strain, the direction of shaking and the stiffener. `checks.py` has the elements,
 yield, both faces of a shell, the sharp corner, the load per node, the large movement, the reference temperature and the material curve. The `traps.py` of the [bolt](../job-bolt/README.md) and [truck](../job-truck/README.md)
 jobs, and `job.py traps` of the [hot arm](../job-hot-arm/README.md) and the [tank](../job-tank/README.md) have the rest of the ● rows; the strength of S355 was read in the program's own data file.
 When a pull request is merged, run its row again and take it off.
