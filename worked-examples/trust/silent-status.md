@@ -2,7 +2,7 @@
 
 For those who work on FieldCraft. The cases themselves are on [the page for users](silent.md). The scripts were all run again on the evening of 1 January 2027, on our merged version; develop 24a0926a gives what it gave before. The one exception is the octree of three touching parts, which takes more than ten minutes on both and was stopped. AI-assisted.
 
-The merged version is the branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check): the 78 of our open pull requests that are ready, on develop 24a0926a. No draft is in it any more, so case 8 is open again there, and no code from other contributors. All 6,322 tests pass on it, and 689 of the 699 reference values; the other ten are known failures of develop.
+The merged version is the branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check): the 78 of our open pull requests that are ready, on develop 24a0926a. No draft is in it any more, so case 8 is open again there, and no code from other contributors. All 6,322 tests pass on it, and 689 of the 699 reference values; the other ten are known failures of develop. The heavy tests pass as well, except a collection of parts that differs from its stored values on develop too; those of the `lbm` flow solver were not run.
 
 **Checked:** ● run again (48 of them) · ○ measured on this same version on 28 to 30 December, not run again · ◌ from an older version or read in the code, not run again.
 
