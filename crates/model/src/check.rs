@@ -485,8 +485,11 @@ impl Model {
                 d.warning("mesh", format!("the mesh of {listed}{more} {text}{how}"));
             }
         }
-        // Sets.
+        // Sets, resolved together (one pass over the mesh for all of them).
+        let definitions: Vec<&crate::Set> = self.sets.values().collect();
+        let mut resolutions = self.resolve_definitions(&definitions).into_iter();
         for (name, set) in &self.sets {
+            let (r, missing) = resolutions.next().unwrap_or_default();
             // Labels of a mesh a remesh replaced name other elements now, or none (#1599).
             if let Some(why) = &set.stale {
                 let mut listed = Vec::new();
@@ -513,7 +516,6 @@ impl Model {
             if let Some(message) = set.doubt_message() {
                 d.warning(format!("set `{name}`"), message);
             }
-            let (r, missing) = self.resolve_definition(set);
             for m in missing {
                 d.error(format!("set `{name}`"), m);
             }
