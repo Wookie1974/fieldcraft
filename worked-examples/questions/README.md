@@ -11,3 +11,7 @@ Six questions wait for a maintainer. Each has a model as small as we could make 
 | [#1908](https://github.com/tangency-labs/fieldcraft/issues/1908) curved tet10 | `1908.json` | an even stress is off by 0.9 % | exact |
 | [#1939](https://github.com/tangency-labs/fieldcraft/issues/1939) warm pin in a ring | `1939.json`; `1939-right.json` with equal divisions | 0 N; 5,762 N | 5,758 N (Lamé) |
 | [#2005](https://github.com/tangency-labs/fieldcraft/issues/2005) IPE 200 twisted | `2005.json` | 0.0237 rad | 0.0181 rad |
+
+## Exact cases for a tightened bolt
+
+[`882/bolt_cases.py`](882/bolt_cases.py) is for whoever builds the bolt pretension of [#882](https://github.com/tangency-labs/fieldcraft/issues/882): one bolt that is tightened and then pulled until the joint opens, and two bolts tightened one after the other. All forces are known by hand. Today the shank has to be cooled instead; that gives them within 0.3 %. The [random bolted joints](../trust/random/bolt.py) and the [measured joint](../job-bolt/README.md#step-1-what-does-the-bolt-take) go further.
