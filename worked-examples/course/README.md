@@ -255,7 +255,7 @@ The largest stress in the legend is 105 MPa. By hand it is 49 at the foot.
 The groups get [The part and its loads](../job-bracket/README.md#the-part-and-its-loads), [The rules used](../job-bracket/README.md#the-rules-used) and the solved file `bracket.fieldcraft`. **They do not get the result.**
 
 1. **By hand,** 30 minutes: stress in the arm, force in the flange, throat stress in the weld, for LC1, LC2 and Fatigue.
-2. **In the file,** 20 minutes: *File*, *Open*. In the *Results* workspace choose the step in the *Results* panel. Look at the moved shape, read the reactions of each step, the deflection of *Service* and the buckling factor.
+2. **In the file,** 20 minutes: *File*, *Open*. After that no result shows yet: press **Next: Results** on the right, choose a *Step*, and **Run**. The *Results* panel on the right then changes from step to step. Look at the moved shape, read the reactions of each step, the deflection of *Service* and the buckling factor.
 3. **Decide,** 10 minutes: is the bracket fit for 2,000,000 lifts? One page: result first, then what was not checked.
 
 **Expected:** the [result table](../job-bracket/README.md#result) of the report. Strength 0.58 of what is allowed, deflection 1.17 to 1.18 of 2.0 mm, buckling factor about 26, all fine. **Weld root 59.4 MPa against 26.7: not fit.** A group that writes "fit, the program shows 126 MPa" has
