@@ -7,6 +7,7 @@ Every way to load and to hold a part, tried on a coarse mesh whose elements diff
 | Load | Force | Where it acts | Take care |
 |---|---|---|---|
 | Pressure on a face | exact | exact | |
+| Pressure on a shell | exact | exact, and on the side that was named | **The set needs a *side*** (inside, outside, towards a point or an axis). Without one it is refused, and the message says so. New since 31 December. Tried on a ball, a pipe and the six faces of a box, in quad4 and tri3 |
 | Traction (force per area) | exact | exact | |
 | **Total** force on a face | exact | exact, shared by area | |
 | **Total** force on an edge | exact | **up to 3 mm off the middle of a 20 mm edge.** A sheet pulled with 10 MPa reads 19 on one side and 1 on the other | says nothing on develop. [PR 2306](https://github.com/tangency-labs/fieldcraft/pull/2306) shares it by length. Until then: a pressure on the face behind the edge, or an even mesh along it |

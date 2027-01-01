@@ -136,7 +136,7 @@ Written as for a client: the result first, a check beside every number, and what
 
 [From imported CAD to a good mesh](meshing/README.md): seven steps between opening a STEP file and a mesh you can trust.
 
-[Values from design codes that nobody has looked up yet](code-values.md): 25 values, and which conclusion hangs on each.
+[Values from design codes that nobody has looked up yet](code-values.md): 27 values, and which conclusion hangs on each.
 
 ## For those who like scripts
 

@@ -1,6 +1,6 @@
 # What stands behind "ready today"
 
-[The list of what FieldCraft can be used for today](../gaps.md#which-kind-of-job) makes five promises. For each one: the cases that back it, how far they reach, and where they end. At least two different cases each, and only exact solutions, published benchmarks or measurements count as proof. Checked on 1 January 2027, develop. AI-assisted.
+[The list of what FieldCraft can be used for today](../gaps.md#which-kind-of-job) makes five promises. For each one: the cases that back it, how far they reach, and where they end. At least two different cases each, and only exact solutions, published benchmarks or measurements count as proof. Checked on 1 January 2027, develop 24a0926a. The maintainers took in 40 changes on 31 December; the jobs, the course and the checks gave the same numbers before and after them. AI-assisted.
 
 **One condition holds for all five: quadratic elements** (hex20, tet10), or quad4 for shells. The elements the program starts with are too stiff when something bends, and it does not say so.
 
