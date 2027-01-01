@@ -175,7 +175,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Shape | Mode Shapes — Mode shapes and frequencies of a frequency step | ready | `results.modes` |
 | Shape | Animate — Animate the deformed shape, a mode or an explicit step's frames | ready | `results.animate`, `results.frame` |
 | Fringes | Contours — Contours of displacement and stress, with a legend | ready | `results.contour`, `results.view.save`, `results.colors` |
-| Fringes | Cut — Section cuts through the model | coming soon (M9) |  |
+| Fringes | Section View — Cut the model by a plane and close the cut: the mesh sliced with its field on the plane, the design's bodies capped in their colours | ready | `view.section`, `view.style`, `view.color` |
 | Fringes | Flow Slice — A fluid step's velocity, pressure, temperature or vorticity on a slice | ready | `results.slice` |
 | Fringes | Flow on Surfaces — Colour a fluid step's obstacles by a field | ready | `results.surface` |
 | Fringes | Vectors — Vector fields as arrows | coming soon (M9) |  |
@@ -252,7 +252,6 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | File | Export Netgen Mesh — Write a linear 2D or 3D mesh with named regions and boundaries as Netgen VOL | ready | `mesh.export.vol` |
 | File | Units — The units the model is shown and typed in | ready | `model.units` |
 | View | Show All — Show every item hidden in the viewport (hide, show and isolate items, or draw a body's mesh as wireframe, from the browser) | ready | `view.show_all`, `view.save`, `view.restore`, `view.delete`, `view.list`, `view.spacemouse.settings`, `view.spacemouse.set`, `view.spacemouse.button.set`, `view.spacemouse.driver.status`, (`view.hide`), (`view.show`), (`view.isolate`), (`view.wireframe`) |
-| View | Section View — Cut the model by a plane and close the cut: the mesh sliced with its field on the plane, the design's bodies capped in their colours | ready | `view.section`, `view.style`, `view.color` |
 | View | Display Group — Show and hide parts of the model | coming soon (M9) |  |
 | History | Undo — Undo the last command that changed the model | ready | `edit.undo`, (`edit.journal.step`), (`edit.roll`) |
 | History | Redo — Redo the command undone last | ready | `edit.redo` |

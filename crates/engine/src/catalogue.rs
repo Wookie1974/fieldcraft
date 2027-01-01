@@ -1088,7 +1088,16 @@ pub static CATALOGUE: &[Capability] = &[
         &["results.frame"],
     ),
     ready_more("results.contour", "Contours", View, "Fringes", "Contours of displacement and stress, with a legend", &["results.view.save", "results.colors"]),
-    soon("results.cut", "Cut", View, "Fringes", "M9", "Section cuts through the model"),
+    // Fork prototype: the section view stands where a newcomer looks for a cut, beside the
+    // contours (it was under Tools, with a greyed-out Cut here).
+    ready_more(
+        "view.section",
+        "Section View",
+        View,
+        "Fringes",
+        "Cut the model by a plane and close the cut: the mesh sliced with its field on the plane, the design's bodies capped in their colours",
+        &["view.style", "view.color"],
+    ),
     ready("results.slice", "Flow Slice", View, "Fringes", "A fluid step's velocity, pressure, temperature or vorticity on a slice"),
     ready("results.surface", "Flow on Surfaces", View, "Fringes", "Colour a fluid step's obstacles by a field"),
     soon("results.vectors", "Vectors", View, "Fringes", "M9", "Vector fields as arrows"),
@@ -1268,14 +1277,6 @@ pub static CATALOGUE: &[Capability] = &[
             &["view.hide", "view.show", "view.isolate", "view.wireframe"],
         )
     },
-    ready_more(
-        "view.section",
-        "Section View",
-        Tools,
-        "View",
-        "Cut the model by a plane and close the cut: the mesh sliced with its field on the plane, the design's bodies capped in their colours",
-        &["view.style", "view.color"],
-    ),
     soon("results.display_group", "Display Group", Tools, "View", "M9", "Show and hide parts of the model"),
     covering("edit.undo", "Undo", Tools, "History", "Undo the last command that changed the model", &["edit.journal.step", "edit.roll"]),
     ready("edit.redo", "Redo", Tools, "History", "Redo the command undone last"),
