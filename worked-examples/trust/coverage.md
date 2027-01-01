@@ -139,7 +139,7 @@ the stress-life curve used it lives 17.0 million cycles. [`notch.py`](notch/notc
 - **A life is about 11 times as sensitive as the stress**, with this curve (exponent −0.09). One per cent of stress is eleven per cent of life. So a life is never more exact than "within a factor".
 - **Take tet10 or hex20 with eight elements along a quarter of the hole.** Then the life is within 6 %.
 - **Linear elements, which FieldCraft starts with, hit or miss by luck.** hex8 as it starts reads −2, **−21**, +2 and +3 % on these four meshes, tet4 0, −3, −4 and +2 %. The life is then **up to 14 times too long**
-  (244 million cycles for 17), and nothing says so. PR 2234 warns since 1 January: on this plate for every mesh of linear elements that is off, and for none of tet10 or hex20. It is case 64 of the [silent errors](silent.md). The mesh made with no settings at all happens to be right on develop, within 1 %; in the version with our open pull
+  (244 million cycles for 17), and nothing says so. PR 2234 warns since 1 January: on this plate for every mesh whose life is more than 1.4 times off, and for none of tet10 or hex20. It is case 64 of the [silent errors](silent.md). The mesh made with no settings at all happens to be right on develop, within 1 %; in the version with our open pull
   requests, which places its bricks a little differently, the same command reads 16 % too low and a life seven times too long.
 
 
