@@ -1,6 +1,6 @@
 # How close is FieldCraft to professional use?
 
-Measured on nineteen whole jobs, done as for a client and checked by hand, against published tests or exact solutions. [The jobs are listed here](README.md#nineteen-whole-jobs). FieldCraft develop 24a0926a, evening of 1 January 2027; every pull request and issue below was looked up again then, and all are still open. AI-assisted.
+Measured on twenty whole jobs, done as for a client and checked by hand, against published tests or exact solutions. [The jobs are listed here](README.md#nineteen-whole-jobs). FieldCraft develop 24a0926a, evening of 1 January 2027; every pull request and issue below was looked up again then, and all are still open. AI-assisted.
 
 ## Which kind of job?
 
@@ -31,7 +31,7 @@ Measured on nineteen whole jobs, done as for a client and checked by hand, again
 
 ## The gaps, the most important first
 
-Ranked again on 1 January over all nineteen jobs, by three questions: how many jobs met it, whether it gives a **wrong** number without a word, and whether there is a way round. "Wrong" comes before "missing".
+Ranked again on 1 January over the first nineteen jobs, with the twentieth added at the end, by three questions: how many jobs met it, whether it gives a **wrong** number without a word, and whether there is a way round. "Wrong" comes before "missing".
 
 | | Gap | Jobs | What it does today | Who has it |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ Ranked again on 1 January over all nineteen jobs, by three questions: how many j
 | 14 | A temperature left empty is 0 °C: a force 59 % too high | hot arm | **wrong** | a question, #2217; our PR 2218 for mixed materials |
 | 15 | Quads cover bolt holes and join ribs at a few nodes only | channel | **wrong** | our PRs 1563 and 2200 |
 | 16 | The stress after an implicit step in time: eight times too low in the shelf | shelf | **wrong** | our PR 2350 warns; the cure is a question, #2349 |
-| 17 | Shells that move far, yield or have dents | tank | refused | #1307, PR 1682 of another contributor |
+| 17 | Shells that move far, yield, have dents or touch something | tank, vessel on saddles | refused | #1307, PR 1682 of another contributor |
 | 18 | A stiffener under a plate, drawn as a beam, loses three quarters of its stiffness | platform: its stiffeners look overloaded (0.98) and are not (2.0 with the deck) | **wrong**, on the safe side | a question, #2259; our branch `claude/beam-offset` |
 | 19 | A random vibration table without its unit, or one that starts too high | truck | **wrong** | our PR 2100 warns |
 | 20 | Life under random vibration, the g a point feels, shocks; the stress of a sweep, and a load that grows with the speed | truck, shelf, fan | by hand | others' PRs 2036, 1748, 1744, 1634; the sweep and the growing load: our branch `claude/harmonic-stress`, not handed in |
@@ -61,8 +61,9 @@ Ranked again on 1 January over all nineteen jobs, by three questions: how many j
 | 24 | Pipe elbows, and the piping codes | pipe | by hand, or the elbow in shells: softness and stress [are right](elbow/README.md), with 48 elements round the pipe. A beam model has no soft piece for it | **nobody** |
 | 25 | Friction with large movements in a tightened joint | bolt | no result | a question, #2168 |
 | 26 | A gasket: soft when it is pressed, stiff when it is let go | flange | by hand, in [two steps that are added](job-flange/README.md#step-2-pressure-and-why-one-stiffness-is-not-enough). With one stiffness the pressure left at the inner edge came out about four times too high | our trial branch `claude/gasket`, [tried on the flange](job-flange/README.md#the-same-in-one-run-with-a-real-gasket-material); not handed in |
+| 27 | Pressure vessels: the rules of a vessel code, the stress through the wall split into its mean and its bending, and a solid nozzle joined into a shell vessel | [vessel on saddles](job-saddle/README.md), vessel with nozzle | by hand, and in two models. Stresses come out within 2 % in wall and heads, the right order at a saddle, where the formulas differ by a factor of two themselves, and between two printed formulas at a nozzle | the splitting in solids works today; joining shells to solids is asked for in #1722; the code: **nobody** |
 
-**In short:** ten of the twenty-six are wrong numbers without a word. For seven of them our open pull requests bring a fix or a warning, three wait for an answer. Most of the distance is reading and merging, not new work.
+**In short:** ten of the twenty-seven are wrong numbers without a word. For seven of them our open pull requests bring a fix or a warning, three wait for an answer. Most of the distance is reading and merging, not new work.
 
 **Nobody is on these:**
 

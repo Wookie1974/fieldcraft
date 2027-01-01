@@ -23,6 +23,7 @@ Clause numbers are from memory too, for the 2005 editions. They tell you where t
 | 11 | S235: **235 MPa**, cold-formed box | EN 10219-1; EN 1993-1-1, Table 3.1 | memory | the same column | 7 % |
 | 12 | C45 +QT, 40 to 100 mm: tensile **630 MPa** | EN ISO 683-1 | two makers' data sheets agree | [Shaft](job-shaft/README.md): fatigue, safety 1.58 of 1.5. With the thicker shaft that we recommend: no | 5 % |
 | 13 | Endurance **0.5** × tensile, surface **4.51 S^−0.265**, size **1.24 d^−0.107** | Shigley, *Mechanical Engineering Design*, chapter 6 | web page that quotes it | the same | 6 % |
+| 28 | Vessel of P355GH: **212 MPa** allowed in the wall (the smaller of yield / 1.5 and tensile strength / 2.4), **1.5 times** that in the middle of the wall beside an opening, **3 times** for the total | EN 13445-3, clause 6 and Annex C | memory | [Vessel on saddles](job-saddle/README.md): the nozzle is too thin as drawn, 380 of 318; with 20 mm it holds, 301 | 5 % for the 20 mm nozzle, 20 % for the one drawn |
 
 ## B. Not off by 20 %, but still unchecked
 

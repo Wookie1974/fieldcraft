@@ -1,6 +1,6 @@
 # Worked examples of whole structures
 
-Nine published examples and nineteen whole jobs in FieldCraft, each compared with a test, an exact solution or a hand calculation.
+Nine published examples and twenty whole jobs in FieldCraft, each compared with a test, an exact solution or a hand calculation.
 
 **New here?** [FieldCraft in two days](course/README.md) is the course: eight sessions, one exercise each. Read [how to read the steps](#how-to-read-the-steps) before the first one.
 
@@ -112,7 +112,7 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [Where FieldCraft is wrong and does not say so](trust/silent.md): 73 known cases on one page, with the ten most likely on top, the size of each error and what to do.
 
-## Nineteen whole jobs
+## Twenty whole jobs
 
 Written as for a client: the result first, a check beside every number, and what the program could not do.
 
@@ -131,6 +131,7 @@ Written as for a client: the result first, a check beside every number, and what
 | [Plastic snap-fit hook](job-clip/README.md) | Pushed over an edge until it snaps in. The push is half as large again as the design guide says |
 | [Hydraulic cylinder](job-cylinder/README.md) | Pressure, yielding, bursting, life. One overload makes it last |
 | [Hot pipe with an elbow](job-pipe/README.md) | Loads on its anchors, and the stress in the elbow against strain gauges |
+| [Pressure vessel on two saddles](job-saddle/README.md) | Pressure, weight and a full filling, one nozzle. The saddle is fine, the nozzle is not. Against printed formulas and three measured vessels |
 | [Open steel tank](job-tank/README.md) | Full of water, and empty in the wind: the stress is tiny and the wall still buckles |
 | [Steel arm between hot tank and cold wall](job-hot-arm/README.md) | Heat and the stress of a part that cannot grow. Bare it holds, insulated it does not |
 | [Equipment bracket on a truck](job-truck/README.md) | Random vibration, fatigue, one shock. The life hangs on a damping nobody knows |
@@ -142,7 +143,7 @@ Written as for a client: the result first, a check beside every number, and what
 
 [From imported CAD to a good mesh](meshing/README.md): seven steps between opening a STEP file and a mesh you can trust.
 
-[Values from design codes that nobody has looked up yet](code-values.md): 27 values, and which conclusion hangs on each.
+[Values from design codes that nobody has looked up yet](code-values.md): 28 values, and which conclusion hangs on each.
 
 ## For those who like scripts
 
