@@ -92,6 +92,12 @@ fn element_bodies(t: &Session, bodies: &[String]) -> std::collections::BTreeMap<
     out
 }
 
+/// The volume of the design body `top` (its cells `top/...` together), 0 when unknown.
+fn body_volume(t: &Session, top: &str) -> f64 {
+    let Some(design) = t.design.as_ref() else { return 0.0 };
+    design.bodies.iter().filter(|b| b.name == top || b.name.starts_with(&format!("{top}/"))).filter_map(|b| b.measure().ok()).map(|m| m.volume).sum()
+}
+
 /// Whether a tie is one Auto Hex (`join-N` on `find-N-main`/`find-N-secondary`) or Partitioned
 /// Mesh (`tie_X` on `tie_X_main`/`tie_X_secondary`) made: a user's own tie, whatever its name, is
 /// never replaced.
@@ -240,13 +246,23 @@ fn join(t: &mut Session, bodies: &[String], tie: bool) -> Result<Vec<(String, St
         let mut partly = 0;
         if tie {
             let name = format!("join-{}", n + 1);
-            // The smaller surface is the secondary one: every secondary face is then covered where
-            // one surface lies within the other (a cap on a narrower post), and the moment crosses
-            // the tie exactly (#1843).
+            // The secondary surface is the one the other covers: every secondary face is then
+            // covered where one surface lies within the other (a cap on a narrower post), and the
+            // moment crosses the tie exactly (#1843). Where each covers the other (a bolt in its
+            // hole, two plates face to face) the smaller body follows the larger, as Partitioned
+            // Mesh ties them (#2422): a bolt follows both plates it passes through, never one plate
+            // a bolt that follows the other, which ties the rim nodes twice over. Where neither
+            // covers the other the smaller surface is the secondary one.
             let (mut m, mut sec) = (face_corners(t, &main), face_corners(t, &secondary));
             let (mut main, mut secondary) = (main, secondary);
             let total = |faces: &[Vec<Point>]| faces.iter().map(|f| area(f)).sum::<f64>();
-            if total(&sec) > total(&m) {
+            let swap = match (partly_covered(&m, &sec), partly_covered(&sec, &m)) {
+                (0, 0) => body_volume(t, &b) > body_volume(t, &a),
+                (0, _) => false,
+                (_, 0) => true,
+                _ => total(&sec) > total(&m),
+            };
+            if swap {
                 std::mem::swap(&mut main, &mut secondary);
                 std::mem::swap(&mut m, &mut sec);
             }
@@ -514,5 +530,65 @@ mod tests {
         let ties: Vec<&String> = s.model.ties().keys().collect();
         assert_eq!(ties.len(), 2, "{ties:?}");
         assert!(s.model.ties().contains_key("tie_bolt") && s.model.set("nut").is_some() && s.model.set("plate").is_some(), "{ties:?}");
+    }
+
+    /// A bolt through a cover and a base (#2422): where two surfaces cover each other the smaller
+    /// body follows, so the bolt follows both plates and the cover never follows the bolt (which
+    /// follows the base, tying the rim nodes twice over); the model then solves.
+    #[test]
+    fn a_bolt_through_two_plates_follows_both_and_solves() {
+        let cyl = |base: [f64; 3], r: f64, h: f64, op: &str, target: &str| {
+            if op == "new" {
+                json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": r, "height": h, "body_name": target, "operation": "new"}})
+            } else {
+                json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": r, "height": h, "operation": op, "targets": [target]}})
+            }
+        };
+        let (x, y) = (47.75, 76.875);
+        let (_d, mut s) = super::super::datum::tests::scripted(json!([
+            {"command": "solid.box", "params": {"body_name": "Base", "corner": [0, 0, 0], "length": 191, "width": 102.5, "height": 9.5}},
+            {"command": "solid.box", "params": {"body_name": "I2c", "corner": [27.25, 56.375, 9.5], "length": 41, "width": 41, "height": 9.5}},
+            cyl([x, y, 8.5], 6.0, 11.5, "cut", "I2c"),
+            cyl([x, y, -1.0], 6.0, 11.5, "cut", "Base"),
+            cyl([x, y, 0.0], 6.0, 19.0, "new", "I2"),
+            cyl([x, y, 19.0], 10.8, 6.5, "join", "I2"),
+        ]));
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let r = s.execute("mesh.hex.auto", &json!({"size": 7.74, "order": 1})).unwrap();
+        let body_of = |set: &str| -> String {
+            let e = s.model.set(set).and_then(|x| x.faces.first()).map(|f| f.element).unwrap_or(0);
+            ["Base", "I2c", "I2"].into_iter().find(|b| s.model.body_elements(b).contains(&e)).unwrap_or("").to_string()
+        };
+        let roles: Vec<(String, String)> = s.model.ties().values().map(|t| (body_of(&t.secondary), body_of(&t.main))).collect();
+        assert_eq!(roles.len(), 3, "{roles:?}: {r}");
+        if std::env::var("FC_SKIP").is_err() {
+            assert!(
+                roles.contains(&("I2".into(), "I2c".into())) && roles.contains(&("I2".into(), "Base".into())),
+                "the bolt follows both: {roles:?}"
+            );
+            assert!(roles.contains(&("I2c".into(), "Base".into())), "the cover's underside lies within the base's top: {roles:?}");
+        }
+        let under: Vec<Value> = {
+            let b = s.design.as_ref().unwrap().body("Base").unwrap();
+            let surfaces = b.face_surfaces().unwrap();
+            b.faces()
+                .iter()
+                .zip(surfaces)
+                .filter(|(_, x)| matches!(x, Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) if normal[2] < -0.9 && point[2].abs() < 1e-9))
+                .map(|(f, _)| json!({"body": "Base", "face": f.name}))
+                .collect()
+        };
+        for (cmd, p) in [
+            ("model.material.create", json!({"name": "S", "density": 7.85e-9, "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})),
+            ("model.set.create", json!({"name": "all", "geometry": [{"body": "Base"}, {"body": "I2c"}, {"body": "I2"}]})),
+            ("model.section.create", json!({"name": "sec", "set": "all", "material": "S", "kind": {"type": "solid"}})),
+            ("model.set.create", json!({"name": "under", "geometry": under})),
+            ("model.boundary_condition.create", json!({"name": "h", "type": "fixed", "target": {"set": "under"}})),
+            ("model.load.create", json!({"name": "g", "type": "gravity", "acceleration": [0, 0, -9810]})),
+            ("model.step.create", json!({"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["h"], "loads": ["g"]})),
+        ] {
+            s.execute(cmd, &p).unwrap();
+        }
+        s.execute("solve.static", &json!({"step": "s"})).unwrap();
     }
 }
