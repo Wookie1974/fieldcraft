@@ -163,6 +163,10 @@ pub(super) fn open_part(name: &str) -> Option<(crate::tests::TempDir, Session, f
     let dir = crate::tests::TempDir::new();
     let path = dir.path().join("part.step");
     native.execute("geometry.export.step", &json!({"path": path.to_str().unwrap_or_default()})).ok()?;
+    // FC_KEEP_STEP: a folder to keep each part's STEP file in, for a kernel repro.
+    if let Ok(keep) = std::env::var("FC_KEEP_STEP") {
+        let _ = std::fs::copy(&path, std::path::Path::new(&keep).join(format!("{name}.step")));
+    }
     let mut s = Session::default();
     s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).ok()?;
     s.execute("geometry.open", &json!({"path": path.to_str().unwrap_or_default()})).ok()?;
