@@ -1081,7 +1081,7 @@ fn post_elimination_order(
     if exprs.is_empty()
         && let Some(mesh_adj) = graph.adjacency.get(..mesh_slots)
     {
-        let mut ordered = crate::ordering::fill_reducing_order(xyz, mesh_adj);
+        let mut ordered = graph.order(xyz, mesh_adj);
         ordered.extend(ref_slots);
         return Ok(ordered);
     }
@@ -1207,7 +1207,7 @@ fn post_elimination_order(
         .iter()
         .map(|&s| xyz.get(s).copied().ok_or_else(|| Error::Internal(format!("missing coordinate for mesh slot {s}"))))
         .collect::<Result<Vec<_>>>()?;
-    let compact_order = crate::ordering::fill_reducing_order(&reduced_xyz, &reduced_adj);
+    let compact_order = graph.order(&reduced_xyz, &reduced_adj);
     let mut ordered: Vec<usize> = compact_order.into_iter().filter_map(|c| kept_mesh.get(c).copied()).collect();
     ordered.extend(ref_slots);
     Ok(ordered)

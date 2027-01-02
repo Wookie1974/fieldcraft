@@ -1520,6 +1520,16 @@ fn split_reference<'u>(el: &Elem, ue: &'u [f64]) -> (&'u [f64], &'u [f64]) {
     ue.split_at(ue.len().saturating_sub(count))
 }
 
+/// The mesh's graph with the nodes `contacts` can couple at displacements `u` joined ([`Interface::couples`]), for the
+/// equations' order only; `None` without any.
+fn joined_by_contact(mesh: &Mesh, graph: &NodeGraph, contacts: &[Interface], u: &[f64]) -> Result<Option<NodeGraph>> {
+    let mut blocks = Vec::new();
+    for c in contacts {
+        blocks.append(&mut c.couples(mesh, u)?);
+    }
+    Ok((!blocks.is_empty()).then(|| graph.with_blocks(blocks.iter().map(Vec::as_slice))))
+}
+
 /// Refuse what nonlinear steps cannot take yet, and warn about what they simplify.
 fn check_supported(
     model: &Model,
@@ -1922,7 +1932,19 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
         })
         .collect();
     let setup = Setup { model, resolved: &resolved, mesh: &mesh, step, sector: None };
-    let red = reduction_from(&setup, true, &graph, budget(limits, &mesh, &graph, 1), prev_state.map(|_| u0.as_slice()), &mut warnings)?;
+    // The contacts first: the equations' order has to know where they join the bodies.
+    let mut contact_warnings = Vec::new();
+    let contacts = Interface::all(model, &resolved, &mesh, settings.nonlinear_geometry, &mut contact_warnings)?;
+    let joined = joined_by_contact(&mesh, &graph, &contacts, if prev_state.is_some() { &u0 } else { &[] })?;
+    let red = reduction_from(
+        &setup,
+        true,
+        joined.as_ref().unwrap_or(&graph),
+        budget(limits, &mesh, &graph, 1),
+        prev_state.map(|_| u0.as_slice()),
+        &mut warnings,
+    )?;
+    drop(joined);
     let couplings = FiniteCouplings::new(model, &resolved, &mesh, step, &red, settings.nonlinear_geometry)?;
     if prev_state.is_some() && !couplings.is_empty() {
         return Err(Error::NotSupported(format!(
@@ -1948,7 +1970,7 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
     } else {
         None
     };
-    let contacts = Interface::all(model, &resolved, &mesh, settings.nonlinear_geometry, &mut warnings)?;
+    warnings.append(&mut contact_warnings);
     let element_kinds = mesh.elements.iter().map(|e| Ok(e.kernel()?.dofs().node)).collect::<Result<Vec<_>>>()?;
     let element_dofs = mesh.elements.iter().zip(&element_kinds).map(|(e, kinds)| e.dofs(&mesh.layout, *kinds)).collect::<Result<Vec<_>>>()?;
     // Elements on their linear stiffness take the thermal strain as the equivalent nodal

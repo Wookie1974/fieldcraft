@@ -21,9 +21,13 @@
 //! keeps the one whose Cholesky factor has fewer entries; the symbolic count costs O(|L|) time
 //! and O(n + |A|) memory, small next to the numeric factorization.
 //!
-//! Both take their separators from the nodes. Where an element has many nodes that all couple
+//! Bodies that contact joins get a third candidate, [`minimum_degree`] ([`order_of_joined_bodies`]).
+//!
+//! Both dissections take their separators from the nodes. Where an element has many nodes that all couple
 //! (a cell of high polynomial degree), [`element_dissection`] takes them from the elements
 //! instead: the nodes two groups of elements share.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Parts this small are ordered as they come.
 const LEAF: usize = 16;
@@ -111,6 +115,138 @@ pub fn fill_reducing_order(xyz: &[[f64; 3]], adjacency: &[Vec<usize>]) -> Vec<us
     }
     let by_graph = graph_dissection(adjacency);
     if fill(adjacency, &by_graph) < fill(adjacency, &by_planes) { by_graph } else { by_planes }
+}
+
+/// [`fill_reducing_order`] of bodies that contact joins, with [`minimum_degree`] as a third candidate.
+/// Dissection halves a part across its longest axis or its levels. Where the contact's layers, in which a
+/// node couples two rows of faces on both sides, lie across such a cut or along it, its separators
+/// are twice as thick as a mesh's; the minimum degree eliminates the bodies first and comes to the
+/// layers last. Ties keep the first of planes, graph and degree.
+pub fn order_of_joined_bodies(xyz: &[[f64; 3]], adjacency: &[Vec<usize>]) -> Vec<usize> {
+    let dissected = fill_reducing_order(xyz, adjacency);
+    let by_degree = minimum_degree(adjacency);
+    if fill(adjacency, &by_degree) < fill(adjacency, &dissected) { by_degree } else { dissected }
+}
+
+/// A node of the quotient graph of [`minimum_degree`].
+#[derive(Default)]
+struct Variable {
+    /// The uneliminated nodes it is joined to by edges of the graph that no element covers.
+    nodes: Vec<usize>,
+    /// The elements it is in.
+    elements: Vec<usize>,
+    /// The nodes it stands for besides itself: they had the same neighbours.
+    like: Vec<usize>,
+}
+
+/// A permutation of the nodes by approximate minimum degree: the node with the fewest neighbours in
+/// the partly eliminated graph goes next (P. R. Amestoy, T. A. Davis, I. S. Duff, *An approximate
+/// minimum degree ordering algorithm*, SIAM J. Matrix Anal. Appl. 17(4):886–905, 1996). The
+/// eliminated part is a quotient graph: eliminating a node leaves an element, the clique of its
+/// neighbours, which takes in the elements the node was in and those with no node outside it. A
+/// node's degree is bounded from above by its elements' sizes outside the new one (theirs, eq. 4.1),
+/// and nodes with the same neighbours are merged and eliminated together. Ties go by node index, so
+/// the ordering is deterministic.
+pub fn minimum_degree(adjacency: &[Vec<usize>]) -> Vec<usize> {
+    let n = adjacency.len();
+    let mut variables: Vec<Variable> = adjacency
+        .iter()
+        .enumerate()
+        .map(|(v, row)| {
+            let mut nodes: Vec<usize> = row.iter().copied().filter(|w| *w != v && *w < n).collect();
+            nodes.sort_unstable();
+            nodes.dedup();
+            Variable { nodes, ..Variable::default() }
+        })
+        .collect();
+    // The nodes each variable stands for (0 once it is eliminated or merged), and its degree.
+    let mut weight = vec![1usize; n];
+    let mut degree: Vec<usize> = variables.iter().map(|v| v.nodes.len()).collect();
+    let mut queue: BTreeSet<(usize, usize)> = degree.iter().enumerate().map(|(v, d)| (*d, v)).collect();
+    // The nodes of each element, and how many of them lie outside the newest one.
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut outside = vec![(0usize, 0usize); n];
+    // The pivot at which a node was last found in the newest element.
+    let mut within = vec![0usize; n];
+    let mut left = n;
+    let mut order = Vec::with_capacity(n);
+    let mut turn = 0;
+    while let Some((_, pivot)) = queue.pop_first() {
+        turn += 1;
+        let Some(v) = variables.get_mut(pivot).map(std::mem::take) else { continue };
+        let own = weight.get_mut(pivot).map_or(0, std::mem::take);
+        left = left.saturating_sub(own);
+        order.push(pivot);
+        order.extend(v.like);
+        // The new element: the pivot's neighbours, directly or through its elements.
+        let mut clique = Vec::new();
+        let taken: Vec<Vec<usize>> = v.elements.iter().filter_map(|e| members.get_mut(*e).map(std::mem::take)).collect();
+        for &w in v.nodes.iter().chain(taken.iter().flatten()) {
+            if weight.get(w).is_some_and(|x| *x > 0)
+                && let Some(mark) = within.get_mut(w)
+                && *mark != turn
+            {
+                *mark = turn;
+                clique.push(w);
+            }
+        }
+        clique.sort_unstable();
+        let size = |nodes: &[usize], weight: &[usize]| nodes.iter().filter_map(|w| weight.get(*w)).sum::<usize>();
+        let whole = size(&clique, &weight);
+        // What of every other element lies outside it.
+        for &w in &clique {
+            let (Some(x), Some(&share)) = (variables.get(w), weight.get(w)) else { continue };
+            for &e in &x.elements {
+                let Some((seen, rest)) = outside.get_mut(e) else { continue };
+                if *seen != turn {
+                    (*seen, *rest) = (turn, members.get(e).map_or(0, |m| size(m, &weight)));
+                }
+                *rest = rest.saturating_sub(share);
+            }
+        }
+        let beyond = |e: usize| outside.get(e).map_or(0, |(_, rest)| *rest);
+        // Every node of the element: its lists without what the element covers, and its degree.
+        let mut alike: BTreeMap<(Vec<usize>, Vec<usize>), usize> = BTreeMap::new();
+        for &w in &clique {
+            let Some(x) = variables.get_mut(w) else { continue };
+            x.nodes.retain(|u| within.get(*u) != Some(&turn) && weight.get(*u).is_some_and(|k| *k > 0));
+            x.elements.retain(|e| beyond(*e) > 0);
+            let others: usize = size(&x.nodes, &weight) + x.elements.iter().map(|e| beyond(*e)).sum::<usize>();
+            x.elements.push(pivot);
+            let (share, old) = (weight.get(w).copied().unwrap_or(0), degree.get(w).copied().unwrap_or(0));
+            queue.remove(&(old, w));
+            let key = (x.nodes.clone(), x.elements.clone());
+            if let Some(&first) = alike.get(&key) {
+                // Indistinguishable from an earlier one: it goes with that one from now on.
+                let mut like = std::mem::take(&mut x.like);
+                if let Some(k) = weight.get_mut(w) {
+                    *k = 0;
+                }
+                if let (Some(into), Some(k)) = (variables.get_mut(first), weight.get_mut(first)) {
+                    into.like.push(w);
+                    into.like.append(&mut like);
+                    *k += share;
+                }
+                continue;
+            }
+            alike.insert(key, w);
+            if let Some(d) = degree.get_mut(w) {
+                *d = (old + whole).min(others + whole).min(left);
+            }
+        }
+        clique.retain(|w| weight.get(*w).is_some_and(|k| *k > 0));
+        for &w in &clique {
+            // Its own nodes do not count: they are eliminated with it.
+            if let (Some(d), Some(k)) = (degree.get_mut(w), weight.get(w)) {
+                *d = d.saturating_sub(*k);
+                queue.insert((*d, w));
+            }
+        }
+        if let Some(m) = members.get_mut(pivot) {
+            *m = clique;
+        }
+    }
+    order
 }
 
 /// Searches for a pseudo-peripheral node per part.
@@ -558,6 +694,59 @@ mod tests {
         let graph = fill(&adj, &graph_dissection(&adj));
         assert!(graph < planes, "graph {graph} planes {planes}");
         assert_eq!(fill(&adj, &fill_reducing_order(&xyz, &adj)), graph);
+    }
+
+    /// Two plates of 10 × 10 × 2 cells, one on the other, their nodes apart (2 × 363): the plates'
+    /// own graph, and with every node of the lower face of the upper one joined, as contact does it,
+    /// to the faces round it and to those they meet.
+    fn plates_in_contact() -> (Vec<[f64; 3]>, Vec<Vec<usize>>, Vec<Vec<usize>>) {
+        let (mut xyz, mut apart) = hex_grid([10, 10, 2], false, |i, j, k| [i as f64, j as f64, k as f64]);
+        let m = apart.len();
+        xyz.extend(xyz.clone().into_iter().map(|[x, y, z]| [x + 0.3, y + 0.2, z + 2.0]));
+        apart.extend(apart.clone().into_iter().map(|row| row.into_iter().map(|v| v + m).collect()));
+        let mut joined = apart.clone();
+        let near = |v: usize, x: [f64; 3], reach: f64| xyz[v][2] == 2.0 && (xyz[v][0] - x[0]).abs() < reach && (xyz[v][1] - x[1]).abs() < reach;
+        for v in (m..2 * m).filter(|v| xyz[*v][2] == 2.0) {
+            let block: Vec<usize> = (0..2 * m).filter(|w| near(*w, xyz[v], if *w < m { 2.0 } else { 1.1 })).collect();
+            for &a in &block {
+                joined[a].extend_from_slice(&block);
+                joined[a].sort_unstable();
+                joined[a].dedup();
+            }
+        }
+        (xyz, apart, joined)
+    }
+
+    #[test]
+    fn minimum_degree_is_a_deterministic_permutation() {
+        let (_, grid) = hex_grid([7, 6, 5], false, |i, j, k| [i as f64, j as f64, k as f64]);
+        let order = minimum_degree(&grid);
+        assert!(is_permutation(&order, grid.len()));
+        assert_eq!(order, minimum_degree(&grid));
+        let as_it_comes: Vec<usize> = (0..grid.len()).collect();
+        assert!(fill(&grid, &order) < fill(&grid, &as_it_comes));
+        // A path fills nothing when its ends go first, and a star when its centre goes last.
+        let path: Vec<Vec<usize>> =
+            (0..50usize).map(|v| [v.checked_sub(1), Some(v), (v < 49).then_some(v + 1)].into_iter().flatten().collect()).collect();
+        assert_eq!(fill(&path, &minimum_degree(&path)), 99);
+        let star: Vec<Vec<usize>> = (0..50).map(|v| if v == 0 { (0..50).collect() } else { vec![0, v] }).collect();
+        assert_eq!(fill(&star, &minimum_degree(&star)), 99);
+        // Nothing, nodes alone, and neighbours there are not.
+        assert!(minimum_degree(&[]).is_empty());
+        assert_eq!(minimum_degree(&[vec![], vec![1], vec![2, 99]]), vec![0, 1, 2]);
+    }
+
+    /// An order that knows the contact fills the factor a third less than the plates' own.
+    #[test]
+    fn bodies_in_contact_are_ordered_together() {
+        let (xyz, apart, joined) = plates_in_contact();
+        let unaware = fill(&joined, &fill_reducing_order(&xyz, &apart));
+        let order = order_of_joined_bodies(&xyz, &joined);
+        assert!(is_permutation(&order, xyz.len()));
+        let aware = fill(&joined, &order);
+        println!("{unaware} entries unaware of the contact, {aware} with it");
+        assert!(aware <= fill(&joined, &fill_reducing_order(&xyz, &joined)));
+        assert!(3 * aware < 2 * unaware, "{aware} against {unaware}");
     }
 
     #[test]

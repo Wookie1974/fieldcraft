@@ -1033,6 +1033,30 @@ impl Interface {
         }))
     }
 
+    /// The nodes the contact's tangent couples at displacements `u`, should every secondary node near
+    /// the main surface close: per secondary node, those of its faces' pairs. A fill-reducing order
+    /// has to know them, or the two bodies' equations are numbered as if they never met.
+    pub fn couples(&self, mesh: &Mesh, u: &[f64]) -> Result<Vec<Vec<usize>>> {
+        let mut reach: Vec<Vec<usize>> = vec![Vec::new(); self.nodes.len()];
+        for (f, found) in self.secondary.iter().zip(self.pairs(mesh, u)?) {
+            if found.is_empty() {
+                continue;
+            }
+            let pair: Vec<usize> = f.nodes.iter().chain(found.iter().filter_map(|p| self.main.get(p.main)).flat_map(|m| &m.nodes)).copied().collect();
+            for i in f.nodes.iter().filter_map(|n| self.nodes.binary_search(n).ok()) {
+                if let Some(nodes) = reach.get_mut(i) {
+                    nodes.extend_from_slice(&pair);
+                }
+            }
+        }
+        for nodes in &mut reach {
+            nodes.sort_unstable();
+            nodes.dedup();
+        }
+        reach.retain(|nodes| !nodes.is_empty());
+        Ok(reach)
+    }
+
     /// The small-sliding pairs: found and integrated once, in the reference configuration.
     fn fixed_pairs(&self, mesh: &Mesh) -> Result<Vec<Vec<Fixed>>> {
         let zero = vec![0.0; mesh.dofs()];

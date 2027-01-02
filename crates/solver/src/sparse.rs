@@ -14,6 +14,7 @@
 
 use fieldcraft_fem::{DofLayout, DofSet};
 
+use crate::ordering::{fill_reducing_order, order_of_joined_bodies};
 use crate::scalar::Scalar;
 use crate::{Error, Result};
 
@@ -145,6 +146,8 @@ impl<T: Scalar> Csr<T> {
 #[derive(Debug, Clone)]
 pub struct NodeGraph {
     pub adjacency: Vec<Vec<usize>>,
+    /// Whether blocks beside the elements' join it ([`NodeGraph::with_blocks`]), as contact joins bodies.
+    joined: bool,
 }
 
 impl NodeGraph {
@@ -163,7 +166,7 @@ impl NodeGraph {
             row.sort_unstable();
             row.dedup();
         });
-        NodeGraph { adjacency }
+        NodeGraph { adjacency, joined: false }
     }
 
     /// [`NodeGraph::new`] for elements at hand as slices, given up as soon as the graph holds
@@ -196,7 +199,7 @@ impl NodeGraph {
             }
             adjacency.push(row.clone());
         }
-        Ok(NodeGraph { adjacency })
+        Ok(NodeGraph { adjacency, joined: false })
     }
 
     /// The graph with more blocks, each coupling all its slots (contact: the slots a contact
@@ -220,7 +223,13 @@ impl NodeGraph {
                 row.dedup();
             }
         }
-        NodeGraph { adjacency }
+        NodeGraph { adjacency, joined: true }
+    }
+
+    /// The fill-reducing order of the nodes at `xyz`, for `adjacency` (the graph's own, or what the
+    /// constraints leave of it).
+    pub(crate) fn order(&self, xyz: &[[f64; 3]], adjacency: &[Vec<usize>]) -> Vec<usize> {
+        if self.joined { order_of_joined_bodies(xyz, adjacency) } else { fill_reducing_order(xyz, adjacency) }
     }
 
     /// Nonzeros of the dof-level matrix: a dense block per node pair.
