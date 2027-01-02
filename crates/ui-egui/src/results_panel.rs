@@ -1146,7 +1146,8 @@ fn probed(app: &ModelApp, plot: &Plot, ui: &mut egui::Ui) -> Option<Value> {
     // panel's full width. As panel rows (`kit::row`) the long names ("S xy, xz, yz [MPa]") widened
     // the names' column of the whole panel, which pushed every value, the legend fields
     // included, past the card's right edge (#2011).
-    let font = FontId::proportional(solidcraft_theme::Tokens::get().font_body);
+    // At the size `kit::copy_cell` draws the value in, so a row that fits is not elided.
+    let font = FontId::proportional(solidcraft_theme::Tokens::get().font_label);
     let dim = ui.visuals().weak_text_color();
     for (what, value) in &p.rows {
         let wide = crate::elide::width(ui, what, &font) + crate::elide::width(ui, value, &font) + 3.0 * ui.spacing().item_spacing.x;
@@ -2219,6 +2220,27 @@ mod tests {
             assert_eq!(text.contains("the underside reaches"), bottom > top, "{text}");
         }
         assert!((up.1 > up.0) != (down.1 > down.0), "one of the two has the higher underside");
+        let mut hidden = ModelApp::new(fieldcraft_engine::Session::default());
+        for c in [
+            json!({"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}}),
+            json!({"command": "mesh.block", "params": {"body": "P", "kind": "quad4", "corners": [[0, 0, 0], [100, 0, 0], [100, 20, 0], [0, 20, 0]], "divisions": [10, 2], "edges": [{"corners": [4, 1], "name": "root"}, {"corners": [2, 3], "name": "tip"}]}}),
+            json!({"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "P"}]}}),
+            json!({"command": "model.set.create", "params": {"name": "root", "geometry": [{"body": "P", "edge": "root"}]}}),
+            json!({"command": "model.set.create", "params": {"name": "tip", "geometry": [{"body": "P", "edge": "tip"}]}}),
+            json!({"command": "model.material.create", "params": {"name": "S", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}}}),
+            json!({"command": "model.section.create", "params": {"name": "s", "set": "all", "material": "S", "kind": {"type": "shell", "thickness": 2}}}),
+            json!({"command": "model.boundary_condition.create", "params": {"name": "f", "type": "fixed", "target": {"set": "root"}}}),
+            json!({"command": "model.load.create", "params": {"name": "p", "type": "force", "distribution": "total", "target": {"set": "tip"}, "vector": [0, 0, 20]}}),
+            json!({"command": "model.step.create", "params": {"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["f"], "loads": ["p"]}}),
+            json!({"command": "solve.static", "params": {"step": "s"}}),
+            json!({"command": "results.contour", "params": {"step": "s", "field": "von_mises"}}),
+        ] {
+            hidden.run(c["command"].as_str().unwrap(), c["params"].clone()).unwrap();
+        }
+        // Over the shells drawn only: none drawn (the body hidden), no surfaces to name.
+        let result = hidden.session.result("s").expect("solved");
+        assert_eq!(fieldcraft_engine::results::shell_surface_peaks_of(result, |_| false), None);
+        assert_eq!(fieldcraft_engine::results::shell_surface_peaks_of(result, |_| true), fieldcraft_engine::results::shell_surface_peaks(result));
         // A solid's legend says nothing of surfaces.
         let mut solid = ModelApp::new(fieldcraft_engine::Session::default());
         solid.run("file.sample", json!({"name": "cantilever"})).unwrap();

@@ -1227,7 +1227,15 @@ impl ModelApp {
             && let Ok(v) = &r
         {
             self.reactions = Some(v.clone());
-            self.reactions_query = Some(params.clone());
+            // Saved with the step the engine chose when none was named, so a refresh keeps the
+            // query's sets and moment point.
+            let mut query = params.clone();
+            if query.get("step").is_none_or(Value::is_null)
+                && let (Some(step), Some(o)) = (v.get("step").cloned(), query.as_object_mut())
+            {
+                o.insert("step".into(), step);
+            }
+            self.reactions_query = Some(query);
             self.shown_units = self.session.units().label();
         }
         if id == "results.fluid.forces"
@@ -2064,11 +2072,14 @@ impl ModelApp {
                 self.probe = Some(self.read_probe(&reply, old.node, old.step, pick));
             }
         }
-        if let Some(step) = self.reactions.as_ref().and_then(|r| r["step"].as_str()).map(str::to_string) {
-            // As asked (its sets, moment point and frame), unless its numbers are in old units.
-            let query = self.reactions_query.clone().filter(|q| !units_changed && q["step"] == json!(step)).unwrap_or_else(|| json!({"step": step}));
+        // The saved query, asked again after each change (its sets, moment point and frame),
+        // unless its numbers are in old units. A reread that fails (a set renamed, say) clears the
+        // table but keeps the query, so the table comes back once the query holds again.
+        let step = self.reactions_query.as_ref().and_then(|q| q["step"].as_str()).map(str::to_string);
+        if let Some(step) = step {
+            let query = self.reactions_query.clone().filter(|_| !units_changed).unwrap_or_else(|| json!({"step": step}));
             self.reactions = self.session.execute("results.reactions", &query).ok();
-            self.reactions_query = self.reactions.as_ref().map(|_| query);
+            self.reactions_query = Some(query);
         }
         if units_changed {
             self.fluid_forces = None;
@@ -8035,6 +8046,26 @@ mod tests {
         app.probe_node(tip).unwrap();
         let after = app.probe.as_ref().map(|p| p.rows.clone()).unwrap_or_default();
         assert!(!after.is_empty() && after != before, "{before:?} {after:?}");
+    }
+
+    /// A reaction query asked without a step keeps its moment point when it is read again, and a
+    /// query that fails once (its set renamed) is kept and read again once it holds.
+    #[test]
+    fn a_reaction_query_keeps_its_options_and_comes_back_after_a_failure() {
+        let mut app = ModelApp::new(Session::default());
+        app.open_sample("cantilever");
+        app.wait_loaded();
+        app.run("solve.run", json!({})).unwrap();
+        app.run("results.reactions", json!({"sets": ["tip"], "about": [100, 0, 0]})).unwrap();
+        let asked = app.reactions.as_ref().map(|r| (r["about"].clone(), r["sets"].clone()));
+        app.run("model.load.edit", json!({"name": "Push", "type": "force", "target": {"set": "tip"}, "vector": [0, 0, -500]})).unwrap();
+        app.run("solve.run", json!({})).unwrap();
+        assert_eq!(app.reactions.as_ref().map(|r| (r["about"].clone(), r["sets"].clone())), asked, "no step named, its options kept");
+        // The set renamed: the reread fails and the table goes, the query stays.
+        app.run("model.rename", json!({"kind": "set", "from": "tip", "to": "end"})).unwrap();
+        assert!(app.reactions.is_none() && app.reactions_query.is_some(), "{:?}", app.reactions_query);
+        app.run("model.rename", json!({"kind": "set", "from": "end", "to": "tip"})).unwrap();
+        assert_eq!(app.reactions.as_ref().map(|r| (r["about"].clone(), r["sets"].clone())), asked, "the table is back as asked");
     }
 
     /// The results probe closes: Esc, a click on its close button and Clear selection close it,
