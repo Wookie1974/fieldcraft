@@ -13,14 +13,14 @@ It shows a way of working; it does not replace a check by the engineer who signs
 |---|---|---|---|
 | Pull in each of the two anchors on the windward side | below 203 kN | 124 kN | **140 kN** |
 | Bending of the plate beside the post, mean over its width | below 345 MPa | 183 MPa | 206 MPa |
-| the same, highest place | | 318 MPa | 358 MPa: yields there, in a small spot |
+| the same, highest place | | 318 MPa | 311 to 358 MPa, falling with finer meshes: at the limit in a small spot |
 | Post, by hand | below 355 MPa | 260 MPa | 247 MPa |
 | Pressure on the concrete, highest | the code's rule, not worked out | 20 MPa, under the post's wall | 20 MPa |
 | Sliding: 20 kN against friction 0.2 | | 80 kN | 66 kN |
 | The plate lifts by | | 1.3 mm | 1.5 mm |
 
 - **The empty bridge decides.** Less weight holds the foot down, so the anchors pull harder.
-- **Do not make the plate thinner.** With 25 mm its free edge digs into the concrete and levers on the anchors. They then pull 39 % harder.
+- **Do not make the plate thinner.** At 35 mm its free corners just begin to touch. With 25 mm the edge digs into the concrete and levers on the anchors. They then pull 39 % harder.
 - **Weld the post with full penetration.** On the windward side the weld carries 2,000 N per mm. A fillet weld would need a throat of 8 mm beside a wall of 10 mm.
 
 **The client has to confirm:** the loads, with their safety factors in them; M24 of class 8.8; **how long the anchors stretch** (here 241 mm); a foundation that does not give way; and that nobody counts on the anchors for the sideways force.
@@ -29,8 +29,8 @@ It shows a way of working; it does not replace a check by the engineer who signs
 
 | Could be signed, after a check by a second person | Not from this work |
 |---|---|
-| The pull in the anchors, within about 5 % for the stretch length given: two meshes agree within 1 %, and the forces balance. For anchors of another kind, see [below](#what-moves-the-answer) | **That the concrete holds the anchors.** By the usual formula two anchors 192 mm deep hold about 131 kN together, where 279 are pulling. Deeper anchors or reinforcing bars round them are needed, and a calculation of their own |
-| The bending of the plate | The weld itself, beyond its force per mm |
+| The pull in the anchors, within about 5 % for the stretch length given: three meshes agree within 2 %, and the forces balance. For anchors of another kind, see [below](#what-moves-the-answer) | **That the concrete holds the anchors.** By the usual formula two anchors 192 mm deep hold about 131 kN together, where 279 are pulling. Deeper anchors or reinforcing bars round them are needed, and a calculation of their own |
+| The bending of the plate, mean over its width | The weld itself, beyond its force per mm |
 | That the post stays put sideways by friction, if 0.2 is right | The anchors' washers and threads, a layer of grout, anchors tightened beforehand |
 | | Wind that comes and goes: fatigue of the anchors and the weld |
 | | The foundation and the ground under it |
@@ -75,6 +75,9 @@ Post: square tube 200 × 10 mm, S355. Plate: 500 × 500 × 35 mm, S355. Four anc
 |---|---|---|---|---|
 | hex20 | 5,979 | 279.3 kN | 206 MPa | 358 MPa |
 | hex8, twice as fine | 11,539 | 278.3 kN | 206 MPa | 332 MPa |
+| hex20, twice as fine, 13 minutes | 38,378 | 282.9 kN | 206 MPa | 311 MPa |
+
+**In the finest mesh the free corners of the plate just begin to touch** and press with 22 MPa on a small spot. So 35 mm is the least thickness that keeps the lever at the edge away, with nothing to spare.
 
 The stress at the weld line itself has no end, as at every sharp inner corner (1,246 MPa in this mesh). It is left out on purpose.
 
@@ -109,4 +112,4 @@ Bridge empty, both anchors:
 
 ## The scripts
 
-`hand.py` (by hand, no FieldCraft), `check.py` (the triangle of pressure), `run.py 1` (all cases, ten minutes), `run.py 2` (fine mesh), `today.py` (today's version), `picture.py`. All but `today.py` need a tool built from [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), in `FC`.
+`hand.py` (by hand, no FieldCraft), `check.py` (the triangle of pressure), `run.py 1` (all cases, ten minutes), `run.py 2` (fine mesh, two cases, half an hour), `today.py` (today's version), `picture.py`. All but `today.py` need a tool built from [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check), in `FC`.
