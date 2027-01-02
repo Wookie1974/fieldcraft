@@ -269,3 +269,23 @@ pub(super) fn shell_route(s: &mut Session, size: f64) -> Value {
     }
     out
 }
+#[test]
+#[ignore = "fork-only shell census"]
+fn shell_census() {
+    let only = std::env::var("FC_SHELL").unwrap_or_default();
+    for (name, kind, _, _) in parts() {
+        if !only.is_empty() && only != name {
+            continue;
+        }
+        let Some((_d, mut s, size)) = open_part(name) else {
+            println!("SHELL {}", json!({"part": name, "error": "could not build or open"}));
+            continue;
+        };
+        let t = std::time::Instant::now();
+        let mut r = shell_route(&mut s, size);
+        r["part"] = json!(name);
+        r["kind"] = json!(kind);
+        r["seconds"] = json!((t.elapsed().as_secs_f64() * 10.0).round() / 10.0);
+        println!("SHELL {r}");
+    }
+}
