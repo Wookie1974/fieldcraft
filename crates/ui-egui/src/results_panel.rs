@@ -300,10 +300,13 @@ fn legend_layout(plot: &Plot, painter: &egui::Painter, view: Rect, rect: Rect, a
         let scale = top.abs().max(bottom.abs());
         let text = |v: f64| with_unit(number_in(v, scale), unit.as_deref());
         let what = if l.field == Field::VonMises { String::new() } else { format!(" (von Mises: top {})", text(top)) };
+        // Two short lines, so the note does not make the legend twice as wide as its scale.
         if bottom > top * (1.0 + HIGHER) {
-            lines.push((format!("Shells: top surface shown; the underside reaches {} von Mises{what}", text(bottom)), t.warm));
+            lines.push(("Shells: top surface shown;".into(), t.warm));
+            lines.push((format!("the underside reaches {} von Mises{what}", text(bottom)), t.warm));
         } else {
-            lines.push((format!("Shells: top surface shown (underside up to {} von Mises){what}", text(bottom)), t.text_dim));
+            lines.push(("Shells: top surface shown".into(), t.text_dim));
+            lines.push((format!("(underside up to {} von Mises){what}", text(bottom)), t.text_dim));
         }
     }
     let k = solidcraft_theme::Tokens::get();
@@ -2165,7 +2168,10 @@ mod tests {
             let painter = egui::Context::default().debug_painter();
             let view = Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 800.0));
             let layout = legend_layout(&plot, &painter, view, view, &[], LegendAnchor::default(), &Tokens::dark());
-            let line = layout.lines.iter().find(|(t, _)| t.starts_with("Shells: top surface shown")).cloned().expect("the surface is named");
+            // The note's two lines, read as one.
+            let at = layout.lines.iter().position(|(t, _)| t.starts_with("Shells: top surface shown")).expect("the surface is named");
+            let (first, color) = layout.lines[at].clone();
+            let line = (format!("{first} {}", layout.lines[at + 1].0), color);
             (top, bottom, line)
         };
         // Pressed and bent one way, then the other: the underside is the higher once.
