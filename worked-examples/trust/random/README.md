@@ -26,6 +26,7 @@ FC=... python3 all.py save "develop abc123"       # and keep the counts under th
 
 | Script | What it asks |
 |---|---|
+| `steps.py 0 100` | everyday steps in random order on our own STEP parts (open, check, mesh, face sets, merges, sizes, supports, loads, edits, steps, solve, undo, redo, save and reopen): every undo takes back what it should, a model saved and reopened is the same, results read the same after a reopen, and at the end model, mesh and journal equal the straight-through run. `PARTS=` a folder of STEP files (the round-69 walkthrough parts: bracket, plate, tube, stepped plate). 130 sequences held on develop 24a0926a (2 Jan 2027) |
 | `vib.py 0 200` | frequencies, a sweep, a shock in time: the same when turned, in other units, finer |
 | `heat.py 0 100` | temperatures, steady and over time, and their stress: the same; heat in is heat out; a long time is the steady state |
 | `mixed.py 0 200` | solids, shells and beams under still loads, and buckling: the same; loads and reactions balance |
