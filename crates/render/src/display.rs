@@ -657,10 +657,10 @@ impl DisplayMesh {
         // A side only one face of its section has is free.
         let mut free = vec![false; 3 * self.tris.len()];
         for group in sides.chunk_by(|a, b| (a.0, a.1, a.2) == (b.0, b.1, b.2)) {
-            if let [(_, _, _, corner)] = group {
-                if let Some(slot) = free.get_mut(*corner) {
-                    *slot = true;
-                }
+            if let [(_, _, _, corner)] = group
+                && let Some(slot) = free.get_mut(*corner)
+            {
+                *slot = true;
             }
         }
         // The first face (in triangle order) to reach a side places its edge on both faces.
