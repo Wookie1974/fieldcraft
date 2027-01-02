@@ -1,0 +1,33 @@
+{
+ "title": "NAFEMS LE4 hyperbolic shell of revolution under pressure (axisymmetric shell)",
+ "kind": "benchmark",
+ "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, October 1990, test LE4 (σ along the meridian −50 MPa, round 50 MPa, at K on the middle surface), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.2.4 'LE4: Axisymmetric hyperbolic shell under uniform internal pressure' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s02anf04.html)",
+ "quantities": [
+  {
+   "id": "along_K",
+   "quantity": "stress along the meridian at K (1, 0), middle surface (Pa)",
+   "measure": {
+    "from": "K",
+    "pointer": "/elements/0/middle/0/1"
+   },
+   "value": -50000000.0,
+   "tolerance": {
+    "relative": 0.005
+   },
+   "reason": "balance along the axis gives it: the pressure on the flared wall, p π (2 − 1) m², is carried by the ring 2 π · 1 m · t at K"
+  },
+  {
+   "id": "round_K",
+   "quantity": "hoop stress at K (1, 0), middle surface (Pa)",
+   "measure": {
+    "from": "K",
+    "pointer": "/elements/0/middle/0/2"
+   },
+   "value": 50000000.0,
+   "tolerance": {
+    "relative": 0.005
+   },
+   "reason": "membrane theory with the two curvatures 1 and −1 at K: σ_round − σ_along = p / t = 100 MPa"
+  }
+ ]
+}

@@ -1,0 +1,59 @@
+{
+ "title": "NAFEMS R0031/3 sandwich plate under pressure (hex20, faces and core as solids)",
+ "kind": "benchmark",
+ "source": "NAFEMS, Composites Benchmarks, R0031, 1995, test R0031/3 (deflection −0.123 in, σ₁ 34,449, σ₂ 13,350 at C, τ₁₂ −5,068 psi at E), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.9.3 'R0031(3): Three-layer sandwich shell under normal pressure loading' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s09anf83.html)",
+ "quantities": [
+  {
+   "id": "w_C",
+   "quantity": "deflection of the middle, C (in)",
+   "measure": {
+    "from": "P",
+    "pointer": "/nodes/0/displacement/2"
+   },
+   "value": -0.123,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "sandwich theory: 0.1222"
+  },
+  {
+   "id": "s1_C",
+   "quantity": "σ₁ at C, middle of the face (psi)",
+   "measure": {
+    "from": "P",
+    "pointer": "/nodes/1/stress/0"
+   },
+   "value": 34449.0,
+   "tolerance": {
+    "relative": 0.015
+   },
+   "reason": "sandwich theory in the middle of the face: 34,345"
+  },
+  {
+   "id": "s2_C",
+   "quantity": "σ₂ at C, middle of the face (psi)",
+   "measure": {
+    "from": "P",
+    "pointer": "/nodes/1/stress/1"
+   },
+   "value": 13350.0,
+   "tolerance": {
+    "relative": 0.02
+   },
+   "reason": "sandwich theory in the middle of the face: 13,412"
+  },
+  {
+   "id": "t_E",
+   "quantity": "τ₁₂ at E, middle of the face (psi)",
+   "measure": {
+    "from": "P",
+    "pointer": "/nodes/2/stress/3"
+   },
+   "value": -5068.0,
+   "tolerance": {
+    "relative": 0.02
+   },
+   "reason": "sandwich theory in the middle of the face: 5,079"
+  }
+ ]
+}

@@ -1,0 +1,46 @@
+{
+ "title": "NAFEMS R0016 Test 21H: thick simply supported plate under a harmonic pressure (MITC4 shells)",
+ "kind": "benchmark",
+ "source": "J. Maguire, D. J. Dawswell, L. Gould, Selected Benchmarks for Forced Vibration, NAFEMS R0016, 1993, Test 21H (peak deflection 58.33 mm at 45.90 Hz), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.5.10 'Test 21H: Simply supported thick square plate: harmonic forced vibration' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s05anf35.html); the exact value is the Mindlin series",
+ "quantities": [
+  {
+   "id": "amplitude",
+   "quantity": "largest amplitude of the middle in the sweep: exact (m)",
+   "measure": {
+    "from": "sweep",
+    "pointer": "/peak/amplitude"
+   },
+   "value": 0.060008,
+   "tolerance": {
+    "relative": 0.005
+   },
+   "reason": "the Mindlin series with the same damping; 8 × 8 elements on a quarter are 0.2 % below it"
+  },
+  {
+   "id": "amplitude_published",
+   "quantity": "the same, against the published target (m)",
+   "measure": {
+    "from": "sweep",
+    "pointer": "/peak/amplitude"
+   },
+   "value": 0.05833,
+   "tolerance": {
+    "relative": 0.03
+   },
+   "reason": "58.33 mm is the static deflection over twice the damping, 2.333 / 0.04: the one-mode estimate. All modes together give 60.01 mm, 2.9 % more"
+  },
+  {
+   "id": "frequency",
+   "quantity": "frequency of the largest amplitude (Hz)",
+   "measure": {
+    "from": "sweep",
+    "pointer": "/peak/frequency"
+   },
+   "value": 45.9,
+   "tolerance": {
+    "relative": 0.006
+   },
+   "reason": "exact 45.89 Hz; the mesh raises the first frequency by 0.4 %"
+  }
+ ]
+}

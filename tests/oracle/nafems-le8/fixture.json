@@ -1,0 +1,9 @@
+{
+  "note": "FieldCraft's accepted results for this case, written by `cargo xtask oracle --bless`. A result outside its band fails CI.",
+  "values": {
+    "round_D": {
+      "band": 0.08790344463907308,
+      "value": 87903444.63907307
+    }
+  }
+}

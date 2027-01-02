@@ -1,0 +1,20 @@
+{
+ "title": "NAFEMS LE9 branched shell of revolution under pressure (axisymmetric shell)",
+ "kind": "benchmark",
+ "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, October 1990, test LE9 (axial stress −319.9 MPa on the outer surface of the upper cylinder at C), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.2.9 'LE9: Axisymmetric branched shell under pressure' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s02anf09.html)",
+ "quantities": [
+  {
+   "id": "along_C",
+   "quantity": "axial stress at C on the outer surface of the upper cylinder (Pa)",
+   "measure": {
+    "from": "C",
+    "pointer": "/elements/0/top/0/1"
+   },
+   "value": -319900000.0,
+   "tolerance": {
+    "relative": 0.02
+   },
+   "reason": "thin-shell theory, our own solution: −318.6; the bending moment is constant in an element, so the value at the junction comes in with the element size there: 0.2 mm is 1.4 % low"
+  }
+ ]
+}

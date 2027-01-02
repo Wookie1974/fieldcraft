@@ -1,0 +1,46 @@
+{
+ "title": "NAFEMS R0031/1 laminated strip in three-point bending (hex20, one layer of elements a ply)",
+ "kind": "benchmark",
+ "source": "NAFEMS, Composites Benchmarks, R0031, 1995, test R0031/1 (σ 684 MPa and deflection −1.06 mm at E, shear −4.1 MPa at D), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.9.1 'R0031(1): Laminated strip under three-point bending' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s09anf81.html)",
+ "quantities": [
+  {
+   "id": "w_E",
+   "quantity": "deflection at E, under the load (mm)",
+   "measure": {
+    "from": "E",
+    "pointer": "/nodes/0/displacement/2"
+   },
+   "value": -1.06,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "settled at −1.058 with every quadratic mesh"
+  },
+  {
+   "id": "s_E",
+   "quantity": "stress along the strip at E, outer ply (MPa)",
+   "measure": {
+    "from": "E",
+    "pointer": "/nodes/0/stress/0"
+   },
+   "value": 684.0,
+   "tolerance": {
+    "relative": 0.025
+   },
+   "reason": "684 is laminate theory, M z E / Σ E I = 683.9; in solids the load is a line on the opposite face and the strip has a width: 698, 2 % more"
+  },
+  {
+   "id": "t_D",
+   "quantity": "shear stress between the second and the first ply at D (MPa)",
+   "measure": {
+    "from": "D",
+    "pointer": "/nodes/0/stress/4"
+   },
+   "value": -4.1,
+   "tolerance": {
+    "relative": 0.04
+   },
+   "reason": "laminate theory: 4.10; read at the node between two plies, so averaged over both: 4.14 to 4.22"
+  }
+ ]
+}

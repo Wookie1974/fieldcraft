@@ -1,0 +1,33 @@
+{
+ "title": "NAFEMS R0016 Test 21T: thick simply supported plate under a sudden pressure (MITC4 shells)",
+ "kind": "benchmark",
+ "source": "J. Maguire, D. J. Dawswell, L. Gould, Selected Benchmarks for Forced Vibration, NAFEMS R0016, 1993, Test 21T (peak deflection 4.524 mm at 0.0108 s), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.5.11 'Test 21T: Simply supported thick square plate: transient forced vibration' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s05anf36.html); the exact value is the Mindlin series",
+ "quantities": [
+  {
+   "id": "peak",
+   "quantity": "largest deflection of the middle: exact (m)",
+   "measure": {
+    "from": "dyn",
+    "pointer": "/max_displacement/value"
+   },
+   "value": 0.0046013,
+   "tolerance": {
+    "relative": 0.007
+   },
+   "reason": "the Mindlin series with the same damping; 8 × 8 elements on a quarter and steps of 0.05 ms are 0.5 % below it"
+  },
+  {
+   "id": "peak_published",
+   "quantity": "the same, against the published target (m)",
+   "measure": {
+    "from": "dyn",
+    "pointer": "/max_displacement/value"
+   },
+   "value": 0.004524,
+   "tolerance": {
+    "relative": 0.02
+   },
+   "reason": "the published value is 1.7 % below the exact one"
+  }
+ ]
+}

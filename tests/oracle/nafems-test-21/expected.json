@@ -1,0 +1,111 @@
+{
+ "title": "NAFEMS R0016 Test 21: thick simply supported plate, natural frequencies (MITC4 shells)",
+ "kind": "benchmark",
+ "source": "J. Maguire, D. J. Dawswell, L. Gould, Selected Benchmarks for Forced Vibration, NAFEMS R0016, 1993, Test 21 (45.897, 109.41 twice, 167.89, 204.51 twice, 256.50 twice), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.5.9 'Test 21: Simply supported thick square plate: frequency extraction' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s05anf34.html)",
+ "quantities": [
+  {
+   "id": "f1",
+   "quantity": "frequency 1 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/0/frequency"
+   },
+   "value": 45.897,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the exact Mindlin plate: 45.911 Hz; 32 × 32 elements are within 1 % of it"
+  },
+  {
+   "id": "f2",
+   "quantity": "frequency 2 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/1/frequency"
+   },
+   "value": 109.41,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the exact Mindlin plate: 109.53 Hz; 32 × 32 elements are within 1 % of it"
+  },
+  {
+   "id": "f3",
+   "quantity": "frequency 3 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/2/frequency"
+   },
+   "value": 109.41,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the exact Mindlin plate: 109.53 Hz; 32 × 32 elements are within 1 % of it"
+  },
+  {
+   "id": "f4",
+   "quantity": "frequency 4 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/3/frequency"
+   },
+   "value": 167.89,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the exact Mindlin plate: 168.07 Hz; 32 × 32 elements are within 1 % of it"
+  },
+  {
+   "id": "f5",
+   "quantity": "frequency 5 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/4/frequency"
+   },
+   "value": 204.51,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the exact Mindlin plate: 204.78 Hz; 32 × 32 elements are within 1 % of it"
+  },
+  {
+   "id": "f6",
+   "quantity": "frequency 6 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/5/frequency"
+   },
+   "value": 204.51,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the exact Mindlin plate: 204.78 Hz; 32 × 32 elements are within 1 % of it"
+  },
+  {
+   "id": "f7",
+   "quantity": "frequency 7 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/6/frequency"
+   },
+   "value": 256.5,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the exact Mindlin plate: 256.91 Hz; 32 × 32 elements are within 1 % of it"
+  },
+  {
+   "id": "f8",
+   "quantity": "frequency 8 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/7/frequency"
+   },
+   "value": 256.5,
+   "tolerance": {
+    "relative": 0.012
+   },
+   "reason": "the exact Mindlin plate: 256.91 Hz; 32 × 32 elements are within 1 % of it"
+  }
+ ]
+}
