@@ -1279,7 +1279,13 @@ fn solve_summary(ui: &mut egui::Ui, t: &Tokens, v: &Value, units: Option<&Displa
                 Row::Text => inline(x),
             };
             if let Some(text) = text {
-                kit::row(ui, label, |ui| kit::text(ui, &text, kit::Text::Cell));
+                // A peak's node or a force's three components can run past the column: such a
+                // value wraps rather than being cut mid-number ("-40,00…").
+                if matches!(row, Row::Peak(_) | Row::Vector(_) | Row::Text) {
+                    kit::value_row(ui, label, &text);
+                } else {
+                    kit::row(ui, label, |ui| kit::text(ui, &text, kit::Text::Cell));
+                }
             }
             if matches!(row, Row::Peak(_)) {
                 // A face's name can be long: a value row wraps.
