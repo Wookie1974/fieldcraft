@@ -638,17 +638,13 @@ impl ShellCapTri {
 /// thickness between them) sliced into a convex polygon on the plane, in triangles.
 pub fn thick_shell_caps(drawn: &crate::DisplayMesh, plane: &Plane) -> Vec<ShellCapTri> {
     let mut out = Vec::new();
-    let tris = &drawn.tris;
-    let mut i = 0;
-    while i + 1 < tris.len() {
-        let (top, bottom) = (&tris[i], &tris[i + 1]);
+    let mut tris = drawn.tris.iter().peekable();
+    while let Some(top) = tris.next() {
         // A thick face: its top (face 1) then its bottom (face 2), the bottom's corners turned
         // (0, 2, 1).
-        if !(top.kind.dimension() == 2 && top.face == 1 && bottom.face == 2 && bottom.element == top.element) {
-            i += 1;
+        let Some(bottom) = tris.next_if(|b| top.kind.dimension() == 2 && top.face == 1 && b.face == 2 && b.element == top.element) else {
             continue;
-        }
-        i += 2;
+        };
         let q = [bottom.p[0], bottom.p[2], bottom.p[1]];
         let n = top.nodes;
         let d = |p: Vec3| plane.distance(p);
@@ -663,29 +659,39 @@ pub fn thick_shell_caps(drawn: &crate::DisplayMesh, plane: &Plane) -> Vec<ShellC
         let mut points: Vec<(Vec3, (u32, u32, f64))> = Vec::new();
         for (a, b, na, nb) in edges {
             let (da, db) = (d(a), d(b));
-            if (da > 0.0) == (db > 0.0) || da == db {
+            // A corner on the plane is a corner of the cut; otherwise where the edge crosses it.
+            let t = if da == 0.0 {
+                0.0
+            } else if db == 0.0 {
+                1.0
+            } else if (da > 0.0) != (db > 0.0) {
+                da / (da - db)
+            } else {
                 continue;
-            }
-            let t = da / (da - db);
+            };
             let p = a + (b - a) * t;
             if points.iter().all(|(q, _)| q.dist(p) > 1e-12) {
                 points.push((p, (na, nb, t)));
             }
         }
+        let Some(&(first, _)) = points.first() else { continue };
         if points.len() < 3 {
             continue;
         }
         // Round the polygon's centre, in the plane.
         let centre = points.iter().fold(Vec3::ZERO, |s, (p, _)| s + *p) * (1.0 / points.len() as f64);
-        let u = (points[0].0 - centre).normalized().unwrap_or(Vec3::new(1.0, 0.0, 0.0));
+        let u = (first - centre).normalized().unwrap_or(Vec3::new(1.0, 0.0, 0.0));
         let v = plane.normal.cross(u);
         points.sort_by(|(a, _), (b, _)| {
             let (pa, pb) = (*a - centre, *b - centre);
             pa.dot(v).atan2(pa.dot(u)).total_cmp(&pb.dot(v).atan2(pb.dot(u)))
         });
-        for k in 1..points.len() - 1 {
-            let (a, b, c) = (points[0], points[k], points[k + 1]);
-            out.push(ShellCapTri { p: [a.0, b.0, c.0], at: [a.1, b.1, c.1], kind: top.kind, element: top.element });
+        // A fan from the first corner.
+        let Some((&a, rest)) = points.split_first() else { continue };
+        for w in rest.windows(2) {
+            if let [b, c] = w {
+                out.push(ShellCapTri { p: [a.0, b.0, c.0], at: [a.1, b.1, c.1], kind: top.kind, element: top.element });
+            }
         }
     }
     out
