@@ -213,7 +213,17 @@ pub fn build(display: &DisplayMesh, style: Style, show: Show, p: &Palette) -> Sc
     if style != Style::Wireframe {
         if show.mesh {
             // A wireframe body's faces are kept for a results plot only.
-            s.tris = display.tris.iter().filter(|d| !d.wire).map(|d| SceneTri::flat(d.p, d.normal, p.element(d.kind))).collect();
+            // A thick shell's bottom face darker than its top, its rims between (fork prototype).
+            let side = |d: &fieldcraft_render::DisplayTri| {
+                let c = p.element(d.kind);
+                let k = match (d.kind.dimension(), d.face) {
+                    (2, 2) => 0.62,
+                    (2, 3) => 0.8,
+                    _ => 1.0,
+                };
+                if k == 1.0 { c } else { Rgb((f64::from(c.0) * k) as u8, (f64::from(c.1) * k) as u8, (f64::from(c.2) * k) as u8) }
+            };
+            s.tris = display.tris.iter().filter(|d| !d.wire).map(|d| SceneTri::flat(d.p, d.normal, side(d))).collect();
             s.tris.extend(display.beam_tris.iter().map(|d| SceneTri::flat(d.p, d.normal, p.element(d.kind))));
         }
         if show.geometry {
@@ -610,7 +620,9 @@ pub fn display(s: &Session) -> (DisplayMesh, Vec<String>) {
 fn display_parts(s: &Session) -> (DisplayMesh, Vec<String>, Vec<String>) {
     let mut bodies = Vec::new();
     let hidden = s.hidden_elements();
-    let mut d = DisplayMesh::from_model_view(&s.model, &hidden, &s.wire_elements());
+    let wire = s.wire_elements();
+    let mut d =
+        DisplayMesh::from_view(&fieldcraft_render::ViewInputs::of(&s.model, &hidden, &wire).with_shell_thickness(&s.model, s.shell_thickness));
     let mut failed = Vec::new();
     for body in s.design.iter().flat_map(|d| &d.bodies).filter(|b| s.shows(fieldcraft_io::ItemKind::Body, &b.name)) {
         // SolidCraft's display tessellation, each face in its own (u, v), with surface normals.

@@ -176,7 +176,7 @@ the control channel and AI agents over MCP (docs/mcp.md) run the same commands.
 | Shape | Animate — Animate the deformed shape, a mode or an explicit step's frames | ready | `results.animate`, `results.frame` |
 | Fringes | Contours — Contours of displacement and stress, with a legend | ready | `results.contour`, `results.view.save`, `results.colors` |
 | Fringes | Beam Diagrams — Force and moment diagrams on the beams, and members coloured by them | ready | `results.beam.show` |
-| Fringes | Section View — Cut the model by a plane and close the cut: the mesh sliced with its field on the plane, the design's bodies capped in their colours | ready | `view.section`, `view.style`, `view.color` |
+| Fringes | Section View — Cut the model by a plane and close the cut: the mesh sliced with its field on the plane, the design's bodies capped in their colours | ready | `view.section`, `view.style`, `view.color`, `view.shells` |
 | Fringes | Flow Slice — A fluid step's velocity, pressure, temperature or vorticity on a slice | ready | `results.slice` |
 | Fringes | Flow on Surfaces — Colour a fluid step's obstacles by a field | ready | `results.surface` |
 | Fringes | Vectors — Vector fields as arrows | coming soon (M9) |  |

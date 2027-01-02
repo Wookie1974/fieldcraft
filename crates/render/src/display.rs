@@ -326,6 +326,9 @@ pub struct ViewInputs<'a> {
     /// Each beam section's profile, orientation and the elements its set resolves to, in the
     /// order of the sections.
     beams: Vec<(fieldcraft_model::BeamProfile, [f64; 3], Vec<u32>)>,
+    /// Each shell section's thickness, offset and elements, when shells are drawn as thick as
+    /// they are ([`ViewInputs::with_shell_thickness`], fork prototype); empty otherwise.
+    shells: Vec<(f64, f64, Vec<u32>)>,
     hidden: &'a std::collections::BTreeSet<u32>,
     wire: &'a std::collections::BTreeSet<u32>,
 }
@@ -343,7 +346,34 @@ impl<'a> ViewInputs<'a> {
                 _ => None,
             })
             .collect();
-        ViewInputs { nodes: model.nodes(), elements: model.elements(), classification: model.classification(), beams, hidden, wire }
+        ViewInputs {
+            nodes: model.nodes(),
+            elements: model.elements(),
+            classification: model.classification(),
+            beams,
+            shells: Vec::new(),
+            hidden,
+            wire,
+        }
+    }
+
+    /// These inputs with the shells drawn as thick as their sections make them, offset included
+    /// (fork prototype): both faces and the free rims ([`DisplayMesh::thicken_shells`]); `on`
+    /// false leaves them as they are.
+    pub fn with_shell_thickness(mut self, model: &Model, on: bool) -> ViewInputs<'a> {
+        if on {
+            self.shells = model
+                .sections()
+                .values()
+                .filter_map(|section| match section.kind {
+                    fieldcraft_model::SectionKind::Shell { thickness, offset, .. } if thickness.is_finite() && thickness > 0.0 => {
+                        model.resolve_set(&section.set).ok().map(|r| (thickness, offset, r.elements))
+                    }
+                    _ => None,
+                })
+                .collect();
+        }
+        self
     }
 
     /// A hash of every input: the nodes and their coordinates, the elements (kind, nodes, own
@@ -373,6 +403,10 @@ impl<'a> ViewInputs<'a> {
         for (profile, orientation, elements) in &self.beams {
             // A profile's numbers in full (Debug writes every f64 so it reads back the same).
             (format!("{profile:?}"), bits(orientation), elements).hash(&mut h);
+        }
+        self.shells.len().hash(&mut h);
+        for (thickness, offset, elements) in &self.shells {
+            (thickness.to_bits(), offset.to_bits(), elements).hash(&mut h);
         }
         (self.hidden, self.wire).hash(&mut h);
         h.finish()
@@ -515,7 +549,115 @@ impl DisplayMesh {
             }
         }
         out.add_beam_profiles(v);
+        if !v.shells.is_empty() {
+            out.thicken_shells(&v.shells);
+        }
         out
+    }
+
+    /// Draw the shell elements of `shells` (each section's thickness, offset and elements) as
+    /// thick as they are (fork prototype): for each element face, its top face (`face` 1, on the
+    /// side its normal points to) and bottom face (`face` 2, facing the other way), and a rim
+    /// (`face` 3) along every edge no other shell face of the section shares. The mid-surface
+    /// lies at -offset x thickness along the normal (`fieldcraft_fem::shell`), so the top face
+    /// is (0.5 - offset) x thickness above the nodes and the bottom (0.5 + offset) x thickness
+    /// below. A node's normal is the mean of its faces' in that section within 30 degrees of the
+    /// face's own (a fold keeps each side's). Each corner keeps its node, so a displacement or a
+    /// contour moves and colours it as the thin face's; the element edges are drawn on both
+    /// faces.
+    pub fn thicken_shells(&mut self, shells: &[(f64, f64, Vec<u32>)]) {
+        use std::collections::{BTreeMap, BTreeSet};
+        let mut of: BTreeMap<u32, (usize, f64, f64)> = BTreeMap::new();
+        for (k, (t, o, elements)) in shells.iter().enumerate() {
+            for e in elements {
+                of.insert(*e, (k, *t, *o));
+            }
+        }
+        let is_shell = |t: &DisplayTri| t.kind.dimension() == 2 && !t.wire && of.contains_key(&t.element);
+        // Per section and node, the normals of the faces around it.
+        let mut around: BTreeMap<(usize, u32), Vec<Vec3>> = BTreeMap::new();
+        for t in self.tris.iter().filter(|t| is_shell(t)) {
+            let Some(&(k, _, _)) = of.get(&t.element) else { continue };
+            for n in t.nodes {
+                around.entry((k, n)).or_default().push(t.normal);
+            }
+        }
+        // Within 30 degrees (cos 30° = 0.866): faces around a fold keep their own side's normal.
+        const SMOOTH: f64 = 0.866;
+        let normal_at = |k: usize, node: u32, own: Vec3| -> Vec3 {
+            let sum = around.get(&(k, node)).into_iter().flatten().filter(|n| n.dot(own) > SMOOTH).fold(Vec3::ZERO, |s, n| s + *n);
+            sum.normalized().unwrap_or(own)
+        };
+        // The sides each section's faces have, to find the free ones (used once).
+        let mut sides: BTreeMap<(usize, u32, u32), usize> = BTreeMap::new();
+        for t in self.tris.iter().filter(|t| is_shell(t)) {
+            let Some(&(k, _, _)) = of.get(&t.element) else { continue };
+            for i in 0..3 {
+                let (a, b) = (t.nodes[i], t.nodes[(i + 1) % 3]);
+                *sides.entry((k, a.min(b), a.max(b))).or_default() += 1;
+            }
+        }
+        // A quadrilateral's diagonal is shared by its own two triangles: not a free side.
+        let mut out = Vec::with_capacity(self.tris.len() * 2);
+        let mut faces_at: BTreeMap<(u32, u32), ([Vec3; 2], [Vec3; 2])> = BTreeMap::new();
+        for t in std::mem::take(&mut self.tris) {
+            if !is_shell(&t) {
+                out.push(t);
+                continue;
+            }
+            let Some(&(k, thickness, offset)) = of.get(&t.element) else { continue };
+            let n = [0, 1, 2].map(|i| normal_at(k, t.nodes[i], t.normal));
+            let up = (0.5 - offset) * thickness;
+            let down = (0.5 + offset) * thickness;
+            let top = [0, 1, 2].map(|i| t.p[i] + n[i] * up);
+            let bottom = [0, 1, 2].map(|i| t.p[i] - n[i] * down);
+            out.push(DisplayTri { p: top, face: 1, ..t });
+            // The bottom face, turned to face away.
+            out.push(DisplayTri {
+                p: [bottom[0], bottom[2], bottom[1]],
+                nodes: [t.nodes[0], t.nodes[2], t.nodes[1]],
+                normal: -t.normal,
+                face: 2,
+                ..t
+            });
+            for i in 0..3 {
+                let j = (i + 1) % 3;
+                let (a, b) = (t.nodes[i], t.nodes[j]);
+                faces_at.entry((a.min(b), a.max(b))).or_insert(if a < b {
+                    ([top[i], top[j]], [bottom[i], bottom[j]])
+                } else {
+                    ([top[j], top[i]], [bottom[j], bottom[i]])
+                });
+                if sides.get(&(k, a.min(b), a.max(b))).copied().unwrap_or(0) != 1 {
+                    continue;
+                }
+                // The rim along a free side, facing out of the face.
+                let along = t.p[j] - t.p[i];
+                let outward = along.cross(t.normal).normalized().unwrap_or(t.normal);
+                out.push(DisplayTri { p: [bottom[i], bottom[j], top[j]], nodes: [a, b, b], normal: outward, face: 3, ..t });
+                out.push(DisplayTri { p: [bottom[i], top[j], top[i]], nodes: [a, b, a], normal: outward, face: 3, ..t });
+            }
+        }
+        self.tris = out;
+        // The element edges of the shells, on both faces.
+        let shell_sides: BTreeSet<(u32, u32)> = faces_at.keys().copied().collect();
+        let mut edges = Vec::with_capacity(self.edges.len() * 2);
+        for e in std::mem::take(&mut self.edges) {
+            let key = (e.nodes[0].min(e.nodes[1]), e.nodes[0].max(e.nodes[1]));
+            match (shell_sides.contains(&key) && !e.wire, faces_at.get(&key)) {
+                (true, Some((top, bottom))) => {
+                    let flip = e.nodes[0] > e.nodes[1];
+                    let ends = |p: [Vec3; 2]| if flip { [p[1], p[0]] } else { p };
+                    edges.push(DisplayEdge { p: ends(*top), ..e });
+                    edges.push(DisplayEdge { p: ends(*bottom), ..e });
+                }
+                _ => edges.push(e),
+            }
+        }
+        self.edges = edges;
+        self.update_mesh_bounds();
+        let mesh = self.mesh_bounds;
+        self.bounds.union(mesh);
     }
 
     /// Construct drawable elements from a zero-based visualization grid. Separate IDs may
@@ -1632,6 +1774,108 @@ mod tests {
         let none = d.without_elements(&[1, 2]);
         assert!(none.tris.is_empty() && none.edges.is_empty() && none.covers_geometry());
         assert!(!DisplayMesh::default().covers_geometry());
+    }
+
+    /// Fork prototype: two quad4 shells side by side in z = 0 (normal +z), 2 thick, one at offset
+    /// +0.25 and one at -0.25. Drawn thick, the first reaches from z = -1.5 to 0.5 and the second
+    /// from -0.5 to 1.5 ((0.5 - offset) t up, (0.5 + offset) t down): their steps lie on opposite
+    /// sides. Each element gives a top and a bottom face of two triangles; the rims go round the
+    /// free edges of each section; the element edges are on both faces. Off, nothing changes.
+    #[test]
+    fn shells_drawn_thick_lie_where_their_offset_puts_them() {
+        use fieldcraft_model::{Elastic, Formulation, Material, Section, SectionKind, Set};
+        let mut m = Model::default();
+        for (i, p) in [[0., 0., 0.], [1., 0., 0.], [2., 0., 0.], [0., 1., 0.], [1., 1., 0.], [2., 1., 0.]].into_iter().enumerate() {
+            m.set_node(i as u32 + 1, p).unwrap();
+        }
+        m.set_element(1, ElementKind::Quad4, vec![1, 2, 5, 4]).unwrap();
+        m.set_element(2, ElementKind::Quad4, vec![2, 3, 6, 5]).unwrap();
+        m.add_material("Steel", Material { elastic: Some(Elastic::Isotropic { young: 2.1e11, poisson: 0.3 }), ..Default::default() }).unwrap();
+        for (name, element, offset) in [("up", 1, 0.25), ("down", 2, -0.25)] {
+            m.add_set(name, Set { elements: vec![element], ..Default::default() }).unwrap();
+            m.add_section(
+                name,
+                Section {
+                    set: name.into(),
+                    material: "Steel".into(),
+                    kind: SectionKind::Shell { thickness: 2.0, offset, points: 5 },
+                    formulation: Formulation::default(),
+                    reference_point: None,
+                },
+            )
+            .unwrap();
+        }
+        let none = std::collections::BTreeSet::new();
+        let thin = DisplayMesh::from_view(&ViewInputs::of(&m, &none, &none).with_shell_thickness(&m, false));
+        assert_eq!(thin, DisplayMesh::from_model(&m), "off, the mesh is drawn as before");
+        let d = DisplayMesh::from_view(&ViewInputs::of(&m, &none, &none).with_shell_thickness(&m, true));
+        let z = |element: u32, face: u8| -> Vec<f64> {
+            d.tris.iter().filter(|t| t.element == element && t.face == face).flat_map(|t| t.p.map(|p| p.z)).collect()
+        };
+        for (element, (top, bottom)) in [(1, (0.5, -1.5)), (2, (1.5, -0.5))] {
+            assert!(z(element, 1).iter().all(|v| (v - top).abs() < 1e-12), "element {element} top {:?}", z(element, 1));
+            assert!(z(element, 2).iter().all(|v| (v - bottom).abs() < 1e-12), "element {element} bottom {:?}", z(element, 2));
+            assert_eq!((z(element, 1).len(), z(element, 2).len()), (6, 6), "two triangles a face");
+        }
+        // The top faces face up, the bottoms down; each section's four free sides have rims.
+        assert!(
+            d.tris.iter().filter(|t| t.face == 1).all(|t| t.normal.z > 0.99) && d.tris.iter().filter(|t| t.face == 2).all(|t| t.normal.z < -0.99)
+        );
+        assert_eq!(d.tris.iter().filter(|t| t.face == 3).count(), 2 * 4 * 2);
+        assert_eq!(d.edges.len(), 2 * thin.edges.len(), "the element edges on both faces");
+        assert!(d.mesh_bounds.min.z <= -1.5 + 1e-12 && d.mesh_bounds.max.z >= 1.5 - 1e-12);
+    }
+
+    /// Fork study: how long drawing a large shell model takes with and without its thickness
+    /// (`FC_SHELL_N` squares a side, quad4, one section).
+    #[test]
+    #[ignore = "fork-only study: thick shells' drawing time"]
+    fn thick_shells_drawing_time() {
+        use fieldcraft_model::{Elastic, Formulation, Material, Section, SectionKind, Set};
+        let n: u32 = std::env::var("FC_SHELL_N").ok().and_then(|v| v.parse().ok()).unwrap_or(500);
+        let mut m = Model::default();
+        let id = |i: u32, j: u32| i * (n + 1) + j + 1;
+        for i in 0..=n {
+            for j in 0..=n {
+                let (x, y) = (f64::from(i) / f64::from(n), f64::from(j) / f64::from(n));
+                // A shallow dome, so the normals differ node to node.
+                m.set_node(id(i, j), [x, y, 0.1 * (x * (1.0 - x) + y * (1.0 - y))]).unwrap();
+            }
+        }
+        let mut e = 0;
+        for i in 0..n {
+            for j in 0..n {
+                e += 1;
+                m.set_element(e, ElementKind::Quad4, vec![id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)]).unwrap();
+            }
+        }
+        m.add_set("all", Set { elements: (1..=e).collect(), ..Default::default() }).unwrap();
+        m.add_material("S", Material { elastic: Some(Elastic::Isotropic { young: 2.1e11, poisson: 0.3 }), ..Default::default() }).unwrap();
+        m.add_section(
+            "s",
+            Section {
+                set: "all".into(),
+                material: "S".into(),
+                kind: SectionKind::Shell { thickness: 0.002, offset: 0.2, points: 5 },
+                formulation: Formulation::default(),
+                reference_point: None,
+            },
+        )
+        .unwrap();
+        let none = std::collections::BTreeSet::new();
+        let t = std::time::Instant::now();
+        let inputs = ViewInputs::of(&m, &none, &none).with_shell_thickness(&m, true);
+        println!("SHELLS inputs with thickness: {:.2} s", t.elapsed().as_secs_f64());
+        let plain = DisplayMesh::from_view(&ViewInputs::of(&m, &none, &none));
+        let mut thick = plain.clone();
+        let t = std::time::Instant::now();
+        thick.thicken_shells(&inputs.shells);
+        println!("SHELLS thicken alone: {:.2} s", t.elapsed().as_secs_f64());
+        for on in [false, true, false, true] {
+            let t = std::time::Instant::now();
+            let d = DisplayMesh::from_view(&ViewInputs::of(&m, &none, &none).with_shell_thickness(&m, on));
+            println!("SHELLS {e} elements, thickness {on}: {:.2} s, {} triangles, {} edges", t.elapsed().as_secs_f64(), d.tris.len(), d.edges.len());
+        }
     }
 
     #[test]

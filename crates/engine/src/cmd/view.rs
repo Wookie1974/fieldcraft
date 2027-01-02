@@ -152,6 +152,31 @@ pub const CONTOUR_COLORS: CommandSpec = CommandSpec {
     },
 };
 
+pub const SHELLS: CommandSpec = CommandSpec {
+    id: "view.shells",
+    label: "Shell Thickness",
+    params: r#"{"thickness": true | false} — draws shells as thick as their sections make them, offset included, in the viewport and in pictures (fork prototype): each element's top face (on the side its normal points to, drawn lighter), its bottom face (darker) and a rim along the free edges, so a wall offset to the wrong side shows at a glance. Results are coloured on both faces as on the thin one. View state: not saved, no edit. Replies {thickness, sections: [{name, thickness, offset}]}"#,
+    form: Some(super::forms::VIEW_SHELLS),
+    kind: CommandKind::Session,
+    requires: &[],
+    run: |s, p| {
+        let on: bool = super::req(p, "thickness")?;
+        s.shell_thickness = on;
+        let sections: Vec<serde_json::Value> = s
+            .model
+            .sections()
+            .iter()
+            .filter_map(|(name, sec)| match sec.kind {
+                fieldcraft_model::SectionKind::Shell { thickness, offset, .. } => {
+                    Some(serde_json::json!({"name": name, "thickness": thickness, "offset": offset}))
+                }
+                _ => None,
+            })
+            .collect();
+        Ok(serde_json::json!({ "thickness": on, "sections": sections }))
+    },
+};
+
 pub const STYLE: CommandSpec = CommandSpec {
     id: "view.style",
     label: "Display Style",

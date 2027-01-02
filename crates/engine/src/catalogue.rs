@@ -1097,7 +1097,7 @@ pub static CATALOGUE: &[Capability] = &[
         View,
         "Fringes",
         "Cut the model by a plane and close the cut: the mesh sliced with its field on the plane, the design's bodies capped in their colours",
-        &["view.style", "view.color"],
+        &["view.style", "view.color", "view.shells"],
     ),
     ready("results.slice", "Flow Slice", View, "Fringes", "A fluid step's velocity, pressure, temperature or vorticity on a slice"),
     ready("results.surface", "Flow on Surfaces", View, "Fringes", "Colour a fluid step's obstacles by a field"),
