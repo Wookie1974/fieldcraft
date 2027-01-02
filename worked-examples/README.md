@@ -1,6 +1,6 @@
 # Worked examples of whole structures
 
-Nine published examples and twenty whole jobs in FieldCraft, each compared with a test, an exact solution or a hand calculation.
+Nine published examples and twenty-one whole jobs in FieldCraft, each compared with a test, an exact solution or a hand calculation.
 
 **New here?** [FieldCraft in two days](course/README.md) is the course: eight sessions, one exercise each. Read [how to read the steps](#how-to-read-the-steps) before the first one.
 
@@ -112,7 +112,7 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [Where FieldCraft is wrong and does not say so](trust/silent.md): 73 known cases on one page, with the ten most likely on top, the size of each error and what to do.
 
-## Twenty whole jobs
+## Twenty-one whole jobs
 
 Written as for a client: the result first, a check beside every number, and what the program could not do.
 
@@ -137,6 +137,7 @@ Written as for a client: the result first, a check beside every number, and what
 | [Equipment bracket on a truck](job-truck/README.md) | Random vibration, fatigue, one shock. The life hangs on a damping nobody knows |
 | [Bolted pipe flange with a gasket](job-flange/README.md) | From tightening to pressure. The pressure nearly opens the gasket inside, and a simple model hides it |
 | [Hanger on two preloaded bolts](job-bolt/README.md) | Contact, friction, yielding, against a measured bolt and hanger. It holds |
+| [Column foot that opens on one side](job-foot/README.md) | A base plate on concrete, four anchors, wind. The anchors pull harder than the textbook's stiff plate says, and glued to the concrete they seem to do nothing |
 | [Bracket from a messy supplier file](job-cleanup/README.md) | Overlap, gap, duplicate, loose bolt and engraving cleaned up in 25 steps |
 
 [How close is FieldCraft to professional use?](gaps.md) Which kinds of job are ready today, which are not, and the ranked list of what is missing.

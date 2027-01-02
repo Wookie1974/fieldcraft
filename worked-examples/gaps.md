@@ -1,6 +1,6 @@
 # How close is FieldCraft to professional use?
 
-Measured on twenty whole jobs, done as for a client and checked by hand, against published tests or exact solutions. [The jobs are listed here](README.md#twenty-whole-jobs). FieldCraft develop 24a0926a, evening of 1 January 2027; every pull request and issue below was looked up again then, and all are still open. AI-assisted.
+Measured on twenty-one whole jobs, done as for a client and checked by hand, against published tests or exact solutions. [The jobs are listed here](README.md#twenty-one-whole-jobs). FieldCraft develop 24a0926a, evening of 1 January 2027; every pull request and issue below was looked up again then, and all are still open. AI-assisted.
 
 ## Which kind of job?
 
@@ -31,7 +31,7 @@ Measured on twenty whole jobs, done as for a client and checked by hand, against
 
 ## The gaps, the most important first
 
-Ranked again on 1 January over the first nineteen jobs, with the twentieth added at the end, by three questions: how many jobs met it, whether it gives a **wrong** number without a word, and whether there is a way round. "Wrong" comes before "missing".
+Ranked again on 1 January over the first nineteen jobs, with the twentieth and the twenty-first added at the end, by three questions: how many jobs met it, whether it gives a **wrong** number without a word, and whether there is a way round. "Wrong" comes before "missing".
 
 | | Gap | Jobs | What it does today | Who has it |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ Ranked again on 1 January over the first nineteen jobs, with the twentieth added
 | 3 | The largest stress leaves out the beams and the underside of shells | platform, channel, tank, frame, pipe | **wrong** | our PR 1956 warns; 2319, 2326 and 2327 show the stress in beams from force and bending. Shear, torsion and a safety factor: PR 2377 of another contributor |
 | 4 | Welds: strength in the throat, fatigue at the toe and from the root | bracket, post, lug, platform | by hand. Nothing hints that a weld decides | others' PRs 2146 and 1817; from the root: our branch `claude/weld-root` |
 | 5 | A fatigue life read in a sharp corner or on a coarse mesh: up to 14 times too long, or "endless" | bracket, truck, cylinder | **wrong** | our PR 2234 warns |
-| 6 | Joints with friction and a press fit with torque do not solve; a pin pushed in a larger hole only with a trick | bolt, lug, hub, clip | no result: 32 of 60 random bolts solve, with the first three of these all 60 | our PRs 2140, 2153, 2169, 2183 |
+| 6 | Joints with friction and a press fit with torque do not solve; a pin pushed in a larger hole only with a trick | bolt, lug, hub, clip | no result: 32 of 60 random bolts solve, with the first three of these all 60. The same for [a column foot](job-foot/README.md) that lifts off | our PRs 2140, 2153, 2169, 2183 |
 | 7 | Load cases with their factors, limits and the worst case in one table | bracket, platform, frame | by hand: 28 loads typed for 12 cases in the frame | others' PRs 1793 and 1670; our draft 1807 |
 | 8 | Fatigue data as standards give them: a range, a safety factor, surface and size | bracket, shaft, truck, lug | by hand | PR 2096 of another contributor, then our branch `claude/fatigue-data` |
 | 9 | Fatigue of a part that already has stress in it, or whose loads do not go up and down together: a tightened bolt, a press fit, after an overload, a turning shaft | shaft, bolt, hub, cylinder | by hand, and **wrong** for loads out of step | PR 1893 for loads out of step; stress already there: our branch [`claude/fatigue-between`](https://github.com/Wookie1974/fieldcraft/tree/claude/fatigue-between), built on 1 January |
@@ -62,8 +62,9 @@ Ranked again on 1 January over the first nineteen jobs, with the twentieth added
 | 25 | Friction with large movements in a tightened joint | bolt | no result | a question, #2168 |
 | 26 | A gasket: soft when it is pressed, stiff when it is let go | flange | by hand, in [two steps that are added](job-flange/README.md#step-2-pressure-and-why-one-stiffness-is-not-enough). With one stiffness the pressure left at the inner edge came out about four times too high | our trial branch `claude/gasket`, [tried on the flange](job-flange/README.md#the-same-in-one-run-with-a-real-gasket-material); not handed in |
 | 27 | Pressure vessels: the rules of a vessel code, the stress through the wall split into its mean and its bending, and a solid nozzle joined into a shell vessel | [vessel on saddles](job-saddle/README.md), vessel with nozzle | by hand, and in two models. Stresses come out within 2 % in wall and heads, the right order at a saddle, where the formulas differ by a factor of two themselves, and between two printed formulas at a nozzle | the splitting in solids works today; joining shells to solids is asked for in #1722; the code: **nobody** |
+| 28 | Base plates and anchors in concrete: an anchor that only pulls and can be tightened, and the rules for base plate, anchor and concrete | [column foot](job-foot/README.md) | the plate that lifts off comes out right with our PRs, without friction even today. The anchor is a spring that also pushes, so it goes in only where it pulls; the rules by hand | **nobody**; the one-sided spring is near our draft 1863 and PR 1796 of another contributor |
 
-**In short:** ten of the twenty-seven are wrong numbers without a word. For seven of them our open pull requests bring a fix or a warning, three wait for an answer. Most of the distance is reading and merging, not new work.
+**In short:** ten of the twenty-eight are wrong numbers without a word. For seven of them our open pull requests bring a fix or a warning, three wait for an answer. Most of the distance is reading and merging, not new work.
 
 **Nobody is on these:**
 
