@@ -229,6 +229,16 @@ fn display_menu(app: &mut ModelApp, ui: &mut egui::Ui) {
         let note = if sections == 0 { "none yet".to_string() } else { count_note(sections, "section", "sections") };
         rows.push(show_row(ui, "Colour by section", &note, &mut by_section).rect);
         app.session.color_by = if by_section { ColorBy::Section } else { ColorBy::Type };
+        // Fork prototype: shells as thick as their sections, the top face lighter.
+        let shell_sections = model_shell_sections(&app.session.model);
+        if shell_sections > 0 {
+            let mut thick = app.session.shell_thickness;
+            rows.push(show_row(ui, "Shell thickness", "top lighter", &mut thick).rect);
+            if thick != app.session.shell_thickness {
+                app.session.shell_thickness = thick;
+                app.model_changed();
+            }
+        }
     }
     crate::frame::menu_separator(ui);
     if bodies > 0 {
@@ -313,6 +323,11 @@ fn count_note(n: usize, one: &str, many: &str) -> String {
 
 /// A Display card row: the label, its count dim beside it, and a switch at the right that turns
 /// `on`.
+/// How many shell sections the model has (the Shell thickness switch shows once it has one).
+fn model_shell_sections(model: &fieldcraft_model::Model) -> usize {
+    model.sections().values().filter(|s| matches!(s.kind, fieldcraft_model::SectionKind::Shell { .. })).count()
+}
+
 fn show_row(ui: &mut egui::Ui, label: &str, note: &str, on: &mut bool) -> egui::Response {
     let k = solidcraft_theme::Tokens::get();
     let t = crate::theme::Tokens::get(ui.visuals().dark_mode);

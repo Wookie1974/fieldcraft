@@ -153,6 +153,7 @@ pub static ALL: &[CommandSpec] = &[
     view::SHOW_ALL,
     view::SECTION,
     view::STYLE,
+    view::SHELLS,
     view::COLOR,
     view::CONTOUR_COLORS,
     view::WIREFRAME,

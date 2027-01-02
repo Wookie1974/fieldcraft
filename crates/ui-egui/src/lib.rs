@@ -1202,7 +1202,7 @@ impl ModelApp {
         }
         // A view change (hide, show, a body drawn as wireframe) draws the model again, as an edit
         // does.
-        if changed || self.session.view != view || self.session.wireframe != wireframe {
+        if changed || self.session.view != view || self.session.wireframe != wireframe || id == "view.shells" {
             self.model_changed();
         }
         if changed && id != "edit.journal.step" && self.dialog.as_ref().is_some_and(|d| d.edit_index.is_some()) {
@@ -2134,7 +2134,8 @@ impl ModelApp {
     #[allow(clippy::disallowed_methods, reason = "in the window after a change made there, and only when what the mesh is drawn from changed")]
     fn draw_model(&mut self) -> DisplayMesh {
         let (hidden, wire) = (self.session.hidden_elements(), self.session.wire_elements());
-        let inputs = fieldcraft_render::ViewInputs::of(&self.session.model, &hidden, &wire);
+        let inputs = fieldcraft_render::ViewInputs::of(&self.session.model, &hidden, &wire)
+            .with_shell_thickness(&self.session.model, self.session.shell_thickness);
         let key = inputs.key();
         if let Some((_, d)) = self.drawn.as_ref().filter(|(k, _)| *k == key) {
             return d.clone();
@@ -5128,7 +5129,7 @@ impl Prebuilt {
 #[allow(clippy::disallowed_methods, reason = "on a job's worker (`Prebuilt`)")]
 fn draw(session: &Session) -> (u64, DisplayMesh) {
     let (hidden, wire) = (session.hidden_elements(), session.wire_elements());
-    let inputs = fieldcraft_render::ViewInputs::of(&session.model, &hidden, &wire);
+    let inputs = fieldcraft_render::ViewInputs::of(&session.model, &hidden, &wire).with_shell_thickness(&session.model, session.shell_thickness);
     (inputs.key(), DisplayMesh::from_view(&inputs))
 }
 

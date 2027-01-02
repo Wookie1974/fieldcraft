@@ -49,6 +49,72 @@ The study is fork-only, on branch `claude/proto-fuzz` (`crates/engine/src/cmd/pr
 
 **Seen on the way, not the tools' fault:** hex20 at a size of 1.5 wall thicknesses was 15 % too stiff on a thin channel, with nothing said. It came within 2.5 % at one wall thickness. Thin-wall layers are on our issue #2210.
 
+## Bolted plates and thick shells (2 January 2027, later)
+
+**Bolted plates, #2422.** This is the open lead from the assemblies round. A bolt ran through a cover plate and the base, every pair was tied, and the solve was still singular at a base node by the hole. The cause: Partitioned Mesh picks the side of a tie that follows by body name. The cover ("I2c") followed the bolt ("I2"), which itself follows the base. The cover's node at the hole's rim was then tied to the base twice over, nearly the same constraint twice.
+- Rebuilding the ties by hand on the same mesh confirmed it. The bolt following both plates solves, and the bolt tied to the cover only solves.
+- Fix: between bodies, the smaller (by volume) follows the larger. It is in **PR 2050** (ours, no maintainer review yet) with the issue's model as a test, and on this branch.
+- In the 100 random assemblies, Partitioned Mesh now solves 97. The other 3 are tubes its meshes leave loose, which it now names.
+- Auto Hex picks its roles by face area (for #1843), so its 2 such cases are still open.
+
+**Shells drawn as thick as they are (prototype 14).** A "Shell thickness" switch in the display menu, and `view.shells` for scripts, draw each shell element as follows:
+- its top face, on the side its normal points to, in the element colour;
+- its bottom face, darker;
+- a rim, between the two in shade, along the free edges.
+
+Each face is placed by the section's thickness and offset: the mid-surface lies at −offset × thickness along the normal. Nobody has it upstream (searched; closest are PR 1633's side arrows and our colour by section).
+- Pictures, on the fork's `ux-images` branch as `r67-thick-*.png`, thin and thick of each: a plate; a tube; a plate in two thicknesses; a vessel with a welded pad on the outside and on the inside, close up and cut across. With the pad outside, a raised step shows on the crown. With the pad inside, the outside stays smooth, and the cut shows the wall thickening inwards.
+- Contours, a section cut and a saved picture draw right with it on. Each corner keeps its node, so colours and deformed shapes follow.
+- Speed: drawing 250,000 shell elements thick takes 1.4 s, against 0.2 s thin. It happens only when the switch or the model changes; turning the view costs nothing extra.
+- Limits: a deformed shape moves the faces with the nodes but does not turn the offset with the shell's rotation. The cut through a thick shell is left open (no cap); caps exist for solids only.
+- For Mickey to decide: whether to offer it. It changes nothing unless switched on.
+- Test: `shells_drawn_thick_lie_where_their_offset_puts_them`, with offsets +0.25 and −0.25 on two strips, whose steps land on opposite sides.
+
+## Assemblies, looks and the 3D mouse (2 January 2027)
+
+**100 random assemblies** of 4 to 12 bodies each: a base plate with blocks, L brackets, washers carrying blocks, tubes through holes, and cover plates bolted through. One item in five stands 0.02 mm off the plate or 0.05 mm into it. The study is `proto_assemblies` on `claude/proto-fuzz`. Mass is checked against the bodies' exact volume, and reactions under gravity against the weight.
+
+| Route | Right | Refused |
+|---|---|---|
+| Fit Bodies, then Join Bodies | 100 | 0 |
+| Auto Hex | 98 | 2: singular, every pair tied (see the last row below) |
+| Partitioned (develop) | 95 | 5: 3 tubes left loose, now named (fix below); 2 as in the last row |
+| Tet (develop) | 3 | 97: the joins are cracked, and Tet says so |
+
+Where it solved, the mass was within 0.55 % of the bodies' and the reactions equalled the weight to 1e-11.
+
+**Fixed on this branch:**
+- Join Bodies refused a block on a washer on a plate as "loose pieces", because together the parts seal a cavity. It now counts pieces of solid, not shells.
+- Partitioned and Tet Mesh now name a part they left joined to nothing. A tube through a hole can meet the plate where neither mesh's faces lie on the other's. Develop then ties nothing, says nothing, and the solve reports only a singular stiffness.
+- Fit Bodies now says when cutting an overlap leaves a skin thinner than the gaps it closes. On the rack, two beams 0.1 mm apart in height left a 0.1 mm skin. One beam then had 101,703 elements at 8 mm, where it needs about 200, and the solve asked for 18 GB.
+
+**Still open:** on 2 Partitioned and 2 Auto Hex assemblies, every pair is tied, yet the solve is singular at a base plate node that several ties reach. All four have bolts through a cover plate and the base. Repro: `asm-14-script.json` in the study's notes. It happens on develop too, and the reason given is generic.
+
+**Looks, four jobs at 1500 × 940 and 2560 × 1440** (bracket, ribbed shell panel, portal frame, the rack). Five fixed here, with before and after pictures on the fork's `ux-images` branch (`r66-*.png`):
+1. The shell legend's surface note is in two short lines, so the legend keeps its width.
+2. The selection filter is as wide as "Element faces", which was cut to "Element fac…".
+3. The solve card's peaks and forces wrap instead of being cut mid-number ("-40,00…").
+4. The Display Style card says the style in words, not `shaded_edges`.
+5. The shell Offset help says on which side of the nodes the wall lies (from the accuracy thread's job 20).
+
+Left as they are, a matter of taste or bigger work:
+- Black element edges over contours turn finely meshed spots (holes) dark.
+- Shells take their colour from their element kind (tan), not their section.
+- The "Solved" notice can sit over the lower right of the model in the laptop window.
+- The window does not refit the model when it is resized.
+- The rack's browser lists 87 bodies flat.
+- **Shells are drawn without their thickness or offset.** A wall on the wrong side does not show; the accuracy thread found this in job 20. Drawing shells as thick as they are, like beams, is a feature for Mickey to choose.
+
+**3D mouse, 17 recorded takes replayed at 60 frames a second** through the app's own step (`replay_study` on `claude/proto-fuzz`). The window's CPU work per frame, with drawing left to the GPU:
+
+| Model | Median | 99th percentile | Worst | Scene rebuilt while turning |
+|---|---|---|---|---|
+| block, 1,000 elements | 1.0 ms | 1.6 ms | 4 ms | never |
+| rack, 85 bodies, 11,545 elements | 1.4 ms | 4.3 ms | 6 ms | never |
+| block, 1,000,000 nodes | 1.1 ms | 1.7 ms | 3 ms | never |
+
+PR 1201's harness today: the motion pipeline takes 5 µs at the 99.9th percentile (budget 500 µs) and 27 µs at worst (budget 25 ms). The GPU's own drawing of a million nodes cannot be measured here, because the server has no GPU. Without one, software drawing takes about 180 ms a frame. A turn on Mickey's PC would show it.
+
 ## Already decided
 
 - **Offered with Mickey's OK:** setup symbols before meshing (PR 2315), colour by section (PR 2317), Fit Bodies (after PR 1656), Midsurface Sections (ask jyviko first).

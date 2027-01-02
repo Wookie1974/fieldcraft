@@ -3781,6 +3781,9 @@ pub const VIEW_STYLE: &[Field] =
     &[choice("style", "Style", &[("shaded_edges", "Shaded with edges"), ("shaded", "Shaded"), ("wireframe", "Wireframe")])
         .help("How pictures draw the model.")
         .req()];
+pub const VIEW_SHELLS: &[Field] = &[flag("thickness", "Shell thickness")
+    .help("Draw shells as thick as their sections make them, offset included: the top face (the normal's side) lighter, the bottom darker.")
+    .req()];
 pub const VIEW_COLOR: &[Field] = &[choice("by", "Colour by", &[("type", "Element type"), ("section", "Section")])
     .help("What the element faces are coloured by; by section, the elements without one stand out.")
     .req()];
