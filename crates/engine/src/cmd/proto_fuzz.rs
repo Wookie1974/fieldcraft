@@ -581,6 +581,8 @@ mod tests {
                         .collect()
                 })
                 .unwrap_or_default();
+            // The base's underside, where it sits: held there whatever the route joins.
+            let floor = base.design.as_ref().and_then(|d| d.body("Base")).and_then(|b| b.measure().ok()).map_or(0.0, |m| m.bbox_min[2]);
             let mut s = base.clone();
             let meshed = if route == "join" {
                 s.execute("geometry.bodies.fit", &json!({"all": true}))
@@ -603,7 +605,23 @@ mod tests {
                 let e = s.model.set(set).and_then(|x| x.faces.first()).map(|f| f.element).unwrap_or(0);
                 body_names(s).into_iter().find(|b| s.model.body_elements(b).contains(&e)).unwrap_or_default()
             };
-            let held = base_bottom(&s);
+            let held: Vec<Value> = if route == "join" {
+                body_names(&s)
+                    .iter()
+                    .flat_map(|name| {
+                        let Some(b) = s.design.as_ref().and_then(|d| d.body(name)) else { return Vec::new() };
+                        let Ok(surfaces) = b.face_surfaces() else { return Vec::new() };
+                        b.faces()
+                            .iter()
+                            .zip(surfaces)
+                            .filter(|(_, x)| matches!(x, Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) if normal[2] < -0.999 && (point[2] - floor).abs() < 1e-6))
+                            .map(|(f, _)| json!({"body": name, "face": f.name}))
+                            .collect()
+                    })
+                    .collect()
+            } else {
+                base_bottom(&s)
+            };
             let roles: Vec<(String, String)> = s.model.ties().values().map(|t| (body_of(&s, &t.secondary), body_of(&s, &t.main))).collect();
             let pairs: Vec<(&str, &str)> = roles.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
             rec["ring"] = json!(crate::cmd::auto_hex::ring_of(&pairs).is_some());
