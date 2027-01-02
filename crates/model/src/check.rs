@@ -149,6 +149,9 @@ pub(crate) fn moved(now: [f64; 3], at: [f64; 3]) -> bool {
     !now.iter().zip(at).all(|(a, b)| (a - b).abs() <= PLACE_ROUNDING * f64::EPSILON * largest)
 }
 
+/// At most this many times of a step are read from an amplitude to say what it does to a temperature.
+const MAX_AMPLITUDE_LOOKS: f64 = 10_000.0;
+
 impl Model {
     /// The elements of `faces` on the smaller side of a flip: the faces joined by edges that
     /// exactly two of them share (by corner nodes) are taken from the first face of each such
@@ -389,6 +392,62 @@ impl Model {
                     crate::listed(left_out.into_iter())
                 )
             })
+        })
+    }
+
+    /// An amplitude multiplies the temperature a boundary condition holds as it is stored, in kelvin.
+    /// Where temperatures are shown in °C or °F that is not what the number typed suggests: half of
+    /// 100 °C is −86.6 °C. The first such boundary condition of each transient heat step, with the
+    /// temperature the factor farthest from 1 gives.
+    fn scaled_temperatures(&self, shown: &crate::units::DisplaySystem) -> Vec<(String, String)> {
+        use crate::units::Quantity::{Temperature, Time};
+        if shown.express(Temperature, 0.0).is_ok_and(|zero| zero == 0.0) {
+            return Vec::new();
+        }
+        let show = |q: crate::units::Quantity, v: f64| q.format(v, shown).unwrap_or_else(|_| crate::units::format_number(v));
+        self.steps
+            .iter()
+            .filter_map(|s| {
+                let Procedure::HeatTransfer { transient: Some(t) } = &s.procedure else { return None };
+                let increments = (t.end_time / t.increment).ceil().clamp(1.0, MAX_AMPLITUDE_LOOKS);
+                s.boundary_conditions.iter().find_map(|name| {
+                    let Some(BoundaryCondition::Temperature { value, .. }) = self.boundary_conditions.get(name) else { return None };
+                    let amplitude = self.amplitude_of_boundary_condition(name)?;
+                    let times = (1..=increments as usize).map(|i| t.end_time * i as f64 / increments);
+                    let (time, factor) = times.map(|t| (t, amplitude.value(t))).max_by(|a, b| (a.1 - 1.0).abs().total_cmp(&(b.1 - 1.0).abs()))?;
+                    (factor != 1.0).then(|| {
+                        (
+                            format!("boundary condition `{name}`"),
+                            format!(
+                                "amplitude `{}` multiplies its temperature in kelvin, not in the unit it was typed in: {} times {} at {} is {}. For a temperature T(t) give the factors T(t) / T with both in kelvin",
+                                self.boundary_condition_amplitude(name).unwrap_or_default(),
+                                show(Temperature, *value),
+                                crate::units::format_number(factor),
+                                show(Time, time),
+                                show(Temperature, value * factor),
+                            ),
+                        )
+                    })
+                })
+            })
+            .collect()
+    }
+
+    /// The transient heat steps that start at 0 °C because no initial temperature was given.
+    fn starts_left_out(&self, shown: &crate::units::DisplaySystem) -> Option<String> {
+        let steps: Vec<&str> = self
+            .steps
+            .iter()
+            .filter(|s| matches!(&s.procedure, Procedure::HeatTransfer { transient: Some(t) } if t.initial_left_out))
+            .map(|s| s.name.as_str())
+            .collect();
+        let zero = crate::units::CELSIUS_ZERO;
+        let zero = crate::units::Quantity::Temperature.format(zero, shown).unwrap_or_else(|_| format!("{} K", crate::units::format_number(zero)));
+        (!steps.is_empty()).then(|| {
+            format!(
+                "{}: no initial temperature was given, so the whole part starts at {zero}. Give the temperature it starts from, or {zero} if that is meant",
+                crate::listed(steps.into_iter())
+            )
         })
     }
 
@@ -923,6 +982,10 @@ impl Model {
             }
         }
         d.warning_if("materials", self.reference_temperatures(&resolved, &shown));
+        d.warning_if("steps", self.starts_left_out(&shown));
+        for (what, said) in self.scaled_temperatures(&shown) {
+            d.warning(what, said);
+        }
 
         // Initial fields: one value per node, at nodes the mesh has.
         if let Err(e) = self.initial_state() {

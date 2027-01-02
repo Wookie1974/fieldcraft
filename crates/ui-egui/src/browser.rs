@@ -440,12 +440,18 @@ impl Def {
             o.remove("stale");
             o.remove("doubt");
         }
-        // A reference temperature that was left out stays so in the form.
+        // A reference or initial temperature that was left out stays so in the form.
         if self == Def::Material
             && let Some(t) = params.get_mut("thermal").and_then(Value::as_object_mut)
             && t.remove("reference_left_out").is_some()
         {
             t.remove("reference_temperature");
+        }
+        if self == Def::Step
+            && let Some(t) = params.get_mut("procedure").and_then(|p| p.get_mut("transient")).and_then(Value::as_object_mut)
+            && t.remove("initial_left_out").is_some()
+        {
+            t.remove("initial_temperature");
         }
         // The model is in SI, the form in the display units: an edit that changes nothing must
         // give back the same values.
