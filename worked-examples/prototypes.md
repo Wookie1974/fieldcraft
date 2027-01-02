@@ -1,6 +1,6 @@
 # Prototypes waiting for Mickey's decision
 
-Everything here is on fork branch `claude/prototypes` and nowhere upstream. Each needs Mickey's yes before a pull request. Pictures are in the project's files. Updated 1 January 2027.
+Everything here is on fork branch `claude/prototypes` and nowhere upstream. Each needs Mickey's yes before a pull request. Pictures are in the project's files. Updated 1 January 2027 (evening: counts on random parts below).
 
 ## Waiting for a decision
 
@@ -31,6 +31,23 @@ Everything here is on fork branch `claude/prototypes` and nowhere upstream. Each
 - **Remove small details on the B-rep.** It waits for jyviko on #1903 (drafts 1914, 1936).
 - **Follow faces after a changed CAD file.** smathles' PR 2135 is the by-hand version.
 - **Fatigue data** (classes by range, partial factors). It comes after PR 2096.
+
+## Proven on random parts (1 January 2027)
+
+The study is fork-only, on branch `claude/proto-fuzz` (`crates/engine/src/cmd/proto_fuzz.rs`, this branch plus the study). Every tool was run on random parts. Each result must be right or refused with a reason. In every run, one undo gave the model back and a saved and reopened model was the same.
+
+| Tool | Parts | Right | What was checked |
+|---|---|---|---|
+| Auto Hex (5) | 200 random parts and block pairs | 200 | Volume within 0.5 % (3 % curved); no body lost; valid; touching pairs tied and said; a pulled block exact to P L / (E A) (14 of them). Every one took the structured route. |
+| Auto Hex, other routes | 30 cross-drilled blocks and holed L brackets | 30 | All went to tetrahedra with the reason said; volume within 0.2 % |
+| Join Bodies (6) | 60 pairs: touching, 0.05 mm into each other, 0.02 mm apart | 40 joined; 20 refused | Joined: one body, volume exact to 1e-4, tet mesh with no crack. Refused pairs: all 20 that were 0.02 mm apart, each with "close the gap first (Fit Bodies)". |
+| Fit Bodies, then Join | the same 60 pairs | 60 | As above; the gap closed and the overlap counted once |
+| Refine Here (7) | 100 pulled parts in tet10 | 100 | Refined, solved, the mesh volume the part's; the pull moved towards a fine mesh's value every time |
+| Select Similar Faces (8) | 140 parts | 140 | Every hole of a plate, every rib top, all four rounded edges, a block's one top |
+| Beam Line and support presets (3, 4) | 300 beams and frames | 300 | Simply supported, cantilever, two spans, at an angle in plan, portal frames, against hand formulas within 1e-11. All 50 beams free to spin were named. **Fixed:** a step's own solve now names the spin, as Solve All did. |
+| Midsurface and Midsurface Sections (12) | 40 thin parts | 40 kept, 35 within 5 % | Every wall, hole and thickness kept: area within 1.4 %, each section's thickness exact. Bent under their own weight against solid tet10: 35 within 5 %, 5 channels off by 5.5 to 8 % in either direction. One of them, taken to convergence, came within 3 %. |
+
+**Seen on the way, not the tools' fault:** hex20 at a size of 1.5 wall thicknesses was 15 % too stiff on a thin channel, with nothing said. It came within 2.5 % at one wall thickness. Thin-wall layers are on our issue #2210.
 
 ## Already decided
 

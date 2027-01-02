@@ -139,6 +139,14 @@ pub fn known(command: &str, v: &Value, units: &DisplaySystem) -> Option<String> 
             Some(h) => format!("{held}; {}", h.trim_end_matches(" (details in the panel)")),
             None => held,
         }),
+        "view.style" => v["style"].as_str().map(|style| {
+            match style {
+                "shaded" => "pictures show the model shaded, without element edges",
+                "wireframe" => "pictures show the element edges only",
+                _ => "pictures show the model shaded, with element edges",
+            }
+            .to_string()
+        }),
         "results.reactions" => serde_json::from_value::<Vec<f64>>(v["total"]["force"].clone())
             .ok()
             .map(|f| format!("total reaction force ({})", with_unit(components(&f, 0.0), unit(Quantity::Force, Some(units)).as_deref()))),
@@ -375,6 +383,8 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui, t: &Tokens) {
                 value(ui, t, egui::Id::unique("fc_deck_read"), &reply.value, 0);
             }
             "model.check" => diagnostics(app, ui, &reply.value, &mut acts),
+            // The summary says it in words; the style's id is for scripts.
+            "view.style" => {}
             // A reopened model's design brings the same notes as opening the design.
             "geometry.open" | "file.open" => import_panel(ui, t, &reply.value),
             c if SOLVES.contains(&c) => {
@@ -1279,7 +1289,13 @@ fn solve_summary(ui: &mut egui::Ui, t: &Tokens, v: &Value, units: Option<&Displa
                 Row::Text => inline(x),
             };
             if let Some(text) = text {
-                kit::row(ui, label, |ui| kit::text(ui, &text, kit::Text::Cell));
+                // A peak's node or a force's three components can run past the column: such a
+                // value wraps rather than being cut mid-number ("-40,00…").
+                if matches!(row, Row::Peak(_) | Row::Vector(_) | Row::Text) {
+                    kit::value_row(ui, label, &text);
+                } else {
+                    kit::row(ui, label, |ui| kit::text(ui, &text, kit::Text::Cell));
+                }
             }
             if matches!(row, Row::Peak(_)) {
                 // A face's name can be long: a value row wraps.
@@ -2603,6 +2619,15 @@ mod tests {
         assert!(messages.len() >= 2, "{check}");
         for m in messages {
             assert!(model_fix(m).is_some(), "no fix for `{m}`");
+        }
+    }
+
+    /// Display Style's card says the style in words, never its id.
+    #[test]
+    fn a_display_style_reply_reads_in_words() {
+        for (id, words) in [("shaded_edges", "with element edges"), ("shaded", "without element edges"), ("wireframe", "element edges only")] {
+            let line = summary("view.style", &json!({"style": id}));
+            assert!(line.contains(words) && !line.contains('_'), "{id}: {line}");
         }
     }
 }

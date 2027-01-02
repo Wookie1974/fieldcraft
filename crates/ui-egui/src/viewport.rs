@@ -719,7 +719,12 @@ fn selection_bar(app: &mut ModelApp, ui: &mut egui::Ui, view: Rect, rect: Rect) 
                 crate::set_form::offered_filter(app);
                 let (geometry, mesh) = crate::set_form::kinds_on_offer(app);
                 let kinds: Vec<Filter> = Filter::ALL.into_iter().filter(|f| if f.geometry() { geometry } else { mesh }).collect();
-                let filter = kit::bounded_dropdown_menu(ui, "fc_selection_filter", app.pick.filter.label(), 110.0, |ui| {
+                // As wide as the longest choice on offer ("Element faces"), so the chosen one is
+                // never cut to "Element fac…"; 110 points at the least, as before.
+                let font = egui::FontId::proportional(k.font_body);
+                let widest = kinds.iter().map(|f| crate::elide::width(ui, f.label(), &font)).fold(0.0_f32, f32::max);
+                let width = (widest + 2.0 * k.space_12 + k.space_16).max(110.0);
+                let filter = kit::bounded_dropdown_menu(ui, "fc_selection_filter", app.pick.filter.label(), width, |ui| {
                     for (i, f) in kinds.iter().copied().enumerate() {
                         // Geometry, then the mesh.
                         if i > 0 && kinds.get(i - 1).is_some_and(|p| p.geometry() != f.geometry()) {

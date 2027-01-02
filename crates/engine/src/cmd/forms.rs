@@ -669,7 +669,7 @@ pub const SECTION: &[Field] = &[
                 &[
                     positive("thickness", "Thickness", D::Length).help("Shell thickness.").req(),
                     range("offset", "Offset", D::None, -0.5, 0.5)
-                        .help("Where the reference surface sits, as a fraction of the thickness: 0 mid-surface, ±0.5 top or bottom.")
+                        .help("Where the nodes lie in the wall, as a fraction of its thickness: 0 on its middle; 0.5 on its top face, the wall on the side away from the element's normal; −0.5 on its bottom face, the wall on the side the normal points to.")
                         .def("0")
                         .hint("fraction of the thickness"),
                     int("points", "Integration points", 1, 15)

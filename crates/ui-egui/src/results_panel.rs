@@ -353,10 +353,13 @@ fn legend_layout(plot: &Plot, painter: &egui::Painter, view: Rect, rect: Rect, a
         let scale = top.abs().max(bottom.abs());
         let text = |v: f64| with_unit(legend_number(v, scale), unit.as_deref());
         // The legend's field is the shells' top surface; a higher underside would otherwise go unread.
+        // Two short lines, so the note does not make the legend twice as wide as its scale.
         if bottom > top * (1.0 + HIGHER) {
-            lines.push((format!("Shells: top surface shown; the underside reaches {}", text(bottom)), t.warm));
+            lines.push(("Shells: top surface shown;".into(), t.warm));
+            lines.push((format!("the underside reaches {}", text(bottom)), t.warm));
         } else {
-            lines.push((format!("Shells: top surface shown (underside up to {})", text(bottom)), t.text_dim));
+            lines.push(("Shells: top surface shown".into(), t.text_dim));
+            lines.push((format!("(underside up to {})", text(bottom)), t.text_dim));
         }
     }
     let k = solidcraft_theme::Tokens::get();
