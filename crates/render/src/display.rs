@@ -609,51 +609,84 @@ impl DisplayMesh {
     /// contour moves and colours it as the thin face's; the element edges are drawn on both
     /// faces.
     pub fn thicken_shells(&mut self, shells: &[(f64, f64, Vec<u32>)]) {
-        use std::collections::{BTreeMap, BTreeSet};
-        let mut of: BTreeMap<u32, (usize, f64, f64)> = BTreeMap::new();
-        for (k, (t, o, elements)) in shells.iter().enumerate() {
-            for e in elements {
-                of.insert(*e, (k, *t, *o));
+        // Sorted lists and binary searches, not maps: a quarter of a million elements take
+        // millions of lookups here, and trees of small vectors spend most of the time allocating.
+        let mut of: Vec<(u32, usize)> = shells.iter().enumerate().flat_map(|(k, (_, _, elements))| elements.iter().map(move |e| (*e, k))).collect();
+        // A later section wins an element listed twice, as inserting into a map did.
+        of.sort_by_key(|&(e, _)| e);
+        of.reverse();
+        of.dedup_by_key(|&mut (e, _)| e);
+        of.reverse();
+        let section = |t: &DisplayTri| -> Option<usize> {
+            if t.kind.dimension() != 2 || t.wire {
+                return None;
             }
-        }
-        let is_shell = |t: &DisplayTri| t.kind.dimension() == 2 && !t.wire && of.contains_key(&t.element);
-        // Per section and node, the normals of the faces around it.
-        let mut around: BTreeMap<(usize, u32), Vec<Vec3>> = BTreeMap::new();
-        for t in self.tris.iter().filter(|t| is_shell(t)) {
-            let Some(&(k, _, _)) = of.get(&t.element) else { continue };
-            for n in t.nodes {
-                around.entry((k, n)).or_default().push(t.normal);
-            }
-        }
-        // Within 30 degrees (cos 30° = 0.866): faces around a fold keep their own side's normal.
-        const SMOOTH: f64 = 0.866;
-        let normal_at = |k: usize, node: u32, own: Vec3| -> Vec3 {
-            let sum = around.get(&(k, node)).into_iter().flatten().filter(|n| n.dot(own) > SMOOTH).fold(Vec3::ZERO, |s, n| s + *n);
-            sum.normalized().unwrap_or(own)
+            of.binary_search_by_key(&t.element, |&(e, _)| e).ok().and_then(|i| of.get(i)).map(|&(_, k)| k)
         };
-        // The sides each section's faces have, to find the free ones (used once).
-        let mut sides: BTreeMap<(usize, u32, u32), usize> = BTreeMap::new();
-        for t in self.tris.iter().filter(|t| is_shell(t)) {
-            let Some(&(k, _, _)) = of.get(&t.element) else { continue };
+        let sections: Vec<Option<usize>> = self.tris.iter().map(section).collect();
+        // Per section and node, the faces around it (triangle, corner), and per section the sides
+        // of its faces, each sorted once and walked group by group.
+        let mut around: Vec<(usize, u32, usize)> = Vec::new();
+        let mut sides: Vec<(u32, u32, usize, usize)> = Vec::new();
+        for (index, (t, k)) in self.tris.iter().zip(&sections).enumerate() {
+            let Some(k) = *k else { continue };
             for i in 0..3 {
                 let (a, b) = (t.nodes[i], t.nodes[(i + 1) % 3]);
-                *sides.entry((k, a.min(b), a.max(b))).or_default() += 1;
+                around.push((k, a, 3 * index + i));
+                sides.push((a.min(b), a.max(b), k, 3 * index + i));
             }
         }
+        // Sorted with the corner last, so each node's faces sum in triangle order, the same
+        // every run.
+        around.sort_unstable();
+        sides.sort_unstable();
+        // Within 30 degrees (cos 30° = 0.866): faces around a fold keep their own side's normal.
+        const SMOOTH: f64 = 0.866;
+        let tri_normal = |corner: usize| self.tris.get(corner / 3).map_or(Vec3::ZERO, |t| t.normal);
+        let mut corner_normal = vec![Vec3::ZERO; 3 * self.tris.len()];
+        for group in around.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
+            for &(_, _, corner) in group {
+                let own = tri_normal(corner);
+                let sum = group.iter().map(|&(_, _, c)| tri_normal(c)).filter(|n| n.dot(own) > SMOOTH).fold(Vec3::ZERO, |s, n| s + n);
+                if let Some(slot) = corner_normal.get_mut(corner) {
+                    *slot = sum.normalized().unwrap_or(own);
+                }
+            }
+        }
+        drop(around);
+        // A side only one face of its section has is free.
+        let mut free = vec![false; 3 * self.tris.len()];
+        for group in sides.chunk_by(|a, b| (a.0, a.1, a.2) == (b.0, b.1, b.2)) {
+            if let [(_, _, _, corner)] = group
+                && let Some(slot) = free.get_mut(*corner)
+            {
+                *slot = true;
+            }
+        }
+        // The first face (in triangle order) to reach a side places its edge on both faces.
+        let first_at: Vec<((u32, u32), usize)> = sides
+            .chunk_by(|a, b| (a.0, a.1) == (b.0, b.1))
+            .filter_map(|g| Some(((g.first()?.0, g.first()?.1), g.iter().map(|s| s.3).min()?)))
+            .collect();
+        drop(sides);
         // A quadrilateral's diagonal is shared by its own two triangles: not a free side.
         let mut out = Vec::with_capacity(self.tris.len() * 2);
-        let mut faces_at: BTreeMap<(u32, u32), ([Vec3; 2], [Vec3; 2])> = BTreeMap::new();
-        for t in std::mem::take(&mut self.tris) {
-            if !is_shell(&t) {
+        // Where each shell triangle's top face went in `out` (its bottom follows it).
+        let mut placed = vec![usize::MAX; self.tris.len()];
+        for (index, (t, k)) in std::mem::take(&mut self.tris).into_iter().zip(sections).enumerate() {
+            let Some(k) = k else {
                 out.push(t);
                 continue;
-            }
-            let Some(&(k, thickness, offset)) = of.get(&t.element) else { continue };
-            let n = [0, 1, 2].map(|i| normal_at(k, t.nodes[i], t.normal));
+            };
+            let Some((thickness, offset)) = shells.get(k).map(|s| (s.0, s.1)) else { continue };
+            let n = [0, 1, 2].map(|i| corner_normal.get(3 * index + i).copied().unwrap_or(t.normal));
             let up = (0.5 - offset) * thickness;
             let down = (0.5 + offset) * thickness;
             let top = [0, 1, 2].map(|i| t.p[i] + n[i] * up);
             let bottom = [0, 1, 2].map(|i| t.p[i] - n[i] * down);
+            if let Some(slot) = placed.get_mut(index) {
+                *slot = out.len();
+            }
             out.push(DisplayTri { p: top, face: 1, ..t });
             // The bottom face, turned to face away.
             out.push(DisplayTri {
@@ -666,12 +699,7 @@ impl DisplayMesh {
             for i in 0..3 {
                 let j = (i + 1) % 3;
                 let (a, b) = (t.nodes[i], t.nodes[j]);
-                faces_at.entry((a.min(b), a.max(b))).or_insert(if a < b {
-                    ([top[i], top[j]], [bottom[i], bottom[j]])
-                } else {
-                    ([top[j], top[i]], [bottom[j], bottom[i]])
-                });
-                if sides.get(&(k, a.min(b), a.max(b))).copied().unwrap_or(0) != 1 {
+                if !free.get(3 * index + i).copied().unwrap_or(false) {
                     continue;
                 }
                 // The rim along a free side, facing out of the face.
@@ -681,23 +709,34 @@ impl DisplayMesh {
                 out.push(DisplayTri { p: [bottom[i], top[j], top[i]], nodes: [a, b, a], normal: outward, face: 3, ..t });
             }
         }
-        self.tris = out;
         // The element edges of the shells, on both faces.
-        let shell_sides: BTreeSet<(u32, u32)> = faces_at.keys().copied().collect();
+        // A side's two ends on the top and bottom face of the triangle that places it, in the
+        // order of its labels.
+        let faces_at = |key: (u32, u32)| -> Option<([Vec3; 2], [Vec3; 2])> {
+            let corner = first_at.binary_search_by_key(&key, |&(k, _)| k).ok().and_then(|i| first_at.get(i))?.1;
+            let (i, j) = (corner % 3, (corner % 3 + 1) % 3);
+            let at = *placed.get(corner / 3)?;
+            let (top, bottom) = (out.get(at)?, out.get(at.checked_add(1)?)?);
+            // The bottom face's corners are turned: 0, 2, 1.
+            let under = |c: usize| bottom.p.get([0, 2, 1].get(c).copied().unwrap_or(0)).copied();
+            let (t, b) = ([*top.p.get(i)?, *top.p.get(j)?], [under(i)?, under(j)?]);
+            Some(if top.nodes.get(i)? < top.nodes.get(j)? { (t, b) } else { ([t[1], t[0]], [b[1], b[0]]) })
+        };
         let mut edges = Vec::with_capacity(self.edges.len() * 2);
         for e in std::mem::take(&mut self.edges) {
             let key = (e.nodes[0].min(e.nodes[1]), e.nodes[0].max(e.nodes[1]));
-            match (shell_sides.contains(&key) && !e.wire, faces_at.get(&key)) {
-                (true, Some((top, bottom))) => {
+            match (!e.wire).then(|| faces_at(key)).flatten() {
+                Some((top, bottom)) => {
                     let flip = e.nodes[0] > e.nodes[1];
                     let ends = |p: [Vec3; 2]| if flip { [p[1], p[0]] } else { p };
-                    edges.push(DisplayEdge { p: ends(*top), ..e });
-                    edges.push(DisplayEdge { p: ends(*bottom), ..e });
+                    edges.push(DisplayEdge { p: ends(top), ..e });
+                    edges.push(DisplayEdge { p: ends(bottom), ..e });
                 }
-                _ => edges.push(e),
+                None => edges.push(e),
             }
         }
         self.edges = edges;
+        self.tris = out;
         self.update_mesh_bounds();
         let mesh = self.mesh_bounds;
         self.bounds.union(mesh);
