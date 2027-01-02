@@ -188,7 +188,7 @@ fn run_uniaxial_patch(main_kind: ElementKind, sec_kind: ElementKind) {
     }
 
     let r = solve_static(&b.model, Some("Pull"), &Limits::default()).unwrap();
-    assert!(r.warnings.is_empty(), "unexpected warnings for {main_kind:?}/{sec_kind:?}: {:?}", r.warnings);
+    assert!(r.warnings.iter().all(|w| w.contains("against a pull")), "unexpected warnings for {main_kind:?}/{sec_kind:?}: {:?}", r.warnings);
     for (i, &label) in r.nodes.iter().enumerate() {
         let x = b.xyz[&label];
         let u = r.displacement[i];

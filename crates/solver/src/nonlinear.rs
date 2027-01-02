@@ -2244,7 +2244,7 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
         temperatures: run.problem.end_temperatures(lambda),
     };
     let contacts = run.problem.contacts.iter().zip(&evaluation.contact).map(|(c, s)| c.result(&mesh, s, run.augmentations)).collect();
-    let result = finish(
+    let mut result = finish(
         &mesh,
         step,
         &run.problem.red,
@@ -2259,6 +2259,7 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
         contacts,
         warnings,
     )?;
+    result.warnings.extend(crate::tie::holding(model, &resolved, &mesh, &result.elements));
     Ok(StaticResult { table_ranges, ..result })
 }
 

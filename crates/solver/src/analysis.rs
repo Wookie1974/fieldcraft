@@ -833,6 +833,7 @@ pub(crate) fn static_on(setup: &Setup<'_>, limits: &Limits) -> Result<StaticResu
             ));
         }
     }
+    warnings.extend(crate::tie::holding(model, resolved, mesh, &elements));
     Ok(StaticResult {
         step: step.name.clone(),
         nodes: mesh.labels.clone(),

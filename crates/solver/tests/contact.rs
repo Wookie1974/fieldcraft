@@ -1479,3 +1479,38 @@ fn continued_contact_step_carries_frictional_preload_and_slips() {
     assert!(start.status.contains(&Status::Slip));
     assert_eq!((start.normal_force, start.force), (c2.normal_force, c2.force));
 }
+
+/// Two blocks tied on each other, pressed down off their middle by e: inside the middle third (the
+/// side is 1, so e < 1/6) the joint is pressed all over, and nothing is said; outside it one side
+/// is pulled, where parts that only touch would open.
+#[test]
+fn a_tie_that_is_pulled_is_said() {
+    let said = |e: f64| {
+        let mut b = Blocks::default();
+        let low = b.block(ElementKind::Hex20, [3, 3, 2], |p| p);
+        let up = b.block(ElementKind::Hex20, [4, 2, 2], |p| [p[0], p[1], 1.0 + 2.0 * p[2]]);
+        b.define(1000.0, 0.0, NonlinearStatic::default());
+        b.model.replace_step(Step::new("Step", Procedure::Static {})).unwrap();
+        b.face_set("under", &low, |x| near(x[2], 1.0));
+        b.face_set("over", &up, |x| near(x[2], 1.0));
+        b.model.add_tie("glue", Tie::new("under", "over")).unwrap();
+        b.node_set("foot", |x| near(x[2], 0.0));
+        let fixed =
+            BoundaryCondition::Displacement { target: Target::Set("foot".into()), values: [Some(0.0), Some(0.0), Some(0.0), None, None, None] };
+        b.model.add_boundary_condition("foot", fixed).unwrap();
+        b.model.set_boundary_condition_active("Step", "foot", true).unwrap();
+        // The stress of a force 1 at e from the middle, σ = −1 − 12 e (x − ½), as two tractions.
+        b.face_set("top", &up, |x| near(x[2], 3.0));
+        for (name, half, sign) in [("left", 0.0, -1.0), ("right", 1.0, 1.0)] {
+            b.face_set(name, &up, move |x| near(x[2], 3.0) && (x[0] - 0.5) * (2.0 * half - 1.0) >= -1e-9);
+            // Each half carries 1/2 ± its share of the moment: two even strips 1/2 apart.
+            let pressure = 1.0 + sign * 4.0 * e;
+            b.model.add_load(name, Load::Pressure { set: name.into(), magnitude: pressure }).unwrap();
+            b.model.set_load_active("Step", name, true).unwrap();
+        }
+        let r = fieldcraft_solver::solve_static(&b.model, Some("Step"), &Limits::default()).unwrap();
+        r.warnings.iter().any(|w| w.contains("tie `glue` holds its parts together against a pull"))
+    };
+    assert!(!said(0.0) && !said(0.12));
+    assert!(said(0.5) && said(2.0));
+}

@@ -63,6 +63,7 @@ use fieldcraft_fem::contact::{Aabb, Grid, bounds};
 use fieldcraft_fem::mortar::{FACE_NODES, alpha, integrate_faces, reversed};
 use fieldcraft_model::{Model, Resolved};
 
+use crate::analysis::ElementStress;
 use crate::constraints::{Row, Source};
 use crate::contact::faces;
 use crate::system::Mesh;
@@ -387,6 +388,75 @@ pub fn rows<'m>(model: &'m Model, resolved: &Resolved, mesh: &Mesh, warnings: &m
     };
     let translations = [DofKind::Ux, DofKind::Uy, DofKind::Uz];
     rows_of(model, &nodes, &translations, |slot, kind| mesh.dof(slot, kind), warnings)
+}
+
+/// What each tie carries across its secondary surface, from the stresses of the elements under it:
+/// the force that presses its parts together and the one that pulls them apart, each the integral
+/// of the normal traction's part of that sign (n · σ n over the face, σ the element's own nodal
+/// stresses), and the area that is pulled.
+pub(crate) struct Carried {
+    pub name: String,
+    pub pressed: f64,
+    pub pulled: f64,
+    pub area: f64,
+    pub pulled_area: f64,
+}
+
+/// A tie speaks when at least this share of what crosses it pulls its parts apart. A pressed joint
+/// pulls a little at the edges of its faces (5 % in a pressed block beside a narrower one); a
+/// joint in pure bending pulls with half of it.
+const PULLED_SHARE: f64 = 0.1;
+
+/// The ties that hold their parts together against a pull: right for a weld or glue, but parts that
+/// only lie on each other would open there, and what really holds them (bolts, anchors) seems to
+/// carry nothing.
+pub(crate) fn holding(model: &Model, resolved: &Resolved, mesh: &Mesh, elements: &[ElementStress]) -> Vec<String> {
+    let ties = carried(model, resolved, mesh, elements);
+    let speaks = |t: &&Carried| t.pulled > 0.0 && t.pulled >= PULLED_SHARE * (t.pulled + t.pressed);
+    ties.iter()
+        .filter(speaks)
+        .map(|t| {
+            format!(
+                "tie `{}` holds its parts together against a pull over {:.0} % of its face: right for a weld or glue, but parts that only lie on each other would open there, and the bolts or anchors beside it seem to carry too little; for those use a contact in a nonlinear static step",
+                t.name,
+                100.0 * t.pulled_area / t.area
+            )
+        })
+        .collect()
+}
+
+pub(crate) fn carried(model: &Model, resolved: &Resolved, mesh: &Mesh, elements: &[ElementStress]) -> Vec<Carried> {
+    let by_label: BTreeMap<u32, &ElementStress> = elements.iter().map(|e| (e.label, e)).collect();
+    let mut out = Vec::new();
+    for (name, tie) in model.ties() {
+        let mut sum = Carried { name: name.clone(), pressed: 0.0, pulled: 0.0, area: 0.0, pulled_area: 0.0 };
+        let Some(set) = resolved.sets.get(&tie.secondary) else { continue };
+        for f in &set.faces {
+            let Some(e) = by_label.get(&f.element) else { continue };
+            let (Some(element), Some(labels)) = (model.element(f.element), model.face_nodes(*f)) else { continue };
+            let stress: Option<Vec<[f64; 6]>> =
+                labels.iter().map(|l| element.nodes.iter().position(|n| n == l).and_then(|k| e.nodal.get(k)).copied()).collect();
+            let x: Option<Vec<Vec3>> = labels.iter().map(|l| mesh.node(*l).and_then(|i| mesh.xyz.get(i)).copied()).collect();
+            let (Some(stress), Some(x)) = (stress, x) else { continue };
+            integrate_faces(&x, &reversed(&x), |p| {
+                let s: [f64; 6] = std::array::from_fn(|c| stress.iter().zip(&p.secondary).map(|(s, n)| s[c] * n).sum());
+                let n = p.normal;
+                let pull = s[0] * n[0] * n[0]
+                    + s[1] * n[1] * n[1]
+                    + s[2] * n[2] * n[2]
+                    + 2.0 * (s[3] * n[0] * n[1] + s[4] * n[0] * n[2] + s[5] * n[1] * n[2]);
+                sum.area += p.weight;
+                if pull > 0.0 {
+                    sum.pulled += p.weight * pull;
+                    sum.pulled_area += p.weight;
+                } else {
+                    sum.pressed -= p.weight * pull;
+                }
+            });
+        }
+        out.push(sum);
+    }
+    out
 }
 
 #[cfg(test)]
