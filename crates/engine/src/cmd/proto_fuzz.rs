@@ -1527,3 +1527,58 @@ mod tests {
         let _ = box_area(1.0, 1.0, 1.0);
     }
 }
+
+#[cfg(test)]
+mod rack_probe {
+    use serde_json::json;
+
+    /// The rack (`FC_RACK`) through Remove, Fit and Auto Hex as the looks walk does: each body's
+    /// element count, worst scaled Jacobian and invalid count, and the signed volume of its
+    /// elements (negative: turned inside out).
+    #[test]
+    #[ignore = "fork-only probe"]
+    fn rack_bodies_after_auto_hex() {
+        let Ok(path) = std::env::var("FC_RACK") else { return };
+        let mut s = crate::Session::default();
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        s.execute("geometry.open", &json!({"path": path})).unwrap();
+        if std::env::var("FC_PROBE_RAW").is_err() {
+            s.execute("geometry.body.remove", &json!({"bodies": ["Washer1 copy", "Speck"]})).unwrap();
+            let f = s.execute("geometry.bodies.fit", &json!({"all": true})).unwrap();
+            eprintln!("FIT {}", f.to_string().chars().take(3000).collect::<String>());
+        }
+        // FC_PROBE_CELLS: develop's Partitioned Mesh over every body instead of Auto Hex.
+        let r = if std::env::var("FC_PROBE_CELLS").is_ok() {
+            let r = s.execute("mesh.cells", &json!({"default": "auto", "size": 8, "order": 1})).unwrap();
+            json!({"bodies": r["cells"].as_array().unwrap().iter().map(|c| json!({"body": c["body"], "route": c["method"]})).collect::<Vec<_>>()})
+        } else {
+            s.execute("mesh.hex.auto", &json!({"size": 8, "order": 1})).unwrap()
+        };
+        for b in r["bodies"].as_array().unwrap() {
+            let name = b["body"].as_str().unwrap();
+            if !(name.starts_with("Beam") || name == "Column0" || name == "Column1") {
+                continue;
+            }
+            let _ = s.execute("model.set.create", &json!({"name": format!("q-{name}"), "geometry": [{"body": name}]}));
+            let q = s.execute("mesh.verify", &json!({"set": format!("q-{name}")})).unwrap_or_default();
+            let els = s.model.body_elements(name);
+            let mut neg = 0;
+            for e in &els {
+                let el = s.model.element(*e).unwrap();
+                let x: Vec<[f64; 3]> = el.nodes.iter().map(|n| s.model.node(*n).unwrap().xyz).collect();
+                if let Ok(v) = fieldcraft_mesh::quality::element_validity(el.kind, &x) {
+                    if v.validity != fieldcraft_mesh::quality::Validity::Valid {
+                        neg += 1;
+                    }
+                }
+            }
+            eprintln!(
+                "BODY {name}: route {} elements {} not valid {} verify {}",
+                b["route"],
+                els.len(),
+                neg,
+                q.to_string().chars().take(300).collect::<String>()
+            );
+        }
+    }
+}
