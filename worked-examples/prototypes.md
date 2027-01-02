@@ -1,8 +1,30 @@
-# Prototypes waiting for Mickey's decision
+# Prototypes: one page to decide from
 
-Everything here is on fork branch `claude/prototypes` and nowhere upstream. Each needs Mickey's yes before a pull request. Pictures are in the project's files. Updated 1 January 2027 (evening: counts on random parts below).
+Everything here is on fork branch `claude/prototypes` and nowhere upstream. Pictures are in the project Library (names below). Updated 2 January 2027, 14:30 Berlin. **Mickey answered on 2 January: offer the tools marked "yes" to the maintainers, one at a time.**
 
-## Waiting for a decision
+| Tool | What it does, in one sentence | Picture | What it saves | Tested how | Mickey, 2 Jan |
+|---|---|---|---|---|---|
+| Contour colour schemes | Results in blue to red, grey for print, yellow to dark red, or cool to warm. | s2-grey-picture, s4-cool_warm-window | A client's or course's house style without image editing | render, engine and UI tests; pictures of each scheme | yes (with report pictures) |
+| Large, centred report pictures | A saved picture frames the part as the viewport shows it, the legend in a framed strip. | frame-plate-before / -grey-after | Cropping by hand for every report picture | picture tests, before and after on three parts | yes |
+| Beam Line with Pinned and Roller | Beams drawn through typed points with shared nodes, and supports that say what they hold. | beam-after-line, crane-roller-form | A crane beam 119 actions to 50, a portal frame 136 to 57 | 300 random beams and frames against hand formulas to 1e-11 | yes |
+| Auto Hex | One button meshes each body in bricks where it can and says why not. | t2-tee-after-auto-hex | Choosing a hex method per body by hand | 200 random parts, 100 random assemblies (100 right), 20-part census 18 in hex | yes, one at a time |
+| Join Bodies | Touching bodies welded into one before meshing, so nodes are shared and no ties are needed. | j2-welded-after-one-body-meshed | Tie set-up and its traps | 60 random pairs; welded bracket within 1.3 % of hand | yes, one at a time |
+| Refine Here | Refines where the stress is highest, solves again and shows before and after. | r2-bracket-after-refine-here | Remeshing by hand to see if a peak settles | 100 random pulled parts, each moved towards the fine-mesh value | yes, one at a time |
+| Select Similar Faces | One pick gets every face like it in all bodies. | s2-flange-after-similar-faces | 32 bolt heads in one pick instead of 32 | 140 random parts | yes, one at a time |
+| Animated GIF export | Export Animation writes one GIF with one legend for the whole clip. | cantilever-deformed.gif | ffmpeg and a video editor for a moving result | checked with an independent decoder | yes |
+| Shell thickness display | Shells drawn as thick as their sections, offset included, turning with the shape and closed where cut. | r67-thick-vessel-pad-outside-cut-thick | Spotting a wall offset to the wrong side | render tests (placement, turning, caps, shared edges); 250k elements drawn in 0.6 s | yes |
+| Undeformed outline | A faint outline of the part where it was, under the deformed shape. | r69-deformed-after-outline | Toggling back and forth to see the motion | outline test; pictures on develop and here | yes |
+| Sharp-corner note and "Since the last mesh" | Solved again on another mesh, the card says how far the peak moved, and warns when it rises at a sharp inside corner. | r69-refine-card-corner-warning | Noting peaks by hand; trusting a stress that never settles | an L bracket warned, a rounded one and a plate with a hole not | yes (split below) |
+| Drawn difference | Difference draws one result minus another on the part, white where nothing changes. | r70-difference-drawn | Reading two contour pictures side by side | a bar under two loads: exact to 1e-12 | new, not asked yet |
+| Stepped plates as one shell; thick plate under stiffeners | Midsurface cases our issues #2282 and #2280 describe. | none | Loose shells the solver refuses | against fine solid models within 0.7 % | waits for jyviko |
+
+**Who answers which mesh question (so no question gets two answers):**
+- *"Has my stress converged, or is it a singularity?"* is AXKore's `results.convergence` (#1652, PR 1698): several meshes on purpose, Richardson extrapolation, GCI, a verdict. We don't build a second one.
+- *"I remeshed myself: how far did the peak move?"* is our "Since the last mesh" row. It is bookkeeping only and gives no verdict. It compares two solves that differ only in the mesh.
+- *"This peak sits at a sharp inside corner and rose"* is our corner note. It states a geometric fact with a cited reason (Williams 1952) and does not classify convergence. Once PR 1698 lands, the note points to it ("run Convergence to be sure") rather than saying more.
+- *"Is this one mesh fine enough?"* (after a single solve) is our fork branch `claude/mesh-error`. Its factors were measured on parts, not taken from theory, so it is not offered as it stands. It stays private until it rests on a cited estimator (Zienkiewicz–Zhu).
+
+## Details per tool
 
 | # | Prototype | What it does for the user | Pictures | Known limits | Depends on | Who upstream is near it |
 |---|---|---|---|---|---|---|
