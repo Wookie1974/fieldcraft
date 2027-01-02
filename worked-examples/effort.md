@@ -56,6 +56,43 @@
 | [Hub, turned until it slips](job-hub/README.md) ◇ | hex8, good bending | 32 round the shaft | 21,000 | 52 | 7 min | 0.8 GB | see the page |
 | [Snap-fit hook](job-clip/README.md) ◇ | hex8, good bending | 24 along, 4 through | 1,400 | 21 | 22 s | 0.1 GB | force 1 to 2 %, push 10 % |
 
+### Where the time goes, and how to make such a job fast
+
+Measured on 2 January with timers in the solver, on our test version. Each iteration solves the whole part once more: 148 times for the hanger pushed sideways, 44 for the foot.
+
+| Share of the time | Hanger, small movements | Foot, small movements | Snap-fit, large movements |
+|---|---|---|---|
+| Solving the equations | 70 % | 80 % | 9 % |
+| The elements | 25 % | 2 % | 40 % |
+| Finding and working out the contact | 2 % | 3 % | **45 %** |
+| Putting it together | 5 % | 15 % | 5 % |
+
+**What you can do today:**
+
+1. **Put the whole load on at once:** *Initial increment* and *Maximum increment* 1. The program makes the step smaller by itself when it has to.
+
+| | In steps, as before | At once | Same answer? |
+|---|---|---|---|
+| Hanger, pushed sideways | 20 s, 148 iterations | **9 s, 67** | movement and stress within 0.3 % |
+| Foot | 23 s, 44 | **17 s, 30** | within 0.01 % |
+
+   Not when steel yields, or when parts slip and turn back: there the way matters, not only the end.
+2. **Keep *Nonlinear geometry* off when nothing moves far.** With it on, the contact is worked out anew in every iteration.
+3. **Glue what never opens or slips,** such as bolt heads: 11 s instead of 20. But look at the price: the bolts of the hanger then hold 4 to 5 % less and the highest stress falls by up to 5 %. Good for a first look.
+4. **Fine elements at the contact only.** Twice as fine everywhere took the foot from half a minute to 13 minutes.
+
+**A faster solver, on our branch [`claude/contact-order`](https://github.com/Wookie1974/fieldcraft/tree/claude/contact-order), not handed in.** The program chooses the order of the equations without knowing which faces touch. Told so, it needs up to four times less arithmetic for the same answer, to ten digits:
+
+| | Before | With it |
+|---|---|---|
+| Hub, press fit and torque | 400 s | 189 s |
+| Hanger, pushed sideways | 43 s | 23 s |
+| Foot | 29 s | 25 s |
+| Lug, elastic | 5.6 s | 5.1 s |
+| Snap-fit | 11 s | 10.5 s |
+
+The times in this section were taken while other work ran on the same server: read them as about right to a tenth, and the single ones as less.
+
 *Good bending* is the switch *Incompatible modes*. **◇** ran with a tool built from our branches, not with the official release. What the release does there: [the list](release.md). The channel, the tank and the platform ran on *develop*, for the buckling or the quad mesh.
 
 ## Which one to start from
