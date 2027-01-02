@@ -1272,6 +1272,22 @@ pub fn displacements(r: &StepResult, pick: Pick) -> Result<&[[f64; 3]]> {
     }
 }
 
+/// The nodal rotations that go with [`displacements`] at `pick`, in [`StepResult::nodes`] order,
+/// where the result keeps them: a linear static step's, a mode's (fork prototype: a thick shell's
+/// faces turn with them). `None` for a nonlinear frame and every other kind.
+pub fn rotations(r: &StepResult, pick: Pick) -> Option<&[[f64; 3]]> {
+    fn of_mode(modes: &[Mode], pick: Pick) -> Option<&[[f64; 3]]> {
+        pick.mode.checked_sub(1).and_then(|k| modes.get(k)).map(|m| m.rotation.as_slice())
+    }
+    match r.kind() {
+        Kind::Static(s) if pick.frame.is_none() || s.nonlinear.is_none() => Some(s.rotation.as_slice()),
+        Kind::Frequency(f) => of_mode(&f.modes, pick),
+        Kind::Buckling(b) => of_mode(&b.modes, pick),
+        _ => None,
+    }
+    .filter(|r| !r.is_empty())
+}
+
 /// The nonlinear static frame `field` is read from at `pick`: `None` for the final state.
 fn saved_frame(r: &StepResult, field: Field, pick: Pick) -> Result<Option<&fieldcraft_solver::nonlinear::Frame>> {
     // A nonlinear static step's frame keeps its own stress and plastic strain (when the step's
