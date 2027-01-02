@@ -214,7 +214,9 @@ fn hex_octree(s: &mut Session, p: &Value) -> Result<Value> {
             for j in i + 1..names.len() {
                 let (Some(a), Some(b), Some(na), Some(nb)) = (boxes.get(i), boxes.get(j), names.get(i), names.get(j)) else { continue };
                 let diagonal = a.2.min(b.2);
-                let reach = fieldcraft_mesh::DEFAULT_RELATIVE_TOLERANCE * diagonal;
+                // Left out only where the contact search would find nothing either.
+                let chordal = super::hex::joint_chordal(p, diagonal)?;
+                let reach = fieldcraft_fcm_step::bond_tolerance(chordal, chordal);
                 if (0..3).any(|k| a.0[k] > b.1[k] + reach || b.0[k] > a.1[k] + reach) {
                     continue;
                 }
@@ -438,6 +440,23 @@ mod tests {
         };
         assert_eq!(apart(false), (0, 0));
         assert_eq!(apart(true), (0, 0));
+    }
+
+    /// Bodies a hair apart count as touching as far as the contact search reaches: twice the chordal
+    /// tolerance, by default or as given.
+    #[test]
+    fn the_gap_that_counts_as_touching_follows_the_tolerance() {
+        let found = |gap: f64, tolerance: Option<f64>| {
+            let cube = |name: &str, x: f64| json!({"command": "solid.box", "params": {"body_name": name, "corner": [x, 0, 0], "length": 10, "width": 10, "height": 10}});
+            let (_d, mut s) = super::super::datum::tests::scripted(json!([cube("A", 0.0), cube("B", 10.0 + gap)]));
+            let params = tolerance.map_or(json!({"size": 2.5}), |t| json!({"size": 2.5, "tolerance": t}));
+            let r = s.execute("mesh.hex.octree", &params).unwrap();
+            r["interfaces"].as_array().map_or(0, Vec::len)
+        };
+        // The default is a thousandth of the 17.3 mm diagonal of one cube.
+        assert_eq!(found(0.025, None), 1);
+        assert_eq!(found(0.05, None), 0);
+        assert_eq!(found(0.05, Some(0.03)), 1);
     }
 
     /// A box with rounded upright edges meshed at 10.71 mm comes out 3.8 % larger than the part
