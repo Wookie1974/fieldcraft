@@ -56,6 +56,7 @@ mod interval;
 mod layered;
 mod mapped;
 mod optimize;
+mod quadratic_section;
 mod region;
 mod section;
 mod shared;

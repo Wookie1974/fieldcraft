@@ -773,8 +773,13 @@ pub(crate) fn layout(ctxs: &[Ctx], prepared: &Prepared, refine: u32) -> Result<L
         };
         Ok(pts3.iter().map(|p| frame.coords(wall.and_then(|s| s.project(*p)).unwrap_or(*p)).0).collect())
     };
-    let section::Section { nodes: nodes2, quads: region_quads, tris: region_tris, plans, mids } =
+    let section::Section { nodes: mut nodes2, quads: region_quads, tris: region_tris, plans, mids } =
         section::shell_section(arr, used, &counts, &place, all_quad, &ctx.opts.quad)?;
+    // A quadratic column's section edges along a curve bend with it: its free nodes are moved
+    // for the eight-node elements.
+    if ctx.opts.quadratic {
+        super::quadratic_section::improve(&mut nodes2, &region_quads, &region_tris, &mids)?;
+    }
     // Layer coordinates.
     let mut heights: Vec<f64> = Vec::new();
     let mut first_layer: Vec<usize> = Vec::with_capacity(intervals.len());
