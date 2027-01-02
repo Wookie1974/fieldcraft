@@ -5057,6 +5057,9 @@ pub const RESULTS_DIFFERENCE: &[Field] = &[
     SOLVED,
     reference("minus", "Minus", C::SolvedStep).req().help("The step to subtract: another load case, or the same step at another frame."),
     choice("field", "Nodal field", NODAL_FIELDS).help("The nodal field to subtract, computed in each result first.").def("\"von_mises\""),
+    flag("show", "Draw on the part")
+        .help("Colour the part by the difference, cool to warm around zero, with a legend saying which minus which.")
+        .def("true"),
     int("frame", "Frame", 0, 1_000_000_000).help("A stored field frame of the step.").hint("the final state"),
     int("minus_frame", "Minus frame", 0, 1_000_000_000).help("A stored field frame of the step to subtract.").hint("the final state"),
     labels("nodes", "Nodes", LabelOf::Node).help("Node labels to list, each with its own difference.").hint("none"),

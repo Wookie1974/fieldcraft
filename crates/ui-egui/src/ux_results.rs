@@ -249,7 +249,7 @@ fn everyday_tasks() {
     let _ = run(&mut app, "solve.run", json!({}));
     let _ = run(&mut app, "results.contour", json!({"step": "Side", "field": "von_mises"}));
     shot(&mut app, &dir, "ed-2a-second-case");
-    let d = run(&mut app, "results.difference", json!({"step": "Side", "minus": "Load", "field": "von_mises"}));
+    let d = run(&mut app, "results.difference", json!({"step": "Side", "minus": "Load", "field": "von_mises", "show": true}));
     shot(&mut app, &dir, "ed-2b-difference");
     eprintln!("DIFF {}", d.map(|v| v.to_string()).unwrap_or_default().chars().take(400).collect::<String>());
 

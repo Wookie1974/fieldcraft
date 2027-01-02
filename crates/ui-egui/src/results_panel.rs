@@ -172,6 +172,12 @@ fn legend_scale(plot: &Plot) -> Option<(&fieldcraft_render::contour::Bands, f64,
     field.or_else(|| plot.beams.as_ref().map(|b| (&b.bands, b.min.value, b.max.value)))
 }
 
+/// `text` with its first letter in lower case ("Von Mises stress" in a sentence).
+fn lower_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |c| c.to_lowercase().chain(chars).collect())
+}
+
 /// The legend's title: the field with its unit (a mode shape normalised), or the shape drawn.
 fn title(plot: &Plot) -> String {
     if plot.unavailable || plot.waiting {
@@ -182,6 +188,8 @@ fn title(plot: &Plot) -> String {
         return if b.unit.is_empty() { label.into() } else { format!("{label} ({})", b.unit) };
     }
     match (&plot.contour, plot.mode()) {
+        // A difference of two results (fork prototype): the step line says which minus which.
+        (Some(l), _) if plot.view.minus.is_some() => format!("Difference of {}", lower_first(&l.field.title(&plot.result, &plot.units))),
         (Some(l), _) => l.field.title(&plot.result, &plot.units),
         (None, Some(_)) => "Mode shape (normalised)".into(),
         (None, None) if fluid_result(plot) => plot.view.contour.map_or_else(|| "Flow".into(), |f| f.title(&plot.result, &plot.units)),
@@ -284,7 +292,10 @@ fn legend_layout(plot: &Plot, painter: &egui::Painter, view: Rect, rect: Rect, a
     let mut lines: Vec<(String, Color32)> = Vec::new();
     let title = title(plot);
     let fluid = fluid_result(plot);
-    let mut step = format!("Step {}", plot.view.step);
+    let mut step = match &plot.view.minus {
+        Some(minus) => format!("Step {} minus step {minus}", plot.view.step),
+        None => format!("Step {}", plot.view.step),
+    };
     if let Some((mode, value)) = plot.mode() {
         step.push_str(&format!(", mode {mode}: {value}"));
     }

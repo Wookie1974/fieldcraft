@@ -412,7 +412,7 @@ pub fn prepare(session: &Session, base: &DisplayMesh, pick: Pick, bodies: &[&str
             unavailable = true;
             return None;
         }
-        let mut values = match session.field_values(result, field, pick) {
+        let mut values = match session.view_field_values(result, &ResultsView { frame: pick.frame, mode: pick.mode, ..view.clone() }, field) {
             Ok(values) => values,
             Err(_) => {
                 unavailable = true;
@@ -458,8 +458,16 @@ pub fn prepare(session: &Session, base: &DisplayMesh, pick: Pick, bodies: &[&str
             }
             _ => (lo, hi),
         };
+        // A difference of two results runs as far below zero as above: white is no change.
+        let (lo, hi) = if view.minus.is_some() {
+            let m = lo.abs().max(hi.abs());
+            (-m, m)
+        } else {
+            (lo, hi)
+        };
         let bands = Bands::clamped(lo, hi, shown(view.range_min), shown(view.range_max), view.bands);
-        let mut bands = if field.is_signed() { bands.centred() } else { bands };
+        // A difference of two results is signed whatever the field: centred on zero.
+        let mut bands = if field.is_signed() || view.minus.is_some() { bands.centred() } else { bands };
         let (min, max) = if field == Field::SafetyFactor {
             let extrema = fieldcraft_engine::results::safety_factor_extrema(result.nodes(), &values).unwrap_or((min, max));
             // An infinite factor is drawn in the over band ([`Contour::drawn_at`]); its value stays for the probe.

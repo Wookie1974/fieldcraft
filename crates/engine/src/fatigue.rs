@@ -466,6 +466,30 @@ impl Session {
         Some(kept.fields.clone())
     }
 
+    /// The colours the contours are drawn in: the chosen scheme, or cool to warm for a
+    /// difference of two results, whose zero is then white (fork prototype).
+    pub fn drawn_contour_scheme(&self) -> fieldcraft_render::contour::Scheme {
+        if self.results_view.as_ref().is_some_and(|v| v.minus.is_some() && v.contour.is_some()) {
+            fieldcraft_render::contour::Scheme::CoolWarm
+        } else {
+            self.contour_scheme
+        }
+    }
+
+    /// The field a results view draws at every node: [`Session::field_values`], less the same
+    /// field of the view's `minus` step where it has one (fork prototype), which must be solved
+    /// on the same nodes.
+    pub fn view_field_values(&self, r: &Arc<StepResult>, view: &crate::results::ResultsView, field: Field) -> Result<Vec<f64>> {
+        let values = self.field_values(r, field, view.pick())?;
+        let Some(minus) = &view.minus else { return Ok(values) };
+        let (other, _) = self.latest_result(minus).ok_or_else(|| EngineError::Params(format!("step `{minus}` has no result; solve it first")))?;
+        if other.nodes() != r.nodes() {
+            return Err(EngineError::Params(format!("step `{minus}` was solved on other nodes than step `{}`", view.step)));
+        }
+        let less = self.field_values(other, field, Pick::default())?;
+        Ok(values.iter().zip(&less).map(|(a, b)| a - b).collect())
+    }
+
     /// A field's value at every node of the result ([`crate::results::field_values`]). The fatigue fields are kept, all
     /// three together, until another result's are evaluated: a redraw does not evaluate them again.
     pub fn field_values(&self, r: &Arc<StepResult>, field: Field, pick: Pick) -> Result<Vec<f64>> {
