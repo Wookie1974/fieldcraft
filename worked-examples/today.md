@@ -27,6 +27,7 @@
 | Parts that touch | anchor 3 kN glued, 137 touching ([foot](course/joints.md)) | ask of every joint: glued or touching? |
 | Past yield, past buckling | 1,215 MPa in plain steel, "done" | write yield down first |
 | Sheet that moves more than its thickness | 18.5 mm, 6.6 with large movements | *Nonlinear geometry*, in bricks |
+| A thick, wide strip in shells, bent and twisted | moved 3 % too much | use bricks |
 | Sheet made from a solid | five stiffeners left out | read *Not covered*, compare the mass |
 | Empty temperature | 0 °C, not 20: 127 kN for 80 | fill in every one |
 | Typed node numbers, then a new mesh | load sits elsewhere | click faces |

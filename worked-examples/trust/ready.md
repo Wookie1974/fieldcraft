@@ -36,6 +36,7 @@ Without the marked cases every promise still has two proofs or more, with one ex
 - **In a real lug expect 15 to 40 % between model and strain gauge beside the pin,** once the steel begins to yield there. The play and the friction, which nobody knows exactly, move it that much ([lug](../job-lug/README.md#step-1-is-the-model-right-a-measured-joint)). The load at which a lug breaks is not proven.
 - One shoulder moved from 121 to 127 MPa with the finest mesh. So for rounded places, say 5 %, not 3.
 - Support forces that follow from the balance alone are always right. They prove nothing.
+- **Parts that move far, in bricks: new proof, no new promise.** Five published tests with exact solutions (frame that snaps through, curved bar, Z-shaped strip, two bars on springs) come out within 0.1 %, and a roller on a block within 0.3 % of Hertz ([table](benchmarks.md)). Very thin bars, 2,000 times as long as thick, are refused.
 
 ## 2. Parts that vibrate
 
@@ -67,11 +68,14 @@ Without the marked cases every promise still has two proofs or more, with one ex
 | Stress and deflection | [channel](../job-channel/README.md) | beam formula; solid mesh of 1.1 million unknowns | within 2 %; within 1 % |
 | First buckling load | tank under even outside pressure, with and without ring | 3.61 and 7.53 kN/m² | +1 and +2 % |
 | | [stiffened plate](../plate/README.md), tested by NACA | | within 0.2 % |
+| | **new:** square plate in shear, held and clamped ([table](benchmarks.md)) | k = 9.325 and 14.642 | −0.4 and 0.0 % |
+| | **new:** narrow beam that gives way sideways | 0.01907 N | +0.2 %, and +0.9 % with a coarse mesh |
 
 **Where it ends**
 - **The first buckling load is the one of a perfect part.** A real tank wall may give way at half of it. The standard's reduction has to be put in by hand.
 - A coarse mesh gives too high a buckling load: the tank 7 % with 90 elements round it, and 16 % with its ring.
 - Where a wall bends near an edge, the elements must be far smaller than elsewhere. With 200 mm the tank's foot showed 47 MPa instead of 104.
+- **New: a wide, thick strip that is bent and twisted together comes out too soft,** +3 % in a published test with a width of ten times the thickness. The program says nothing. Half as thick, it is 1 %. Use bricks for such a part ([#1077](https://github.com/tangency-labs/fieldcraft/issues/1077)).
 - **Shells that yield, move far or touch** are refused.
 
 ## 4. Heat, and the stress it makes, in solids
