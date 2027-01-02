@@ -1,6 +1,6 @@
 # What the program won't tell you
 
-Five models that look finished and are wrong. FieldCraft solves each without a word about it, and still does with all our changes. They are the five of [the 16 that stay silent](../trust/rules.md#what-it-still-does-not-tell-you) that a beginner meets first. Two minutes each: open, solve, look, and work out one number. AI-assisted.
+Five models that look finished and are wrong. FieldCraft solves each without a word about it, and still does with all our changes. They are the five of [the 17 that stay silent](../trust/rules.md#what-it-still-does-not-tell-you) that a beginner meets first. Two minutes each: open, solve, look, and work out one number. AI-assisted.
 
 **The same five clicks for all.** Download the file (the link, then the *Download* button) and then:
 

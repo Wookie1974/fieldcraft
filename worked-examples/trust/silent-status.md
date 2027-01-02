@@ -79,6 +79,7 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 | 71 | A tie whose main surface ends inside the faces of the other (an overhanging cap, flange or lid; Auto Hex makes such ties) loses moment | #1843 (reporter endazon has the fix, untriaged); PR 2279 warns (1 January); fork `claude/prototypes`: Auto Hex ties the smaller surface as secondary | **warned** | ● |
 | 72 | A kinematic coupling that meets a clamped edge locks its point, when the part is turned and its nodes are rounded | #2389, PR 2386 (1 January) | **gone**¹ | ● |
 | 73 | The stress in a pipe elbow in shells on a mesh that looks fine | #1652, PR 1698 from another contributor, on request only and with several meshes; fork `claude/mesh-error`, a trial: warns after one solve ([how well](mesh/README.md#can-the-program-warn-a-trial)) | still there | ● |
+| 74 | Parts that only touch, glued with a tie or meshed in one piece: the pull goes through the glue instead of the bolts or anchors | nobody; fork `claude/glued-note` (2 January), a trial: names each tie that is pulled. It can't tell a weld from parts that only touch, so it is not handed in | still there | ● |
 | 69 | A post (a beam) that stands on a plate by one node, and is twisted | PR 1941 (new on 1 January) | **warned** | ● |
 | 68 | A pipe, a web or a panel in shells (`quad4`) that are longer than wide, bent in their own plane | PR 2202 (new on 1 January) | **warned** | ● |
 
@@ -90,7 +91,7 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 
 ## The 17 that were still silent on 1 January, one line each
 
-Counted with our 78 ready changes merged. One of them, 38, got its warning the same night, so 16 stay. **Could we warn?** means: a plain warning from us that decides no question a maintainer has in front of them.
+Counted with our 78 ready changes merged. One of them, 38, got its warning the same night, so 16 stayed; 74 joined them on 2 January. **Could we warn?** means: a plain warning from us that decides no question a maintainer has in front of them.
 
 | | The user sees | It costs them | Who moves next | Could we warn? |
 |---|---|---|---|---|
@@ -102,6 +103,7 @@ Counted with our 78 ready changes merged. One of them, 38, got its warning the s
 | 27 | a slipped joint, step finished | the bolts bend instead of clamp | a maintainer, #2274 | no: it is option A there |
 | 6 | a stress that rises with every finer mesh | a wrong number in the report, either way | a maintainer, asked on #1652 on 1 January; AXKore has the study over several meshes (PR 1698) | no: we have just asked, and wait |
 | 73 | 3.4 in an elbow where 4.6 is right | a stress that reads 26 % too low | the same | no: the same |
+| 74 | anchors with 6 kN where 279 pull (new on 2 January) | the anchors fail | us or a maintainer: show what each tie pulls and presses, as a number. Near PR 1699 of AXKore | no: a warning would speak at every weld that bends. Of five of our models with welded or cut joints it spoke at all, [counted below](#a-note-for-glued-joints-counted) |
 | 30 | no pressure in a shrink fit | the fit is thought loose, or safe | a maintainer, #1939 | it is written, draft PR 1943, and waits for that answer |
 | 8 | reaction 0 under a part on springs | the check of the loads fails for no reason | us, after PR 1956 is merged (draft PR 1995) | no need: it gives the right sum |
 | 37 | an IPE 200 with 2,725 mm² for 2,848 | 3 to 5 % too soft, torsion 19 to 29 % | a maintainer, #2005 (draft PR 2010) | no: the program cannot know that a drawn I is a rolled one |
@@ -147,3 +149,21 @@ Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56, `silent4.p
 yield, both faces of a shell, the sharp corner, the load per node, the large movement, the reference temperature and the material curve. The `traps.py` of the [bolt](../job-bolt/README.md) and [truck](../job-truck/README.md)
 jobs, and `job.py traps` of the [hot arm](../job-hot-arm/README.md) and the [tank](../job-tank/README.md) have the rest of the ● rows; the strength of S355 was read in the program's own data file.
 When a pull request is merged, run its row again and take it off.
+
+## A note for glued joints, counted
+
+2 January. The trial on the fork branch `claude/glued-note` adds up, after a solve, what pulls and what presses across each tie. It speaks when the pull is at least a tenth of both together.
+
+| Our models with ties | The pull's share | Speaks | Needed? |
+|---|---|---|---|
+| [Column foot](../job-foot/README.md), glued, both load cases | 43 and 48 % | yes | **yes** |
+| the same with 500 kN on it and hardly any wind | 2 % | no | no, the face stays pressed |
+| [Flange](../job-flange/README.md), gasket, tightened | 0 % | no | no |
+| Flange, under the bolt heads | 30 % | yes | yes: a real bolt head only touches |
+| [Post](../job-post/README.md) welded to its plate | 50 % | yes | no, it is a weld |
+| One bar cut in two and glued again, bent, twisted or vibrating: 21 solves ([`ties.py`](ties.py)) | 50 % | yes, all | no, it is one part |
+| The same bar pressed along its length: 9 solves | 0 % | no | no |
+| Caps on posts ([`silent12.py`](silent12.py)): 3 solves | 49 to 51 % | yes, all | no, glue is meant |
+| 42 random pressed blocks | 0 to 100 % | 8 | not judged |
+
+**It finds the trap, and it also speaks at every weld that carries bending.** The program cannot know whether a tie stands for a weld or for parts that only touch. As a warning it would be read past. As a number beside each tie, or as a question when the ties are made, it would help.

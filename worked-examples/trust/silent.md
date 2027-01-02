@@ -1,8 +1,8 @@
 # Where FieldCraft is wrong and does not say so
 
-Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 73 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
+Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 74 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
 
-The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 17 cases, it **warns** in 40, and 16 stay **silent**: [how to catch those yourself](rules.md#what-it-still-does-not-tell-you). Counted again on the evening of 1 January, with our 78 ready changes on that day's FieldCraft; the warning for 38 came that night. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
+The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 17 cases, it **warns** in 40, and 17 stay **silent**: [how to catch those yourself](rules.md#what-it-still-does-not-tell-you). Counted again on the evening of 1 January, with our 78 ready changes on that day's FieldCraft; the warning for 38 came that night. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
 
 ## The ten you will meet first
 
@@ -17,7 +17,7 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 5 | A slender part past its buckling load looks fine; in hex8 a buckling step says it holds 2.8 times as much as it does | 10, 58 |
 | 6 | A force, mass or spring that counts once for every node | 9, 54, 55 |
 | 7 | A part that bends far, in a linear step | 12 |
-| 8 | Two parts with no contact between them, or the same part twice | 13, 16 |
+| 8 | Two parts with no contact between them, glued where they only touch, or the same part twice | 13, 74, 16 |
 | 9 | A temperature field left empty | 17, 18 |
 | 10 | A changed CAD file: the old shape is solved, or support and load change places | 62, 63 |
 
@@ -63,6 +63,7 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 71 | Two bodies meshed apart and **tied** where they touch, when one overhangs the other: a cap on a narrower post, a flange, a lid. *Auto Hex* makes such ties by itself | the post's foot holds 485 N m of a 608 N m moment, 20 % short, and its bending stress with it; a plain block test 11.5 % short ([script](silent12.py)). The force is right | compare the moment of the reactions with the loads' own. Make the smaller surface the tie's secondary one: then it is exact | warns (PR 2279); the same cause as 31; the fix is #1843, from its reporter; on our fork *Auto Hex* ties the smaller surface as secondary |
 | 72 | A mass or a load on a reference point, *kinematically* coupled to a face that shares an edge with a **clamped** face, in a mesh read from a file and not lying along the axes | the point can no longer turn about that edge: lowest frequency 10,938 Hz instead of 4,970, a turn of 0 instead of 0.0023 ([script](random/vib.py)) | let the coupled face stop short of the clamped one, or turn the part along the axes | right (PR 2386) |
 | 73 | The stress in a pipe elbow in shells, with a mesh that looks fine | with 16 elements round the pipe 3.4 shown for 4.6, and 19 to 38 % too little round the pipe in five sizes; with 24 still 10 to 20 % | 48 round the pipe and 36 along 90 degrees ([elbows](../elbow/README.md)). For other parts: [how fine must the mesh be](mesh/README.md) | silent |
+| 74 | Two parts that only touch, **glued** with a *Tie*, or meshed in one piece. *Partitioned Mesh* and *Auto Hex* join touching bodies by themselves | the anchors of a [column foot](../job-foot/README.md) carry 6 kN instead of 279: the concrete pulls the plate down. A vessel glued to its saddle shows half the stress at the saddle's end | look at the stress across the joint: where it is positive, real parts would open. Then use contact ([which joint?](which-joint.md)) | silent |
 
 ## Certain jobs
 

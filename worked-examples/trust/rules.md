@@ -276,7 +276,7 @@ A nonlinear step that ends without an error has found a balance. That is all it 
 
 ## What it still does not tell you
 
-Our changes cure or name most of the silent errors. These 16 stay, and nobody warns you: catch them yourself. The numbers are those of [the list](silent.md). The first five are worth trying once, [two minutes each](../course/silent.md).
+Our changes cure or name most of the silent errors. These 17 stay, and nobody warns you: catch them yourself. The numbers are those of [the list](silent.md). The first five are worth trying once, [two minutes each](../course/silent.md).
 
 | | What happens | How to catch it |
 |---|---|---|
@@ -285,6 +285,7 @@ Our changes cure or name most of the silent errors. These 16 stay, and nobody wa
 | 12 | A part bends far in a linear step | Look at scale 1. If you see it bend, or it got longer, take *Nonlinear geometry* |
 | 6 | The largest stress sits in a sharp corner | Look where *Max* sits. In a sharp inner corner, at a single node or the edge of a support it is no result |
 | 13 | Two parts pass through each other | The force that goes in must come out. Look from the side at scale 1 |
+| 74 | Parts that only touch are glued, and the bolts or anchors beside them carry nothing | Look at the stress across the joint. Positive means real parts would open ([which joint?](which-joint.md)) |
 | 73 | A mesh that looks fine is too coarse | Start with [the size for your kind of part](mesh/README.md#start-with-this-size), then halve it once |
 | 8 | Springs show no reaction | Force = stiffness × movement, added up by hand |
 | 26 | The bolts are tightened in step 1, and step 2 forgets it | Open every step and see that the tightening is ticked. Read the bolt force at the end of each |

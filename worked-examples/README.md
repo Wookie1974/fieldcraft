@@ -96,6 +96,8 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [Does the load arrive as typed?](trust/loads.md) Every way to load and hold a part, on a coarse and uneven mesh.
 
+[Which joint should I use?](trust/which-joint.md) Glued, touching, bolted, or a rod that only pulls: when to take which, and what each hides.
+
 [Does a joint pass on what it should?](trust/joints.md) Ties, reference points, contact and connectors, and what proves each.
 
 [Is the number on the screen the right one?](trust/readouts.md) Every place where a result is read, against exact solutions.
@@ -110,7 +112,7 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [How fine must the mesh be?](trust/mesh/README.md) An element size to start with for each kind of part, and how well the program could warn by itself.
 
-[Where FieldCraft is wrong and does not say so](trust/silent.md): 73 known cases on one page, with the ten most likely on top, the size of each error and what to do.
+[Where FieldCraft is wrong and does not say so](trust/silent.md): 74 known cases on one page, with the ten most likely on top, the size of each error and what to do.
 
 ## Twenty-one whole jobs
 

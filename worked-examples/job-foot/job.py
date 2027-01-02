@@ -26,6 +26,9 @@ class Foot:
                 else: a_=ci(DW/2); x,y=[p*(2-v)+z*(v-1) for p,z in zip(a_,o)]
                 return (sx*XB+x,XB+y,tp*w)
             vr=[i/q for i in range(q+1)]+[1+(i+1)/(2*q) for i in range(2*q)]; s.ring=M_.hexes(lambda u,v,w:P(1-u,v,w),n,vr,nz,'plate',quad)
+        if anchors in('nuts','nuts held'):                           # a nut of its own on each hole, which only touches the plate: a rod that only pulls
+            M_.key={}
+            for sx,nm in ((-1,'left'),(1,'right')): M_.hexes(lambda u,v,w:(sx*XB+(D0/2+(DW/2-D0/2)*v)*math.cos(2*math.pi*(1-u)),XB+(D0/2+(DW/2-D0/2)*v)*math.sin(2*math.pi*(1-u)),tp+20*w),4*k,q,1,'nut'+nm,quad)
         M_.key={}                                                    # the block gets nodes of its own where it touches the plate
         if sole: hs,es=sole; M_.hexes(lambda u,v,w:(-B/2+B*u,B/2*v,-hs*(1-w)),20*q,8*q,1,'block',quad)
         else:
@@ -42,6 +45,14 @@ class Foot:
         if glued: c_.append(("interaction.tie",{"name":"c","main":"top","secondary":"under"}))
         else: c_.append(("interaction.contact.pair",{"name":"c","main":"top","secondary":"under",**({"friction":{"static":mu}} if mu else {})}))
         s.k=E*AS/LB; s.anch=[]
+        if anchors in('nuts','nuts held'):
+            c_.append(("model.set.create",{"name":"ptop","faces":faces('plate',lambda p:near(p[2],tp))}))
+            for nme,sx in (('left',-1),('right',1)):
+                P='nut'+nme; c_+=[sec(P,'Steel'),("model.set.create",{"name":"low"+nme,"faces":faces(P,lambda p:near(p[2],tp))}),("model.reference_point.create",{"name":"nut-"+nme,"xyz":[sx*XB,XB,tp+20]}),("model.coupling.create",{"name":"nut-"+nme,"reference_point":"nut-"+nme,"set":P,"kind":"kinematic"}),
+                    ("model.boundary_condition.create",{"name":"nut-"+nme,"type":"displacement","target":{"reference_point":"nut-"+nme},"values":[0,0,None]+([0,0,0] if anchors=='nuts held' else [None,None,0])}),("model.spring.create",{"name":"anchor-"+nme,"type":"spring","stiffness":s.k,"first":{"reference_point":"nut-"+nme},"direction":{"dof":3}}),("interaction.contact.pair",{"name":"c"+nme,"main":"ptop","secondary":"low"+nme})]
+                if anchors=='nuts': c_+=[("model.spring.create",{"name":"tilt%d"%d+nme,"type":"spring","stiffness":1e4,"first":{"reference_point":"nut-"+nme},"direction":{"dof":d}}) for d in (4,5)]
+                s.bc.append("nut-"+nme); s.anch.append("nut-"+nme)
+            anchors=None
         for nme,sx in (('left',-1),('right',1)):
             if anchors is None or (anchors=='pulled' and sx>0): continue
             c_+=[ns('w'+nme,NS(lambda p:near(p[2],tp) and math.hypot(p[0]-sx*XB,p[1]-XB)<DW/2+1e-3,False)),("model.reference_point.create",{"name":"nut-"+nme,"xyz":[sx*XB,XB,tp]}),("model.coupling.create",{"name":"nut-"+nme,"reference_point":"nut-"+nme,"set":'w'+nme,"kind":"distributing","dofs":[3]}),
@@ -51,12 +62,12 @@ class Foot:
     def solve(s,ask=(),**k):
         st=("model.step.create",{"name":"S","procedure":{"type":"nonlinear_static","nonlinear_geometry":False,"max_iterations":100,**k},"boundary_conditions":s.bc,"loads":["F","M"],"output":["displacement","stress","reaction_force"]})
         und=sorted({i+1 for i,p in enumerate(s.m.xyz) if abs(p[2])<1e-3 and (i+1) not in s.low}); s.und=und; n=len(s.c)+1; a=run(s.c+[st,("solve.nonlinear",{"step":"S","max_factor_entries":2000000000}),("solve.probe",{"step":"S","nodes":und})]+list(ask),timeout=3000)[n:]; s.r=a; r=a[0]
-        s.T=[-s.k*p['displacement'][2]*-1*2 for nm in s.anch for p in r['reference_points'] if p['name']==nm]; C=r['contacts'][0] if r.get('contacts') else None; s.C=2*abs(C['force'][2]) if C else None; s.Q=2*abs(C['force'][0]) if C else None
+        s.T=[-s.k*p['displacement'][2]*-1*2 for nm in s.anch for p in r['reference_points'] if p['name']==nm]; C=next((x for x in r.get('contacts') or [] if x['name']=='c'),None); s.C=2*abs(C['force'][2]) if C else None; s.Q=2*abs(C['force'][0]) if C else None
         s.op=[(s.m.xyz[z['node']-1],y) for z in a[1]['nodes'] for y in (z.get('contact') or [])]; return r
     def tell(s,name=''):
         r=s.r[0]; T_=sum(s.T)
         if not s.C: print('%s: %d nodes; anchors on the pulled side %.1f kN in all'%(name,len(s.m.xyz),T_/1e3),[w[:140] for w in r['warnings']],flush=True); return
-        cl=[p for p,y in s.op if y['status']!='open' and y['pressure']>0]; T_=sum(s.T[:1]); xc=(s.M-T_*XB)/s.C if s.C else 0           # where the concrete pushes, from the balance of moments about the middle
+        cl=[p for p,y in s.op if y['status']!='open' and y['pressure']>0]; T_=s.T[0]; s.slack=s.T[1:]; xc=(s.M-T_*XB)/s.C if s.C else 0           # where the concrete pushes, from the balance of moments about the middle
         mx=max(((y['pressure'],p[0],p[1]) for p,y in s.op),default=(0,0,0)); print('%s: %d nodes, %d iterations; anchors on the pulled side %.1f kN in all; concrete pushes %.1f kN (N + anchors = %.1f), %.0f mm from the middle; friction %.1f kN; touches from x = %.0f; highest pressure %.1f at (%.0f, %.0f)'%(name,len(s.m.xyz),r['iterations'],T_/1e3,s.C/1e3,(s.N+T_)/1e3,xc,s.Q/1e3,min(p[0] for p in cl),*mx),[w[:140] for w in r['warnings']],flush=True)
 if __name__=='__main__':
     q=int(sys.argv[1]) if sys.argv[1:] else 1; f=Foot(q); f.solve(); f.tell('foot, q %d'%q)

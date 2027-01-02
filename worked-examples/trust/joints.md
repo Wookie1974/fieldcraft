@@ -6,13 +6,14 @@ How two parts, or a part and a point, can be held together, and what proves it. 
 
 | Joint | Proven for | Take care |
 |---|---|---|
-| **Tie** (glue, weld seen from far) between solids | bending, twisting, vibration, buckling, heat, and stress that passes evenly, with meshes that do not match | the tie must end where an element ends, or the moment is lost (#1843). The solve says how many nodes found no partner. A tie holds in every direction for ever, whatever the stress |
+| **Tie** (glue, weld seen from far) between solids | bending, twisting, vibration, buckling, heat, and stress that passes evenly, with meshes that do not match | the tie must end where an element ends, or the moment is lost (#1843). The solve says how many nodes found no partner. A tie holds in every direction for ever, whatever the stress: [when not to use it](which-joint.md) |
 | Tie between shells, or a shell's edge and a solid | not possible yet, refused | PR 1894 by another contributor |
 | **Reference point coupled to a face**, *kinematic* | force, moment, twisting, vibration with a mass, an arm beyond the face | it makes the face rigid: the stress next to it is not real |
 | the same, *distributing* | the same | leaves the face soft; not on a straight edge, refused with the reason |
 | **Contact** without and with friction | Hertz, sliding blocks, a pressed patch, press fits ([coverage](coverage.md)) | nonlinear step only. Joints that hold by friction need PRs 2140 to 2183 |
 | Hinge, slider, ball, cylinder and plane *connectors* | force, moment and the free direction, by statics, on develop | between points, not faces |
 | *Bushing* and spring | stiffness and frequency, on develop | on a face it counts at every node: PR 2279 warns. Its force is missing from the reactions until PR 1995 |
+| A rod or anchor that only pulls | not there yet: PR 1796 of another contributor | until then a nut on a spring that only touches the plate: [exact](which-joint.md#a-rod-that-only-pulls-today) |
 | Preloaded bolt | [bolt job](../job-bolt/README.md): force and opening by hand | tightening must be listed in every step |
 | Cyclic sector | the whole disc, on develop | linear static only |
 

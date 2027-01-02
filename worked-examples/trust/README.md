@@ -19,7 +19,7 @@ One page to print and tick. It takes about ten minutes for a finished model. Lea
 - [ ] Supports hold only what the real part holds. Half a model has half the load.
 - [ ] Every step lists **all** its loads, the bolt tightening too.
 - [ ] Temperatures or stresses copied from another step were **copied after the last mesh** ([table](changes.md)).
-- [ ] Every part is **held by a joint I can name**, and each tie ends where an element ends ([table](joints.md)).
+- [ ] Every part is **held by a joint I can name**, and each tie ends where an element ends ([table](joints.md)). Nothing is **glued that only touches** ([which joint?](which-joint.md)).
 
 ## The result
 
@@ -48,6 +48,7 @@ hex8 and hex20 are bricks, tet4 and tet10 are four-sided pyramids, quad4 and qua
 |---|---|---|
 | [Loads](loads.md) | Does the load arrive as I typed it? | Yes on a face, a reference point and *Remote load* |
 | [Coverage](coverage.md) | Is this analysis proven for this element? | Yes for hex20 and tet10 nearly everywhere; look first for shells and beams |
+| [Which joint](which-joint.md) | Glued, touching, bolted, or a rod that only pulls? | One page for a training |
 | [Joints](joints.md) | Does a joint pass on what it should? | Yes for ties between solids and for reference points on a face |
 | [Read-outs](readouts.md) | Is the number on the screen the one that was solved? | Yes, the same everywhere; look twice at shells and joints |
 | [Changes](changes.md) | Does the result still belong to the model? | Yes, or it says so; the exception is a changed CAD file |
