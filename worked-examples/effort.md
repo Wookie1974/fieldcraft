@@ -81,7 +81,7 @@ Measured on 2 January with timers in the solver, on our test version. Each itera
 3. **Glue what never opens or slips,** such as bolt heads: 11 s instead of 20. But look at the price: the bolts of the hanger then hold 4 to 5 % less and the highest stress falls by up to 5 %. Good for a first look.
 4. **Fine elements at the contact only.** Twice as fine everywhere took the foot from half a minute to 13 minutes.
 
-**A faster solver, on our branch [`claude/contact-order`](https://github.com/Wookie1974/fieldcraft/tree/claude/contact-order), not handed in.** The program chooses the order of the equations without knowing which faces touch. Told so, it needs up to four times less arithmetic for the same answer, to ten digits:
+**A faster solver, on our branch [`claude/contact-order`](https://github.com/Wookie1974/fieldcraft/tree/claude/contact-order), not handed in.** The program chooses the order of the equations without knowing which faces touch. Told so, it needs up to 3.6 times less arithmetic for the same answer, to ten digits:
 
 | | Before | With it |
 |---|---|---|
