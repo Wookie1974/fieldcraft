@@ -548,8 +548,96 @@ fn run_static(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(ground) = ground {
         summary["ground_total"] = json!(ground);
     }
+    refinement(s, &r, &mut summary);
     s.store_result(StepResult::Implicit(ImplicitResult::Static(r)));
     Ok(summary)
+}
+
+/// Whether `node` lies on or next to a sharp inside corner of the mesh's outer surface: two of
+/// the outer faces within one side of it turn towards each other by more than 30 degrees (each one's centre lies in front
+/// of the other's face), as at the inside of an L. An edge turning outwards (a box's) is not one.
+fn at_sharp_inside_corner(model: &Model, node: u32) -> bool {
+    // cos 30°: a gentler turn is a facet of a curved face, not a corner.
+    const TURN: f64 = 0.866;
+    let Some(at) = model.node(node).map(|n| fieldcraft_render::Vec3::from(n.xyz)) else { return false };
+    let d = fieldcraft_render::DisplayMesh::from_model(model);
+    // A mid-side node is on its face's side, not at a corner: on it where the way round through
+    // it is as long as the side itself.
+    let on = |t: &fieldcraft_render::DisplayTri| {
+        (0..3).any(|i| {
+            let (a, b) = (t.p[i], t.p[(i + 1) % 3]);
+            a.dist(at) + at.dist(b) <= a.dist(b) * (1.0 + 1e-9)
+        })
+    };
+    let solid = |t: &&fieldcraft_render::DisplayTri| t.kind.dimension() == 3;
+    // The faces at the node, and the longest of their sides: nodal averaging puts a corner's peak
+    // on a node next to it, one side away.
+    let reach = d
+        .tris
+        .iter()
+        .filter(solid)
+        .filter(|t| t.nodes.contains(&node) || on(t))
+        .flat_map(|t| (0..3).map(|i| t.p[i].dist(t.p[(i + 1) % 3])))
+        .fold(0.0, f64::max);
+    let around: Vec<(fieldcraft_render::Vec3, fieldcraft_render::Vec3)> = d
+        .tris
+        .iter()
+        .filter(solid)
+        .filter(|t| t.p.iter().any(|p| p.dist(at) <= reach))
+        .map(|t| ((t.p[0] + t.p[1] + t.p[2]) * (1.0 / 3.0), t.normal))
+        .collect();
+    around.iter().any(|(ca, na)| {
+        around.iter().any(|(cb, nb)| {
+            let to = *cb - *ca;
+            na.dot(*nb) < TURN && to.dot(*na) > 0.0 && (*ca - *cb).dot(*nb) > 0.0
+        })
+    })
+}
+
+/// A static step's largest stress at its last solve (fork prototype), with what it was solved
+/// with: its loads' total and its mesh's unknowns.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LastPeak {
+    pub value: f64,
+    pub at: [f64; 3],
+    pub applied: [f64; 3],
+    pub dofs: usize,
+}
+
+/// After a static solve: where the step was solved before with the same loads on another mesh,
+/// how far its largest stress moved (`refinement` in the reply); where it rose with a finer mesh
+/// and stands at a sharp inside corner, a warning that it never settles.
+/// Theory: at a sharp inside corner the elastic stress has no finite value, rising without end as
+/// the mesh is refined (M. L. Williams, J. Appl. Mech. 19:526-528, 1952).
+fn refinement(s: &mut Session, r: &StaticResult, summary: &mut Value) {
+    let peak = &summary["max_von_mises"];
+    let (Some(value), Some(node)) = (peak["value"].as_f64(), peak["node"].as_u64().and_then(|n| u32::try_from(n).ok())) else { return };
+    let Some(at) = s.model.node(node).map(|n| n.xyz) else { return };
+    let now = LastPeak { value, at, applied: r.applied_total, dofs: r.stats.dofs };
+    let same_loads = |p: &LastPeak| {
+        let scale = now.applied.iter().map(|x| x.abs()).fold(0.0, f64::max);
+        p.applied.iter().zip(&now.applied).all(|(a, b)| (a - b).abs() <= 1e-9 * scale)
+    };
+    if let Some(before) = s.last_peaks.get(&r.step).filter(|p| p.dofs != now.dofs && same_loads(p) && p.value > 0.0) {
+        let change = value / before.value - 1.0;
+        let text = |v: f64| Quantity::Pressure.format(v, s.units()).unwrap_or_else(|_| format!("{v} Pa"));
+        summary["refinement"] = json!({"dofs_before": before.dofs, "largest_stress_before": text(before.value), "change": change});
+        if now.dofs > before.dofs && change > 0.0 && at_sharp_inside_corner(&s.model, node) {
+            let place = at.map(|x| Quantity::Length.format(x, s.units()).unwrap_or_else(|_| format!("{x} m"))).join(", ");
+            let rose = format!(
+                "the largest stress rose {:.0} % with the finer mesh ({} to {}), at a sharp inside corner ({place}): it keeps rising as the mesh gets finer there and never settles, as such a corner has no finite stress. Read the stress a little away from it, or model the corner's radius",
+                100.0 * change,
+                text(before.value),
+                text(value)
+            );
+            if let Some(w) = summary["warnings"].as_array_mut() {
+                w.push(json!(rose));
+            } else {
+                summary["warnings"] = json!([rose]);
+            }
+        }
+    }
+    s.last_peaks.insert(r.step.clone(), now);
 }
 
 fn run_nonlinear(s: &mut Session, p: &Value) -> Result<Value> {
@@ -6740,5 +6828,99 @@ pub(crate) mod tests {
         eprintln!("{largest} {said:?}");
         assert!(said.len() == 1 && largest < 80.0, "{largest} {said:?}");
         assert_eq!(hidden(0.0).1, Vec::<String>::new());
+    }
+
+    /// Fork prototype: an L bracket pushed at its foot, solved on a mesh and again on a finer one.
+    /// Its peak stands at the sharp inside corner and rises with the finer mesh: the second
+    /// solve says how far it moved and that it will not settle. Solved again on the same mesh, or
+    /// with another load, nothing is compared.
+    #[test]
+    fn a_peak_that_rises_at_a_sharp_corner_with_a_finer_mesh_is_named() {
+        let (_dir, mut s) = super::super::datum::tests::scripted(json!([
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 120, "width": 60, "height": 10, "body_name": "Bracket"}},
+            {"command": "solid.box", "params": {"corner": [0, 0, 10], "length": 10, "width": 60, "height": 80, "operation": "join", "targets": ["Bracket"]}},
+        ]));
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let faces = |s: &Session, want: &dyn Fn([f64; 3], [f64; 3]) -> bool| -> Vec<Value> {
+            let b = s.design.as_ref().unwrap().body("Bracket").unwrap();
+            b.faces()
+                .iter()
+                .zip(b.face_surfaces().unwrap())
+                .filter(|(_, x)| matches!(x, Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) if want(*normal, *point)))
+                .map(|(f, _)| json!({"body": "Bracket", "face": f.name}))
+                .collect()
+        };
+        let back = faces(&s, &|n, p| n[0] < -0.9 && p[0].abs() < 1e-6);
+        let tip = faces(&s, &|n, p| n[0] > 0.9 && (p[0] - 120.0).abs() < 1e-6);
+        for (cmd, p) in [
+            ("model.material.create", json!({"name": "S", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})),
+            ("model.set.create", json!({"name": "all", "geometry": [{"body": "Bracket"}]})),
+            ("model.section.create", json!({"name": "sec", "set": "all", "material": "S", "kind": {"type": "solid"}})),
+            ("model.set.create", json!({"name": "back", "geometry": back})),
+            ("model.set.create", json!({"name": "tip", "geometry": tip})),
+            ("model.boundary_condition.create", json!({"name": "h", "type": "fixed", "target": {"set": "back"}})),
+            ("model.load.create", json!({"name": "p", "type": "force", "distribution": "total", "target": {"set": "tip"}, "vector": [0, 0, -3000]})),
+            ("model.step.create", json!({"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["h"], "loads": ["p"]})),
+            ("mesh.tet.generate", json!({"size": 10, "order": "quadratic"})),
+        ] {
+            s.execute(cmd, &p).unwrap();
+        }
+        let first = s.execute("solve.static", &json!({"step": "s"})).unwrap();
+        assert!(first.get("refinement").is_none(), "{first}");
+        let again = s.execute("solve.static", &json!({"step": "s"})).unwrap();
+        assert!(again.get("refinement").is_none(), "same mesh: {again}");
+        s.execute("mesh.tet.generate", &json!({"size": 4, "order": "quadratic"})).unwrap();
+        let finer = s.execute("solve.static", &json!({"step": "s"})).unwrap();
+        let change = finer["refinement"]["change"].as_f64().unwrap();
+        assert!(change > 0.05, "{finer}");
+        assert!(finer["warnings"].to_string().contains("never settles"), "{finer}");
+        // Another load: a new start, nothing compared.
+        s.execute(
+            "model.load.edit",
+            &json!({"name": "p", "type": "force", "distribution": "total", "target": {"set": "tip"}, "vector": [0, 0, -1000]}),
+        )
+        .unwrap();
+        s.execute("mesh.tet.generate", &json!({"size": 5, "order": "quadratic"})).unwrap();
+        let other = s.execute("solve.static", &json!({"step": "s"})).unwrap();
+        assert!(other.get("refinement").is_none(), "{other}");
+    }
+
+    /// Fork prototype: a plate with a hole, pulled, on a mesh and a finer one: its peak at the hole
+    /// settles, and no corner is named whichever way it moves.
+    #[test]
+    fn a_peak_at_a_hole_is_compared_but_not_called_a_corner() {
+        let (_dir, mut s) = super::super::datum::tests::scripted(json!([
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 160, "width": 60, "height": 6, "body_name": "Plate"}},
+            {"command": "solid.cylinder", "params": {"base": [80, 30, -1], "radius": 12, "height": 8, "axis": "Z", "operation": "cut", "targets": ["Plate"]}},
+        ]));
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let faces = |s: &Session, x: f64, nx: f64| -> Vec<Value> {
+            let b = s.design.as_ref().unwrap().body("Plate").unwrap();
+            b.faces()
+                .iter()
+                .zip(b.face_surfaces().unwrap())
+                .filter(|(_, f)| matches!(f, Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) if normal[0] * nx > 0.9 && (point[0] - x).abs() < 1e-6))
+                .map(|(f, _)| json!({"body": "Plate", "face": f.name}))
+                .collect()
+        };
+        let (back, tip) = (faces(&s, 0.0, -1.0), faces(&s, 160.0, 1.0));
+        for (cmd, p) in [
+            ("model.material.create", json!({"name": "S", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})),
+            ("model.set.create", json!({"name": "all", "geometry": [{"body": "Plate"}]})),
+            ("model.section.create", json!({"name": "sec", "set": "all", "material": "S", "kind": {"type": "solid"}})),
+            ("model.set.create", json!({"name": "back", "geometry": back})),
+            ("model.set.create", json!({"name": "tip", "geometry": tip})),
+            ("model.boundary_condition.create", json!({"name": "h", "type": "fixed", "target": {"set": "back"}})),
+            ("model.load.create", json!({"name": "p", "type": "force", "distribution": "total", "target": {"set": "tip"}, "vector": [20000, 0, 0]})),
+            ("model.step.create", json!({"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["h"], "loads": ["p"]})),
+            ("mesh.tet.generate", json!({"size": 6, "order": "quadratic"})),
+        ] {
+            s.execute(cmd, &p).unwrap();
+        }
+        s.execute("solve.static", &json!({"step": "s"})).unwrap();
+        s.execute("mesh.tet.generate", &json!({"size": 3, "order": "quadratic"})).unwrap();
+        let finer = s.execute("solve.static", &json!({"step": "s"})).unwrap();
+        assert!(finer["refinement"]["change"].as_f64().is_some_and(|c| c.abs() < 0.1), "{finer}");
+        assert!(!finer["warnings"].to_string().contains("never settles"), "{finer}");
     }
 }

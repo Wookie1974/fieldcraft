@@ -55,7 +55,7 @@ The study is fork-only, on branch `claude/proto-fuzz` (`crates/engine/src/cmd/pr
 - Rebuilding the ties by hand on the same mesh confirmed it. The bolt following both plates solves, and the bolt tied to the cover only solves.
 - Fix: between bodies, the smaller (by volume) follows the larger. It is in **PR 2050** (ours, no maintainer review yet) with the issue's model as a test, and on this branch.
 - In the 100 random assemblies, Partitioned Mesh now solves 97. The other 3 are tubes its meshes leave loose, which it now names.
-- Auto Hex picks its roles by face area (for #1843), so its 2 such cases are still open.
+- Auto Hex (round 68, below): its 2 such cases are fixed.
 
 **Shells drawn as thick as they are (prototype 14).** A "Shell thickness" switch in the display menu, and `view.shells` for scripts, draw each shell element as follows:
 - its top face, on the side its normal points to, in the element colour;
@@ -65,10 +65,20 @@ The study is fork-only, on branch `claude/proto-fuzz` (`crates/engine/src/cmd/pr
 Each face is placed by the section's thickness and offset: the mid-surface lies at −offset × thickness along the normal. Nobody has it upstream (searched; closest are PR 1633's side arrows and our colour by section).
 - Pictures, on the fork's `ux-images` branch as `r67-thick-*.png`, thin and thick of each: a plate; a tube; a plate in two thicknesses; a vessel with a welded pad on the outside and on the inside, close up and cut across. With the pad outside, a raised step shows on the crown. With the pad inside, the outside stays smooth, and the cut shows the wall thickening inwards.
 - Contours, a section cut and a saved picture draw right with it on. Each corner keeps its node, so colours and deformed shapes follow.
-- Speed: drawing 250,000 shell elements thick takes 1.4 s, against 0.2 s thin. It happens only when the switch or the model changes; turning the view costs nothing extra.
-- Limits: a deformed shape moves the faces with the nodes but does not turn the offset with the shell's rotation. The cut through a thick shell is left open (no cap); caps exist for solids only.
+- Speed: drawing 250,000 shell elements thick takes 0.6 s, against 0.24 s thin (was 1.4 s; round 68). It happens only when the switch or the model changes; turning the view costs nothing extra.
+- Round 68 closed both limits: in a deformed shape the offset turns with each node's rotation (linear static and modes), and a cut through a thick shell is closed by a cap across its thickness, banded by the field in results. Tests `thick_faces_turn_with_their_nodes` and `a_cut_through_a_thick_shell_is_closed`. A cold read of the code found two points (indexing in the cap code, a corner lying exactly on the cut plane left out); both fixed.
+- Left open: a nonlinear step's frames keep no rotations, so there the faces move with the nodes but do not turn.
 - For Mickey to decide: whether to offer it. It changes nothing unless switched on.
 - Test: `shells_drawn_thick_lie_where_their_offset_puts_them`, with offsets +0.25 and −0.25 on two strips, whose steps land on opposite sides.
+
+## Auto Hex ties (2 January 2027, round 68)
+
+The 2 random assemblies Auto Hex left singular (74 and 80) were **rings of ties**: the cover followed the base, the base followed the bolt, the bolt followed the cover. The bolt's shank is one face through both plates, so its mesh faces cross the plates' meeting; by the cover rule alone the base then follows the bolt.
+- Auto Hex now picks the following side by cover first (the side the other covers follows, #1843), then by size where each covers the other (the smaller body follows, as PR 2050), then by area. Then it looks for rings and turns the ring's ties that go against the size order, so no body follows itself.
+- 100 random assemblies: **100 right** (was 98). Mass within 0.55 %, reactions equal the weight to 2e-12.
+- The price, against #1843: part-covered ties went from 132 to 137 pairs (1,235 to 1,420 faces), mostly a bolt's shank following the base. Each one is named in the warnings, as before.
+- About 40 other assemblies had rings too, and they solved before. They may have been badly conditioned, with nothing said, so turning every ring is the safer choice.
+- Test: `a_bolt_through_two_plates_follows_both_and_solves` (the #2422 model through Auto Hex) and `a_ring_of_ties_is_found`.
 
 ## Assemblies, looks and the 3D mouse (2 January 2027)
 
@@ -77,7 +87,7 @@ Each face is placed by the section's thickness and offset: the mid-surface lies 
 | Route | Right | Refused |
 |---|---|---|
 | Fit Bodies, then Join Bodies | 100 | 0 |
-| Auto Hex | 98 | 2: singular, every pair tied (see the last row below) |
+| Auto Hex | 98 (100 since round 68) | 2: singular, every pair tied (fixed in round 68, above) |
 | Partitioned (develop) | 95 | 5: 3 tubes left loose, now named (fix below); 2 as in the last row |
 | Tet (develop) | 3 | 97: the joins are cracked, and Tet says so |
 

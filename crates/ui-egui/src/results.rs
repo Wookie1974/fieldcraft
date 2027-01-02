@@ -116,6 +116,9 @@ pub struct Plot {
     pub beams_error: Option<Arc<str>>,
     /// The undeformed model's size, which the diagrams' height is a share of.
     pub size: f64,
+    /// The undeformed part's feature lines, drawn faint under a deformed shape so the motion
+    /// reads against where the part was (fork prototype). Empty when the shape is not deformed.
+    pub undeformed: Arc<Vec<[Vec3; 2]>>,
 }
 
 /// The part of a plot that does not change with the animation frame.
@@ -607,7 +610,36 @@ pub fn plot(session: &Session, base: &DisplayMesh, bodies: &[&str], frame: Optio
         beams,
         beams_error: prepared.beams.as_ref().and_then(|b| b.as_ref().err().cloned()),
         size: crate::scene::Show::DEFAULT.extent(base).diagonal(),
+        undeformed: Arc::new(if factor != 0.0 && !result.kind().is_flow() { outline(base) } else { Vec::new() }),
     })
+}
+
+/// The part's outline as the mesh draws it: every side of its faces that only one face has, or
+/// where the faces on either side turn by more than 30 degrees (fork prototype: the undeformed
+/// shape under a deformed one).
+fn outline(d: &DisplayMesh) -> Vec<[Vec3; 2]> {
+    // cos 30°: a fold sharper than this is an edge of the part, a gentler one a facet of a curve.
+    const FOLD: f64 = 0.866;
+    let mut sides: Vec<((u32, u32), [Vec3; 2], Vec3)> = Vec::new();
+    for t in d.tris.iter().filter(|t| !t.wire) {
+        for i in 0..3 {
+            let j = (i + 1) % 3;
+            let (a, b) = (t.nodes[i], t.nodes[j]);
+            if a == b {
+                continue;
+            }
+            sides.push(((a.min(b), a.max(b)), [t.p[i], t.p[j]], t.normal));
+        }
+    }
+    sides.sort_by_key(|s| s.0);
+    sides
+        .chunk_by(|a, b| a.0 == b.0)
+        .filter_map(|g| {
+            let (_, p, n) = g.first()?;
+            let edge = g.len() == 1 || g.iter().any(|(_, _, m)| m.dot(*n) < FOLD);
+            edge.then_some(*p)
+        })
+        .collect()
 }
 
 /// The scene of a plot: the deformed elements drawn as the model is ([`scene::build`]), with
@@ -625,6 +657,8 @@ pub fn scene(plot: &Plot, style: Style, show: crate::scene::Show, t: &Tokens, se
         _ if plot.contour.is_some() || plot.beams.is_some() => Lighting::Contour,
         _ => Lighting::Lit,
     };
+    // Where the part was: its feature lines, thin and faint, under the deformed shape.
+    s.lines.extend(plot.undeformed.iter().map(|[a, b]| fieldcraft_render::SceneLine { a: *a, b: *b, color: rgb(t.text_dim), width: 1.0 }));
     if let Some(beams) = &plot.beams {
         let stops = t.contour_stops();
         let color = |band: Option<u32>| band.map_or(rgb(t.no_result), |k| bands_color(&stops, rgb(t.contour_over), &beams.bands, k));
@@ -834,6 +868,25 @@ pub(crate) mod tests {
     use fieldcraft_render::contour::band_color;
 
     use super::*;
+
+    /// Fork prototype: a brick's outline is its 12 edges; two bricks side by side are still a
+    /// box's 12 edges, the four long ones in two pieces each (16), and where they meet no line.
+    #[test]
+    fn the_undeformed_outline_is_the_parts_edges() {
+        let mut m = fieldcraft_model::Model::default();
+        let mut id = 0;
+        for x in 0..3 {
+            for (y, z) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
+                id += 1;
+                m.set_node(id, [f64::from(x), f64::from(y), f64::from(z)]).unwrap();
+            }
+        }
+        let brick = |a: u32| vec![a, a + 4, a + 5, a + 1, a + 3, a + 7, a + 6, a + 2];
+        m.set_element(1, fieldcraft_model::ElementKind::Hex8, brick(1)).unwrap();
+        assert_eq!(outline(&DisplayMesh::from_model(&m)).len(), 12);
+        m.set_element(2, fieldcraft_model::ElementKind::Hex8, brick(5)).unwrap();
+        assert_eq!(outline(&DisplayMesh::from_model(&m)).len(), 16);
+    }
 
     fn plot_at(s: &Session, base: &DisplayMesh, frame: Option<u64>) -> Option<Plot> {
         let (view, result, _) = shown(s)?;
