@@ -553,12 +553,38 @@ fn run_static(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(summary)
 }
 
-/// Whether `node` lies on or next to a sharp inside corner of the mesh's outer surface: two of
-/// the outer faces within one side of it turn towards each other by more than 30 degrees (each one's centre lies in front
-/// of the other's face), as at the inside of an L. An edge turning outwards (a box's) is not one.
+/// The rise of the largest stress with a finer mesh that is named: 5 %, the accuracy commonly
+/// asked of an analysis (O. C. Zienkiewicz, J. Z. Zhu, Int. J. Numer. Methods Eng. 24:337-357,
+/// 1987), as for a stress hidden where sections meet.
+const RISE: f64 = 0.05;
+
+/// A hash of the model but its mesh: two solves with the same hash differ by their mesh only.
+fn setup_hash(model: &Model) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let parts = [
+        serde_json::to_string(model.loads()),
+        serde_json::to_string(model.boundary_conditions()),
+        serde_json::to_string(model.materials()),
+        serde_json::to_string(model.sections()),
+        serde_json::to_string(model.steps()),
+        serde_json::to_string(model.contacts()),
+        serde_json::to_string(model.springs()),
+    ];
+    for p in parts {
+        p.unwrap_or_default().hash(&mut h);
+    }
+    h.finish()
+}
+
+/// Whether `node` lies on or next to a sharp inside corner of the mesh's outer surface: two outer
+/// faces of one body, sharing a side within one side of the node, meet there turned towards each
+/// other (each one's centre in front of the other's face) by more than 60 degrees. A right-angled
+/// fillet spanned by two elements or more kinks by at most 45 degrees, so a modelled radius is not
+/// taken for a corner; an edge turning outwards (a box's) is not one either.
 fn at_sharp_inside_corner(model: &Model, node: u32) -> bool {
-    // cos 30°: a gentler turn is a facet of a curved face, not a corner.
-    const TURN: f64 = 0.866;
+    // cos 60°.
+    const SHARP: f64 = 0.5;
     let Some(at) = model.node(node).map(|n| fieldcraft_render::Vec3::from(n.xyz)) else { return false };
     let d = fieldcraft_render::DisplayMesh::from_model(model);
     // A mid-side node is on its face's side, not at a corner: on it where the way round through
@@ -579,28 +605,27 @@ fn at_sharp_inside_corner(model: &Model, node: u32) -> bool {
         .filter(|t| t.nodes.contains(&node) || on(t))
         .flat_map(|t| (0..3).map(|i| t.p[i].dist(t.p[(i + 1) % 3])))
         .fold(0.0, f64::max);
-    let around: Vec<(fieldcraft_render::Vec3, fieldcraft_render::Vec3)> = d
-        .tris
-        .iter()
-        .filter(solid)
-        .filter(|t| t.p.iter().any(|p| p.dist(at) <= reach))
-        .map(|t| ((t.p[0] + t.p[1] + t.p[2]) * (1.0 / 3.0), t.normal))
-        .collect();
-    around.iter().any(|(ca, na)| {
-        around.iter().any(|(cb, nb)| {
-            let to = *cb - *ca;
-            na.dot(*nb) < TURN && to.dot(*na) > 0.0 && (*ca - *cb).dot(*nb) > 0.0
+    let around: Vec<&fieldcraft_render::DisplayTri> = d.tris.iter().filter(solid).filter(|t| t.p.iter().any(|p| p.dist(at) <= reach)).collect();
+    let centre = |t: &fieldcraft_render::DisplayTri| (t.p[0] + t.p[1] + t.p[2]) * (1.0 / 3.0);
+    // Two faces of one mesh share a side: two corner nodes (tied bodies' faces share none).
+    let share = |a: &fieldcraft_render::DisplayTri, b: &fieldcraft_render::DisplayTri| a.nodes.iter().filter(|n| b.nodes.contains(n)).count() >= 2;
+    around.iter().any(|a| {
+        around.iter().any(|b| {
+            let to = centre(b) - centre(a);
+            share(a, b) && a.normal.dot(b.normal) < SHARP && to.dot(a.normal) > 0.0 && (-to).dot(b.normal) > 0.0
         })
     })
 }
 
 /// A static step's largest stress at its last solve (fork prototype), with what it was solved
-/// with: its loads' total and its mesh's unknowns.
+/// with: the rest of the model and its mesh's unknowns.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LastPeak {
     pub value: f64,
     pub at: [f64; 3],
-    pub applied: [f64; 3],
+    /// A hash of everything but the mesh the step was solved with: its loads, supports,
+    /// materials, sections, steps, contacts and springs.
+    pub setup: u64,
     pub dofs: usize,
 }
 
@@ -613,16 +638,13 @@ fn refinement(s: &mut Session, r: &StaticResult, summary: &mut Value) {
     let peak = &summary["max_von_mises"];
     let (Some(value), Some(node)) = (peak["value"].as_f64(), peak["node"].as_u64().and_then(|n| u32::try_from(n).ok())) else { return };
     let Some(at) = s.model.node(node).map(|n| n.xyz) else { return };
-    let now = LastPeak { value, at, applied: r.applied_total, dofs: r.stats.dofs };
-    let same_loads = |p: &LastPeak| {
-        let scale = now.applied.iter().map(|x| x.abs()).fold(0.0, f64::max);
-        p.applied.iter().zip(&now.applied).all(|(a, b)| (a - b).abs() <= 1e-9 * scale)
-    };
-    if let Some(before) = s.last_peaks.get(&r.step).filter(|p| p.dofs != now.dofs && same_loads(p) && p.value > 0.0) {
+    let now = LastPeak { value, at, setup: setup_hash(&s.model), dofs: r.stats.dofs };
+    if let Some(before) = s.last_peaks.get(&r.step).filter(|p| p.dofs != now.dofs && p.setup == now.setup && p.value > 0.0) {
         let change = value / before.value - 1.0;
         let text = |v: f64| Quantity::Pressure.format(v, s.units()).unwrap_or_else(|_| format!("{v} Pa"));
         summary["refinement"] = json!({"dofs_before": before.dofs, "largest_stress_before": text(before.value), "change": change});
-        if now.dofs > before.dofs && change > 0.0 && at_sharp_inside_corner(&s.model, node) {
+        // A rise below the accuracy commonly asked of an analysis (5 %, as NOTED) is not named.
+        if now.dofs > before.dofs && change > RISE && at_sharp_inside_corner(&s.model, node) {
             let place = at.map(|x| Quantity::Length.format(x, s.units()).unwrap_or_else(|_| format!("{x} m"))).join(", ");
             let rose = format!(
                 "the largest stress rose {:.0} % with the finer mesh ({} to {}), at a sharp inside corner ({place}): it keeps rising as the mesh gets finer there and never settles, as such a corner has no finite stress. Read the stress a little away from it, or model the corner's radius",
@@ -6830,16 +6852,20 @@ pub(crate) mod tests {
         assert_eq!(hidden(0.0).1, Vec::<String>::new());
     }
 
-    /// Fork prototype: an L bracket pushed at its foot, solved on a mesh and again on a finer one.
-    /// Its peak stands at the sharp inside corner and rises with the finer mesh: the second
-    /// solve says how far it moved and that it will not settle. Solved again on the same mesh, or
-    /// with another load, nothing is compared.
-    #[test]
-    fn a_peak_that_rises_at_a_sharp_corner_with_a_finer_mesh_is_named() {
-        let (_dir, mut s) = super::super::datum::tests::scripted(json!([
-            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 120, "width": 60, "height": 10, "body_name": "Bracket"}},
-            {"command": "solid.box", "params": {"corner": [0, 0, 10], "length": 10, "width": 60, "height": 80, "operation": "join", "targets": ["Bracket"]}},
-        ]));
+    /// An L bracket (foot 120 x 60 x 10, upright 10 thick to z = 90), its inside corner rounded
+    /// to `radius` where one is given; held at its back, pushed down 3000 N at its foot's end.
+    fn l_bracket(radius: Option<f64>) -> (crate::tests::TempDir, Session) {
+        let mut script = vec![
+            json!({"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 120, "width": 60, "height": 10, "body_name": "Bracket"}}),
+            json!({"command": "solid.box", "params": {"corner": [0, 0, 10], "length": 10, "width": 60, "height": 80, "operation": "join", "targets": ["Bracket"]}}),
+        ];
+        if let Some(r) = radius {
+            script.push(json!({"command": "solid.fillet", "params": {"edges": [[10, 30, 10]], "radius": r}}));
+        }
+        super::super::datum::tests::scripted(Value::Array(script))
+    }
+
+    fn mesh_l_bracket(s: &mut Session, size: f64) {
         s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
         let faces = |s: &Session, want: &dyn Fn([f64; 3], [f64; 3]) -> bool| -> Vec<Value> {
             let b = s.design.as_ref().unwrap().body("Bracket").unwrap();
@@ -6850,8 +6876,8 @@ pub(crate) mod tests {
                 .map(|(f, _)| json!({"body": "Bracket", "face": f.name}))
                 .collect()
         };
-        let back = faces(&s, &|n, p| n[0] < -0.9 && p[0].abs() < 1e-6);
-        let tip = faces(&s, &|n, p| n[0] > 0.9 && (p[0] - 120.0).abs() < 1e-6);
+        let back = faces(s, &|n, p| n[0] < -0.9 && p[0].abs() < 1e-6);
+        let tip = faces(s, &|n, p| n[0] > 0.9 && (p[0] - 120.0).abs() < 1e-6);
         for (cmd, p) in [
             ("model.material.create", json!({"name": "S", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})),
             ("model.set.create", json!({"name": "all", "geometry": [{"body": "Bracket"}]})),
@@ -6861,10 +6887,33 @@ pub(crate) mod tests {
             ("model.boundary_condition.create", json!({"name": "h", "type": "fixed", "target": {"set": "back"}})),
             ("model.load.create", json!({"name": "p", "type": "force", "distribution": "total", "target": {"set": "tip"}, "vector": [0, 0, -3000]})),
             ("model.step.create", json!({"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["h"], "loads": ["p"]})),
-            ("mesh.tet.generate", json!({"size": 10, "order": "quadratic"})),
+            ("mesh.tet.generate", json!({"size": size, "order": "quadratic"})),
         ] {
             s.execute(cmd, &p).unwrap();
         }
+    }
+
+    /// Fork prototype: the same bracket with its inside corner rounded to 5 mm, meshed at 4 mm and
+    /// then 3 mm: the radius is modelled, and no corner is named whichever way its peak moves.
+    #[test]
+    fn a_rounded_inside_corner_is_not_called_sharp() {
+        let (_dir, mut s) = l_bracket(Some(5.0));
+        mesh_l_bracket(&mut s, 4.0);
+        s.execute("solve.static", &json!({"step": "s"})).unwrap();
+        s.execute("mesh.tet.generate", &json!({"size": 3, "order": "quadratic"})).unwrap();
+        let finer = s.execute("solve.static", &json!({"step": "s"})).unwrap();
+        assert!(finer.get("refinement").is_some(), "{finer}");
+        assert!(!finer["warnings"].to_string().contains("never settles"), "{finer}");
+    }
+
+    /// Fork prototype: an L bracket pushed at its foot, solved on a mesh and again on a finer one.
+    /// Its peak stands at the sharp inside corner and rises with the finer mesh: the second
+    /// solve says how far it moved and that it will not settle. Solved again on the same mesh, or
+    /// with another load, nothing is compared.
+    #[test]
+    fn a_peak_that_rises_at_a_sharp_corner_with_a_finer_mesh_is_named() {
+        let (_dir, mut s) = l_bracket(None);
+        mesh_l_bracket(&mut s, 10.0);
         let first = s.execute("solve.static", &json!({"step": "s"})).unwrap();
         assert!(first.get("refinement").is_none(), "{first}");
         let again = s.execute("solve.static", &json!({"step": "s"})).unwrap();

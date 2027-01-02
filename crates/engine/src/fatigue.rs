@@ -480,14 +480,23 @@ impl Session {
     /// field of the view's `minus` step where it has one (fork prototype), which must be solved
     /// on the same nodes.
     pub fn view_field_values(&self, r: &Arc<StepResult>, view: &crate::results::ResultsView, field: Field) -> Result<Vec<f64>> {
+        let Some(minus) = &view.minus else { return self.field_values(r, field, view.pick()) };
+        // Final states only: another frame of one step less the other's final state would be read
+        // as the difference of the two (mode shapes are not subtracted at all).
+        if view.frame.is_some() {
+            return Err(EngineError::Params(format!("a difference is drawn between final states: show step `{}` alone to pick a frame", view.step)));
+        }
         let values = self.field_values(r, field, view.pick())?;
-        let Some(minus) = &view.minus else { return Ok(values) };
         let (other, _) = self.latest_result(minus).ok_or_else(|| EngineError::Params(format!("step `{minus}` has no result; solve it first")))?;
         if other.nodes() != r.nodes() {
             return Err(EngineError::Params(format!("step `{minus}` was solved on other nodes than step `{}`", view.step)));
         }
         let less = self.field_values(other, field, Pick::default())?;
-        Ok(values.iter().zip(&less).map(|(a, b)| a - b).collect())
+        // The difference is shown through the field's display conversion like a value: the SI
+        // value shown as zero is added back, so a temperature difference gains no offset (5 K is
+        // shown as 5 °C of difference, not as -268.15 °C).
+        let zero = field.stored(r, 0.0, self.units());
+        Ok(values.iter().zip(&less).map(|(a, b)| a - b + zero).collect())
     }
 
     /// A field's value at every node of the result ([`crate::results::field_values`]). The fatigue fields are kept, all

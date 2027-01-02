@@ -134,6 +134,9 @@ pub struct Prepared {
     pub flow_error: Option<Arc<str>>,
     /// The beam diagrams, or why there are none.
     pub beams: Option<Result<Arc<BeamPlot>, Arc<str>>>,
+    /// The undeformed part's outline ([`outline`]), drawn faint under a deformed shape; made once
+    /// here, not on every animation frame (fork prototype).
+    pub outline: Arc<Vec<[Vec3; 2]>>,
 }
 
 /// An SI frequency as `units` shows it: in the system's frequency unit, or with an `auto` one the
@@ -402,7 +405,16 @@ pub fn prepare(session: &Session, base: &DisplayMesh, pick: Pick, bodies: &[&str
             let bands = Bands { min: c.field.shown(result, c.bands.min, units), max: c.field.shown(result, c.bands.max, units), ..c.bands };
             Arc::new(Contour { field: c.field, bands, min: cell(c.field, c.min), max: cell(c.field, c.max), values: Vec::new(), wall: None })
         });
-        return Some(Prepared { scale: 0.0, contour, flow: flow.map(Arc::new), unavailable: false, waiting: false, flow_error, beams: None });
+        return Some(Prepared {
+            scale: 0.0,
+            contour,
+            flow: flow.map(Arc::new),
+            unavailable: false,
+            waiting: false,
+            flow_error,
+            beams: None,
+            outline: Arc::default(),
+        });
     }
     let units = session.units();
     let mut unavailable = false;
@@ -493,7 +505,8 @@ pub fn prepare(session: &Session, base: &DisplayMesh, pick: Pick, bodies: &[&str
         }
         _ => None,
     };
-    Some(Prepared { scale: scale(session, view, result, pick, base), contour, flow, unavailable, waiting, flow_error, beams })
+    let outline = Arc::new(if view.deformed && !result.kind().is_flow() { outline(base) } else { Vec::new() });
+    Some(Prepared { scale: scale(session, view, result, pick, base), contour, flow, unavailable, waiting, flow_error, beams, outline })
 }
 
 /// Whether an animation's swing multiplies `field`'s values, as it does the load: not a
@@ -618,7 +631,7 @@ pub fn plot(session: &Session, base: &DisplayMesh, bodies: &[&str], frame: Optio
         beams,
         beams_error: prepared.beams.as_ref().and_then(|b| b.as_ref().err().cloned()),
         size: crate::scene::Show::DEFAULT.extent(base).diagonal(),
-        undeformed: Arc::new(if factor != 0.0 && !result.kind().is_flow() { outline(base) } else { Vec::new() }),
+        undeformed: if factor != 0.0 { prepared.outline.clone() } else { Arc::default() },
     })
 }
 
@@ -629,7 +642,9 @@ fn outline(d: &DisplayMesh) -> Vec<[Vec3; 2]> {
     // cos 30°: a fold sharper than this is an edge of the part, a gentler one a facet of a curve.
     const FOLD: f64 = 0.866;
     let mut sides: Vec<((u32, u32), [Vec3; 2], Vec3)> = Vec::new();
-    for t in d.tris.iter().filter(|t| !t.wire) {
+    // A thick shell's top face stands for it: its bottom face and rims have the same nodes and
+    // would fold back on it along every side.
+    for t in d.tris.iter().filter(|t| !t.wire && !(t.kind.dimension() == 2 && t.face >= 2)) {
         for i in 0..3 {
             let j = (i + 1) % 3;
             let (a, b) = (t.nodes[i], t.nodes[j]);

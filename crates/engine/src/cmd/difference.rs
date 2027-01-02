@@ -16,7 +16,7 @@ const MAX_NODES: usize = 10_000;
 pub const DIFFERENCE: CommandSpec = CommandSpec {
     id: "results.difference",
     label: "Difference",
-    params: r#"{"step": "Hot", "minus": "Cold", "field": "von_mises", "frame"?: 4, "minus_frame"?: 0 (stored field frames, as for results.path; default the final states), "nodes"?: [1, 2] or "set"?: "fillet" (nodes to list)} — a nodal field of `step` less the same field of `minus`, node by node: two load cases, or two frames of one step (`minus` the same step). Both are solved on the same mesh. `field` is a nodal field id as for results.contour (default `von_mises`), computed in each result and then subtracted, so a von Mises difference is not the von Mises stress of the difference. Mode shapes have no scale to subtract, and a contact status is a code: both are refused. Replies `min` and `max`, the smallest and largest difference (`node`, `difference`, and `value` and `minus`, the field in the two results), and with `nodes` or `set` the same for each of them. Null at a node where the field has no value in one of the results, or is infinite in it (`safety_factor` without stress); a field one of the results does not have is refused. Of equal differences the lowest node label is named. A query: not journalled. With "show": true (fork prototype) the difference is also drawn on the part: the results view shows `step`'s field less `minus`'s, its legend says which minus which, its colours run cool to warm and are centred on zero (final states only; results.contour shows one result again)"#,
+    params: r#"{"step": "Hot", "minus": "Cold", "field": "von_mises", "frame"?: 4, "minus_frame"?: 0 (stored field frames, as for results.path; default the final states), "nodes"?: [1, 2] or "set"?: "fillet" (nodes to list)} — a nodal field of `step` less the same field of `minus`, node by node: two load cases, or two frames of one step (`minus` the same step). Both are solved on the same mesh. `field` is a nodal field id as for results.contour (default `von_mises`), computed in each result and then subtracted, so a von Mises difference is not the von Mises stress of the difference. Mode shapes have no scale to subtract, and a contact status is a code: both are refused. Replies `min` and `max`, the smallest and largest difference (`node`, `difference`, and `value` and `minus`, the field in the two results), and with `nodes` or `set` the same for each of them. Null at a node where the field has no value in one of the results, or is infinite in it (`safety_factor` without stress); a field one of the results does not have is refused. Of equal differences the lowest node label is named. A query: not journalled. With "show": true (fork prototype) the difference is also drawn on the part: the results view shows `step`'s field less `minus`'s, its legend says which minus which, its colours run cool to warm and are centred on zero (final states only: with `frame` or `minus_frame` it is listed and `not_drawn` says why; results.contour shows one result again)"#,
     form: Some(super::forms::RESULTS_DIFFERENCE),
     kind: CommandKind::Session,
     requires: &[Requirement::Result],
@@ -115,13 +115,10 @@ fn difference(s: &mut Session, p: &Value) -> Result<Value> {
         }
         (None, None) => Vec::new(),
     };
-    if opt::<bool>(p, "show")?.unwrap_or(false) {
-        if p.get("frame").is_some() || p.get("minus_frame").is_some() {
-            return Err(EngineError::invalid(
-                "show",
-                "a difference of frames is not drawn yet: give the final states (no `frame`, no `minus_frame`)",
-            ));
-        }
+    // Drawn between final states only: a difference of frames is listed, and the reply says so.
+    let show = opt::<bool>(p, "show")?.unwrap_or(false);
+    let frames = p.get("frame").is_some_and(|f| !f.is_null()) || p.get("minus_frame").is_some_and(|f| !f.is_null());
+    if show && !frames {
         let v = super::results::view_of(s, &step)?;
         v.contour = Some(field);
         v.minus = Some(minus.clone());
@@ -136,6 +133,9 @@ fn difference(s: &mut Session, p: &Value) -> Result<Value> {
         "max": extreme(&differences, f64::gt).map(entry),
         "units": {"value": field.unit(&a, s.units())},
     });
+    if show && frames {
+        reply["not_drawn"] = json!("a difference of frames is listed, not drawn: it is drawn between final states");
+    }
     if !listed.is_empty() {
         let rows = listed.iter().map(|label| {
             let i = nodes.binary_search(label).map_err(|_| EngineError::invalid("nodes", format!("node {label} is not in the results")))?;
@@ -206,7 +206,8 @@ mod tests {
 
     /// Fork prototype: drawn on the part, the view's contour is Pull's field less Press's at every
     /// node (u by 5 x / 1000, exactly), its colours cool to warm; results.contour shows one result
-    /// again; frames are refused (two meshes are refused as for the listed difference).
+    /// again; frames are listed, not drawn, and a view moved to a frame draws none (two meshes are
+    /// refused as for the listed difference).
     #[test]
     fn a_difference_is_drawn_on_the_part() {
         let mut s = bar();
@@ -229,6 +230,11 @@ mod tests {
         // A frame: a linear static step has none, and a drawn difference takes final states only.
         assert!(s.execute("results.difference", &json!({"step": "Pull", "minus": "Press", "show": true, "frame": 0})).is_err());
         assert_eq!(s.results_view.as_ref().unwrap().minus, None, "a refused show changes nothing");
+        // A view moved to another mode or frame draws no difference rather than a mixed one.
+        s.execute("results.difference", &json!({"step": "Pull", "minus": "Press", "field": "displacement_x", "show": true})).unwrap();
+        let mut moved = s.results_view.clone().unwrap();
+        moved.frame = Some(1);
+        assert!(s.view_field_values(&r, &moved, Field::DisplacementX).is_err());
     }
 
     /// Two frames of one step: a bar loaded to 1 and back to 0.4 has yielded at its peak, frame 2, by

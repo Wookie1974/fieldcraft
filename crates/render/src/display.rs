@@ -722,6 +722,16 @@ impl DisplayMesh {
             let (t, b) = ([*top.p.get(i)?, *top.p.get(j)?], [under(i)?, under(j)?]);
             Some(if top.nodes.get(i)? < top.nodes.get(j)? { (t, b) } else { ([t[1], t[0]], [b[1], b[0]]) })
         };
+        // The sides of every other face and the lines: an edge one of them also has (a solid's
+        // or a beam's along a shell's side) stays where it is, besides its copies on the shell.
+        let mut others: Vec<(u32, u32)> = out
+            .iter()
+            .filter(|t| !(t.kind.dimension() == 2 && (1..=3).contains(&t.face) && of.binary_search_by_key(&t.element, |&(e, _)| e).is_ok()))
+            .flat_map(|t| (0..3).map(move |i| (t.nodes[i].min(t.nodes[(i + 1) % 3]), t.nodes[i].max(t.nodes[(i + 1) % 3]))))
+            .chain(self.lines.iter().map(|l| (l.nodes[0].min(l.nodes[1]), l.nodes[0].max(l.nodes[1]))))
+            .collect();
+        others.sort_unstable();
+        others.dedup();
         let mut edges = Vec::with_capacity(self.edges.len() * 2);
         for e in std::mem::take(&mut self.edges) {
             let key = (e.nodes[0].min(e.nodes[1]), e.nodes[0].max(e.nodes[1]));
@@ -731,6 +741,9 @@ impl DisplayMesh {
                     let ends = |p: [Vec3; 2]| if flip { [p[1], p[0]] } else { p };
                     edges.push(DisplayEdge { p: ends(top), ..e });
                     edges.push(DisplayEdge { p: ends(bottom), ..e });
+                    if others.binary_search(&key).is_ok() {
+                        edges.push(e);
+                    }
                 }
                 None => edges.push(e),
             }
@@ -1987,6 +2000,44 @@ mod tests {
         assert!((area - 0.4).abs() < 1e-12, "{area}");
         // With the switch off there is nothing thick to close.
         assert!(crate::section::thick_shell_caps(&DisplayMesh::from_model(&m), &plane).is_empty());
+    }
+
+    /// Fork prototype: a shell skin on a brick's top, sharing its four sides: drawn thick, the
+    /// brick's top edges stay where they are, with the skin's copies above and below them.
+    #[test]
+    fn a_solids_edge_under_a_thick_shell_stays_where_it_is() {
+        use fieldcraft_model::{Elastic, Formulation, Material, Section, SectionKind, Set};
+        let mut m = Model::default();
+        let corners = [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.], [0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]];
+        for (i, p) in corners.into_iter().enumerate() {
+            m.set_node(i as u32 + 1, p).unwrap();
+        }
+        m.set_element(1, ElementKind::Hex8, (1..=8).collect()).unwrap();
+        m.set_element(2, ElementKind::Quad4, vec![5, 6, 7, 8]).unwrap();
+        m.add_set("skin", Set { elements: vec![2], ..Default::default() }).unwrap();
+        m.add_material("S", Material { elastic: Some(Elastic::Isotropic { young: 1.0, poisson: 0.0 }), ..Default::default() }).unwrap();
+        m.add_section(
+            "s",
+            Section {
+                set: "skin".into(),
+                material: "S".into(),
+                kind: SectionKind::Shell { thickness: 0.2, offset: 0.0, points: 5 },
+                formulation: Formulation::default(),
+                reference_point: None,
+            },
+        )
+        .unwrap();
+        let none = std::collections::BTreeSet::new();
+        let d = DisplayMesh::from_view(&ViewInputs::of(&m, &none, &none).with_shell_thickness(&m, true));
+        let at = |z: f64| {
+            d.edges.iter().filter(|e| e.nodes == [5, 6] || e.nodes == [6, 5]).filter(|e| e.p.iter().all(|p| (p.z - z).abs() < 1e-12)).count()
+        };
+        assert_eq!(
+            (at(0.9), at(1.0), at(1.1)),
+            (1, 1, 1),
+            "{:?}",
+            d.edges.iter().filter(|e| e.nodes.contains(&5) && e.nodes.contains(&6)).collect::<Vec<_>>()
+        );
     }
 
     /// Fork study: how long drawing a large shell model takes with and without its thickness

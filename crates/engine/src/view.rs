@@ -874,6 +874,12 @@ fn picture(s: &Session, p: &Palette, section: Option<Section>, toward: Vec3) -> 
         };
         crate::beam_shape::bend(&mut drawn, base, &s.model, result, &motion, factor);
     }
+    // Thick shells' faces turn with their nodes, as the viewport draws them (fork prototype).
+    if factor != 0.0
+        && let Some(rot) = crate::results::rotations(result, pick)
+    {
+        drawn.turn_thick_faces(base, |label| nodes.binary_search(&label).ok().and_then(|i| rot.get(i)).map(|r| Vec3::from(*r) * factor));
+    }
     // The sampled surfaces are their bodies' too, for a camera target that names a body: as
     // the faces of a mesh, they are not drawn again as geometry (their bodies are no context
     // bodies).
