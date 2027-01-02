@@ -1,6 +1,6 @@
 # How close is FieldCraft to professional use?
 
-Measured on twenty-two whole jobs, done as for a client and checked by hand, against published tests or exact solutions. [The jobs are listed here](README.md#twenty-two-whole-jobs). FieldCraft develop 24a0926a, evening of 1 January 2027; every pull request and issue below was looked up again then, and all are still open. AI-assisted.
+Measured on twenty-three whole jobs, done as for a client and checked by hand, against published tests or exact solutions. [The jobs are listed here](README.md#twenty-three-whole-jobs). FieldCraft develop 24a0926a, evening of 1 January 2027; every pull request and issue below was looked up again then, and all are still open. AI-assisted.
 
 ## Which kind of job?
 
@@ -31,7 +31,7 @@ Measured on twenty-two whole jobs, done as for a client and checked by hand, aga
 
 ## The gaps, the most important first
 
-Ranked again on 1 January over the first nineteen jobs, with the twentieth and the twenty-first added at the end, by three questions: how many jobs met it, whether it gives a **wrong** number without a word, and whether there is a way round. "Wrong" comes before "missing".
+Ranked again on 1 January over the first nineteen jobs, with four later ones added where they fit, by three questions: how many jobs met it, whether it gives a **wrong** number without a word, and whether there is a way round. "Wrong" comes before "missing".
 
 | | Gap | Jobs | What it does today | Who has it |
 |---|---|---|---|---|
@@ -77,5 +77,7 @@ Ranked again on 1 January over the first nineteen jobs, with the twentieth and t
 **Only on our own branches,** not handed in, so nobody else knows of them: fatigue from the weld root (4), fatigue data as standards give them (8, waits for PR 2096), stress that is already there (9), a shell that lies on a solid (17), a stiffener with an offset (18), the stress of a sweep (20), a gasket (26).
 
 **Small ones found on 1 January,** none gives a wrong number: the stress along a line is refused next to a face of a bent brick, wedge or pyramid (#2391, our PR 2392); a written deck leaves out how a material grows, its strength and its fatigue data, and does not say so (#2395).
+
+**Small ones from the [motor bracket](job-motor/README.md),** 2 January, both said in plain words: a flange that gives way (*Distributing* coupling) is refused on a fine mesh, so a motor can only be joined on as stiff; and steps of 1 mm in a STEP file make a tet mesh two to four times larger than the part needs.
 
 Behind this page: [what each job ran into](gaps-by-job.md), [the gaps on the way from CAD to mesh](gaps-meshing.md), and [every silent error we know](trust/silent.md).

@@ -64,6 +64,7 @@ MARK=[
  ('job-bolt/README.md','Hanger on two preloaded bolts',LATER,'as on develop: without friction only. The job needs PR 2140, 2153, 2169 and 2183'),
  ('job-foot/README.md','Column foot that opens on one side',WAY,'with the help shown in `today.py`, same numbers. The job as written needs PR 2065'),
  ('job-cover/README.md','Sheet-metal machine cover',OK,'made with it, the way through the app clicked through'),
+ ('job-motor/README.md','Motor bracket milled from aluminium',OK,'made with it, by commands; not clicked through in the app'),
  ('job-cleanup/README.md','Bracket from a messy supplier file',LATER,'needs our trials *Fit Bodies* and *Remove Details*'),
 ]),
 ]

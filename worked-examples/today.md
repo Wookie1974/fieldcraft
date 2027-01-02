@@ -22,6 +22,7 @@
 | Elements it starts with (hex8, tet4) | moved 13 and 49 % too little | change them |
 | Beams | 0 MPa shown, 54 real | work the stress out by hand |
 | Shells | 58 MPa shown, 162 on the other side | read both sides, or use bricks |
+| A foot on bolts | 73 Hz held by its bolts, 99 with the floor ([motor bracket](job-motor/README.md)) | calculate both, use the worse |
 | Sharp corners, held edges, ends of ribs | 35, 42, 60, 83 MPa with finer meshes | read beside it, or change the part |
 | Parts that touch | anchor 3 kN glued, 137 touching ([foot](course/joints.md)) | ask of every joint: glued or touching? |
 | Past yield, past buckling | 1,215 MPa in plain steel, "done" | write yield down first |
@@ -40,4 +41,4 @@
 - **Proof to a design code, load cases with factors:** by hand. For steel beams: [a sheet](steel/README.md).
 - **Material that changes with temperature.**
 
-*[Silent cases](trust/silent.md) · [every page in this release](release.md) · [report template](report/README.md) · [words](README.md#the-words)*
+*[Silent cases](trust/silent.md) · [every page in this release](release.md) · [report template](report/README.md) · [what a job takes](effort.md) · [words](README.md#the-words)*

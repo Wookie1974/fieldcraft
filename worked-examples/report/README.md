@@ -5,6 +5,7 @@
 - **[The empty template](template.md).** Ten sections, two to four pages when filled in.
 - **[Filled in: the lifting bracket](bracket.md)**, a job we already had, in bricks.
 - **[Filled in: a sheet-metal machine cover](../job-cover/README.md)**, a new job from the STEP file on, in shells and bricks.
+- **[Filled in: a milled motor bracket](../job-motor/README.md)**, from the STEP file on, in tetrahedra, with own frequency and fatigue.
 
 Everything was done with the official release, FieldCraft v0.11.0. AI-assisted. **A report is a proof only when a second engineer has checked it.**
 

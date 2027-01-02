@@ -1,6 +1,6 @@
 # Worked examples of whole structures
 
-Nine published examples and twenty-two whole jobs in FieldCraft, each compared with a test, an exact solution or a hand calculation.
+Nine published examples and twenty-three whole jobs in FieldCraft, each compared with a test, an exact solution or a hand calculation.
 
 **New here?** [FieldCraft in two days](course/README.md) is the course: eight sessions, one exercise each. Read [how to read the steps](#how-to-read-the-steps) before the first one.
 
@@ -119,7 +119,7 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [Where FieldCraft is wrong and does not say so](trust/silent.md): 76 known cases on one page, with the ten most likely on top, the size of each error and what to do.
 
-## Twenty-two whole jobs
+## Twenty-three whole jobs
 
 Written as for a client: the result first, a check beside every number, and what the program could not do.
 
@@ -146,9 +146,12 @@ Written as for a client: the result first, a check beside every number, and what
 | [Hanger on two preloaded bolts](job-bolt/README.md) | Contact, friction, yielding, against a measured bolt and hanger. It holds |
 | [Column foot that opens on one side](job-foot/README.md) | A base plate on concrete, four anchors, wind. The anchors pull harder than the textbook's stiff plate says, and glued to the concrete they seem to do nothing |
 | [Sheet-metal machine cover](job-cover/README.md) | From the STEP file to a report, all in the official release. It swings just where the motor shakes; five longer stiffeners cure it |
+| [Motor bracket milled from aluminium](job-motor/README.md) | From the STEP file to a report, all in the official release. It nods at the speed of its motor, and its foot would crack; a thicker wall cures both |
 | [Bracket from a messy supplier file](job-cleanup/README.md) | Overlap, gap, duplicate, loose bolt and engraving cleaned up in 25 steps |
 
-**[A report for the client](report/README.md):** an empty template with the checks a reviewer looks for, and two reports filled in.
+**[A report for the client](report/README.md):** an empty template with the checks a reviewer looks for, and three reports filled in.
+
+[What a job takes](effort.md): mesh, forms, time, memory and accuracy of each job, and which one to start from.
 
 [How close is FieldCraft to professional use?](gaps.md) Which kinds of job are ready today, which are not, and the ranked list of what is missing.
 

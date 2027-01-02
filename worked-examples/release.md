@@ -85,6 +85,7 @@
 | ✘ | [Hanger on two preloaded bolts](job-bolt/README.md) | as on develop: without friction only. The job needs PR 2140, 2153, 2169 and 2183 |
 | ◐ | [Column foot that opens on one side](job-foot/README.md) | with the help shown in `today.py`, same numbers. The job as written needs PR 2065 |
 | ✔ | [Sheet-metal machine cover](job-cover/README.md) | made with it, the way through the app clicked through |
+| ✔ | [Motor bracket milled from aluminium](job-motor/README.md) | made with it, by commands; not clicked through in the app |
 | ✘ | [Bracket from a messy supplier file](job-cleanup/README.md) | needs our trials *Fit Bodies* and *Remove Details* |
 
 ## What is missing in v0.11.0, and what to do
