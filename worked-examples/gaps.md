@@ -51,7 +51,7 @@ Ranked again on 1 January over the first nineteen jobs, with the twentieth added
 | 14 | A temperature left empty is 0 °C: a force 59 % too high | hot arm | **wrong** | a question, #2217; our PR 2218 for mixed materials |
 | 15 | Quads cover bolt holes and join ribs at a few nodes only | channel | **wrong** | our PRs 1563 and 2200 |
 | 16 | The stress after an implicit step in time: eight times too low in the shelf | shelf | **wrong** | our PR 2350 warns; the cure is a question, #2349 |
-| 17 | Shells that move far, yield, have dents or touch something | tank, vessel on saddles | refused | Moving far and yielding: #1307, PR 1682 of another contributor. Touching a solid, small movements, no friction: [works on our fork](questions/shell-contact/README.md), not handed in |
+| 17 | Shells that move far, yield, have dents or touch something | tank, vessel on saddles | refused | Moving far and yielding: #1307, PR 1682 of another contributor. Touching a solid or another shell, small movements, no friction: [works on our fork](questions/shell-contact/README.md), not handed in |
 | 18 | A stiffener under a plate, drawn as a beam, loses three quarters of its stiffness | platform: its stiffeners look overloaded (0.98) and are not (2.0 with the deck) | **wrong**, on the safe side | a question, #2259; our branch `claude/beam-offset` |
 | 19 | A random vibration table without its unit, or one that starts too high | truck | **wrong** | our PR 2100 warns |
 | 20 | Life under random vibration, the g a point feels, shocks; the stress of a sweep, and a load that grows with the speed | truck, shelf, fan | by hand | others' PRs 2036, 1748, 1744, 1634; the sweep and the growing load: our branch `claude/harmonic-stress`, not handed in |

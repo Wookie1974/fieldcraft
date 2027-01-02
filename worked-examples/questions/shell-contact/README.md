@@ -1,8 +1,8 @@
 # Shells that touch something: what it takes
 
-Sheet metal on a bed, a vessel on its saddle, a bracket on a wall. 2 January 2027, develop 24a0926a. AI-assisted. **Nothing of this is handed in.** It is a trial on our fork, branch [`claude/shell-contact`](https://github.com/Wookie1974/fieldcraft/tree/claude/shell-contact).
+Sheet metal on a bed, a vessel on its saddle, a bracket on a wall. 2 January 2027, develop 24a0926a. AI-assisted. **The shells are not handed in.** They are a trial on our fork, branch [`claude/shell-contact`](https://github.com/Wookie1974/fieldcraft/tree/claude/shell-contact).
 
-**In short:** a shell that lies on a solid, without friction and with small movements, needs about 130 lines on top of today's contact code. It gives the right answer in every case we could check. It also showed a fault that solids have today: a thin part that lifts off often does not solve. The cure is three lines.
+**In short:** a shell that lies on a solid or on another shell, without friction and with small movements, needs about 130 lines on top of today's contact code. It gives the right answer in every case we could check. It also showed a fault that solids have today: a thin part that lifts off often does not solve. The cure is a few lines, and is now in our pull request [#2065](https://github.com/tangency-labs/fieldcraft/pull/2065).
 
 ## Who is next to it
 
@@ -26,7 +26,7 @@ Sheet metal on a bed, a vessel on its saddle, a bracket on a wall. 2 January 202
 
 **Friction is the next piece, and a bigger one.** It acts half a thickness off the middle, so it bends the wall, and the slip has to count the wall's turning. Force, moment, slip and the solver's own matrix must all get that arm. Until then it is refused.
 
-**Still refused, each by name:** friction on a shell; large movements; a wall that yields; temperature; a second step that goes on from the first; curved shells of second order; ties; contact in an impact step. Shell on shell runs through the same lines and is **not tested**.
+**Still refused, each by name:** friction on a shell; large movements; a wall that yields; temperature; a second step that goes on from the first; curved shells of second order; ties; contact in an impact step. Shell on shell works too, [see below](#shells-on-shells).
 
 ## The checks
 
@@ -46,18 +46,38 @@ The ring is a calculation of ours, without FieldCraft: 360 straight pieces that 
 
 **Where it was weak: curved surfaces that fit exactly.** A mesh makes a round wall into flat facets. With 90 round half the tube a facet lies up to 0.008 mm inside the circle, and the tube itself moves only 0.066 mm. When the two meshes do not match, those little gaps are part of the answer. **So give both parts the same division round the bend,** or use finer elements. Solids have the same trouble.
 
+## Shells on shells
+
+Two flat shells may touch each other as well, each half its own thickness off its middle. All of this was run turned, in metres and in kN, with triangles, with either part as main, with normals the other way round, and finer.
+
+| Case | By hand | Result |
+|---|---|---|
+| Two strips of 2 and 3 mm on each other, on two supports, pressure on the upper | both bend alike and share the load as their stiffness: 10.884 mm | 99.7 to 100.0 %; bending stress in both 99.6 to 100.2 % |
+| Two strips clamped at one end, a force at the end of the upper | 2.1769 mm | 99.95 to 100.02 %. Stress at the clamp 95 to 99 %, as the elements there are 2.5 to 10 mm long |
+| A tube of 2 mm in a tube of 3 mm, pressure inside | both grow 0.002451 mm | 99.9 to 100.0 % |
+| the pressure between them | 0.577 of 1 MPa | 0.572 to 0.587 with quads. Triangles scatter: 0.53 to 0.67 |
+| Two tubes of 2 mm pressed against each other along a line | 0.5317 mm | 183, 121, 105, 101 % with 24, 48, 96, 192 elements round half a tube |
+
+- **Turn `line_search` on and give `max_iterations` 400.** Without them some of the strips did not solve: two thin parts that lie on each other leave the solver more to try out than one on a stiff bed. With both, every case solved.
+- **Two round parts that touch along a line need a fine mesh there.** The facets beside the line stand off, and the solver averages that gap. With 48 elements round half a tube that is 0.1 mm, and the result is a fifth too large.
+- The force between two strips that share a support cannot be read: at the support it may pass from one to the other or go straight down. Read the bending instead.
+
 ## What we met on the way
 
 **1. A thin part that lifts off often does not solve, in solids too, on today's version.** The solver finds the edge of the contact by trying, a few nodes at a time. On the way the out-of-balance force rises and falls. Today it gives up after the second rise, or after 16 tries, and then halves the load, which cannot help: the edge lies at the same place for every load. The strip in hex8:
 
-| Elements along the strip | Today | Today, with `max_iterations` 100 | With the cure too |
+| Elements along the strip | Today | Today, with `max_iterations` 100 | With #2065 too |
 |---|---|---|---|
 | 20 | solves | solves | solves |
 | 40 | 1 of 2 | solves | solves |
 | 80 | neither | 1 of 2 | solves |
 | 160 | neither | neither | solves |
 
-*Two runs each, with either part as main.* The cure: with contact, do not give up because the force rises. All other contact tests still pass. **Today, set `max_iterations` to 100** when a contact stops with "did not converge". It costs nothing where it is not needed.
+*Two runs each, with either part as main.*
+
+The cure, in [#2065](https://github.com/tangency-labs/fieldcraft/pull/2065): while contact nodes still open or close, do not give up because the force rises. Of 100 random strips 24 solve today, 53 with `max_iterations` 100, and all 100 with both. Of 369 other random contact jobs none is lost. A part that flies off for good still stops, after twice the time at most.
+
+**Today, set `max_iterations` to 100** when a contact stops with "did not converge". It costs nothing where it is not needed.
 
 **2. A part that does not touch yet has nothing to hold it.** A tube whose facet stops 0.01 mm above the cradle is "singular". A soft spring to the ground cures it: here 0.01 N/mm, a ten-thousandth of the tube's own stiffness.
 
@@ -67,7 +87,7 @@ The ring is a calculation of ours, without FieldCraft: 360 straight pieces that 
 
 Three pieces, in this order, each of use without the next:
 
-1. **The three-line cure** for parts that lift off, with its test in solids. Small, and it helps every contact in a steady step.
+1. **The cure** for parts that lift off: handed in, [#2065](https://github.com/tangency-labs/fieldcraft/pull/2065).
 2. **The shell side without friction,** as here. To be settled first: PRs 1677 and 1682 change the same refusals.
 3. **Friction,** once somebody needs it.
 
@@ -78,6 +98,7 @@ The scripts need a tool built from the branch, in `FC`.
 | | |
 |---|---|
 | `plate_all.py`, `strip.py '{"max_iterations":100}'`, `tube.py`, `tube2.py` | the first six rows, seven minutes in all |
+| `both.py` | shells on shells, two minutes |
 | `solidstrip.py` | the strip in hex8, any version |
 | `ring.py` | the ring by itself |
 | `vessel.py 12`, `gaps.py` | the vessel; uses the model of the saddle job |
