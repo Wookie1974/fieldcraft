@@ -79,6 +79,8 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 | 71 | A tie whose main surface ends inside the faces of the other (an overhanging cap, flange or lid; Auto Hex makes such ties) loses moment | #1843 (reporter endazon has the fix, untriaged); PR 2279 warns (1 January); fork `claude/prototypes`: Auto Hex ties the smaller surface as secondary | **warned** | ● |
 | 72 | A kinematic coupling that meets a clamped edge locks its point, when the part is turned and its nodes are rounded | #2389, PR 2386 (1 January) | **gone**¹ | ● |
 | 73 | The stress in a pipe elbow in shells on a mesh that looks fine | #1652, PR 1698 from another contributor, on request only and with several meshes; fork `claude/mesh-error`, a trial: warns after one solve ([how well](mesh/README.md#can-the-program-warn-a-trial)) | still there | ● |
+| 75 | A temperature that follows a curve in °C or °F is scaled in kelvin | #2424, a question; PR 2218 | **warned** (new on 2 January) | ● |
+| 76 | The start temperature of a heat step over time left empty is 0 °C | PR 2218 | **warned** (new on 2 January) | ● |
 | 74 | Parts that only touch, glued with a tie or meshed in one piece: the pull goes through the glue instead of the bolts or anchors | nobody; fork `claude/glued-note` (2 January), a trial: names each tie that is pulled. It can't tell a weld from parts that only touch, so it is not handed in | still there | ● |
 | 69 | A post (a beam) that stands on a plate by one node, and is twisted | PR 1941 (new on 1 January) | **warned** | ● |
 | 68 | A pipe, a web or a panel in shells (`quad4`) that are longer than wide, bent in their own plane | PR 2202 (new on 1 January) | **warned** | ● |

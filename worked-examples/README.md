@@ -114,7 +114,7 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [How fine must the mesh be?](trust/mesh/README.md) An element size to start with for each kind of part, and how well the program could warn by itself.
 
-[Where FieldCraft is wrong and does not say so](trust/silent.md): 74 known cases on one page, with the ten most likely on top, the size of each error and what to do.
+[Where FieldCraft is wrong and does not say so](trust/silent.md): 76 known cases on one page, with the ten most likely on top, the size of each error and what to do.
 
 ## Twenty-one whole jobs
 

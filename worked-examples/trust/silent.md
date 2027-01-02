@@ -1,8 +1,8 @@
 # Where FieldCraft is wrong and does not say so
 
-Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 74 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
+Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 76 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
 
-The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 17 cases, it **warns** in 40, and 17 stay **silent**: [how to catch those yourself](rules.md#what-it-still-does-not-tell-you). Counted again on the evening of 1 January, with our 78 ready changes on that day's FieldCraft; the warning for 38 came that night. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
+The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 17 cases, it **warns** in 42, and 17 stay **silent**: [how to catch those yourself](rules.md#what-it-still-does-not-tell-you). Counted again on the evening of 1 January, with our 78 ready changes on that day's FieldCraft; the warning for 38 came that night, those for 75 and 76 on 2 January. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
 
 ## The ten you will meet first
 
@@ -18,7 +18,7 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 6 | A force, mass or spring that counts once for every node | 9, 54, 55 |
 | 7 | A part that bends far, in a linear step | 12 |
 | 8 | Two parts with no contact between them, glued where they only touch, or the same part twice | 13, 74, 16 |
-| 9 | A temperature field left empty | 17, 18 |
+| 9 | A temperature field left empty | 17, 18, 76 |
 | 10 | A changed CAD file: the old shape is solved, or support and load change places | 62, 63 |
 
 ## Six habits that catch most of them
@@ -72,6 +72,8 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | | **Heat** | | | |
 | 17 | The temperature at which a part was built is left empty. It is then 0 °C, not 20 | force 127 kN instead of 80 | type 20 °C in every material | warns |
 | 18 | A library steel and a typed-in steel in one model | 28.8 MPa with no load at 20 °C | the same *Stress-free temperature* everywhere | warns |
+| 75 | A temperature that follows a curve over time (an *Amplitude*), in °C or °F. The curve multiplies kelvins: half of 100 °C is −87 °C | 13.4 °C instead of 36.6 in [a NAFEMS test](benchmarks.md) | set the unit to K for such a step, or give the curve as T(t) / T with both in kelvin | warns |
+| 76 | The start temperature of a heat step over time is left empty. The whole part then starts at 0 °C, not 20 | up to 20 degrees too cold, most at the start | type it in | warns |
 | 19 | Stress where two materials or thicknesses meet is an average of both | 0 shown, ±100 MPa real | read each material's own elements | warns |
 | | **Vibration** | | | |
 | 20 | A frequency sweep with too few points steps over the peak | 1.7 mm with 20 points, 7.3 with 100 | find the frequencies first, and put points there | warns |
