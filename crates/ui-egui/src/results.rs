@@ -570,6 +570,13 @@ pub fn plot(session: &Session, base: &DisplayMesh, bodies: &[&str], frame: Optio
         };
         fieldcraft_engine::beam_shape::bend(&mut display, base, &session.model, result, &motion, factor);
     }
+    // Thick shells' faces turn with their nodes (fork prototype), scaled as the shape is.
+    if view.deformed
+        && factor != 0.0
+        && let Some(rot) = fieldcraft_engine::results::rotations(result, pick)
+    {
+        display.turn_thick_faces(base, |label| nodes.binary_search(&label).ok().and_then(|i| rot.get(i)).map(|r| Vec3::from(*r) * factor));
+    }
     // A plot colours a wireframe body's faces as any other, so they are drawn and picked here.
     for t in &mut display.tris {
         t.wire = false;

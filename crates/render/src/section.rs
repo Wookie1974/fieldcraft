@@ -613,3 +613,80 @@ mod tests {
         assert_eq!(s.lines.first().map(|l| l.b.x), Some(0.0));
     }
 }
+
+/// A piece of the cut through a thick shell (fork prototype): a triangle on the plane, each corner
+/// on an edge of the element's prism between its top and bottom faces, with the two node labels
+/// that edge runs between and the fraction along it (the same node twice for the prism's edges
+/// through the thickness), so a field is read at the corners as along the edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShellCapTri {
+    pub p: [Vec3; 3],
+    pub at: [(u32, u32, f64); 3],
+    pub kind: fieldcraft_model::ElementKind,
+    pub element: u32,
+}
+
+impl ShellCapTri {
+    /// The field at the corners, `value` at each node, linear along the edges.
+    pub fn values(&self, value: &dyn Fn(u32) -> f64) -> [f64; 3] {
+        self.at.map(|(a, b, t)| value(a) * (1.0 - t) + value(b) * t)
+    }
+}
+
+/// The cut of the thick shells of `drawn` ([`crate::DisplayMesh::thicken_shells`]) by `plane`:
+/// each element face's prism (its top face, its bottom face and the three edges through the
+/// thickness between them) sliced into a convex polygon on the plane, in triangles.
+pub fn thick_shell_caps(drawn: &crate::DisplayMesh, plane: &Plane) -> Vec<ShellCapTri> {
+    let mut out = Vec::new();
+    let tris = &drawn.tris;
+    let mut i = 0;
+    while i + 1 < tris.len() {
+        let (top, bottom) = (&tris[i], &tris[i + 1]);
+        // A thick face: its top (face 1) then its bottom (face 2), the bottom's corners turned
+        // (0, 2, 1).
+        if !(top.kind.dimension() == 2 && top.face == 1 && bottom.face == 2 && bottom.element == top.element) {
+            i += 1;
+            continue;
+        }
+        i += 2;
+        let q = [bottom.p[0], bottom.p[2], bottom.p[1]];
+        let n = top.nodes;
+        let d = |p: Vec3| plane.distance(p);
+        // The prism's nine edges: (point a, point b, node a, node b).
+        let mut edges: Vec<(Vec3, Vec3, u32, u32)> = Vec::with_capacity(9);
+        for k in 0..3 {
+            let j = (k + 1) % 3;
+            edges.push((top.p[k], top.p[j], n[k], n[j]));
+            edges.push((q[k], q[j], n[k], n[j]));
+            edges.push((top.p[k], q[k], n[k], n[k]));
+        }
+        let mut points: Vec<(Vec3, (u32, u32, f64))> = Vec::new();
+        for (a, b, na, nb) in edges {
+            let (da, db) = (d(a), d(b));
+            if (da > 0.0) == (db > 0.0) || da == db {
+                continue;
+            }
+            let t = da / (da - db);
+            let p = a + (b - a) * t;
+            if points.iter().all(|(q, _)| q.dist(p) > 1e-12) {
+                points.push((p, (na, nb, t)));
+            }
+        }
+        if points.len() < 3 {
+            continue;
+        }
+        // Round the polygon's centre, in the plane.
+        let centre = points.iter().fold(Vec3::ZERO, |s, (p, _)| s + *p) * (1.0 / points.len() as f64);
+        let u = (points[0].0 - centre).normalized().unwrap_or(Vec3::new(1.0, 0.0, 0.0));
+        let v = plane.normal.cross(u);
+        points.sort_by(|(a, _), (b, _)| {
+            let (pa, pb) = (*a - centre, *b - centre);
+            pa.dot(v).atan2(pa.dot(u)).total_cmp(&pb.dot(v).atan2(pb.dot(u)))
+        });
+        for k in 1..points.len() - 1 {
+            let (a, b, c) = (points[0], points[k], points[k + 1]);
+            out.push(ShellCapTri { p: [a.0, b.0, c.0], at: [a.1, b.1, c.1], kind: top.kind, element: top.element });
+        }
+    }
+    out
+}

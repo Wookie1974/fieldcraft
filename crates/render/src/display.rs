@@ -107,6 +107,14 @@ fn turn_onto(v: Vec3, from: Vec3, to: Vec3) -> Option<Vec3> {
     (c > -0.5).then(|| v + w.cross(v) + w.cross(w.cross(v)) * (1.0 / (1.0 + c)))
 }
 
+/// `v` turned by the rotation vector `theta` (its length the angle, radians; Rodrigues).
+fn rotate(v: Vec3, theta: Vec3) -> Vec3 {
+    let angle = theta.len();
+    let Some(k) = theta.normalized().filter(|_| angle > 0.0 && angle.is_finite()) else { return v };
+    let (c, s) = (angle.cos(), angle.sin());
+    v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c))
+}
+
 /// How the lines and sections of a [`DisplayMesh`] with bent beams lie along them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BentBeams {
@@ -553,6 +561,41 @@ impl DisplayMesh {
             out.thicken_shells(&v.shells);
         }
         out
+    }
+
+    /// Turn the thick shells' faces of this mesh, made by [`DisplayMesh::displaced`] from `base`
+    /// (one triangle for each of its own, in order), with their nodes' rotations `turn` (a
+    /// rotation vector, radians, scaled as the displacements were): each corner keeps its place
+    /// off its node, turned as the node turns, so a bent shell's faces stay on either side of its
+    /// bent mid-surface instead of sliding along the old normal (fork prototype).
+    pub fn turn_thick_faces(&mut self, base: &DisplayMesh, turn: impl Fn(u32) -> Option<Vec3>) {
+        let at = |label: u32| base.nodes.binary_search_by_key(&label, |n| n.label).ok().and_then(|i| base.nodes.get(i)).map(|n| n.p);
+        for (t, b) in self.tris.iter_mut().zip(&base.tris) {
+            if t.kind.dimension() != 2 || !(1..=3).contains(&t.face) || t.element != b.element {
+                continue;
+            }
+            for c in 0..3 {
+                let (Some(node), Some(theta)) = (at(b.nodes[c]), turn(b.nodes[c])) else { continue };
+                let off = b.p[c] - node;
+                t.p[c] = t.p[c] - off + rotate(off, theta);
+            }
+            if let Some(n) = (t.p[1] - t.p[0]).cross(t.p[2] - t.p[0]).normalized() {
+                t.normal = n;
+            }
+        }
+        for (e, b) in self.edges.iter_mut().zip(&base.edges) {
+            if e.nodes != b.nodes {
+                continue;
+            }
+            for c in 0..2 {
+                let (Some(node), Some(theta)) = (at(b.nodes[c]), turn(b.nodes[c])) else { continue };
+                let off = b.p[c] - node;
+                // Only a face's copy of an edge stands off its node; the thin edges are on it.
+                if off.len() > 0.0 {
+                    e.p[c] = e.p[c] - off + rotate(off, theta);
+                }
+            }
+        }
     }
 
     /// Draw the shell elements of `shells` (each section's thickness, offset and elements) as
@@ -1824,6 +1867,83 @@ mod tests {
         assert_eq!(d.tris.iter().filter(|t| t.face == 3).count(), 2 * 4 * 2);
         assert_eq!(d.edges.len(), 2 * thin.edges.len(), "the element edges on both faces");
         assert!(d.mesh_bounds.min.z <= -1.5 + 1e-12 && d.mesh_bounds.max.z >= 1.5 - 1e-12);
+    }
+
+    /// Fork prototype: a thick shell turned rigidly by 0.3 rad about Y (the displacements and
+    /// rotations of that turn): with its faces turned by the nodes' rotations, every corner is
+    /// where the turn takes it; moved by the displacements alone, the faces would slide along
+    /// the old normal.
+    #[test]
+    fn thick_faces_turn_with_their_nodes() {
+        use fieldcraft_model::{Elastic, Formulation, Material, Section, SectionKind, Set};
+        let mut m = Model::default();
+        for (i, p) in [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.]].into_iter().enumerate() {
+            m.set_node(i as u32 + 1, p).unwrap();
+        }
+        m.set_element(1, ElementKind::Quad4, vec![1, 2, 3, 4]).unwrap();
+        m.add_set("all", Set { elements: vec![1], ..Default::default() }).unwrap();
+        m.add_material("S", Material { elastic: Some(Elastic::Isotropic { young: 1.0, poisson: 0.0 }), ..Default::default() }).unwrap();
+        m.add_section(
+            "s",
+            Section {
+                set: "all".into(),
+                material: "S".into(),
+                kind: SectionKind::Shell { thickness: 0.4, offset: 0.25, points: 5 },
+                formulation: Formulation::default(),
+                reference_point: None,
+            },
+        )
+        .unwrap();
+        let none = std::collections::BTreeSet::new();
+        let base = DisplayMesh::from_view(&ViewInputs::of(&m, &none, &none).with_shell_thickness(&m, true));
+        let theta = Vec3::new(0.0, 0.3, 0.0);
+        let turned = |p: Vec3| rotate(p, theta);
+        let node = |l: u32| Vec3::from(m.node(l).unwrap().xyz);
+        let mut d = base.displaced(|l| Some(turned(node(l)) - node(l)));
+        d.turn_thick_faces(&base, |_| Some(theta));
+        for (t, b) in d.tris.iter().zip(&base.tris) {
+            for c in 0..3 {
+                assert!(t.p[c].dist(turned(b.p[c])) < 1e-12, "{:?} -> {:?}, not {:?}", b.p[c], t.p[c], turned(b.p[c]));
+            }
+        }
+    }
+
+    /// Fork prototype: a square shell 0.4 thick, offset 0.25, cut across by the plane x = 0.5:
+    /// the cap closes the cut, a 1 × 0.4 rectangle from z = -0.3 to 0.1, and its corners read the
+    /// field as the nodes at either end of their edges give it.
+    #[test]
+    fn a_cut_through_a_thick_shell_is_closed() {
+        use fieldcraft_model::{Elastic, Formulation, Material, Section, SectionKind, Set};
+        let mut m = Model::default();
+        for (i, p) in [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.]].into_iter().enumerate() {
+            m.set_node(i as u32 + 1, p).unwrap();
+        }
+        m.set_element(1, ElementKind::Quad4, vec![1, 2, 3, 4]).unwrap();
+        m.add_set("all", Set { elements: vec![1], ..Default::default() }).unwrap();
+        m.add_material("S", Material { elastic: Some(Elastic::Isotropic { young: 1.0, poisson: 0.0 }), ..Default::default() }).unwrap();
+        m.add_section(
+            "s",
+            Section {
+                set: "all".into(),
+                material: "S".into(),
+                kind: SectionKind::Shell { thickness: 0.4, offset: 0.25, points: 5 },
+                formulation: Formulation::default(),
+                reference_point: None,
+            },
+        )
+        .unwrap();
+        let none = std::collections::BTreeSet::new();
+        let d = DisplayMesh::from_view(&ViewInputs::of(&m, &none, &none).with_shell_thickness(&m, true));
+        let plane = crate::section::Plane::new(Vec3::new(0.5, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)).unwrap();
+        let caps = crate::section::thick_shell_caps(&d, &plane);
+        let area: f64 = caps.iter().map(|c| (c.p[1] - c.p[0]).cross(c.p[2] - c.p[0]).len() / 2.0).sum();
+        assert!((area - 0.4).abs() < 1e-12, "{area}: {caps:?}");
+        assert!(caps.iter().flat_map(|c| c.p).all(|p| (p.x - 0.5).abs() < 1e-12 && p.z >= -0.3 - 1e-12 && p.z <= 0.1 + 1e-12));
+        // A field equal to x at the nodes reads 0.5 everywhere on the cut.
+        let x = |l: u32| m.node(l).map_or(f64::NAN, |n| n.xyz[0]);
+        assert!(caps.iter().flat_map(|c| c.values(&x)).all(|v| (v - 0.5).abs() < 1e-12));
+        // With the switch off there is nothing thick to close.
+        assert!(crate::section::thick_shell_caps(&DisplayMesh::from_model(&m), &plane).is_empty());
     }
 
     /// Fork study: how long drawing a large shell model takes with and without its thickness

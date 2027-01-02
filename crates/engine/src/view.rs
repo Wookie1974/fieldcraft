@@ -411,6 +411,13 @@ pub fn cut_scene_with(
             }
             None => scene.tris.extend(caps.iter().map(|c| SceneTri::flat(c.positions(), plane.normal, p.element(c.kind)))),
         }
+        // Thick shells' cuts are closed too (fork prototype).
+        for c in fieldcraft_render::section::thick_shell_caps(drawn, plane) {
+            match &field {
+                Some(f) => banded(c.p, c.values(&|l| (f.at)(l)), plane.normal, f.bands, &|b| (f.color)(b), &mut scene.tris),
+                None => scene.tris.push(SceneTri { plain: true, ..SceneTri::flat(c.p, plane.normal, shade_cap(p.element(c.kind))) }),
+            }
+        }
         let sampled = drawn.tris.iter().filter(|t| t.element >= crate::results::GRID_LABELS).map(|t| t.p);
         scene.tris.extend(
             surface_caps(sampled, plane).into_iter().map(|t| SceneTri { plain: true, ..SceneTri::flat(t, plane.normal, shade_cap(p.no_result)) }),
