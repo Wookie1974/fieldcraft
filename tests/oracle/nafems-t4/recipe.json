@@ -1,0 +1,14 @@
+[
+ {"command": "model.units", "params": {"system": "m-kg-s-N-Pa", "temperature": "°C"}},
+ {"command": "mesh.block", "params": {"body": "B", "kind": "hex20", "corners": [[0, 0, 0], [0.6, 0, 0], [0.6, 1.0, 0], [0, 1.0, 0], [0, 0, 0.05], [0.6, 0, 0.05], [0.6, 1.0, 0.05], [0, 1.0, 0.05]], "divisions": [12, 20, 1], "faces": {"3": "AB", "4": "BC", "5": "CD"}}},
+ {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "B"}]}},
+ {"command": "model.set.create", "params": {"name": "AB", "geometry": [{"body": "B", "face": "AB"}]}},
+ {"command": "model.set.create", "params": {"name": "conv", "geometry": [{"body": "B", "face": "BC"}, {"body": "B", "face": "CD"}]}},
+ {"command": "model.material.create", "params": {"name": "M", "elastic": {"type": "isotropic", "young": 1000000000.0, "poisson": 0.3}, "thermal": {"conductivity": 52.0}}},
+ {"command": "model.section.create", "params": {"name": "all", "set": "all", "material": "M", "kind": {"type": "solid"}}},
+ {"command": "model.boundary_condition.create", "params": {"name": "AB", "type": "temperature", "target": {"set": "AB"}, "value": 100.0}},
+ {"command": "model.load.create", "params": {"name": "c", "type": "convection", "set": "conv", "film": 750.0, "sink": 0.0}},
+ {"command": "model.step.create", "params": {"name": "S", "procedure": {"type": "heat_transfer"}, "boundary_conditions": ["AB"], "loads": ["c"]}},
+ {"command": "solve.heat", "params": {"step": "S"}},
+ {"command": "solve.probe", "params": {"step": "S", "at": [[0.6, 0.2, 0]]}, "id": "E"}
+]

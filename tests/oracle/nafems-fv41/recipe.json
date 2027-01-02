@@ -1,0 +1,9 @@
+[
+ {"command": "model.units", "params": {"system": "m-kg-s-N-Pa"}},
+ {"command": "mesh.block", "params": {"body": "C", "kind": "quad8", "corners": [[1.8, 0, 0], [2.2, 0, 0], [2.2, 10, 0], [1.8, 10, 0]], "divisions": [2, 16]}},
+ {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "C", "face": "area"}]}},
+ {"command": "model.material.create", "params": {"name": "M", "elastic": {"type": "isotropic", "young": 200000000000.0, "poisson": 0.3}, "density": 8000.0}},
+ {"command": "model.section.create", "params": {"name": "all", "set": "all", "material": "M", "kind": {"type": "axisymmetric"}}},
+ {"command": "model.step.create", "params": {"name": "S", "procedure": {"type": "frequency", "modes": 6}, "boundary_conditions": [], "loads": []}},
+ {"command": "solve.frequency", "params": {"step": "S"}, "id": "modes"}
+]

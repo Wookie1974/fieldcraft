@@ -1,0 +1,20 @@
+{
+ "title": "NAFEMS T1 membrane with a hot spot (quad8, plane stress)",
+ "kind": "benchmark",
+ "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, October 1990, test T1 (σ_yy = 50 MPa at D, just outside the hot spot), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.3.1 'T1: Plane stress elements—membrane with hot-spot' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s03anf12.html)",
+ "quantities": [
+  {
+   "id": "syy_D",
+   "quantity": "σ_yy at D (1, 0), outside the hot spot (MPa)",
+   "measure": {
+    "from": "D",
+    "pointer": "/elements/0/stress/0/1"
+   },
+   "value": 50.0,
+   "tolerance": {
+    "relative": 0.015
+   },
+   "reason": "the target is that of an endless plate, E α ΔT / 2 = 50 MPa; the 20 mm plate's free rim adds about (a/b)² = 1 %, and the mesh is converged to 0.2 %"
+  }
+ ]
+}

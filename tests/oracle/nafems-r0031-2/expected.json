@@ -1,0 +1,112 @@
+{
+ "title": "NAFEMS R0031/2 wrapped thick cylinder under pressure and warming (quad8, axisymmetric)",
+ "kind": "benchmark",
+ "source": "NAFEMS, Composites Benchmarks, R0031, Issue 2, 2001, test R0031/2, as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.9.2 'R0031(2): Wrapped thick cylinder under pressure and thermal loading' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s09anf82.html)",
+ "quantities": [
+  {
+   "id": "P_1",
+   "quantity": "hoop stress at mid-length, inner face of the steel, r = 23, 200 MPa inside (MPa)",
+   "measure": {
+    "from": "P",
+    "pointer": "/elements/0/stress/0/2"
+   },
+   "value": 1565.0,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "far from the ends the tube has an exact solution (plane sections, no force along): 1565.07, 1429.51, 880.09, 755.63 MPa"
+  },
+  {
+   "id": "P_2",
+   "quantity": "hoop stress at mid-length, outer face of the steel, r = 25, 200 MPa inside (MPa)",
+   "measure": {
+    "from": "P",
+    "pointer": "/elements/1/stress/1/2"
+   },
+   "value": 1430.0,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "far from the ends the tube has an exact solution (plane sections, no force along): 1565.07, 1429.51, 880.09, 755.63 MPa"
+  },
+  {
+   "id": "P_3",
+   "quantity": "hoop stress at mid-length, inner face of the winding, r = 25, 200 MPa inside (MPa)",
+   "measure": {
+    "from": "P",
+    "pointer": "/elements/2/stress/0/2"
+   },
+   "value": 875.0,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "far from the ends the tube has an exact solution (plane sections, no force along): 1565.07, 1429.51, 880.09, 755.63 MPa"
+  },
+  {
+   "id": "P_4",
+   "quantity": "hoop stress at mid-length, outer face of the winding, r = 27, 200 MPa inside (MPa)",
+   "measure": {
+    "from": "P",
+    "pointer": "/elements/3/stress/1/2"
+   },
+   "value": 759.0,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "far from the ends the tube has an exact solution (plane sections, no force along): 1565.07, 1429.51, 880.09, 755.63 MPa"
+  },
+  {
+   "id": "PT_1",
+   "quantity": "hoop stress at mid-length, inner face of the steel, r = 23, 200 MPa inside and 130 K warmer (MPa)",
+   "measure": {
+    "from": "PT",
+    "pointer": "/elements/0/stress/0/2"
+   },
+   "value": 1381.0,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "far from the ends the tube has an exact solution (plane sections, no force along): 1380.55, 1259.16, 1062.36, 932.50 MPa"
+  },
+  {
+   "id": "PT_2",
+   "quantity": "hoop stress at mid-length, outer face of the steel, r = 25, 200 MPa inside and 130 K warmer (MPa)",
+   "measure": {
+    "from": "PT",
+    "pointer": "/elements/1/stress/1/2"
+   },
+   "value": 1260.0,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "far from the ends the tube has an exact solution (plane sections, no force along): 1380.55, 1259.16, 1062.36, 932.50 MPa"
+  },
+  {
+   "id": "PT_3",
+   "quantity": "hoop stress at mid-length, inner face of the winding, r = 25, 200 MPa inside and 130 K warmer (MPa)",
+   "measure": {
+    "from": "PT",
+    "pointer": "/elements/2/stress/0/2"
+   },
+   "value": 1096.0,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "far from the ends the tube has an exact solution (plane sections, no force along): 1380.55, 1259.16, 1062.36, 932.50 MPa",
+   "known_failure": "the published 1096 MPa is 3 % above the exact 1062.4 MPa; this mesh gives 1058.6"
+  },
+  {
+   "id": "PT_4",
+   "quantity": "hoop stress at mid-length, outer face of the winding, r = 27, 200 MPa inside and 130 K warmer (MPa)",
+   "measure": {
+    "from": "PT",
+    "pointer": "/elements/3/stress/1/2"
+   },
+   "value": 936.0,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "far from the ends the tube has an exact solution (plane sections, no force along): 1380.55, 1259.16, 1062.36, 932.50 MPa"
+  }
+ ]
+}

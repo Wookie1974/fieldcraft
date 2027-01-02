@@ -1,0 +1,20 @@
+{
+ "title": "NAFEMS T3 one-dimensional transient heat transfer (hex20)",
+ "kind": "benchmark",
+ "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, October 1990, test T3 (36.60 °C at 0.08 m after 32 s), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.3.3 'T3: One-dimensional transient heat transfer' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s03anf14.html)",
+ "quantities": [
+  {
+   "id": "T_008",
+   "quantity": "temperature at x = 0.08 m after 32 s (above the starting temperature)",
+   "measure": {
+    "from": "P",
+    "pointer": "/nodes/0/temperature"
+   },
+   "value": 36.6,
+   "tolerance": {
+    "relative": 0.002
+   },
+   "reason": "the Fourier series gives 36.603; ten quadratic elements with increments of 0.25 s are within 0.05 % of it"
+  }
+ ]
+}

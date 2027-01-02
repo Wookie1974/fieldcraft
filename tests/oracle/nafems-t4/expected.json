@@ -1,0 +1,20 @@
+{
+ "title": "NAFEMS T4 two-dimensional heat transfer with convection (hex20)",
+ "kind": "benchmark",
+ "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, October 1990, test T4 (18.3 °C at E), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.3.4 'T4: Two-dimensional heat transfer with convection' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s03anf15.html)",
+ "quantities": [
+  {
+   "id": "T_E",
+   "quantity": "temperature at E (0.6, 0.2) (°C)",
+   "measure": {
+    "from": "E",
+    "pointer": "/nodes/0/temperature"
+   },
+   "value": 18.3,
+   "tolerance": {
+    "relative": 0.005
+   },
+   "reason": "the target is rounded to 0.1 °C; the Fourier series gives 18.254 °C and this mesh 18.27"
+  }
+ ]
+}

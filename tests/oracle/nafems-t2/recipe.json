@@ -1,0 +1,14 @@
+[
+ {"command": "model.units", "params": {"system": "m-kg-s-N-Pa", "temperature": "K"}},
+ {"command": "mesh.block", "params": {"body": "B", "kind": "hex8", "corners": [[0, 0, 0], [0.1, 0, 0], [0.1, 0.01, 0], [0, 0.01, 0], [0, 0, 0.01], [0.1, 0, 0.01], [0.1, 0.01, 0.01], [0, 0.01, 0.01]], "divisions": [10, 1, 1], "faces": {"6": "A", "4": "B"}}},
+ {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "B"}]}},
+ {"command": "model.set.create", "params": {"name": "A", "geometry": [{"body": "B", "face": "A"}]}},
+ {"command": "model.set.create", "params": {"name": "E", "geometry": [{"body": "B", "face": "B"}]}},
+ {"command": "model.material.create", "params": {"name": "M", "elastic": {"type": "isotropic", "young": 1000000000.0, "poisson": 0.3}, "density": 7850.0, "thermal": {"conductivity": 55.6, "specific_heat": 460.0}}},
+ {"command": "model.section.create", "params": {"name": "all", "set": "all", "material": "M", "kind": {"type": "solid"}}},
+ {"command": "model.boundary_condition.create", "params": {"name": "A", "type": "temperature", "target": {"set": "A"}, "value": 1000.0}},
+ {"command": "model.load.create", "params": {"name": "r", "type": "radiation", "set": "E", "emissivity": 0.98, "ambient": 300.0}},
+ {"command": "model.step.create", "params": {"name": "S", "procedure": {"type": "heat_transfer"}, "boundary_conditions": ["A"], "loads": ["r"]}},
+ {"command": "solve.heat", "params": {"step": "S"}},
+ {"command": "solve.probe", "params": {"step": "S", "at": [[0.1, 0, 0]]}, "id": "B"}
+]

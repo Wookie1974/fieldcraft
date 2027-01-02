@@ -1,0 +1,72 @@
+{
+ "title": "NAFEMS FV42 thick hollow sphere, uniform radial vibration (quad8)",
+ "kind": "benchmark",
+ "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, October 1990, test FV42 (369.91, 838.03, 1451.2, 2111.7, 2795.8 Hz), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.4.9 'FV42: Thick hollow sphere: uniform radial vibration' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s04anf24.html)",
+ "quantities": [
+  {
+   "id": "f1",
+   "quantity": "frequency of mode 1 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/0/frequency"
+   },
+   "value": 369.91,
+   "tolerance": {
+    "relative": 0.003
+   },
+   "reason": "the exact radial modes of the sphere are 369.94, 838.03, 1451.19, 2116.96 and 2795.81 Hz"
+  },
+  {
+   "id": "f2",
+   "quantity": "frequency of mode 2 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/1/frequency"
+   },
+   "value": 838.03,
+   "tolerance": {
+    "relative": 0.003
+   },
+   "reason": "the exact radial modes of the sphere are 369.94, 838.03, 1451.19, 2116.96 and 2795.81 Hz"
+  },
+  {
+   "id": "f3",
+   "quantity": "frequency of mode 3 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/2/frequency"
+   },
+   "value": 1451.2,
+   "tolerance": {
+    "relative": 0.003
+   },
+   "reason": "the exact radial modes of the sphere are 369.94, 838.03, 1451.19, 2116.96 and 2795.81 Hz"
+  },
+  {
+   "id": "f4",
+   "quantity": "frequency of mode 4 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/3/frequency"
+   },
+   "value": 2111.7,
+   "tolerance": {
+    "relative": 0.003
+   },
+   "reason": "the exact radial modes of the sphere are 369.94, 838.03, 1451.19, 2116.96 and 2795.81 Hz"
+  },
+  {
+   "id": "f5",
+   "quantity": "frequency of mode 5 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/4/frequency"
+   },
+   "value": 2795.8,
+   "tolerance": {
+    "relative": 0.003
+   },
+   "reason": "the exact radial modes of the sphere are 369.94, 838.03, 1451.19, 2116.96 and 2795.81 Hz"
+  }
+ ]
+}

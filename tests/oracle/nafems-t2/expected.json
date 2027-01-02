@@ -1,0 +1,20 @@
+{
+ "title": "NAFEMS T2 one-dimensional heat transfer with radiation (hex8)",
+ "kind": "benchmark",
+ "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, October 1990, test T2 (927 K at B), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.3.2 'T2: One-dimensional heat transfer with radiation' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s03anf13.html)",
+ "quantities": [
+  {
+   "id": "T_B",
+   "quantity": "temperature at the radiating end B (K)",
+   "measure": {
+    "from": "B",
+    "pointer": "/nodes/0/temperature"
+   },
+   "value": 927.0,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "the target is rounded to a kelvin; the exact balance k (1000 − T) / L = ε σ (T⁴ − 300⁴) gives 927.008 K, and a straight temperature is exact in every element"
+  }
+ ]
+}

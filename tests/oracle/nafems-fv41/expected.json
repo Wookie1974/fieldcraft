@@ -1,0 +1,72 @@
+{
+ "title": "NAFEMS FV41 free cylinder, axisymmetric vibration (quad8)",
+ "kind": "benchmark",
+ "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, October 1990, test FV41 (a rigid motion, then 243.53, 377.41, 394.11, 397.72, 405.28 Hz), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.4.8 'FV41: Free cylinder: axisymmetric vibration' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s04anf23.html)",
+ "quantities": [
+  {
+   "id": "f1",
+   "quantity": "frequency of mode 1 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/1/frequency"
+   },
+   "value": 243.53,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "every second-order mesh agrees with the targets within 0.05 %"
+  },
+  {
+   "id": "f2",
+   "quantity": "frequency of mode 2 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/2/frequency"
+   },
+   "value": 377.41,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "every second-order mesh agrees with the targets within 0.05 %"
+  },
+  {
+   "id": "f3",
+   "quantity": "frequency of mode 3 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/3/frequency"
+   },
+   "value": 394.11,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "every second-order mesh agrees with the targets within 0.05 %"
+  },
+  {
+   "id": "f4",
+   "quantity": "frequency of mode 4 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/4/frequency"
+   },
+   "value": 397.72,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "every second-order mesh agrees with the targets within 0.05 %"
+  },
+  {
+   "id": "f5",
+   "quantity": "frequency of mode 5 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/5/frequency"
+   },
+   "value": 405.28,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "every second-order mesh agrees with the targets within 0.05 %"
+  }
+ ]
+}

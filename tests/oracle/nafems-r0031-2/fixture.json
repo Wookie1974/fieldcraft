@@ -1,0 +1,33 @@
+{
+  "note": "FieldCraft's accepted results for this case, written by `cargo xtask oracle --bless`. A result outside its band fails CI.",
+  "values": {
+    "PT_1": {
+      "band": 1.381e-6,
+      "value": 1379.9769940559659
+    },
+    "PT_2": {
+      "band": 1.26e-6,
+      "value": 1258.68202191812
+    },
+    "PT_4": {
+      "band": 9.36e-7,
+      "value": 929.6062229482462
+    },
+    "P_1": {
+      "band": 1.565e-6,
+      "value": 1564.432008018815
+    },
+    "P_2": {
+      "band": 1.43e-6,
+      "value": 1428.9764083785678
+    },
+    "P_3": {
+      "band": 8.769375283570908e-7,
+      "value": 876.9375283570907
+    },
+    "P_4": {
+      "band": 7.590000000000001e-7,
+      "value": 753.2267713370953
+    }
+  }
+}

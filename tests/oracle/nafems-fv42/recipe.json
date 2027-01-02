@@ -1,0 +1,13 @@
+[
+ {"command": "model.units", "params": {"system": "m-kg-s-N-Pa"}},
+ {"command": "mesh.block", "params": {"body": "C", "kind": "quad8", "corners": [[1.7993831849560031, -0.04711850695417168, 0], [5.997943949853344, -0.15706168984723892, 0], [5.997943949853344, 0.15706168984723892, 0], [1.7993831849560031, 0.04711850695417168, 0]], "divisions": [20, 1], "edges": [{"corners": [1, 2], "name": "lo"}, {"corners": [3, 4], "name": "hi"}, {"corners": [2, 3], "arc": {"center": [0, 0, 0]}}, {"corners": [4, 1], "arc": {"center": [0, 0, 0]}}]}},
+ {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "C", "face": "area"}]}},
+ {"command": "model.set.create", "params": {"name": "lo", "geometry": [{"body": "C", "edge": "lo"}]}},
+ {"command": "model.set.create", "params": {"name": "hi", "geometry": [{"body": "C", "edge": "hi"}]}},
+ {"command": "model.material.create", "params": {"name": "M", "elastic": {"type": "isotropic", "young": 200000000000.0, "poisson": 0.3}, "density": 8000.0}},
+ {"command": "model.section.create", "params": {"name": "all", "set": "all", "material": "M", "kind": {"type": "axisymmetric"}}},
+ {"command": "model.boundary_condition.create", "params": {"name": "lo", "type": "symmetry", "target": {"set": "lo"}, "plane": {"normal": [0.026176948307873153, 0.9996573249755573, 0]}}},
+ {"command": "model.boundary_condition.create", "params": {"name": "hi", "type": "symmetry", "target": {"set": "hi"}, "plane": {"normal": [-0.026176948307873153, 0.9996573249755573, 0]}}},
+ {"command": "model.step.create", "params": {"name": "S", "procedure": {"type": "frequency", "modes": 5}, "boundary_conditions": ["lo", "hi"], "loads": []}},
+ {"command": "solve.frequency", "params": {"step": "S"}, "id": "modes"}
+]

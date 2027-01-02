@@ -1,0 +1,111 @@
+{
+ "title": "MacNeal–Harder rectangular plates, thickness 1/20,000 of the width (MITC4 shells)",
+ "kind": "benchmark",
+ "source": "MacNeal and Harder, 'A proposed standard set of problems to test finite element accuracy', Finite Elements in Analysis and Design 1 (1985) 3–20, rectangular plate under uniform and concentrated load (aspect ratios 1 and 5); the coefficients are those of S. Timoshenko and S. Woinowsky-Krieger, Theory of Plates and Shells, 2nd ed., 1959, tables 8, 23, 35 and 37",
+ "quantities": [
+  {
+   "id": "SE_2",
+   "quantity": "deflection of the middle, simply supported, even load, 2 × 2 (in)",
+   "measure": {
+    "from": "SE",
+    "pointer": "/nodes/0/displacement/2"
+   },
+   "value": -4.062,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "Timoshenko's series; 16 elements along the short half are within 0.5 %"
+  },
+  {
+   "id": "SE_10",
+   "quantity": "deflection of the middle, simply supported, even load, 2 × 10 (in)",
+   "measure": {
+    "from": "SE",
+    "pointer": "/nodes/1/displacement/2"
+   },
+   "value": -12.97,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "Timoshenko's series; 16 elements along the short half are within 0.5 %"
+  },
+  {
+   "id": "SP_2",
+   "quantity": "deflection of the middle, simply supported, force in the middle, 2 × 2 (in)",
+   "measure": {
+    "from": "SP",
+    "pointer": "/nodes/0/displacement/2"
+   },
+   "value": -11.6,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "Timoshenko's series; 16 elements along the short half are within 0.5 %"
+  },
+  {
+   "id": "SP_10",
+   "quantity": "deflection of the middle, simply supported, force in the middle, 2 × 10 (in)",
+   "measure": {
+    "from": "SP",
+    "pointer": "/nodes/1/displacement/2"
+   },
+   "value": -16.96,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "Timoshenko's series; 16 elements along the short half are within 0.5 %"
+  },
+  {
+   "id": "CE_2",
+   "quantity": "deflection of the middle, clamped, even load, 2 × 2 (in)",
+   "measure": {
+    "from": "CE",
+    "pointer": "/nodes/0/displacement/2"
+   },
+   "value": -1.26,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "Timoshenko's series; 16 elements along the short half are within 0.5 %"
+  },
+  {
+   "id": "CE_10",
+   "quantity": "deflection of the middle, clamped, even load, 2 × 10 (in)",
+   "measure": {
+    "from": "CE",
+    "pointer": "/nodes/1/displacement/2"
+   },
+   "value": -2.56,
+   "tolerance": {
+    "relative": 0.015
+   },
+   "reason": "Timoshenko's series; 16 elements along the short half are within 0.5 %; the clamped strip's own q a⁴ / (384 D) is 2.604, so the published 2.56 is 1.6 % low"
+  },
+  {
+   "id": "CP_2",
+   "quantity": "deflection of the middle, clamped, force in the middle, 2 × 2 (in)",
+   "measure": {
+    "from": "CP",
+    "pointer": "/nodes/0/displacement/2"
+   },
+   "value": -5.6,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "Timoshenko's series; 16 elements along the short half are within 0.5 %"
+  },
+  {
+   "id": "CP_10",
+   "quantity": "deflection of the middle, clamped, force in the middle, 2 × 10 (in)",
+   "measure": {
+    "from": "CP",
+    "pointer": "/nodes/1/displacement/2"
+   },
+   "value": -7.23,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "Timoshenko's series; 16 elements along the short half are within 0.5 %"
+  }
+ ]
+}

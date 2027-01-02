@@ -1,0 +1,72 @@
+{
+ "title": "NAFEMS FV22 clamped thick rhombic plate, free vibration (MITC4 shells)",
+ "kind": "benchmark",
+ "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, October 1990, test FV22 (133.95, 201.41, 265.81, 282.74, 334.45 Hz), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.4.6 'FV22: Clamped thick rhombic plate' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s04anf21.html)",
+ "quantities": [
+  {
+   "id": "f1",
+   "quantity": "frequency of mode 1 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/0/frequency"
+   },
+   "value": 133.95,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the published values were computed with a plate theory for one mesh; meshes of 64 shells are converged to about 0.1 %"
+  },
+  {
+   "id": "f2",
+   "quantity": "frequency of mode 2 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/1/frequency"
+   },
+   "value": 201.41,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the published values were computed with a plate theory for one mesh; meshes of 64 shells are converged to about 0.1 %"
+  },
+  {
+   "id": "f3",
+   "quantity": "frequency of mode 3 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/2/frequency"
+   },
+   "value": 265.81,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the published values were computed with a plate theory for one mesh; meshes of 64 shells are converged to about 0.1 %"
+  },
+  {
+   "id": "f4",
+   "quantity": "frequency of mode 4 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/3/frequency"
+   },
+   "value": 282.74,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the published values were computed with a plate theory for one mesh; meshes of 64 shells are converged to about 0.1 %"
+  },
+  {
+   "id": "f5",
+   "quantity": "frequency of mode 5 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/4/frequency"
+   },
+   "value": 334.45,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the published values were computed with a plate theory for one mesh; meshes of 64 shells are converged to about 0.1 %"
+  }
+ ]
+}

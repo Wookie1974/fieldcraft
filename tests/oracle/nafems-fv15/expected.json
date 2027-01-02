@@ -1,0 +1,85 @@
+{
+ "title": "NAFEMS FV15 clamped thin rhombic plate, free vibration (MITC4 shells)",
+ "kind": "benchmark",
+ "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, October 1990, test FV15 (7.938, 12.835, 17.941, 19.133, 24.009, 27.922 Hz), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.4.4 'FV15: Clamped thin rhombic plate' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s04anf19.html)",
+ "quantities": [
+  {
+   "id": "f1",
+   "quantity": "frequency of mode 1 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/0/frequency"
+   },
+   "value": 7.938,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the targets are for a thin plate without shear; the shell keeps shear and rotary inertia and comes out up to 1 % lower, as in #1517"
+  },
+  {
+   "id": "f2",
+   "quantity": "frequency of mode 2 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/1/frequency"
+   },
+   "value": 12.835,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the targets are for a thin plate without shear; the shell keeps shear and rotary inertia and comes out up to 1 % lower, as in #1517"
+  },
+  {
+   "id": "f3",
+   "quantity": "frequency of mode 3 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/2/frequency"
+   },
+   "value": 17.941,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the targets are for a thin plate without shear; the shell keeps shear and rotary inertia and comes out up to 1 % lower, as in #1517"
+  },
+  {
+   "id": "f4",
+   "quantity": "frequency of mode 4 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/3/frequency"
+   },
+   "value": 19.133,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the targets are for a thin plate without shear; the shell keeps shear and rotary inertia and comes out up to 1 % lower, as in #1517"
+  },
+  {
+   "id": "f5",
+   "quantity": "frequency of mode 5 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/4/frequency"
+   },
+   "value": 24.009,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the targets are for a thin plate without shear; the shell keeps shear and rotary inertia and comes out up to 1 % lower, as in #1517"
+  },
+  {
+   "id": "f6",
+   "quantity": "frequency of mode 6 (Hz)",
+   "measure": {
+    "from": "modes",
+    "pointer": "/modes/5/frequency"
+   },
+   "value": 27.922,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "the targets are for a thin plate without shear; the shell keeps shear and rotary inertia and comes out up to 1 % lower, as in #1517"
+  }
+ ]
+}

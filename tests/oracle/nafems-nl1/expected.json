@@ -1,0 +1,231 @@
+{
+ "title": "NAFEMS NL1 prescribed biaxial strain history in plane strain, plasticity (quad4)",
+ "kind": "benchmark",
+ "source": "NAFEMS, NAFEMS Non-Linear Benchmarks, NNB Rev. 1, October 1989, test NL1, as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.6.1 'NL1: Prescribed biaxial strain history, plane strain' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s06anf38.html)",
+ "quantities": [
+  {
+   "id": "P1",
+   "quantity": "von Mises stress after stretch 1, perfect plasticity (MPa)",
+   "measure": {
+    "from": "P1",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 5,
+   "tolerance": {
+    "relative": 0.006
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.000 5.000 5.000 5.000 5.000 3.916 5.000 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "P2",
+   "quantity": "von Mises stress after stretch 2, perfect plasticity (MPa)",
+   "measure": {
+    "from": "P2",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 5,
+   "tolerance": {
+    "relative": 0.006
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.000 5.000 5.000 5.000 5.000 3.916 5.000 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "P3",
+   "quantity": "von Mises stress after stretch 3, perfect plasticity (MPa)",
+   "measure": {
+    "from": "P3",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 5,
+   "tolerance": {
+    "relative": 0.006
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.000 5.000 5.000 5.000 5.000 3.916 5.000 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "P4",
+   "quantity": "von Mises stress after stretch 4, perfect plasticity (MPa)",
+   "measure": {
+    "from": "P4",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 5,
+   "tolerance": {
+    "relative": 0.006
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.000 5.000 5.000 5.000 5.000 3.916 5.000 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "P5",
+   "quantity": "von Mises stress after stretch 5, perfect plasticity (MPa)",
+   "measure": {
+    "from": "P5",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 5,
+   "tolerance": {
+    "relative": 0.006
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.000 5.000 5.000 5.000 5.000 3.916 5.000 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "P6",
+   "quantity": "von Mises stress after stretch 6, perfect plasticity (MPa)",
+   "measure": {
+    "from": "P6",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 5,
+   "tolerance": {
+    "relative": 0.006
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.000 5.000 5.000 5.000 5.000 3.916 5.000 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "P7",
+   "quantity": "von Mises stress after stretch 7, perfect plasticity (MPa)",
+   "measure": {
+    "from": "P7",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 3.917,
+   "tolerance": {
+    "relative": 0.006
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.000 5.000 5.000 5.000 5.000 3.916 5.000 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "P8",
+   "quantity": "von Mises stress after stretch 8, perfect plasticity (MPa)",
+   "measure": {
+    "from": "P8",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 5,
+   "tolerance": {
+    "relative": 0.006
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.000 5.000 5.000 5.000 5.000 3.916 5.000 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "H1",
+   "quantity": "von Mises stress after stretch 1, isotropic hardening (MPa)",
+   "measure": {
+    "from": "H1",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 5,
+   "tolerance": {
+    "relative": 0.015
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.862 5.482 6.361 6.635 7.313 4.189 5.623 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "H2",
+   "quantity": "von Mises stress after stretch 2, isotropic hardening (MPa)",
+   "measure": {
+    "from": "H2",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 5.862,
+   "tolerance": {
+    "relative": 0.015
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.862 5.482 6.361 6.635 7.313 4.189 5.623 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "H3",
+   "quantity": "von Mises stress after stretch 3, isotropic hardening (MPa)",
+   "measure": {
+    "from": "H3",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 5.482,
+   "tolerance": {
+    "relative": 0.015
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.862 5.482 6.361 6.635 7.313 4.189 5.623 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "H4",
+   "quantity": "von Mises stress after stretch 4, isotropic hardening (MPa)",
+   "measure": {
+    "from": "H4",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 6.362,
+   "tolerance": {
+    "relative": 0.015
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.862 5.482 6.361 6.635 7.313 4.189 5.623 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "H5",
+   "quantity": "von Mises stress after stretch 5, isotropic hardening (MPa)",
+   "measure": {
+    "from": "H5",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 6.64,
+   "tolerance": {
+    "relative": 0.015
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.862 5.482 6.361 6.635 7.313 4.189 5.623 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "H6",
+   "quantity": "von Mises stress after stretch 6, isotropic hardening (MPa)",
+   "measure": {
+    "from": "H6",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 7.322,
+   "tolerance": {
+    "relative": 0.015
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.862 5.482 6.361 6.635 7.313 4.189 5.623 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "H7",
+   "quantity": "von Mises stress after stretch 7, isotropic hardening (MPa)",
+   "measure": {
+    "from": "H7",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 4.23,
+   "tolerance": {
+    "relative": 0.015
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.862 5.482 6.361 6.635 7.313 4.189 5.623 MPa; fifty increments per stretch come within 0.5 % of them"
+  },
+  {
+   "id": "H8",
+   "quantity": "von Mises stress after stretch 8, isotropic hardening (MPa)",
+   "measure": {
+    "from": "H8",
+    "pointer": "/max_von_mises/value",
+    "scale": 1e-06
+   },
+   "value": 5.673,
+   "tolerance": {
+    "relative": 0.015
+   },
+   "reason": "the exact stresses, from 4,000 steps of our own per stretch, are 5.000 5.862 5.482 6.361 6.635 7.313 4.189 5.623 MPa; fifty increments per stretch come within 0.5 % of them"
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+[
+ {"command": "model.units", "params": {"system": "m-kg-s-N-Pa", "temperature": "K"}},
+ {"command": "mesh.block", "params": {"body": "B", "kind": "hex20", "corners": [[0, 0, 0], [0.1, 0, 0], [0.1, 0.01, 0], [0, 0.01, 0], [0, 0, 0.01], [0.1, 0, 0.01], [0.1, 0.01, 0.01], [0, 0.01, 0.01]], "divisions": [10, 1, 1], "faces": {"6": "A", "4": "B"}}},
+ {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "B"}]}},
+ {"command": "model.set.create", "params": {"name": "A", "geometry": [{"body": "B", "face": "A"}]}},
+ {"command": "model.set.create", "params": {"name": "E", "geometry": [{"body": "B", "face": "B"}]}},
+ {"command": "model.material.create", "params": {"name": "M", "elastic": {"type": "isotropic", "young": 1000000000.0, "poisson": 0.3}, "density": 7200.0, "thermal": {"conductivity": 35.0, "specific_heat": 440.5}}},
+ {"command": "model.section.create", "params": {"name": "all", "set": "all", "material": "M", "kind": {"type": "solid"}}},
+ {"command": "model.amplitude.create", "params": {"name": "s", "type": "periodic", "frequency": 0.07853981633974483, "a0": 0, "terms": [{"a": 0, "b": 1}]}},
+ {"command": "model.boundary_condition.create", "params": {"name": "A", "type": "temperature", "target": {"set": "A"}, "value": 0.0}},
+ {"command": "model.boundary_condition.create", "params": {"name": "E", "type": "temperature", "target": {"set": "E"}, "value": 100.0, "amplitude": "s"}},
+ {"command": "model.step.create", "params": {"name": "S", "procedure": {"type": "heat_transfer", "transient": {"end_time": 32, "increment": 0.25, "theta": 0.5, "initial_temperature": 0}}, "boundary_conditions": ["A", "E"], "loads": []}},
+ {"command": "solve.heat", "params": {"step": "S"}},
+ {"command": "solve.probe", "params": {"step": "S", "at": [[0.08, 0, 0]]}, "id": "P"}
+]
