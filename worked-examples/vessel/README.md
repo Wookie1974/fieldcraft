@@ -1,5 +1,7 @@
 # Pressure vessel with a nozzle
 
+> **In the official release v0.11.0:** ✔ works as written. Same numbers. [All pages](../release.md)
+
 **Source:** *Theoretical and Experimental Stress Analysis of ORNL Thin-Shell Cylinder-to-Cylinder
 Model No. 1*, ORNL-4553, 1972 (osti.gov/biblio/4610729). Its appendix lists every strain gauge.
 

@@ -1,5 +1,7 @@
 # The eight rules, with an example for each
 
+> **In the official release v0.11.0:** ✔ works as written. Every number but the fatigue lives of rule 5, which need a later version. [All pages](../release.md)
+
 This page explains the boxes of the [checklist](README.md). Each rule has one small example with real numbers. A solve that finishes is not yet a right answer: **in every example below today's FieldCraft gives a normal-looking result and no warning,** unless the text says so. Most of the missing warnings are in our pull requests. AI-assisted.
 
 New to the words hex8, tet10, tie? [The words](../README.md#the-words).
@@ -174,14 +176,14 @@ deflection is settled all along. So the model is fine, and only that one number 
 Model the fillet, or give *Fatigue* a set without the corner. A weld needs a rule for welds: the
 [lifting bracket](../job-bracket/README.md) shows one.
 
-*No warning today. With our pull requests* Fatigue *says when the shortest life is read in a sharp corner.*
+*The life in this table needs the* Fatigue *of later versions; the release v0.11.0 has none. No warning today. With our pull requests* Fatigue *says when the shortest life is read in a sharp corner.*
 
 ## 6. Give every material the same reference temperature
 
 **Rule.** When temperatures act in the model, type in the *Stress-free temperature* of every material. It is
 the temperature at which the part has no thermal stress, usually the one it was put together at.
 
-**Where.** Material form, **+ Add behaviour**, *Thermal*. (In the download of 23 December and in some pages it is called *Reference temperature*.)
+**Where.** Material form, **+ Add behaviour**, *Thermal*. (In the release v0.11.0 it is called *Reference temperature*.)
 
 **Example.** Two steel bars bonded along their length. One steel has 20 °C, as the material library sets it. The other
 was typed in and the field left empty, which means 0 °C. The whole part is at 20 °C and nothing loads it.
@@ -264,7 +266,7 @@ A nonlinear step that ends without an error has found a balance. That is all it 
 | 3 | **Does anything pass through?** Contact acts only where you defined it | the moved shape at scale 1, from the side | One part 3 mm inside the other, reaction 0 |
 | 4 | **Does the joint still hold?** | slipping nodes against closed nodes of each contact | All 40 nodes slipped, and the step ended normally: the bolts carried the rest by bending |
 | 5 | **Is the stress possible?** Past yield, read the plastic strain. The stress shown at the nodes is extrapolated | largest plastic strain; compare the stress with the material's curve | 305 MPa in a steel that cannot carry more than 250 |
-| 6 | **Why did it stop?** "Did not converge" can be the true answer: the part cannot carry more | compare the load factor with a limit load by hand | A beam past its plastic limit ended with "100 increments reached the step's cap" |
+| 6 | **Why did it stop?** "Did not converge" can be the true answer: the part cannot carry more | compare the load factor with a limit load by hand | A beam past its plastic limit ended with "100 increments reached the step's cap". **With contact it is often no answer:** a thin strip lifting off a bed stopped at no load at all. With `max_iterations` 100 instead of 16 half of 100 such strips solve, and [all of them with our #2065](../questions/shell-contact/README.md#what-we-met-on-the-way) |
 
 **And check the large displacements switch, by solving both ways.** Do not guess what it changes. The hanger is 13 % too weak at 6 mm, and we first blamed the small displacements. Solved with large ones it gave the same load.
 
@@ -273,6 +275,30 @@ A nonlinear step that ends without an error has found a balance. That is all it 
 *Today the program says nothing on 1 to 5.*
 
 ---
+
+## What it still does not tell you
+
+Our changes cure or name most of the silent errors. These 17 stay, and nobody warns you: catch them yourself. The numbers are those of [the list](silent.md). The first five are worth trying once, [two minutes each](../course/silent.md).
+
+| | What happens | How to catch it |
+|---|---|---|
+| 3 | A linear step goes far past yield | Write the yield stress on your sheet before you solve. A higher number in the legend is no result |
+| 10 | A slender part is long past its buckling load | Anything thin and pressed gets a buckling step. Its factor must be well above 1 |
+| 12 | A part bends far in a linear step | Look at scale 1. If you see it bend, or it got longer, take *Nonlinear geometry* |
+| 6 | The largest stress sits in a sharp corner | Look where *Max* sits. In a sharp inner corner, at a single node or the edge of a support it is no result |
+| 13 | Two parts pass through each other | The force that goes in must come out. Look from the side at scale 1 |
+| 74 | Parts that only touch are glued, and the bolts or anchors beside them carry nothing | Look at the stress across the joint. Positive means real parts would open ([which joint?](which-joint.md)) |
+| 73 | A mesh that looks fine is too coarse | Start with [the size for your kind of part](mesh/README.md#start-with-this-size), then halve it once |
+| 8 | Springs show no reaction | Force = stiffness × movement, added up by hand |
+| 26 | The bolts are tightened in step 1, and step 2 forgets it | Open every step and see that the tightening is ticked. Read the bolt force at the end of each |
+| 27 | The joint has slipped | Compare the sideways force with friction × clamping force. As large as that, and it has slipped |
+| 30 | A shrink fit loses its overlap between flat facets | Second-order elements. The pressure must be near the one by hand (Lamé) |
+| 37 | An I section without its root radius | Compare its area with the steel table. 3 to 5 % too small is this |
+| 41 | Loads that do not rise and fall together | One *Fatigue* result knows one step. For a turning shaft with steady torque add the two up by hand ([how](../job-shaft/README.md)) |
+| 47 | Curved tet10 elements, few round the circle | Four or more along a quarter circle |
+| 48 | A strongly twisted strip in flat shells | Up to 3 % too soft. If that matters, solids |
+| 66 | Temperatures copied from a step, then a finer mesh | After every new mesh: heat step, copy, stress step, in this order |
+| 67 | The heat step is solved again, the copy stays old | The same order again, always all three |
 
 ## When the model and a measurement differ
 

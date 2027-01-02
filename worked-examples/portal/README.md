@@ -1,5 +1,7 @@
 # Portal frame, 30 m span
 
+> **In the official release v0.11.0:** ✔ works as written. Clicked through. [All pages](../release.md)
+
 **Source:** *Steel Buildings in Europe, Single-Storey Steel Buildings, Part 4: Detailed Design of
 Portal Frames*, Appendix D (steelconstruction.info, SBE_SS4).
 

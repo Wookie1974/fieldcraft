@@ -1,5 +1,7 @@
 # Job: a plastic snap-fit hook
 
+> **In the official release v0.11.0:** ◐ works with a change. The force and the strain of the bent hook as written. The push until it snaps needs PR 2140. [All pages](../release.md)
+
 *Example report, written as for a client. The hook is calculation example I of a plastics maker's design guide; the edge it meets is ours. FieldCraft with all our open pull requests, branch
 [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check) (31 December 2026). AI-assisted. It shows a way of working; it does not replace a check by the engineer who signs.*
 

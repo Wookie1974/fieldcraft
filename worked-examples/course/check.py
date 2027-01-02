@@ -27,7 +27,7 @@ def corner():
 def bracket():
     q=[n for n in run(steps('bracket/steps.json'))[-1]['nodes'] if n['node']==6][0]['displacement']; see('bolted bracket, node 6, x in mm',q[0],.003667,1e-6); see('  y',q[1],-.003833,1e-6)
 def heated():
-    c=steps('heated-plate/steps.json'); q=run(c)[-1]['nodes']; see('heated plate, centre, psi',q[0]['stress'][0],-8671,1); see('  short edge, psi',q[1]['stress'][1],11865,1); see('  gauge, psi',min(q[2]['stress'][:2]),-5104,1)
+    c=steps('heated-plate/steps-release.json'); q=run(c)[-1]['nodes']; see('heated plate, centre, psi',q[0]['stress'][0],-8762,1); see('  short edge, psi',q[1]['stress'][1],11752,1); see('  gauge, psi',min(q[2]['stress'][:2]),-5104,1)
     a=run(c); b=run(put(c,'model.material.create',lambda p:{**p,'thermal':{k:v for k,v in p['thermal'].items() if k!='reference_temperature'}})); m=lambda r:last(r,'max_displacement')['max_displacement']['value']; see('  without a reference temperature, moves % further',100*(m(b)/m(a)-1),46,.6)
 def plate(): r=last(run(steps('plate/steps.json')),'modes'); see('stiffened plate buckles at, MPa',r['modes'][0]['load_factor']/1.,173.5,.06)
 def panel(): r=run(steps('panel/steps.json')); see('panel, four times the reaction, lbf',4*abs(max(last(r,'sets')['sets'][0]['force'],key=abs)),89420,6)

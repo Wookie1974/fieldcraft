@@ -1,5 +1,7 @@
 # Panel with a hole, pulled to full yield and let go
 
+> **In the official release v0.11.0:** ✔ works as written. Clicked through. [All pages](../release.md)
+
 **Source:** G. E. Griffith, *Experimental Investigation of the Effects of Plastic Flow in a Tension
 Panel With a Circular Hole*, NACA TN 1705, 1948. Theory: E. Z. Stowell, NACA TN 2073, 1950.
 

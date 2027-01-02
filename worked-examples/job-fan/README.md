@@ -1,5 +1,7 @@
 # Job: a fan on a console, from 20 to 50 turns a second
 
+> **In the official release v0.11.0:** ✔ works as written. Same numbers. [All pages](../release.md)
+
 *Example report, written as for a client. The parts and the loads are ours. FieldCraft develop f849ffb0 (1 January 2027); no pull request is needed. AI-assisted. It shows a way of working; it does not replace a check by the engineer who signs.*
 
 ## Result

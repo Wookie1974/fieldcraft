@@ -1,5 +1,7 @@
 # Job: a lifting lug on a shackle pin
 
+> **In the official release v0.11.0:** ✔ works as written. Same numbers, with the tricks for the pushed pin. Friction with yielding needs PR 2140 and 2153. [All pages](../release.md)
+
 *Example report, written as for a client. The lug and the loads are ours, the rules are those of the Eurocodes. FieldCraft develop 816c2382 (December 2026), and where it says so our branch
 [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check) with all our open pull requests. AI-assisted. It shows a way of working; it does not replace a check by the engineer who signs.*
 

@@ -1,5 +1,7 @@
 # Buckling of a stiffened plate
 
+> **In the official release v0.11.0:** ✔ works as written. The steps in the app, in bricks, clicked through. The comparison in shells needs a later version. [All pages](../release.md)
+
 **Source:** P. Seide and M. Stein, *Compressive Buckling of Simply Supported Plates with
 Longitudinal Stiffeners*, NACA TN 1825, 1949.
 

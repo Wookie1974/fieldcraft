@@ -1,8 +1,15 @@
 # Where FieldCraft is wrong and does not say so
 
-Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 73 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
+> **In the official release v0.11.0:** ◐ works with a change. The cases with a script were run again and are the same. Those about fatigue, and case 43, can't happen there. **Two more can,** both named on the page. [All pages](../release.md)
 
-The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 17 cases, it **warns** in 38, and 18 stay **silent**. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
+Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 76 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
+
+**In the official release v0.11.0 there are two more.** Both are cured in the newest version.
+
+- **A set made of typed node or element numbers** stands for other places after the part is meshed again. Click faces and bodies instead; those sets follow the mesh.
+- **The form *Probe* ignores its field *Frame* in a nonlinear step** and gives the final state for every increment: 100 MPa at a quarter of the load, where 25 is right. The picture, its legend and *Path* are right. A click on the model gives the final state too, but says so: *Solved final state*.
+
+The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 17 cases, it **warns** in 42, and 17 stay **silent**: [how to catch those yourself](rules.md#what-it-still-does-not-tell-you). Counted again on the evening of 1 January, with our 78 ready changes on that day's FieldCraft; the warning for 38 came that night, those for 75 and 76 on 2 January. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
 
 ## The ten you will meet first
 
@@ -17,8 +24,8 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 5 | A slender part past its buckling load looks fine; in hex8 a buckling step says it holds 2.8 times as much as it does | 10, 58 |
 | 6 | A force, mass or spring that counts once for every node | 9, 54, 55 |
 | 7 | A part that bends far, in a linear step | 12 |
-| 8 | Two parts with no contact between them, or the same part twice | 13, 16 |
-| 9 | A temperature field left empty | 17, 18 |
+| 8 | Two parts with no contact between them, glued where they only touch, or the same part twice | 13, 74, 16 |
+| 9 | A temperature field left empty | 17, 18, 76 |
 | 10 | A changed CAD file: the old shape is solved, or support and load change places | 62, 63 |
 
 ## Six habits that catch most of them
@@ -41,7 +48,7 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 5 | A shell's largest stress is that of its top face only | 58 MPa shown, 162 underneath | both faces by the command line ([rule 7](rules.md#7-read-both-faces-of-a-shell)); with our pull requests in *Probe*, field *Elements*, and in the legend (PR 2012) | warns |
 | 6 | The highest stress sits in a sharp corner, and grows with every finer mesh | 35 MPa, then 114 | model the fillet, or read the stress a little away | silent |
 | 7 | The moment at the clamp of a beam or a shell is missing from the reactions | 0 instead of 16,667 N mm | take it from the element at the clamp | right |
-| 8 | A part that stands on springs shows no reaction at all | 0 of 1,000 N, and a warning about something else | force = stiffness × movement | right |
+| 8 | A part that stands on springs shows no reaction at all | 0 of 1,000 N, and a warning about something else | force = stiffness × movement | silent; our draft PR 1995 cures it |
 | 9 | A force typed in *per node* depends on the mesh | 21,000 N instead of 1,000 | *Total*, and look at the reactions | warns |
 | 10 | A slender part above its buckling load looks fine in a linear step | a strut at three times its buckling load: 55 MPa, 0.1 mm | always run a buckling step for thin parts | silent |
 | 11 | A buckling load from a coarse mesh is too high | 5.4 times the load instead of 3.1, with two elements in each half wave of a tank | four or more per half wave, then a finer mesh | warns |
@@ -59,10 +66,11 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 62 | A changed CAD file is opened again and not meshed again: the old shape is solved. A body that is gone from the file stays in the model | 0.093 mm shown, 0.162 real, for a plate that became 20 % longer | mesh all bodies again after opening | warns |
 | 63 | A changed STEP file is opened again and meshed again. The change numbered its faces anew, and **the support and the load are on each other's faces** | 30 MPa shown, 51 real, after a small notch. The opening warns once, the solve never | after every changed CAD file look at each support and load, and compare the moment of the reactions too ([table](changes.md)) | warns |
 | 65 | The stress of a part that bends, after an *implicit dynamic* step: a sudden load, a shock | 2.3 MPa shown, about 20 real, with one good element through a 5 mm shelf; 13 with four. The movement is right | take the stress from a static step, times the ratio of the movements ([job](../job-shock/README.md)) | warns |
-| 70 | The table of *Reactions* and the values of a clicked node, left open while the model is changed and solved again | the load was halved and solved again: still 1,000 N and 0.836 mm beside a picture with 0.418. No mark | press *Reactions* again, click the node again, after every solve | silent; our PR 2361 cures it (also the sums of an old result over a new mesh) |
+| 70 | The table of *Reactions* and the values of a clicked node, left open while the model is changed and solved again | the load was halved and solved again: still 1,000 N and 0.836 mm beside a picture with 0.418. No mark | press *Reactions* again, click the node again, after every solve | right (PR 2361): marked as old, and sums over a new mesh are refused |
 | 71 | Two bodies meshed apart and **tied** where they touch, when one overhangs the other: a cap on a narrower post, a flange, a lid. *Auto Hex* makes such ties by itself | the post's foot holds 485 N m of a 608 N m moment, 20 % short, and its bending stress with it; a plain block test 11.5 % short ([script](silent12.py)). The force is right | compare the moment of the reactions with the loads' own. Make the smaller surface the tie's secondary one: then it is exact | warns (PR 2279); the same cause as 31; the fix is #1843, from its reporter; on our fork *Auto Hex* ties the smaller surface as secondary |
 | 72 | A mass or a load on a reference point, *kinematically* coupled to a face that shares an edge with a **clamped** face, in a mesh read from a file and not lying along the axes | the point can no longer turn about that edge: lowest frequency 10,938 Hz instead of 4,970, a turn of 0 instead of 0.0023 ([script](random/vib.py)) | let the coupled face stop short of the clamped one, or turn the part along the axes | right (PR 2386) |
 | 73 | The stress in a pipe elbow in shells, with a mesh that looks fine | with 16 elements round the pipe 3.4 shown for 4.6, and 19 to 38 % too little round the pipe in five sizes; with 24 still 10 to 20 % | 48 round the pipe and 36 along 90 degrees ([elbows](../elbow/README.md)). For other parts: [how fine must the mesh be](mesh/README.md) | silent |
+| 74 | Two parts that only touch, **glued** with a *Tie*, or meshed in one piece. *Partitioned Mesh* and *Auto Hex* join touching bodies by themselves | the anchors of a [column foot](../job-foot/README.md) carry 6 kN instead of 279: the concrete pulls the plate down. A vessel glued to its saddle shows half the stress at the saddle's end | look at the stress across the joint: where it is positive, real parts would open. Then use contact ([which joint?](which-joint.md)) | silent |
 
 ## Certain jobs
 
@@ -71,6 +79,8 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | | **Heat** | | | |
 | 17 | The temperature at which a part was built is left empty. It is then 0 °C, not 20 | force 127 kN instead of 80 | type 20 °C in every material | warns |
 | 18 | A library steel and a typed-in steel in one model | 28.8 MPa with no load at 20 °C | the same *Stress-free temperature* everywhere | warns |
+| 75 | A temperature that follows a curve over time (an *Amplitude*), in °C or °F. The curve multiplies kelvins: half of 100 °C is −87 °C | 13.4 °C instead of 36.6 in [a NAFEMS test](benchmarks.md) | set the unit to K for such a step, or give the curve as T(t) / T with both in kelvin | warns |
+| 76 | The start temperature of a heat step over time is left empty. The whole part then starts at 0 °C, not 20 | up to 20 degrees too cold, most at the start | type it in | warns |
 | 19 | Stress where two materials or thicknesses meet is an average of both | 0 shown, ±100 MPa real | read each material's own elements | warns |
 | | **Vibration** | | | |
 | 20 | A frequency sweep with too few points steps over the peak | 1.7 mm with 20 points, 7.3 with 100 | find the frequencies first, and put points there | warns |
@@ -97,7 +107,7 @@ On today's version, by how often such a model is built and how wrong it gets. Ou
 | 35 | A beam that goes on from one shell node | 12 to 157 times too soft, worse with every finer mesh | a coupling over the whole edge | warns |
 | 36 | Water pressure with the level part-way up an element | 0 instead of 50 N, 1,076 instead of 1,250 | a mesh line at the water level | right |
 | 37 | Rolled I sections without their root radius | area and bending 3 to 5 % low, torsion 19 to 29 % | table values as a general section | silent |
-| 38 | A stiffener drawn as a beam under a plate, without its offset | bends 3 to 4 times too far, and looks twice as highly stressed: 239 MPa for 117 in the [platform](../job-platform/README.md) | draw it in shells | silent |
+| 38 | A stiffener drawn as a beam under a plate, without its offset | bends 3 to 4 times too far, and looks twice as highly stressed: 239 MPa for 117 in the [platform](../job-platform/README.md) | draw it in shells | warns |
 | 39 | S355 from the library | strength 510 MPa; the corrected design standard says 490, the steel standard 470 | 490, or 470 where the National Annex asks for it | right |
 | 68 | A pipe, a web or a panel in shells (`quad4`) that are longer than wide, bent in their own plane | a [pipe](../job-pipe/stiff.py) with pieces twice as long as its diameter moves 41 % too little, as long as it 14 % | pieces half as long as the diameter, or shorter | warns |
 | 69 | A post (a beam) that stands on a plate by one node, and is twisted | its foot turns 600 times too far on an 8 × 8 plate, four times more with each finer mesh. Bending and pressing it are right | a coupling over the foot's real width | warns |

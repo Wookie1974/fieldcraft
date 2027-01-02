@@ -1,5 +1,7 @@
 # Job: a frame under a motor and pump, with all its load combinations
 
+> **In the official release v0.11.0:** ✔ works as written. Same numbers. [All pages](../release.md)
+
 *Example report, written as for a client. The frame, the machine and the loads are ours. FieldCraft develop 816c2382 (December 2026), without our open pull requests. AI-assisted.
 It shows a way of working; it does not replace a check by the engineer who signs.*
 

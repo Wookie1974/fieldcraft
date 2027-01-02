@@ -1,5 +1,7 @@
 # Job: a bracket that carries an equipment box on a truck
 
+> **In the official release v0.11.0:** ✔ works as written. Same numbers. [All pages](../release.md)
+
 *Example report, written as for a client. The bracket and the box are ours; the loads are from a public standard. FieldCraft develop 816c2382 (December 2026), without our open pull requests. AI-assisted.
 It shows a way of working; it does not replace a check by the engineer who signs.*
 

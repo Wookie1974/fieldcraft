@@ -1,8 +1,8 @@
 # The silent errors: who cures which
 
-For those who work on FieldCraft. The cases themselves are on [the page for users](silent.md). Checked on develop 816c2382 of 30 December 2026, and again on 24a0926a of 1 January 2027: every script gives the same, except the octree of three touching parts, which did not finish in ten minutes on either version this time. After the merges of 31 December (f849ffb0) we ran them all again on our merged version: every fix and warning was still there. Cases 65 to 73, and the warnings for 5, 35 and 64, were added on 1 January 2027. AI-assisted.
+For those who work on FieldCraft. The cases themselves are on [the page for users](silent.md). The scripts were all run again on the evening of 1 January 2027, on our merged version; develop 24a0926a gives what it gave before. The one exception is the octree of three touching parts, which takes more than ten minutes on both and was stopped. AI-assisted.
 
-The merged version is the branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check): our open pull requests that are ready, and one draft that only waits for another of them. No code from other contributors.
+The merged version is the branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check): the 78 of our open pull requests that are ready, on develop 24a0926a. No draft is in it any more, so case 8 is open again there, and no code from other contributors. All 6,322 tests pass on it, and 689 of the 699 reference values; the other ten are known failures of develop. The heavy tests pass as well, except a collection of parts that differs from its stored values on develop too; those of the `lbm` flow solver were not run.
 
 **Checked:** ● run again (48 of them) · ○ measured on this same version on 28 to 30 December, not run again · ◌ from an older version or read in the code, not run again.
 
@@ -15,7 +15,7 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 | 5 | A shell's largest stress is that of its top face only | PR 1956 (the warning, new on 1 January); PR 2012 says it in the legend; #1937, draft PR 1940 (the number) | **warned** | ● |
 | 6 | The highest stress sits in a sharp corner, and grows with every finer mesh | #1652, PR 1698 from another contributor; PR 2234 for fatigue | still there | ● |
 | 7 | The moment at the clamp of a beam or a shell is missing from the reactions | PR 1956 | **gone** | ● |
-| 8 | A part that stands on springs shows no reaction at all | PR 1995 | **gone** | ● |
+| 8 | A part that stands on springs shows no reaction at all | draft PR 1995, after PR 1956 | still there | ● |
 | 9 | A force typed in *per node* depends on the mesh | PR 2279 warns | **warned** | ● |
 | 10 | A slender part above its buckling load looks fine in a linear step | #2203; PR 2160 for the nonlinear step | still there | ● |
 | 11 | A buckling load from a coarse mesh is too high | PR 2279 warns | **warned** | ● |
@@ -45,7 +45,7 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 | 35 | A beam that goes on from one shell node | PR 1941 (no longer a draft) | **warned** | ● |
 | 36 | Water pressure with the level part-way up an element | PR 1934 | **gone** | ● |
 | 37 | Rolled I sections without their root radius | #2005, PR 2010 | still there (draft PR 2010) | ● |
-| 38 | A stiffener drawn as a beam under a plate, without its offset | #2259 | still there | ● |
+| 38 | A stiffener drawn as a beam under a plate, without its offset | PR 1941 warns (night of 1 January); the offset itself: #2259 | **warned**¹, newer than our merged version | ● |
 | 39 | S355 from the library | PR 2004 | **gone** | ● |
 | 40 | The life in a sharp corner | PR 2234 | **warned** | ● |
 | 41 | Loads that do not go up and down together, such as a turning shaft with steady torque | #1723, PR 1893 | still there | ○ |
@@ -75,10 +75,13 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 | 65 | The stress of a part that bends, after an *implicit dynamic* step: a sudden load, a shock | #2349, PR 2350 warns | **warned** | ● |
 | 66 | Temperatures or stresses copied from another step (*Map Initial Field*), and then a **finer mesh**. They sit on node numbers, and the new mesh uses the same numbers for other places | #1714, PR 1715 from another contributor | still there | ● |
 | 67 | The same copy, when the step it came from was changed and solved again | asked on #1714 | still there | ● |
-| 70 | Reaction table and node values that stay after a new solve | issue 2360, PR 2361 (1 January) | still there; the PR is newer than our merged version | ● |
-| 71 | A tie whose main surface ends inside the faces of the other (an overhanging cap, flange or lid; Auto Hex makes such ties) loses moment | #1843 (reporter endazon has the fix, untriaged); PR 2279 warns (1 January); fork `claude/prototypes`: Auto Hex ties the smaller surface as secondary | still there; the warning is newer than our merged version | ● |
-| 72 | A kinematic coupling that meets a clamped edge locks its point, when the part is turned and its nodes are rounded | #2389, PR 2386 (1 January) | cured in the PR, which is newer than our merged version | ● |
+| 70 | Reaction table and node values that stay after a new solve | issue 2360, PR 2361 (1 January) | **gone**¹ | ● |
+| 71 | A tie whose main surface ends inside the faces of the other (an overhanging cap, flange or lid; Auto Hex makes such ties) loses moment | #1843 (reporter endazon has the fix, untriaged); PR 2279 warns (1 January); fork `claude/prototypes`: Auto Hex ties the smaller surface as secondary | **warned** | ● |
+| 72 | A kinematic coupling that meets a clamped edge locks its point, when the part is turned and its nodes are rounded | #2389, PR 2386 (1 January) | **gone**¹ | ● |
 | 73 | The stress in a pipe elbow in shells on a mesh that looks fine | #1652, PR 1698 from another contributor, on request only and with several meshes; fork `claude/mesh-error`, a trial: warns after one solve ([how well](mesh/README.md#can-the-program-warn-a-trial)) | still there | ● |
+| 75 | A temperature that follows a curve in °C or °F is scaled in kelvin | #2424, a question; PR 2218 | **warned** (new on 2 January) | ● |
+| 76 | The start temperature of a heat step over time left empty is 0 °C | PR 2218 | **warned** (new on 2 January) | ● |
+| 74 | Parts that only touch, glued with a tie or meshed in one piece: the pull goes through the glue instead of the bolts or anchors | nobody; fork `claude/glued-note` (2 January), a trial: names each tie that is pulled. It can't tell a weld from parts that only touch, so it is not handed in | still there | ● |
 | 69 | A post (a beam) that stands on a plate by one node, and is twisted | PR 1941 (new on 1 January) | **warned** | ● |
 | 68 | A pipe, a web or a panel in shells (`quad4`) that are longer than wide, bent in their own plane | PR 2202 (new on 1 January) | **warned** | ● |
 
@@ -88,16 +91,32 @@ The merged version is the branch [`claude/all-ready-check`](https://github.com/W
 
 ³ hex8 only. With tet4 a column buckles at 1.6 times its load, still without a word.
 
-## The 19 that stay silent, and who they wait for
+## The 17 that were still silent on 1 January, one line each
 
-| Waits for | Cases |
-|---|---|
-| An answer from the maintainers; we build nothing before it | 3, 10 and 12, a linear step past yield, past buckling or far moved (#2203); 13, 26 and 27, parts without contact, forgotten tightening, a joint that slips (#2274); 38, beam offsets (#2259, finished on a fork branch); 47, curved tet10 (#1908); 48, twisted flat shells (#1077) |
-| A word on a draft of ours that is finished | 30, shrink fits with straight facets (PR 1943); 37, root radius of I sections (PR 2010) |
-| A review | 70, an open table after a new solve: PR 2361 |
-| Other contributors | 6, 64 and 73, stress in a sharp corner and on a coarse mesh (#1652, PR 1698; the life in both is warned of by PR 2234); 31, a tie that loses the moment (#1843, its reporter has a patch); 41, loads that do not go up and down together (PR 1893); 66 and 67, copied temperatures that no longer fit (#1714, PR 1715) |
+Counted with our 78 ready changes merged. One of them, 38, got its warning the same night, so 16 stayed; 74 joined them on 2 January. **Could we warn?** means: a plain warning from us that decides no question a maintainer has in front of them.
 
-None of these fits as a small warning into a pull request of ours that is already open. Those that did are in: 5, 17, 19, 35, 46, 52, 57, 61 and the life in 64.
+| | The user sees | It costs them | Who moves next | Could we warn? |
+|---|---|---|---|---|
+| 3 | 1,004 MPa in a steel of 250, step finished | the part has collapsed | jyviko or another maintainer, #2203 | no: whether to warn is the question |
+| 10 | 55 MPa in a strut at three times its buckling load | the part has buckled | the same, #2203 | no: the same question, and the sure answer costs another solve |
+| 12 | 399 mm of movement where 241 is right | wrong fit, wrong force; a hook that never snaps | the same, #2203 | no: the same question |
+| 13 | a part 3 mm inside another, reaction 0 | the load goes nowhere, both parts look safe | a maintainer, #2274 | no: it is option B there |
+| 26 | bolt force halved in the second step | the joint opens | a maintainer, #2274 | no: it is option A there |
+| 27 | a slipped joint, step finished | the bolts bend instead of clamp | a maintainer, #2274 | no: it is option A there |
+| 6 | a stress that rises with every finer mesh | a wrong number in the report, either way | a maintainer, asked on #1652 on 1 January; AXKore has the study over several meshes (PR 1698) | no: we have just asked, and wait |
+| 73 | 3.4 in an elbow where 4.6 is right | a stress that reads 26 % too low | the same | no: the same |
+| 74 | anchors with 6 kN where 279 pull (new on 2 January) | the anchors fail | us or a maintainer: show what each tie pulls and presses, as a number. Near PR 1699 of AXKore | no: a warning would speak at every weld that bends. Of five of our models with welded or cut joints it spoke at all, [counted below](#a-note-for-glued-joints-counted) |
+| 30 | no pressure in a shrink fit | the fit is thought loose, or safe | a maintainer, #1939 | it is written, draft PR 1943, and waits for that answer |
+| 8 | reaction 0 under a part on springs | the check of the loads fails for no reason | us, after PR 1956 is merged (draft PR 1995) | no need: it gives the right sum |
+| 37 | an IPE 200 with 2,725 mm² for 2,848 | 3 to 5 % too soft, torsion 19 to 29 % | a maintainer, #2005 (draft PR 2010) | no: the program cannot know that a drawn I is a rolled one |
+| 38 | a plate with a rib that bends 3.2 times too far | a stiffer plate than needed | a maintainer for the offset itself, #2259 | **yes, done:** PR 1941 names beams that run along the middle of shells |
+| 41 | a life for one step of two | the wrong place is named, safety 1.81 for 1.62 | AXKore and jyviko, PR 1893 | no: a note would speak in every model with two load cases |
+| 47 | 0.3 to 2 % too little or too much at a round edge | little | a maintainer, #1908 | not worth it: the error is smaller than the mesh's |
+| 48 | 3 % too much movement of a twisted strip | little | jyviko, #1077 | not worth it: the same |
+| 66 | the old temperatures on other places of a finer mesh | 0.0075 mm for 0.0600 | AXKore and jyviko, #1714 and PR 1715 | no: it is their subject, and our case is on the issue |
+| 67 | the copy of a heat step that has changed since | half the movement | the same, asked on #1714 | no: a copy does not remember its step, that needs a new field in the file |
+
+So of 17: six wait for one letter on #2203 or #2274, two for the answer on #1652, and one is now said. 31 and 64 are said in part only.
 
 **Which of them an ordinary job meets first.** Our own judgement, by how often such a model is built and how wrong it gets:
 
@@ -132,3 +151,21 @@ Set `FC` to the command line tool. `silent3.py` has numbers 52 to 56, `silent4.p
 yield, both faces of a shell, the sharp corner, the load per node, the large movement, the reference temperature and the material curve. The `traps.py` of the [bolt](../job-bolt/README.md) and [truck](../job-truck/README.md)
 jobs, and `job.py traps` of the [hot arm](../job-hot-arm/README.md) and the [tank](../job-tank/README.md) have the rest of the ● rows; the strength of S355 was read in the program's own data file.
 When a pull request is merged, run its row again and take it off.
+
+## A note for glued joints, counted
+
+2 January. The trial on the fork branch `claude/glued-note` adds up, after a solve, what pulls and what presses across each tie. It speaks when the pull is at least a tenth of both together.
+
+| Our models with ties | The pull's share | Speaks | Needed? |
+|---|---|---|---|
+| [Column foot](../job-foot/README.md), glued, both load cases | 43 and 48 % | yes | **yes** |
+| the same with 500 kN on it and hardly any wind | 2 % | no | no, the face stays pressed |
+| [Flange](../job-flange/README.md), gasket, tightened | 0 % | no | no |
+| Flange, under the bolt heads | 30 % | yes | yes: a real bolt head only touches |
+| [Post](../job-post/README.md) welded to its plate | 50 % | yes | no, it is a weld |
+| One bar cut in two and glued again, bent, twisted or vibrating: 21 solves ([`ties.py`](ties.py)) | 50 % | yes, all | no, it is one part |
+| The same bar pressed along its length: 9 solves | 0 % | no | no |
+| Caps on posts ([`silent12.py`](silent12.py)): 3 solves | 49 to 51 % | yes, all | no, glue is meant |
+| 42 random pressed blocks | 0 to 100 % | 8 | not judged |
+
+**It finds the trap, and it also speaks at every weld that carries bending.** The program cannot know whether a tie stands for a weld or for parts that only touch. As a warning it would be read past. As a number beside each tie, or as a question when the ties are made, it would help.

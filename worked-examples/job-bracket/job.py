@@ -47,6 +47,6 @@ if __name__=='__main__':
         i=0
         for nm in ('LC2','Fatigue'):
             v=[x['membrane'] for x in li[i:i+10]]; i+=10; v=[(m_['components'] if isinstance(m_,dict) else m_) for m_ in v]; v=[max(m_[:3],key=abs) for m_ in v]; print('   %s, membrane stress in the flange 15 mm from the plate, y -75 to 75:'%nm,' '.join('%.0f'%x for x in v),'| largest force %.0f N/mm'%(max(v,key=abs)*TF))
-        print('   fatigue, everywhere:',json.dumps({k:fa[0].get(k) for k in ('min_life','min_safety_factor')})[:420])
+        if fa: print('   fatigue, everywhere:',json.dumps({k:fa[0].get(k) for k in ('min_life','min_safety_factor')})[:420])
         if bu: print('   buckling factor',bu[0]['modes'][0])
     M=lambda x:GQ*FV*(L-x)+GG*q*(L-x)**2/2; print('   hand, LC1       ',' '.join('%d:%.1f'%(x,M(x)/WY) for x in (0,2,4,8,15,30,50,100,200,300,500))); print('   hand, fatigue   ',' '.join('%d:%.1f'%(x,DFV*(L-x)/WY) for x in (0,2,4,8,15,30,50,100,200,300,500)))

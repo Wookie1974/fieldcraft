@@ -1,5 +1,7 @@
 # Pin in a hole, with contact
 
+> **In the official release v0.11.0:** ✔ works as written. Clicked through; all 24 cases give the same numbers. [All pages](../release.md)
+
 **Source:** J. H. Crews, C. S. Hong, I. S. Raju, *Stress-Concentration Factors for Finite Orthotropic
 Laminates With a Pin-Loaded Hole*, NASA TP-1862, 1981.
 

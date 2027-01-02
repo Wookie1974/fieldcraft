@@ -23,6 +23,7 @@ Clause numbers are from memory too, for the 2005 editions. They tell you where t
 | 11 | S235: **235 MPa**, cold-formed box | EN 10219-1; EN 1993-1-1, Table 3.1 | memory | the same column | 7 % |
 | 12 | C45 +QT, 40 to 100 mm: tensile **630 MPa** | EN ISO 683-1 | two makers' data sheets agree | [Shaft](job-shaft/README.md): fatigue, safety 1.58 of 1.5. With the thicker shaft that we recommend: no | 5 % |
 | 13 | Endurance **0.5** × tensile, surface **4.51 S^−0.265**, size **1.24 d^−0.107** | Shigley, *Mechanical Engineering Design*, chapter 6 | web page that quotes it | the same | 6 % |
+| 28 | Vessel of P355GH: **212 MPa** allowed in the wall (the smaller of yield / 1.5 and tensile strength / 2.4), **1.5 times** that in the middle of the wall beside an opening, **3 times** for the total | EN 13445-3, clause 6 and Annex C | memory | [Vessel on saddles](job-saddle/README.md): the nozzle is too thin as drawn, 380 of 318; with 20 mm it holds, 301 | 5 % for the 20 mm nozzle, 20 % for the one drawn |
 
 ## B. Not off by 20 %, but still unchecked
 
@@ -42,6 +43,9 @@ Clause numbers are from memory too, for the 2005 editions. They tell you where t
 | 25 | Transport by road **0.8 g** along, **0.5 g** across, times 1.35; the emergency stop with factor **1.0** | EN 12195-1; EN 1990, 6.4.3.3 | web page that quotes the first; the rest memory | [Machine frame](job-frame/README.md): stress in transport and stop | 0.62; holds |
 | 26 | Flange: a fibre gasket needs a mean pressure of **2 ×** the pressure inside | ASME VIII-1, Appendix 2; for a European flange EN 1591-1 with the maker's values | memory | [Flange](job-flange/README.md): about 20 MPa there, 8 needed | 0.4 |
 | 27 | Flange steel: yield **265 MPa** | EN 10028-2 or EN 10222-2, P265GH, by thickness | memory | the same: stress in the pipe 240 | 0.9; flips at 10 % |
+| 29 | Anchors M24 of class 8.8: **203 kN** in pull, as number 20 | EN 1993-1-8, Table 3.4 | memory | [Column foot](job-foot/README.md): 140 of 203 kN; 194 with a plate of 25 mm | 0.69 |
+| 30 | Weld of S355 to S355: **251 MPa** in the throat (470 or 490 over √3 × 0.9 × 1.25) | EN 1993-1-8, 4.5.3.3 | memory; see numbers 1 and 2 | Column foot: throat of 8 mm needed beside a 10 mm wall, so we ask for full penetration | no use factor |
+| 31 | Anchors in cracked concrete: cone of **8.9 √f_ck h^1.5**, factor **1.5** | EN 1992-4, 7.2.1.4 | memory | Column foot: two anchors 192 mm deep hold 131 kN, 279 are needed. Even 50 % more would not do | 2.1 |
 
 Number 19 stands here although it flips at 13 %: the measured hanger carried far more.
 

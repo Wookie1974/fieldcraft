@@ -86,3 +86,18 @@ The long list behind [How close is FieldCraft to professional use?](gaps.md), jo
 
 - A harmonic step gives no stress. It was taken from two static steps with the force of inertia.
 - A load cannot grow with the square of the speed, as an imbalance does. Each point was multiplied by hand.
+
+**From the [motor bracket](job-motor/README.md)** (2 January, official release):
+
+- No fatigue in the release. Half the difference between two load cases, by script, then a published curve by hand.
+- The bolts of the foot: held, or held with the floor as well. The two enclose the truth; contact with tightened bolts would give it.
+- A flange that gives way is refused on 68,000 nodes: *couplings tie too many nodes together*.
+- Three quarters of the computing time is meshing, because of steps 1 mm deep.
+
+**From the [column foot](job-foot/README.md)** (2 January):
+
+- Plate and concrete only touch at the start: "the model can move without straining". PR 2153 cures it, after #2065 and #2140. Without friction, two soft springs do it today.
+- An anchor as a spring pushes as well as it pulls. It was left out on the side that is pressed.
+- A spring or its point cannot be tightened beforehand.
+- The force of a spring to the ground is missing from the reaction sums (#1994, our draft 1995). It was worked out from how far its point moved.
+- Glued instead of touching, the anchors carry 6 kN instead of 279. Nothing says that a glued face is pulled.

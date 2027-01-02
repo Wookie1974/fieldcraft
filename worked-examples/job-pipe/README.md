@@ -1,5 +1,7 @@
 # Job: a hot pipe with an elbow
 
+> **In the official release v0.11.0:** ✔ works as written. Same numbers. [All pages](../release.md)
+
 *Example report, written as for a client. The pipe is ours. FieldCraft with all our open pull requests, branch [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check) (1 January 2027). AI-assisted.
 It shows a way of working; it does not replace a check by the engineer who signs, and it is no check to a piping code.*
 

@@ -1,5 +1,7 @@
 # Job: a coupling hub shrunk on a motor shaft
 
+> **In the official release v0.11.0:** ◐ works with a change. The press fit as written. The torque until it slips needs PR 2140 and 2153. [All pages](../release.md)
+
 *Example report, written as for a client. The parts and the loads are ours. FieldCraft develop f849ffb0 (31 December 2026), and where it says so our branch
 [`claude/all-ready-check`](https://github.com/Wookie1974/fieldcraft/tree/claude/all-ready-check) with all our open pull requests. AI-assisted. It shows a way of working; it does not replace a check by the engineer who signs.*
 

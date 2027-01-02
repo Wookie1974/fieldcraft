@@ -15,3 +15,5 @@ Six questions wait for a maintainer. Each has a model as small as we could make 
 ## Exact cases for a tightened bolt
 
 [`882/bolt_cases.py`](882/bolt_cases.py) is for whoever builds the bolt pretension of [#882](https://github.com/tangency-labs/fieldcraft/issues/882): one bolt that is tightened and then pulled until the joint opens, and two bolts tightened one after the other. All forces are known by hand. Today the shank has to be cooled instead; that gives them within 0.3 %. The [random bolted joints](../trust/random/bolt.py) and the [measured joint](../job-bolt/README.md#step-1-what-does-the-bolt-take) go further.
+
+[`1307/`](1307/README.md) holds cases for thin sheets with large movements, for [PR #1682](https://github.com/tangency-labs/fieldcraft/pull/1682): a round plate and a strip with exact values, a hemisphere, a slit ring and a real machine cover from fine brick meshes.

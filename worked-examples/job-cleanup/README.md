@@ -1,5 +1,7 @@
 # Job: a bracket from a messy supplier file
 
+> **In the official release v0.11.0:** ✘ needs a later version. Needs our trials *Fit Bodies* and *Remove Details*. [All pages](../release.md)
+
 *Example job, written as for a client. The parts and the load are ours. FieldCraft develop 816c2382 with our open
 pull requests and the fork prototypes named below (fork branch `claude/cleanup-census`, December 2026). AI-assisted.
 It shows a way of working; it does not replace a check by the engineer who signs.*

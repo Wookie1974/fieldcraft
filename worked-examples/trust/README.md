@@ -1,13 +1,16 @@
 # Before you sign a result
 
-One page to print and tick. It takes about ten minutes for a finished model. Leave a box open only if you can say why. For FieldCraft in January 2027; [which version do you have?](../README.md#which-version-do-you-have) AI-assisted.
+> **In the official release v0.11.0:** ✔ works as written. The mass is read as a weight, because *Mass Properties* came later. [All pages](../release.md)
+
+One page to print and tick. It takes about ten minutes for a finished model. Leave a box open only if you can say why. For the official release v0.11.0 and later; [which version do you have?](../README.md#which-version-do-you-have) AI-assisted.
 
 **Model:** ________________  **Load case:** ________________  **By:** ________________  **Date:** ____________
 
 ## The part
 
-- [ ] The **mass** of the whole model is the one I worked out by hand. *Finds a missing part, a part there twice, and a wrong unit.* → Model workspace, Steps tab, *Run* menu, *Mass Properties*. Every material needs its density
+- [ ] The **mass** of the whole model is the one I worked out by hand. *Finds a missing part, a part there twice, and a wrong unit.* → In v0.11.0 [as a weight](../runway/README.md#build-it-in-the-app): a step with a *Gravity* load, and its reactions. Later: Steps tab, *Run* menu, *Mass Properties*. Every material needs its density
 - [ ] The **CAD file has not changed** since the mesh was made. If it has: opened again, meshed again, and **every support and load looked at again** ([table](changes.md)).
+- [ ] **No set is made of typed node or element numbers** if the part was meshed again after that. In v0.11.0 the numbers then stand for other places, and nothing says so. Sets picked on faces and bodies follow the new mesh.
 - [ ] The program's own check has **no error, and I have read every warning**, of the check and of the solve. → Steps tab, *Check*; after a solve the warnings stay under *Activity* on the right, behind *Results*
 - [ ] Everything that bends is in **quadratic elements** (tet10, hex20), in hex8 with *Incompatible modes*, or in shells. hex8 as the program starts with it and tet4 are too stiff ([rule 1](rules.md#1-choose-elements-that-can-bend)). My analysis has a tick for this element in the [table](coverage.md).
 - [ ] Materials: the numbers come from a certificate or a standard, the *Stress-free temperature* is filled in, and rubber has *Hybrid* on ([rules 1 and 6](rules.md#6-give-every-material-the-same-reference-temperature)).
@@ -19,7 +22,7 @@ One page to print and tick. It takes about ten minutes for a finished model. Lea
 - [ ] Supports hold only what the real part holds. Half a model has half the load.
 - [ ] Every step lists **all** its loads, the bolt tightening too.
 - [ ] Temperatures or stresses copied from another step were **copied after the last mesh** ([table](changes.md)).
-- [ ] Every part is **held by a joint I can name**, and each tie ends where an element ends ([table](joints.md)).
+- [ ] Every part is **held by a joint I can name**, and each tie ends where an element ends ([table](joints.md)). Nothing is **glued that only touches** ([which joint?](which-joint.md)).
 
 ## The result
 
@@ -48,6 +51,8 @@ hex8 and hex20 are bricks, tet4 and tet10 are four-sided pyramids, quad4 and qua
 |---|---|---|
 | [Loads](loads.md) | Does the load arrive as I typed it? | Yes on a face, a reference point and *Remote load* |
 | [Coverage](coverage.md) | Is this analysis proven for this element? | Yes for hex20 and tet10 nearly everywhere; look first for shells and beams |
+| [Published benchmarks](benchmarks.md) | Which of the well-known test problems does it pass? | 43 of 44 that are checked or that we ran; 28 not checked |
+| [Which joint](which-joint.md) | Glued, touching, bolted, or a rod that only pulls? | One page for a training |
 | [Joints](joints.md) | Does a joint pass on what it should? | Yes for ties between solids and for reference points on a face |
 | [Read-outs](readouts.md) | Is the number on the screen the one that was solved? | Yes, the same everywhere; look twice at shells and joints |
 | [Changes](changes.md) | Does the result still belong to the model? | Yes, or it says so; the exception is a changed CAD file |

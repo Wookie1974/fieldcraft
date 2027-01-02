@@ -1,5 +1,7 @@
 # Is the number on the screen the right one?
 
+> **In the official release v0.11.0:** ◐ works with a change. Written for develop; not read again on the release. [All pages](../release.md)
+
 Every place where a result is read, against an exact solution or the solver's own values. 31 December 2026, develop 816c2382 with our open pull requests. AI-assisted.
 
 **In one sentence:** what you read is what was solved, and the same number appears in the window, the tables, the exports and through scripts. Look twice at six things: the stress of a **step in time**, the largest stress of **shells**, where **two materials or thicknesses meet**, in a **sharp corner**, with **beams** in the model, and the displacement of a **shaken** part.

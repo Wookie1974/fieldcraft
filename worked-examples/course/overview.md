@@ -1,5 +1,7 @@
 # What can you trust FieldCraft with?
 
+> **In the official release v0.11.0:** ✔ works as written. Nothing to run. [All pages](../release.md)
+
 FieldCraft is a free program that works out how a part bends, warms up or shakes before anybody builds it. It cuts the part into thousands of small blocks, the *elements*, and calculates from block to block. January 2027. AI-assisted.
 
 ## Today you can trust it with
@@ -24,7 +26,7 @@ FieldCraft is a free program that works out how a part bends, warms up or shakes
 
 ## The one thing to remember
 
-**It can be wrong and not say so.** We know 70 such cases. The most common one: the blocks it starts with are too stiff, and a part that bends looks up to three times stiffer than it is. So today you will learn three habits:
+**It can be wrong and not say so.** We know 76 such cases. The most common one: the blocks it starts with are too stiff, and a part that bends looks up to three times stiffer than it is. So today you will learn three habits:
 
 1. **Choose blocks that can bend.** They are called *quadratic*.
 2. **Work out one number by hand** before you press *Solve*.
@@ -34,9 +36,9 @@ FieldCraft is a free program that works out how a part bends, warms up or shakes
 
 - **Exact answers.** For simple shapes the right answer is known from a formula. We compare with more than a hundred of them.
 - **Measurements.** Real parts with gauges on them: a pipe elbow, a heated plate, a plate pressed until it buckled.
-- **Nineteen whole jobs,** done as for a client, each with a check by hand.
+- **Twenty-three whole jobs,** done as for a client, each with a check by hand.
 - **Two readers who did not know the program** followed the course. Every number came out as printed.
 
 **What nobody has done yet:** no engineer has signed a real part with it, and nobody outside has checked our jobs. So treat its answer like a colleague's first draft: useful, and to be checked.
 
-*For the trainer: [the proof behind each line](../trust/ready.md), [the 70 cases](../trust/silent.md), [what is missing](../gaps.md).*
+*For the trainer: [the proof behind each line](../trust/ready.md), [the 76 cases](../trust/silent.md), [what is missing](../gaps.md).*

@@ -1,5 +1,7 @@
 # Pipe elbows: how soft, how much stressed, how fine the mesh
 
+> **In the official release v0.11.0:** ✔ works as written. One size run again, same numbers. [All pages](../release.md)
+
 An elbow goes oval when it is bent. So it is several times softer than a straight pipe and several times more stressed. Piping programs put in two factors for that. This page asks whether FieldCraft finds them by itself, in shells and in solids. 1 January 2027, develop. AI-assisted.
 
 **Yes.** The softness of a bend is within 2 % of the theory in solids and within 3 % in shells, and the largest stress within 6 % of strain gauges on a real elbow. **Shells are enough** up to a wall of about a sixth of the pipe's radius; for thicker walls take solids.

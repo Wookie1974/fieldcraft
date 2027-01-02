@@ -1,6 +1,6 @@
 # Worked examples of whole structures
 
-Nine published examples and nineteen whole jobs in FieldCraft, each compared with a test, an exact solution or a hand calculation.
+Nine published examples and twenty-three whole jobs in FieldCraft, each compared with a test, an exact solution or a hand calculation.
 
 **New here?** [FieldCraft in two days](course/README.md) is the course: eight sessions, one exercise each. Read [how to read the steps](#how-to-read-the-steps) before the first one.
 
@@ -23,9 +23,9 @@ Each line names the tab, the button and the fields. Fields that are not named st
 - **Looking.** A drag with the middle button turns the model, F brings all of it into the picture, and the axis cross looks along an axis: the ball **X** shows the side at the largest x, the ring opposite it the side at the smallest. The little house brings the first view back. Before you click a thin side, press F so that the part fills the picture.
 - **Mesh Block.** Press **Add point** once for every corner and keep the order given: the first is corner 1, and *Divisions* 1-2 runs from corner 1 to corner 2. In narrow boxes you may see the unit instead of your number, so read each one aloud while you type. *Face names* and *Curved and named edges* open with their tick box; the second needs
   **+ Add** for each edge. Two-dimensional elements have *(2D)* behind their name.
-- **Material** opens the library. **Custom** gives the empty form, and **+ Add behaviour** adds *Thermal* or *Plasticity* to it.
+- **Material:** in the release v0.11.0 the button opens the empty form at once. **Where a step says *Custom*, skip that word.** Later versions open a library first, and *Custom* gives the empty form. **+ Add behaviour** adds *Thermal* or *Plasticity*.
 - **Supports and loads:** if the form shows *Target* empty, choose **Set** there first; then the field *Set* appears.
-- **Step:** the supports and loads are ticked already. Leave them; a click takes one out. Leave the *Output* boxes empty too: you get movement, reactions, stress and strain.
+- **Step:** in the first step the supports and loads are ticked already. Leave them; a click takes one out. **In a second step nothing is ticked:** tick its supports and loads yourself. Leave the *Output* boxes empty too: you get movement, reactions, stress and strain.
 - **Switches** such as *Nonlinear geometry* or *Incompatible modes*: click the small box. A click on the words does nothing in some forms.
 - **Solve** runs at once and the window changes to *Results* by itself.
 - **To read a value** of a solid or shell, click the point in the solved picture. The largest value stands in the legend; *Contours* in the *Results* panel changes what is shown. Beams do not answer to a click. The form *Probe* takes a set, typed points or node numbers (**Labels**); for a typed point it takes the nearest node.
@@ -35,11 +35,12 @@ Each line names the tab, the button and the fields. Fields that are not named st
 
 ## Which version do you have?
 
-The window says *v0.11.0* in all of them. The pages are written for the first two; **"with our pull requests"** marks what differs in the third.
+The window says *v0.11.0* in nearly all of them. **The course and every page with a mark at its top are checked on the first one, the official release.** What each page can do there is on [one list](release.md). "Today" and "develop" in the texts mean the third, and "with our pull requests" the fourth.
 
 | Version | How to recognise it |
 |---|---|
-| The newest download, of [23 December](https://github.com/tangency-labs/fieldcraft/releases/tag/v0.11.0-nightly.20261223.356.1) | no *Mass Properties* when you search for it (Ctrl+K), and *Fatigue* is grey |
+| **The official release, [v0.11.0](https://github.com/tangency-labs/fieldcraft/releases/tag/v0.11.0) of 16 December 2026. Take this one** | *Material* opens an empty form, without a library |
+| The preview ("nightly") of [23 December](https://github.com/tangency-labs/fieldcraft/releases/tag/v0.11.0-nightly.20261223.356.1) | no *Mass Properties* when you search for it (Ctrl+K), and *Fatigue* is grey |
 | *Develop*, the version the programmers work on, built from the source | has both. After the solve of the runway beam the first picture says 0 MPa |
 | Our test version: develop with the changes we have handed in and that are still being read (branch `claude/all-ready-check`) | after the same solve it shows the movement, and *Evaluate* has a button **Beam Stress**. It still shows a *safety factor* there: **do not use it**, shear and torsion are not in it. Our pull request no longer has one |
 
@@ -87,6 +88,8 @@ What a learner can take from them:
 
 ## Before you sign a result
 
+**[FieldCraft today](today.md):** what you can sign, what to check twice, and what not to use it for, on one page, for the official release.
+
 [A one-page checklist](trust/README.md) to go through before you sign a result, here and at work, and [the eight rules](trust/rules.md) behind it, each with a small example. Read
 the rules first, and go through the checklist at the end of each example. The bolted bracket and the heated plate show how.
 
@@ -95,6 +98,10 @@ the rules first, and go through the checklist at the end of each example. The bo
 [What is proven, and what is not](trust/coverage.md): every analysis against every kind of element, with the exact solution or published benchmark that checks it, and the empty cells.
 
 [Does the load arrive as typed?](trust/loads.md) Every way to load and hold a part, on a coarse and uneven mesh.
+
+[The published benchmarks](trust/benchmarks.md) NAFEMS, MacNeal and Harder: which are checked, which we ran, which are missing.
+
+[Which joint should I use?](trust/which-joint.md) Glued, touching, bolted, or a rod that only pulls: when to take which, and what each hides.
 
 [Does a joint pass on what it should?](trust/joints.md) Ties, reference points, contact and connectors, and what proves each.
 
@@ -106,11 +113,13 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [Pipe elbows](elbow/README.md): five sizes, bent both ways and under pressure, against theory and strain gauges, and how fine the mesh has to be.
 
+[What the program won't tell you](course/silent.md): five finished-looking models that are wrong, two minutes each.
+
 [How fine must the mesh be?](trust/mesh/README.md) An element size to start with for each kind of part, and how well the program could warn by itself.
 
-[Where FieldCraft is wrong and does not say so](trust/silent.md): 73 known cases on one page, with the ten most likely on top, the size of each error and what to do.
+[Where FieldCraft is wrong and does not say so](trust/silent.md): 76 known cases on one page, with the ten most likely on top, the size of each error and what to do.
 
-## Nineteen whole jobs
+## Twenty-three whole jobs
 
 Written as for a client: the result first, a check beside every number, and what the program could not do.
 
@@ -129,18 +138,26 @@ Written as for a client: the result first, a check beside every number, and what
 | [Plastic snap-fit hook](job-clip/README.md) | Pushed over an edge until it snaps in. The push is half as large again as the design guide says |
 | [Hydraulic cylinder](job-cylinder/README.md) | Pressure, yielding, bursting, life. One overload makes it last |
 | [Hot pipe with an elbow](job-pipe/README.md) | Loads on its anchors, and the stress in the elbow against strain gauges |
+| [Pressure vessel on two saddles](job-saddle/README.md) | Pressure, weight and a full filling, one nozzle. The saddle is fine, the nozzle is not. Against printed formulas and three measured vessels |
 | [Open steel tank](job-tank/README.md) | Full of water, and empty in the wind: the stress is tiny and the wall still buckles |
 | [Steel arm between hot tank and cold wall](job-hot-arm/README.md) | Heat and the stress of a part that cannot grow. Bare it holds, insulated it does not |
 | [Equipment bracket on a truck](job-truck/README.md) | Random vibration, fatigue, one shock. The life hangs on a damping nobody knows |
 | [Bolted pipe flange with a gasket](job-flange/README.md) | From tightening to pressure. The pressure nearly opens the gasket inside, and a simple model hides it |
 | [Hanger on two preloaded bolts](job-bolt/README.md) | Contact, friction, yielding, against a measured bolt and hanger. It holds |
+| [Column foot that opens on one side](job-foot/README.md) | A base plate on concrete, four anchors, wind. The anchors pull harder than the textbook's stiff plate says, and glued to the concrete they seem to do nothing |
+| [Sheet-metal machine cover](job-cover/README.md) | From the STEP file to a report, all in the official release. It swings just where the motor shakes; five longer stiffeners cure it |
+| [Motor bracket milled from aluminium](job-motor/README.md) | From the STEP file to a report, all in the official release. It nods at the speed of its motor, and its foot would crack; a thicker wall cures both |
 | [Bracket from a messy supplier file](job-cleanup/README.md) | Overlap, gap, duplicate, loose bolt and engraving cleaned up in 25 steps |
+
+**[A report for the client](report/README.md):** an empty template with the checks a reviewer looks for, and three reports filled in.
+
+[What a job takes](effort.md): mesh, forms, time, memory and accuracy of each job, and which one to start from.
 
 [How close is FieldCraft to professional use?](gaps.md) Which kinds of job are ready today, which are not, and the ranked list of what is missing.
 
 [From imported CAD to a good mesh](meshing/README.md): seven steps between opening a STEP file and a mesh you can trust.
 
-[Values from design codes that nobody has looked up yet](code-values.md): 27 values, and which conclusion hangs on each.
+[Values from design codes that nobody has looked up yet](code-values.md): 28 values, and which conclusion hangs on each.
 
 ## For those who like scripts
 

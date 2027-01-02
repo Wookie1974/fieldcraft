@@ -1,5 +1,7 @@
 # Bolted bracket with an off-centre load
 
+> **In the official release v0.11.0:** ✔ works as written. Clicked through. [All pages](../release.md)
+
 **Source:** G. D. Brandt, "Rapid determination of ultimate strength of eccentrically loaded bolt
 groups", *AISC Engineering Journal*, 2nd quarter 1982, Example 2 (elastic part).
 

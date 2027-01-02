@@ -1,5 +1,7 @@
 # What is proven, and what is not
 
+> **In the official release v0.11.0:** ◐ works with a change. As the table says, except: **no buckling of shells, no fatigue, no material data that change with temperature**. [All pages](../release.md)
+
 Each analysis against each kind of element: is there a check against an **exact solution, a published benchmark or a measurement**, or not? Looked up in the tests of develop 816c2382 and the open pull requests on 31 December 2026. AI-assisted.
 
 **In one sentence:** rely on quadratic bricks (hex20) for everything, and on quadratic tetrahedra (tet10) for the same; for thin parts on shells in linear static, frequency and buckling steps; for frames on beams in linear static and frequency steps. The rest has a gap, or cannot be solved yet.
@@ -231,6 +233,7 @@ Solids of all kinds, with or without a plate of shells, a beam, a stiff point wi
 - **200 jobs: no wrong number.** With the same increments both ways end alike to the 12th digit. Where the program had to cut increments differently, they agree within 1.5 % (12 jobs); yielding then goes another way in detail.
 - **49 of the 200 were refused.** In 38 of them the upper block slides away under its loads, or is on the point of it: there is no end to find. But the message does not say so, it says *did not converge* (part of the question in [#2274](https://github.com/tangency-labs/fieldcraft/issues/2274)). Every job with small movements in which nothing slides away was solved.
 - **The other 11 have large movements.** Ten are 20-node bricks in contact, with and without friction: the second cause in [#2168](https://github.com/tangency-labs/fieldcraft/issues/2168), which waits for the maintainers. Our two study versions solve such cases. Until then use `tet10` or small movements. One is rightly refused: it cannot carry its load. It gives way between 70 and 80 % of it, and with steel that hardens on past 5 % it solves, at 40 % plastic strain.
+- **Again on 2 January, with the limits the program starts with:** 200 random joints of two blocks with large movements; 61 use a coupling that the program refuses in such a step, 139 could run. 127 went through, 5 after smaller steps, 3 took longer than two minutes, and **4 stop before the full load. All four are without friction**, in `hex8`, `tet10` and `hex20`. Three stop on today's develop too. The iterations go round in a circle: 60 instead of 16 change nothing. A largest step of 0.1 gets two of them through. It always stops with a message and gives no wrong number ([`stick.py`](random/stick.py), [`vary.py`](random/vary.py)).
 - All this is with our open pull requests.
 
 **Shells and beams** ([script](random/thin.py)): plates of 3- or 4-node shells with ribs and a post of beams, a stiff point, moving supports. Linear steps do not know each other, so each must be the sum of its loads taken one at a time.

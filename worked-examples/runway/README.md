@@ -1,5 +1,7 @@
 # Crane runway beam
 
+> **In the official release v0.11.0:** ✔ works as written. Clicked through; the mass is read as a weight. [All pages](../release.md)
+
 **Source:** "Eurocode verification of a runway beam subject to wheel loads, Part 2", *New Steel
 Construction*, March 2015, pp. 26–27.
 
@@ -50,12 +52,15 @@ The simplest model of it: a line of beam elements, 30 minutes. [How to read the 
 |---|---|---|---|
 | How far it sinks | *Results* panel, *Contours*: **Displacement magnitude**. The largest value stands in the legend | 3.78 mm | 4.000 mm |
 | Force at each end | Results workspace, Evaluate tab, **Reactions**: Step **Lift**; Sets left, right; **Run** | 18,750 N | 18,750 N |
-| Mass | Model workspace, Steps tab, *Run* menu, **Mass Properties** | 7,562 mm² × 6,000 mm × 7.85e-9 = 0.356 t | 0.3562 t |
+| Mass | as a weight, see below; later versions: Model workspace, Steps tab, *Run* menu, **Mass Properties** | 7,562 mm² × 6,000 mm × 7.85e-9 = 0.356 t | 0.3562 t |
 | Stress in the middle | with our pull requests: Evaluate tab, **Beam Stress**. Today: by hand | 53.7 MPa | 53.71 MPa |
 
 - The hand formula for the movement is bending only. The other 0.2 mm is shear.
 - **The first picture says 0 MPa on today's version.** That is not the beam's stress: beams are left out of it, without a word. With our pull requests the first picture shows the movement.
-- The download of 23 December has no *Mass Properties* yet.
+- **The mass in the release v0.11.0.** It has no *Mass Properties*, so let the beam stand on its supports under its own weight, in a second step. Three more minutes, and a good habit for every model:
+  1. Model workspace, Loads & BCs tab, **Load**: Name **weight**; Type **Gravity**; Acceleration (0, 0, -9810); Region **beam**. The form opens with *hoist* there: change it
+  2. Steps tab, **Step**: Name **Weight**; Type **Static, linear**; tick pin, roller and weight. Nothing is ticked by itself in a second step
+  3. **Solve**, click **Weight** in the *Browser* under *Results*, then **Reaction sums**: 1,747 N at each end, 3,494 N in all. Divided by 9,810 that is **0.3562 t**
 
 **Why these numbers.**
 - *Orientation (0, 1, 0)* points local axis 1 sideways, so the web stands up along Z. With
