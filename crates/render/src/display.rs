@@ -1981,6 +1981,10 @@ mod tests {
         // A field equal to x at the nodes reads 0.5 everywhere on the cut.
         let x = |l: u32| m.node(l).map_or(f64::NAN, |n| n.xyz[0]);
         assert!(caps.iter().flat_map(|c| c.values(&x)).all(|v| (v - 0.5).abs() < 1e-12));
+        // A plane through the nodes' line x = 0 still closes the cut (corners on the plane).
+        let edge = crate::section::Plane::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)).unwrap();
+        let area: f64 = crate::section::thick_shell_caps(&d, &edge).iter().map(|c| (c.p[1] - c.p[0]).cross(c.p[2] - c.p[0]).len() / 2.0).sum();
+        assert!((area - 0.4).abs() < 1e-12, "{area}");
         // With the switch off there is nothing thick to close.
         assert!(crate::section::thick_shell_caps(&DisplayMesh::from_model(&m), &plane).is_empty());
     }
