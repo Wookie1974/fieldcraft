@@ -80,6 +80,30 @@ The 2 random assemblies Auto Hex left singular (74 and 80) were **rings of ties*
 - About 40 other assemblies had rings too, and they solved before. They may have been badly conditioned, with nothing said, so turning every ring is the safer choice.
 - Test: `a_bolt_through_two_plates_follows_both_and_solves` (the #2422 model through Auto Hex) and `a_ring_of_ties_is_found`.
 
+## Rings of ties, results view, everyday tasks (2 January 2027, round 69)
+
+**Do rings of ties give wrong numbers?** No, not beyond what tying does anyway.
+- On develop no ring can form. Its tie roles follow a fixed order: mesh.cells by name (by size with PR 2050), interaction.contact.find by part number. Rings came only from the Auto Hex prototype.
+- The 36 assemblies Auto Hex left with a ring were solved with the ring kept and with it turned, under gravity down and sideways, and compared with a joined tet10 mesh (Fit Bodies, Join Bodies) held at the base's underside.
+- Kept and turned agree on the largest deflection to 0.04 % in 33 of the 34 that solve. Locally (deflection at each body's top) they are the same too, except assembly 56: there turning brings the top points from 24 % to 9 % of the reference.
+- Against the joined mesh, assemblies with rings (median 10 % off in largest deflection, 15 % at the top points) do no worse than those without (9.5 %, 14 %). That gap is the same for both. It comes from Auto Hex's coarse hex8, which is too stiff in bending (#2201, our PR 2202), and from tying.
+- So: nothing to file; turning rings stays, because it fixes the 2 singular cases and helps one.
+- Study `ring_study` on claude/proto-fuzz; data in ~/fieldcraft-notes/r69.
+
+**Results view, develop against this branch.** Walk `ux_results.rs` (`results_view_looks`) runs on both.
+- This branch already reads better: legend numbers all with the same digits, round deformation scale (20×, not 46.55×), the solve card's details.
+- **Fixed (clearly unfinished): a deformed shape now shows the undeformed outline**, thin and faint in the dim text colour: the part's edges (sides only one face has, or where faces turn by more than 30°). Test `the_undeformed_outline_is_the_parts_edges`. Pictures r69-deformed-before-develop.png and r69-deformed-after-outline.png in the Library.
+- For Mickey (taste, unchanged):
+  - coarse tet4 contours look patchy, because their stress is constant per element and averaged at the nodes; smooth shading would hide what the mesh says;
+  - element edges darken a fine mesh's colours; they could fade as the mesh gets dense;
+  - in SI, displacements read 3.470e-4 m; mm might read better;
+  - a bracket fills only half the view after Fit.
+
+**Everyday tasks, counted in the window:**
+- Change a load and solve again: 4 actions (open the load, type, OK, Run again). The contours stay. Fine.
+- Compare two load cases: about 5 actions for the second load and step, 1 to solve both, then Difference (3 to 4): it answers with a table only, nothing drawn. Next candidate.
+- Refine and see whether the stress settles: 4 to 5 actions a level, with the peak written down by hand. On the bracket the peak jumped from the hole (332 MPa) to the inside corner and rose 332, 354, 441 MPa, with nothing said. **Fixed:** solved again with the same loads on another mesh, the solve card shows "Since the last mesh: +24.8 % (was 353.7 MPa)". Where the peak rose at (or one side from) a sharp inside corner, a warning says it never settles there (Williams 1952), and to read the stress away from it or model the radius. Tests: the L bracket is named; a plate with a hole is compared but not called a corner. Picture r69-refine-card-corner-warning.png.
+
 ## Assemblies, looks and the 3D mouse (2 January 2027)
 
 **100 random assemblies** of 4 to 12 bodies each: a base plate with blocks, L brackets, washers carrying blocks, tubes through holes, and cover plates bolted through. One item in five stands 0.02 mm off the plate or 0.05 mm into it. The study is `proto_assemblies` on `claude/proto-fuzz`. Mass is checked against the bodies' exact volume, and reactions under gravity against the weight.

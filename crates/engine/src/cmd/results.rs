@@ -354,10 +354,12 @@ fn contour(s: &mut Session, p: &Value) -> Result<Value> {
         crate::flow::wall::faces(s, f, pick)?;
     }
     let v = view_of(s, &step)?;
-    if v.contour != field {
+    if v.contour != field || v.minus.is_some() {
         (v.range_min, v.range_max) = (None, None);
     }
     v.contour = field;
+    // A contour of one result: no longer a difference.
+    v.minus = None;
     // One legend: a field takes the place of the beam diagrams.
     if field.is_some() {
         v.beams = None;

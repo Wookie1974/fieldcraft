@@ -1023,6 +1023,10 @@ pub struct ResultsView {
     /// A static step's beam diagrams, in place of a contour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beams: Option<crate::beam_plot::BeamView>,
+    /// The contour is this field of `step` less the same field of this step, node by node, on
+    /// the same mesh (`results.difference` with `show`, fork prototype).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minus: Option<String>,
 }
 
 /// A finite-volume step's saved vorticity range, from the model's step: its multiple of U/D and the bound it gives,
@@ -1102,6 +1106,7 @@ impl ResultsView {
             animate: false,
             flow,
             beams: None,
+            minus: None,
         }
     }
 
@@ -1841,7 +1846,7 @@ impl Session {
             } else if !evaluate && f.is_fatigue() && self.fatigue_takes_long(&v.step) {
                 Err(EngineError::Params(format!("{} is still being calculated", f.label().to_lowercase())))
             } else {
-                self.field_values(r, f, v.pick())
+                self.view_field_values(r, v, f)
             };
             match values {
                 Ok(values) => {
@@ -2228,6 +2233,7 @@ mod tests {
             animate: false,
             flow: None,
             beams: None,
+            minus: None,
         };
         assert_eq!(view.bands(-5.0, 5.0).count, 13);
         view.contour = Some(Field::Velocity);

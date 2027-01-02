@@ -700,11 +700,18 @@ fn join(
     // (a bolt through a cover and a base) follows both and no larger part follows a smaller one
     // that itself follows a third: the cover following the bolt that follows the base ties the
     // cover to the base twice over, nearly the same constraint twice, and the elimination divides
-    // by round-off (a singular stiffness). Cells of one body keep their order by name.
-    let volume = |cell: &str| design.body(cell).and_then(|b| b.measure().ok()).map_or(0.0, |m| m.volume);
-    let rank = |cell: &str, other: &str| {
-        let by_size = if one_body(cell, other) { std::cmp::Ordering::Equal } else { volume(other).total_cmp(&volume(cell)) };
-        (tet.contains(cell), by_size, cell.to_string())
+    // by round-off (a singular stiffness). The size is the design body's as opened, so the cells
+    // of one body rank together, in their order by name: one order over every cell, in which no
+    // ring of ties can close (a cell ranked by its own size could follow a bolt that follows a
+    // larger cell of its own body, which follows it by name).
+    let source_volume =
+        |cell: &str| design.source_of(cell).and_then(|s| design.source_body(s)).and_then(|b| b.measure().ok()).map_or(0.0, |m| m.volume);
+    let order = |a: &str, b: &str| {
+        tet.contains(a)
+            .cmp(&tet.contains(b))
+            .then_with(|| source_volume(b).total_cmp(&source_volume(a)))
+            .then_with(|| design.source_of(a).cmp(&design.source_of(b)))
+            .then_with(|| a.cmp(b))
     };
     let mut out = Vec::new();
     // Per secondary cell: its tied faces and the facing cells' ones, as (body, face).
@@ -731,7 +738,7 @@ fn join(
             }
             interfaces::Joined::Differ => {}
         }
-        let (main, secondary) = if rank(&a.body, &b.body) <= rank(&b.body, &a.body) { (a, b) } else { (b, a) };
+        let (main, secondary) = if order(&a.body, &b.body).is_le() { (a, b) } else { (b, a) };
         let held = tied.entry(secondary.body.clone()).or_default();
         held.0.insert((secondary.body.clone(), secondary.face.clone()));
         held.1.insert((main.body.clone(), main.face.clone()));

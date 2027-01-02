@@ -2268,7 +2268,7 @@ impl ModelApp {
     pub fn scene(&mut self) -> (u64, &Scene) {
         // The contour colours as the session has them (`results.colors`), for a scene built
         // outside a frame too (a capture, a test).
-        theme::set_contour_scheme(self.session.contour_scheme);
+        theme::set_contour_scheme(self.session.drawn_contour_scheme());
         self.display();
         self.plot();
         let key = self.scene_key();
@@ -4872,7 +4872,7 @@ impl ModelApp {
         if let Some(theme) = ctx.system_theme() {
             self.system_dark = theme == egui::Theme::Dark;
         }
-        theme::set_contour_scheme(self.session.contour_scheme);
+        theme::set_contour_scheme(self.session.drawn_contour_scheme());
         let applied = theme::apply_appearance(ctx, &self.appearance, self.system_dark);
         self.ui.dark = applied.dark;
         self.shown_dark = applied.dark;

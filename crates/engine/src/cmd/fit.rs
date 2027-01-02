@@ -428,8 +428,9 @@ fn fit(s: &mut Session, p: &Value) -> Result<Value> {
     // Cutting an overlap that stops just short of the body's side leaves a skin thinner than the
     // gaps a fit closes (two beams resting on one post, 0.1 mm apart in height): a mesh resolves
     // it with tiny elements, tens of thousands where the body needs hundreds.
+    // Only a warning: where the overlap's solid cannot be built, the fit stands without it.
     if overlap.is_some()
-        && let (Some(common), Ok(m)) = (a.overlap(b)?, a.measure())
+        && let (Ok(Some(common)), Ok(m)) = (a.overlap(b), a.measure())
     {
         let (o_min, o_max) = (common.measure.bbox_min, common.measure.bbox_max);
         for k in 0..3 {
