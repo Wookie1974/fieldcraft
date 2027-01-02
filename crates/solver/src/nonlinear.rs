@@ -54,13 +54,12 @@
 //! increments in a row that converge in at most four iterations let the next grow by half (up
 //! to `max_increment`), one that needs more than eight shrinks it by a quarter. An increment is
 //! cut back to a quarter of its size when it fails: an element inverts, the residual is not
-//! finite, the residual grows in two successive iterations (with frictional contact: while its
-//! size, which every step is chosen to reduce, does not fall), the tangent is singular, or it does
-//! not converge in `max_iterations`. An iteration that changes which contact nodes are closed
-//! while the work of its correction falls does not count as growth: the active set of a contact
-//! settles through states whose residual jumps by the force of the nodes that change (the
-//! primal-dual active set method as a semismooth Newton method: M. Hintermüller, K. Ito,
-//! K. Kunisch, SIAM J. Optim. 13:865–888, 2002, which converges without a falling residual). The
+//! finite, the residual grows in two successive iterations, the tangent is singular, or it does
+//! not converge in `max_iterations`. Growth counts only while the contacts' active sets stay as
+//! they are: a contact settles through states whose residual jumps by the force of the nodes that
+//! open or close (the primal-dual active set method as a semismooth Newton method: M. Hintermüller,
+//! K. Ito, K. Kunisch, SIAM J. Optim. 13:865–888, 2002, which converges without a falling
+//! residual), a few nodes at a time where a slender part lifts off. The
 //! step fails cleanly, naming the load factor and the last reason, when an increment falls below
 //! `min_increment`, when it has taken `max_increments` increments, or when the Newton iterations
 //! of the whole step reach [`crate::Limits::max_newton_iterations`].
@@ -1371,7 +1370,8 @@ impl Run<'_> {
         let mut flips = 0usize;
         // Whether the last iteration still brought a frictional contact's residual down.
         let mut falling = false;
-        let mut last_energy = f64::INFINITY;
+        // Whether the last iteration still changed which nodes are closed.
+        let mut settling = false;
         let max_iterations = usize::try_from(self.settings.max_iterations).unwrap_or(usize::MAX);
         for _ in 0..max_iterations {
             fieldcraft_model::progress::check().map_err(Error::from)?;
@@ -1407,10 +1407,9 @@ impl Run<'_> {
             // Steps chosen for a smaller residual neither cycle nor diverge while it falls, though
             // nodes open and close on the way and the largest residual force moves between them.
             falling = searched && self.residual_size(&r) < self.residual_size(&r_old);
-            let mut contact_changed = false;
             if !self.problem.contacts.is_empty() {
                 let set = active_sets(&eval);
-                contact_changed = set != sets.1;
+                settling = set != sets.1;
                 if sets.0 == Some(set) && set != sets.1 && !falling {
                     flips += 1;
                     if flips >= contact::CHATTER_LIMIT {
@@ -1444,13 +1443,12 @@ impl Run<'_> {
                 return Ok(Converged { state: current, evaluation: eval, energy: first_energy });
             }
             // A node that opens or closes puts its whole force into the residual, however close the
-            // solution is: while the active set still changes, a residual that grows is divergence
-            // only when the work of the corrections grows too. A smaller increment would not help:
-            // under proportional loading from a touching start every one meets the same active sets.
-            if contact_changed && energy < last_energy {
+            // solution is: growth counts only while the active set stays as it is. A smaller
+            // increment would not help: under proportional loading from a touching start every one
+            // meets the same active sets. The chattering test and the iteration limit stop those.
+            if settling {
                 history.clear();
             }
-            last_energy = energy;
             history.push(it.force);
             if let [.., a, b, c] = history[..]
                 && c > b
@@ -1460,7 +1458,13 @@ impl Run<'_> {
                 return Err(Failure::Cutback(format!("the residual grows ({a:.2e}, {b:.2e}, {c:.2e} of the force scale)")));
             }
         }
-        let advice = if falling { ", though the residual was still falling: raise `max_iterations`" } else { "" };
+        let advice = if falling {
+            ", though the residual was still falling: raise `max_iterations`"
+        } else if settling {
+            " while contact nodes still open and close: raise `max_iterations`, and turn `line_search` on if that is not enough"
+        } else {
+            ""
+        };
         Err(Failure::Cutback(format!("no convergence in {} iterations{advice}", self.settings.max_iterations)))
     }
 

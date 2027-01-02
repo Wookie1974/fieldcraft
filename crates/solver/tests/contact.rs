@@ -2067,3 +2067,66 @@ fn flush_blocks_of_tet10_that_do_not_match_reach_full_load() {
     // current area and length add about the strain.
     assert!((force / linear - 1.0).abs() < 6e-3, "{force} vs {linear}");
 }
+
+/// A strip 100 × 5 × 1 mm of hex8 (`n` along it) on a rigid bed of `m` elements, pressed down by
+/// p = 0.02 MPa and pulled up at one end by F = p b a / 2. A bar on a rigid bed then leaves it
+/// over a = 40 mm (S. Timoshenko, *Strength of Materials*, part II: no moment where it leaves the
+/// bed). Its end's rise and the contact force.
+fn strip_lifted_at_its_end(n: usize, m: usize, bed_is_main: bool, max_iterations: u32) -> fieldcraft_solver::Result<(f64, f64)> {
+    let [length, width, bed, thickness] = [100.0, 5.0, 5.0, 1.0];
+    let (pressure, free) = (0.02, 40.0);
+    let mut b = Blocks::default();
+    let below = b.block(ElementKind::Hex8, [m, 1, 1], |p| [p[0] * length, p[1] * width, p[2] * bed]);
+    let fixed = b.nodes(|_| true);
+    let strip = b.block(ElementKind::Hex8, [n, 1, 2], |p| [p[0] * length, p[1] * width, bed + p[2] * thickness]);
+    let own: BTreeMap<u32, [f64; 3]> = b.xyz.iter().filter(|(l, _)| !fixed.contains(l)).map(|(l, x)| (*l, *x)).collect();
+    let pick = |f: fn([f64; 3]) -> bool| own.iter().filter(|(_, x)| f(**x)).map(|(l, _)| *l).collect::<Vec<u32>>();
+    b.define(210_000.0, 0.0, NonlinearStatic { nonlinear_geometry: false, max_iterations, ..NonlinearStatic::default() });
+    b.face_set("bed", &below, |x| near(x[2], bed));
+    b.face_set("under", &strip, |x| near(x[2], bed));
+    b.face_set("over", &strip, |x| near(x[2], bed + thickness));
+    if bed_is_main {
+        b.pair("c", "bed", "under")
+    } else {
+        b.pair("c", "under", "bed")
+    }
+    for (name, nodes, [x, y, z]) in [
+        ("fixed", fixed, [Some(0.0); 3]),
+        ("far", pick(|x| near(x[0], 100.0)), [Some(0.0), None, None]),
+        ("flank", pick(|x| near(x[1], 0.0)), [None, Some(0.0), None]),
+    ] {
+        b.model.add_set(name, Set { nodes, ..Set::default() }).unwrap();
+        let held = BoundaryCondition::Displacement { target: Target::Set(name.into()), values: [x, y, z, None, None, None] };
+        b.model.add_boundary_condition(name, held).unwrap();
+        b.model.set_boundary_condition_active("Step", name, true).unwrap();
+    }
+    let tip = pick(|x| near(x[0], 0.0));
+    b.model.add_set("tip", Set { nodes: tip.clone(), ..Set::default() }).unwrap();
+    let lift = [0.0, 0.0, 0.5 * pressure * width * free];
+    for (name, load) in [
+        ("press", Load::Pressure { set: "over".into(), magnitude: pressure }),
+        ("lift", Load::Force { target: Target::Set("tip".into()), vector: lift, distribution: Distribution::Total }),
+    ] {
+        b.model.add_load(name, load).unwrap();
+        b.model.set_load_active("Step", name, true).unwrap();
+    }
+    let r = solve_nonlinear(&b.model, Some("Step"), &Limits::default())?;
+    let rise = tip.iter().map(|l| r.displacement[r.nodes.binary_search(l).unwrap()][2]).sum::<f64>() / tip.len() as f64;
+    Ok((rise, r.contacts[0].force[2].abs()))
+}
+
+/// The edge of the contact moves a few nodes per iteration while the residual rises and falls, at
+/// the same place for every load: with one of the two surfaces as main this stopped at load
+/// factor 0 however many iterations it was given. Without enough of them the message says what
+/// helps.
+#[test]
+fn a_strip_that_lifts_off_its_bed_solves() {
+    let solve = |main| strip_lifted_at_its_end(80, 53, main, 100).unwrap_or_else(|e| panic!("bed main {main}: {e}"));
+    let ((a, force), (b, _)) = (solve(true), solve(false));
+    // The pressure on the whole strip less the force that lifts it.
+    let pressed = 0.02 * 5.0 * (100.0 - 20.0);
+    assert!((force - pressed).abs() < 1e-6 * pressed, "{force} against {pressed}");
+    assert!(a > 0.0 && (a - b).abs() < 5e-3 * a, "{a} against {b}");
+    let e = strip_lifted_at_its_end(80, 53, true, 16).unwrap_err().to_string();
+    assert!(e.contains("raise `max_iterations`"), "{e}");
+}
