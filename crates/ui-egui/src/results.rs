@@ -780,6 +780,28 @@ fn contour_scene(s: &mut Scene, plot: &Plot, style: Style, show: crate::scene::S
     for tri in &plot.display.tris {
         banded(tri.p, tri.nodes.map(|l| c.drawn_at(nodes, l)), tri.normal, &c.bands, &color, &mut s.tris);
     }
+    // Element edges over the colours (fork prototype, looks): each edge takes the colour of the
+    // band under its middle, darkened, rather than the one dark edge colour; short edges (a fine
+    // mesh, a hole's ring) less dark than long ones, so a finely meshed spot keeps its colour
+    // instead of turning black. The bands themselves, and every number, are as they were.
+    if style == Style::ShadedEdges {
+        let diagonal = plot.size.max(f64::MIN_POSITIVE);
+        let edge = palette.mesh_edge;
+        let drawn = plot.display.edges.iter().filter(|e| style != Style::Shaded || e.wire);
+        for (line, e) in s.lines.iter_mut().zip(drawn) {
+            if line.color != edge || e.wire {
+                continue;
+            }
+            let (a, b) = (c.drawn_at(nodes, e.nodes[0]), c.drawn_at(nodes, e.nodes[1]));
+            let mid = [0.5 * (a + b), a, b].into_iter().find(|v| v.is_finite());
+            let under = color(mid.and_then(|v| c.bands.band(v)));
+            // Share of the dark edge colour: from a third for an edge a hundredth of the part's
+            // size or shorter, to two thirds for one a twentieth or longer.
+            let length = (e.p[1] - e.p[0]).len() / diagonal;
+            let dark = (1.0 / 3.0 + (length - 0.01) / (0.05 - 0.01) * (1.0 / 3.0)).clamp(1.0 / 3.0, 2.0 / 3.0);
+            line.color = mix(under, edge, dark);
+        }
+    }
     fieldcraft_engine::view::contour_line_elements(s, &plot.display, c.field, &|l| c.drawn_at(nodes, l), &c.bands, &color);
     s.tris.extend(fieldcraft_engine::view::context_tris(&plot.display, &palette));
     slice(s);
@@ -788,6 +810,12 @@ fn contour_scene(s: &mut Scene, plot: &Plot, style: Style, show: crate::scene::S
         let field = fieldcraft_engine::view::CapField { at: &at, bands: &c.bands, color: &color };
         fieldcraft_engine::view::cut_scene(s, x, &plot.display, show, plane, Some(field), &palette);
     }
+}
+
+/// `a` moved towards `b` by `t` (0 to 1), channel by channel.
+fn mix(a: fieldcraft_render::Rgb, b: fieldcraft_render::Rgb, t: f64) -> fieldcraft_render::Rgb {
+    let m = |x: u8, y: u8| (f64::from(x) + (f64::from(y) - f64::from(x)) * t).round().clamp(0.0, 255.0) as u8;
+    fieldcraft_render::Rgb(m(a.0, b.0), m(a.1, b.1), m(a.2, b.2))
 }
 
 /// A number as the results show it (legend, probe, reaction sums, solve summary): four
