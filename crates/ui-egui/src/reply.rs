@@ -1303,6 +1303,16 @@ fn solve_summary(ui: &mut egui::Ui, t: &Tokens, v: &Value, units: Option<&Displa
                     kit::value_row(ui, label, &text);
                 }
             }
+            // Solved again on another mesh with the same loads (fork prototype): how far the
+            // largest stress moved, so a refinement reads off the card.
+            if *key == "max_von_mises"
+                && let Some(r) = m.get("refinement")
+                && let Some(change) = r["change"].as_f64()
+            {
+                shown.push("refinement");
+                let before = r["largest_stress_before"].as_str().unwrap_or_default();
+                kit::value_row(ui, "Since the last mesh", &format!("{:+.1} % (was {before})", 100.0 * change));
+            }
         }
     }
     // Heat removed is the supplied flow with the other sign: one row says it.

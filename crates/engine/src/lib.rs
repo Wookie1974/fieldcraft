@@ -456,6 +456,10 @@ pub struct Session {
     /// Shells drawn as thick as their sections make them, offset included (`view.shells`, fork
     /// prototype): view state, not saved.
     pub shell_thickness: bool,
+    /// Per static step, the largest stress of its last solve with its loads and mesh (fork
+    /// prototype): the next solve on a different mesh says how far the peak moved, and names a
+    /// peak that rises at the same place as the mesh gets finer.
+    pub(crate) last_peaks: std::collections::BTreeMap<String, cmd::solve::LastPeak>,
     /// The colours contour bands run through (`results.colors`, fork prototype): view state, not
     /// saved.
     pub contour_scheme: fieldcraft_render::contour::Scheme,
