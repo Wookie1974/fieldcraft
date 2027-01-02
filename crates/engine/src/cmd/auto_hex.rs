@@ -92,6 +92,58 @@ fn element_bodies(t: &Session, bodies: &[String]) -> std::collections::BTreeMap<
     out
 }
 
+/// The ties (follower, leader) in a ring, if any: a body that follows itself through them (the
+/// first ring a depth-first walk in tie order meets).
+fn ring_of(ties: &[(&str, &str)]) -> Option<Vec<usize>> {
+    use std::collections::BTreeMap;
+    let mut out: BTreeMap<&str, Vec<(usize, &str)>> = BTreeMap::new();
+    for (k, (from, to)) in ties.iter().enumerate() {
+        out.entry(from).or_default().push((k, to));
+    }
+    // 0 unvisited, 1 on the path, 2 done.
+    let mut state: BTreeMap<&str, u8> = BTreeMap::new();
+    let starts: Vec<&str> = out.keys().copied().collect();
+    for start in starts {
+        if state.get(start).copied().unwrap_or(0) != 0 {
+            continue;
+        }
+        // The walk: each body on the path, the index of its next tie, and the tie that led to it.
+        let mut path: Vec<(&str, usize, Option<usize>)> = vec![(start, 0, None)];
+        state.insert(start, 1);
+        while let Some(&mut (body, ref mut next, _)) = path.last_mut() {
+            let step = out.get(body).and_then(|v| v.get(*next)).copied();
+            *next += 1;
+            match step {
+                None => {
+                    state.insert(body, 2);
+                    path.pop();
+                }
+                Some((k, to)) => match state.get(to).copied().unwrap_or(0) {
+                    0 => {
+                        state.insert(to, 1);
+                        path.push((to, 0, Some(k)));
+                    }
+                    1 => {
+                        // The ring: the ties from where `to` stands on the path, and this one.
+                        let at = path.iter().position(|(b, _, _)| *b == to)?;
+                        let mut ring: Vec<usize> = path.iter().skip(at + 1).filter_map(|(_, _, via)| *via).collect();
+                        ring.push(k);
+                        return Some(ring);
+                    }
+                    _ => {}
+                },
+            }
+        }
+    }
+    None
+}
+
+/// The volume of the design body `top` (its cells `top/...` together), 0 when unknown.
+fn body_volume(t: &Session, top: &str) -> f64 {
+    let Some(design) = t.design.as_ref() else { return 0.0 };
+    design.bodies.iter().filter(|b| b.name == top || b.name.starts_with(&format!("{top}/"))).filter_map(|b| b.measure().ok()).map(|m| m.volume).sum()
+}
+
 /// Whether a tie is one Auto Hex (`join-N` on `find-N-main`/`find-N-secondary`) or Partitioned
 /// Mesh (`tie_X` on `tie_X_main`/`tie_X_secondary`) made: a user's own tie, whatever its name, is
 /// never replaced.
@@ -230,34 +282,76 @@ fn join(t: &mut Session, bodies: &[String], tie: bool) -> Result<Vec<(String, St
     let body_of = |t: &Session, set: &str| -> String {
         t.model.sets().get(set).and_then(|s| s.faces.first().and_then(|f| owner.get(&f.element).cloned())).unwrap_or_default()
     };
-    let mut pairs = Vec::new();
+    // Each touching pair: its tie's name, the main and secondary face sets and their bodies (the
+    // secondary body follows the main one), and the number of touching faces.
+    struct Plan {
+        name: String,
+        main: String,
+        secondary: String,
+        leader: String,
+        follower: String,
+        faces: usize,
+    }
+    let mut plans = Vec::new();
     for (n, entry) in found["touching"].as_array().cloned().unwrap_or_default().iter().enumerate() {
         let Some(contact) = entry["contact"].as_str() else { continue };
         let (main, secondary) = (format!("find-{}-main", n + 1), format!("find-{}-secondary", n + 1));
         let (a, b) = (body_of(t, &main), body_of(t, &secondary));
         t.execute("interaction.contact.delete", &json!({"name": contact})).map_err(|e| EngineError::Params(e.to_string()))?;
         let faces = entry["faces"][0].as_u64().unwrap_or(0) as usize;
-        let mut partly = 0;
-        if tie {
-            let name = format!("join-{}", n + 1);
-            // The smaller surface is the secondary one: every secondary face is then covered where
-            // one surface lies within the other (a cap on a narrower post), and the moment crosses
-            // the tie exactly (#1843).
-            let (mut m, mut sec) = (face_corners(t, &main), face_corners(t, &secondary));
-            let (mut main, mut secondary) = (main, secondary);
-            let total = |faces: &[Vec<Point>]| faces.iter().map(|f| area(f)).sum::<f64>();
-            if total(&sec) > total(&m) {
-                std::mem::swap(&mut main, &mut secondary);
-                std::mem::swap(&mut m, &mut sec);
-            }
-            partly = partly_covered(&m, &sec);
-            t.execute("interaction.tie", &json!({"name": name, "main": main, "secondary": secondary}))
-                .map_err(|e| EngineError::Params(format!("tying {a} and {b}: {e}")))?;
-        } else {
+        if !tie {
             let _ = t.execute("model.set.delete", &json!({"name": main}));
             let _ = t.execute("model.set.delete", &json!({"name": secondary}));
+            plans.push(Plan { name: String::new(), main, secondary, leader: a, follower: b, faces });
+            continue;
         }
-        pairs.push((a, b, faces, partly));
+        // The secondary surface is the one the other covers: every secondary face is then covered
+        // where one surface lies within the other (a cap on a narrower post), and the moment
+        // crosses the tie exactly (#1843). Where each covers the other (a bolt in its hole, two
+        // plates face to face) the smaller body follows the larger, as Partitioned Mesh ties them
+        // (#2422). Where neither covers the other the smaller surface is the secondary one.
+        let (m, sec) = (face_corners(t, &main), face_corners(t, &secondary));
+        let total = |faces: &[Vec<Point>]| faces.iter().map(|f| area(f)).sum::<f64>();
+        let swap = match (partly_covered(&m, &sec), partly_covered(&sec, &m)) {
+            (0, 0) => body_volume(t, &b) > body_volume(t, &a),
+            (0, _) => false,
+            (_, 0) => true,
+            _ => total(&sec) > total(&m),
+        };
+        let name = format!("join-{}", n + 1);
+        plans.push(if swap {
+            Plan { name, main: secondary, secondary: main, leader: b, follower: a, faces }
+        } else {
+            Plan { name, main, secondary, leader: a, follower: b, faces }
+        });
+    }
+    if tie {
+        // No body may follow itself round a ring of ties (a cover following the base that follows
+        // the bolt that follows the cover, #2422): nodes where the ring closes are tied twice over
+        // and the stiffness turns singular. Each ring's ties against the size order are turned so
+        // the smaller body follows, until none is left: a tie turned to the size order is never
+        // turned back, so this ends within one turn per tie.
+        for _ in 0..=plans.len() {
+            let Some(ring) = ring_of(&plans.iter().map(|p| (p.follower.as_str(), p.leader.as_str())).collect::<Vec<_>>()) else { break };
+            for k in ring {
+                if let Some(p) = plans.get_mut(k)
+                    && body_volume(t, &p.follower).total_cmp(&body_volume(t, &p.leader)).then_with(|| p.follower.cmp(&p.leader)).is_gt()
+                {
+                    std::mem::swap(&mut p.main, &mut p.secondary);
+                    std::mem::swap(&mut p.leader, &mut p.follower);
+                }
+            }
+        }
+    }
+    let mut pairs = Vec::new();
+    for p in plans {
+        let mut partly = 0;
+        if tie {
+            partly = partly_covered(&face_corners(t, &p.main), &face_corners(t, &p.secondary));
+            t.execute("interaction.tie", &json!({"name": p.name, "main": p.main, "secondary": p.secondary}))
+                .map_err(|e| EngineError::Params(format!("tying {} and {}: {e}", p.leader, p.follower)))?;
+        }
+        pairs.push((p.leader, p.follower, p.faces, partly));
     }
     Ok(pairs)
 }
@@ -514,5 +608,75 @@ mod tests {
         let ties: Vec<&String> = s.model.ties().keys().collect();
         assert_eq!(ties.len(), 2, "{ties:?}");
         assert!(s.model.ties().contains_key("tie_bolt") && s.model.set("nut").is_some() && s.model.set("plate").is_some(), "{ties:?}");
+    }
+
+    /// A bolt through a cover and a base (#2422): the bolt's shank runs through both holes in one
+    /// face, so its mesh faces cross the plates' meeting and by cover alone the base would follow
+    /// the bolt that follows the cover that follows the base, a ring; the ring is turned to the
+    /// size order, so the bolt follows both plates, and the model solves.
+    #[test]
+    fn a_bolt_through_two_plates_follows_both_and_solves() {
+        let cyl = |base: [f64; 3], r: f64, h: f64, op: &str, target: &str| {
+            if op == "new" {
+                json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": r, "height": h, "body_name": target, "operation": "new"}})
+            } else {
+                json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": r, "height": h, "operation": op, "targets": [target]}})
+            }
+        };
+        let (x, y) = (47.75, 76.875);
+        let (_d, mut s) = super::super::datum::tests::scripted(json!([
+            {"command": "solid.box", "params": {"body_name": "Base", "corner": [0, 0, 0], "length": 191, "width": 102.5, "height": 9.5}},
+            {"command": "solid.box", "params": {"body_name": "I2c", "corner": [27.25, 56.375, 9.5], "length": 41, "width": 41, "height": 9.5}},
+            cyl([x, y, 8.5], 6.0, 11.5, "cut", "I2c"),
+            cyl([x, y, -1.0], 6.0, 11.5, "cut", "Base"),
+            cyl([x, y, 0.0], 6.0, 19.0, "new", "I2"),
+            cyl([x, y, 19.0], 10.8, 6.5, "join", "I2"),
+        ]));
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let r = s.execute("mesh.hex.auto", &json!({"size": 7.74, "order": 1})).unwrap();
+        let body_of = |set: &str| -> String {
+            let e = s.model.set(set).and_then(|x| x.faces.first()).map(|f| f.element).unwrap_or(0);
+            ["Base", "I2c", "I2"].into_iter().find(|b| s.model.body_elements(b).contains(&e)).unwrap_or("").to_string()
+        };
+        let roles: Vec<(String, String)> = s.model.ties().values().map(|t| (body_of(&t.secondary), body_of(&t.main))).collect();
+        assert_eq!(roles.len(), 3, "{roles:?}: {r}");
+        assert!(roles.contains(&("I2".into(), "I2c".into())) && roles.contains(&("I2".into(), "Base".into())), "the bolt follows both: {roles:?}");
+        assert!(roles.contains(&("I2c".into(), "Base".into())), "the cover's underside lies within the base's top: {roles:?}");
+        let under: Vec<Value> = {
+            let b = s.design.as_ref().unwrap().body("Base").unwrap();
+            let surfaces = b.face_surfaces().unwrap();
+            b.faces()
+                .iter()
+                .zip(surfaces)
+                .filter(|(_, x)| matches!(x, Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) if normal[2] < -0.9 && point[2].abs() < 1e-9))
+                .map(|(f, _)| json!({"body": "Base", "face": f.name}))
+                .collect()
+        };
+        for (cmd, p) in [
+            ("model.material.create", json!({"name": "S", "density": 7.85e-9, "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})),
+            ("model.set.create", json!({"name": "all", "geometry": [{"body": "Base"}, {"body": "I2c"}, {"body": "I2"}]})),
+            ("model.section.create", json!({"name": "sec", "set": "all", "material": "S", "kind": {"type": "solid"}})),
+            ("model.set.create", json!({"name": "under", "geometry": under})),
+            ("model.boundary_condition.create", json!({"name": "h", "type": "fixed", "target": {"set": "under"}})),
+            ("model.load.create", json!({"name": "g", "type": "gravity", "acceleration": [0, 0, -9810]})),
+            ("model.step.create", json!({"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["h"], "loads": ["g"]})),
+        ] {
+            s.execute(cmd, &p).unwrap();
+        }
+        s.execute("solve.static", &json!({"step": "s"})).unwrap();
+    }
+
+    #[test]
+    fn a_ring_of_ties_is_found() {
+        let sorted = |r: Option<Vec<usize>>| {
+            r.map(|mut r| {
+                r.sort_unstable();
+                r
+            })
+        };
+        assert_eq!(super::ring_of(&[("a", "b"), ("b", "c")]), None);
+        assert_eq!(sorted(super::ring_of(&[("cover", "base"), ("base", "bolt"), ("bolt", "cover")])), Some(vec![0, 1, 2]));
+        assert_eq!(sorted(super::ring_of(&[("x", "y"), ("b", "c"), ("c", "b")])), Some(vec![1, 2]));
+        assert_eq!(super::ring_of(&[]), None);
     }
 }
