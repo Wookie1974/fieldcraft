@@ -1,0 +1,46 @@
+{
+ "title": "Curved bar of 45°, bent far out of its plane (hex20)",
+ "kind": "benchmark",
+ "source": "NAFEMS R0024, A Review of Benchmark Problems for Geometric Non-linear Behaviour of 3D Beams and Shells (Summary), test 3DNLG-5 (geometry, material and load), as described in the Abaqus 2016 Benchmarks Guide, section 4.10.5 '3DNLG-5: Large deflection of a curved elastic cantilever under transverse end load' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s10anf88.html); first in K.-J. Bathe, S. Bolourchi, Large displacement analysis of three-dimensional beam structures, IJNME 14:961–986, 1979; the values are our own solution of the exact rod equations (E. Reissner, On finite deformations of space-curved beams, ZAMP 32:734–744, 1981)",
+ "quantities": [
+  {
+   "id": "along",
+   "quantity": "end, movement along the clamped direction",
+   "measure": {
+    "from": "tip",
+    "pointer": "/nodes/0/displacement/0"
+   },
+   "value": -23.819,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "rod equations by shooting, settled to 1e-5"
+  },
+  {
+   "id": "across",
+   "quantity": "end, movement towards the centre",
+   "measure": {
+    "from": "tip",
+    "pointer": "/nodes/0/displacement/1"
+   },
+   "value": -13.732,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "as above"
+  },
+  {
+   "id": "up",
+   "quantity": "end, movement along the force",
+   "measure": {
+    "from": "tip",
+    "pointer": "/nodes/0/displacement/2"
+   },
+   "value": 53.608,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "as above"
+  }
+ ]
+}

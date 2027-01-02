@@ -1,0 +1,33 @@
+{
+ "title": "Steel roller on an aluminium block, Hertz contact (quad4, plane strain)",
+ "kind": "benchmark",
+ "source": "A. W. A. Konter, Advanced Finite Element Contact Benchmarks, NAFEMS R0094, 2006, the first benchmark, as described in the COMSOL Application Library, 'Cylinder Roller Contact' (https://doc.comsol.com/6.3/doc/com.comsol.help.models.sme.cylinder_roller_contact/models.sme.cylinder_roller_contact.pdf); the pressure from H. Hertz, Über die Berührung fester elastischer Körper, 1882: p₀ = √(F E* / (2 π R))",
+ "quantities": [
+  {
+   "id": "p_max",
+   "quantity": "highest contact pressure (MPa)",
+   "measure": {
+    "from": "S",
+    "pointer": "/contacts/0/max_pressure/value"
+   },
+   "value": 3585.4,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "Hertz at 35 kN/mm; three meshes with elements of 1, 0.5 and 0.25 mm at the contact are within 0.25 %"
+  },
+  {
+   "id": "load",
+   "quantity": "force between roller and block, one half of it (N)",
+   "measure": {
+    "from": "S",
+    "pointer": "/contacts/0/normal_force"
+   },
+   "value": 17500.0,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "the push is chosen so that the half model carries 17.5 kN"
+  }
+ ]
+}

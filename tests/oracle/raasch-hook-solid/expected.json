@@ -1,0 +1,20 @@
+{
+ "title": "Raasch's hook under a shear force across its end (hex20)",
+ "kind": "benchmark",
+ "source": "N. F. Knight, The Raasch challenge for shell elements, AIAA Journal 35(2):375–381, 1997, as described in the Abaqus 2016 Benchmarks Guide, section 2.3.6 'Tip in-plane shear load on a cantilevered hook' (https://ceae-server.colorado.edu/v2016/books/bmk/ch02s03ach152.html), which prints 5.020 in for a converged solid",
+ "quantities": [
+  {
+   "id": "uz_end",
+   "quantity": "movement of the middle of the loaded end along the force (in)",
+   "measure": {
+    "from": "mid",
+    "pointer": "/nodes/0/displacement/2"
+   },
+   "value": 5.02,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "reason": "our own solids settle there: 4.948, 4.985, 4.990, 5.020 (README)"
+  }
+ ]
+}

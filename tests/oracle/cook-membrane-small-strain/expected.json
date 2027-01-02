@@ -1,0 +1,20 @@
+{
+ "title": "Cook's tapered panel, small strain (quad8, plane stress)",
+ "kind": "benchmark",
+ "source": "R. D. Cook, Improved two-dimensional finite element, Journal of the Structural Division ASCE 100(9):1851–1863, 1974; J. C. Simo, M. S. Rifai, A class of mixed assumed strain methods and the method of incompatible modes, IJNME 29:1595–1638, 1990 (the panel and its converged deflection of about 23.96)",
+ "quantities": [
+  {
+   "id": "v_tip",
+   "quantity": "deflection at the middle of the loaded edge",
+   "measure": {
+    "from": "tip",
+    "pointer": "/nodes/0/displacement/1"
+   },
+   "value": 23.96,
+   "tolerance": {
+    "relative": 0.003
+   },
+   "reason": "every element settles at 23.966 (README); this mesh is at 23.94"
+  }
+ ]
+}

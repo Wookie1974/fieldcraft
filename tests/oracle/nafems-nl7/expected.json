@@ -1,0 +1,21 @@
+{
+ "title": "NAFEMS NL7 Lee frame, snap-through (hex20, arc length)",
+ "kind": "benchmark",
+ "source": "NAFEMS, NAFEMS Non-Linear Benchmarks, NNB Rev. 1, October 1989, test NL7 (P L² / (E I) = 18.552 at the first limit point), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.6.7 'NL7: Lee's frame buckling problem' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s06anf44.html)",
+ "quantities": [
+  {
+   "id": "limit",
+   "quantity": "first limit load, P L² / (E I)",
+   "measure": {
+    "from": "S",
+    "pointer": "/critical_points/0/load_factor",
+    "scale": 20
+   },
+   "value": 18.552,
+   "tolerance": {
+    "relative": 0.005
+   },
+   "reason": "our own elastica of the frame, without stretching, gives 18.558; finer bricks and shorter arcs 18.56 to 18.59"
+  }
+ ]
+}

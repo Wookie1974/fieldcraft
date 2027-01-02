@@ -1,0 +1,20 @@
+{
+ "title": "Z-shaped strip pulled nearly straight (hex20)",
+ "kind": "benchmark",
+ "source": "NAFEMS R0024, A Review of Benchmark Problems for Geometric Non-linear Behaviour of 3D Beams and Shells (Summary), test 3DNLG-1 (geometry and load), as described in the Abaqus 2016 Benchmarks Guide, section 4.10.1 '3DNLG-1: Elastic large deflection response of a Z-shaped cantilever under an end load' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s10anf84.html); ν = 0 here; the value is our own elastica (README)",
+ "quantities": [
+  {
+   "id": "up",
+   "quantity": "movement of the end at 4000 N (mm)",
+   "measure": {
+    "from": "tip",
+    "pointer": "/nodes/0/displacement/2"
+   },
+   "value": 143.152,
+   "tolerance": {
+    "relative": 0.005
+   },
+   "reason": "elastica of the three pieces without stretching; stretching adds about 0.1 mm"
+  }
+ ]
+}

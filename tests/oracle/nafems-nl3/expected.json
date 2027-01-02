@@ -1,0 +1,111 @@
+{
+ "title": "NAFEMS NL3 bar on springs, load control (one hex20 bar with stiff ends)",
+ "kind": "benchmark",
+ "source": "NAFEMS, NAFEMS Non-Linear Benchmarks, NNB Rev. 1, October 1989, test NL3 (movements at six loads), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.6.3 'NL3: Hardening with two variables under load control' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s06anf40.html)",
+ "quantities": [
+  {
+   "id": "u_3300",
+   "quantity": "movement of the loaded end at P = 3300 N (mm)",
+   "measure": {
+    "from": "S3300",
+    "pointer": "/reference_points/0/displacement/0"
+   },
+   "value": 8.515,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "the two equilibrium equations by hand give the same digits"
+  },
+  {
+   "id": "v_3300",
+   "quantity": "rise of the sprung end at P = 3300 N (mm)",
+   "measure": {
+    "from": "S3300",
+    "pointer": "/reference_points/1/displacement/1"
+   },
+   "value": 180.7,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "the two equilibrium equations by hand give the same digits"
+  },
+  {
+   "id": "u_4400",
+   "quantity": "movement of the loaded end at P = 4400 N (mm)",
+   "measure": {
+    "from": "S4400",
+    "pointer": "/reference_points/0/displacement/0"
+   },
+   "value": 1339,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "the two equilibrium equations by hand give the same digits"
+  },
+  {
+   "id": "v_4400",
+   "quantity": "rise of the sprung end at P = 4400 N (mm)",
+   "measure": {
+    "from": "S4400",
+    "pointer": "/reference_points/1/displacement/1"
+   },
+   "value": 2189,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "the two equilibrium equations by hand give the same digits"
+  },
+  {
+   "id": "u_5500",
+   "quantity": "movement of the loaded end at P = 5500 N (mm)",
+   "measure": {
+    "from": "S5500",
+    "pointer": "/reference_points/0/displacement/0"
+   },
+   "value": 3468,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "the two equilibrium equations by hand give the same digits"
+  },
+  {
+   "id": "v_5500",
+   "quantity": "rise of the sprung end at P = 5500 N (mm)",
+   "measure": {
+    "from": "S5500",
+    "pointer": "/reference_points/1/displacement/1"
+   },
+   "value": 2280,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "the two equilibrium equations by hand give the same digits"
+  },
+  {
+   "id": "u_6600",
+   "quantity": "movement of the loaded end at P = 6600 N (mm)",
+   "measure": {
+    "from": "S6600",
+    "pointer": "/reference_points/0/displacement/0"
+   },
+   "value": 4986,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "the two equilibrium equations by hand give the same digits"
+  },
+  {
+   "id": "v_6600",
+   "quantity": "rise of the sprung end at P = 6600 N (mm)",
+   "measure": {
+    "from": "S6600",
+    "pointer": "/reference_points/1/displacement/1"
+   },
+   "value": 236.3,
+   "tolerance": {
+    "relative": 0.001
+   },
+   "reason": "the two equilibrium equations by hand give the same digits"
+  }
+ ]
+}

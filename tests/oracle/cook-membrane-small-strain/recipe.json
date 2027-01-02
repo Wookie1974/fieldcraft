@@ -1,0 +1,14 @@
+[
+ {"command": "model.units", "params": {"system": "mm-t-s-N-MPa"}},
+ {"command": "mesh.block", "params": {"body": "P", "kind": "quad8", "corners": [[0, 0, 0], [48, 44, 0], [48, 60, 0], [0, 44, 0]], "divisions": [16, 16], "edges": [{"corners": [2, 3], "name": "end"}, {"corners": [4, 1], "name": "root"}]}},
+ {"command": "model.set.create", "params": {"name": "all", "geometry": [{"body": "P", "face": "area"}]}},
+ {"command": "model.set.create", "params": {"name": "root", "geometry": [{"body": "P", "edge": "root"}]}},
+ {"command": "model.set.create", "params": {"name": "end", "geometry": [{"body": "P", "edge": "end"}]}},
+ {"command": "model.material.create", "params": {"name": "M", "elastic": {"type": "isotropic", "young": 1.0, "poisson": 0.3333333333333333}}},
+ {"command": "model.section.create", "params": {"name": "s", "set": "all", "material": "M", "kind": {"type": "plane_stress", "thickness": 1.0}}},
+ {"command": "model.boundary_condition.create", "params": {"name": "root", "type": "displacement", "target": {"set": "root"}, "values": [0, 0, null, null, null, null]}},
+ {"command": "model.load.create", "params": {"name": "F", "type": "force", "target": {"set": "end"}, "vector": [0, 1, 0]}},
+ {"command": "model.step.create", "params": {"name": "S", "procedure": {"type": "static"}, "boundary_conditions": ["root"], "loads": ["F"]}},
+ {"command": "solve.static", "params": {"step": "S"}},
+ {"command": "solve.probe", "params": {"step": "S", "at": [[48, 52, 0]]}, "id": "tip"}
+]

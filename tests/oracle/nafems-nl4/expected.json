@@ -1,0 +1,21 @@
+{
+ "title": "NAFEMS NL4 bar on springs, snap-back (arc length)",
+ "kind": "benchmark",
+ "source": "NAFEMS, NAFEMS Non-Linear Benchmarks, NNB Rev. 1, October 1989, test NL4 (the path of the loaded end), as reproduced in the Abaqus 2016 Benchmarks Guide, section 4.6.4 'NL4: Snap-back under displacement control' (https://ceae-server.colorado.edu/v2016/books/bmk/ch04s06anf41.html); the limit load from the two equilibrium equations (README)",
+ "quantities": [
+  {
+   "id": "limit",
+   "quantity": "first limit load (N)",
+   "measure": {
+    "from": "S",
+    "pointer": "/critical_points/0/load_factor",
+    "scale": 6600
+   },
+   "value": 3507.49,
+   "tolerance": {
+    "relative": 0.002
+   },
+   "reason": "by hand from the two equilibrium equations"
+  }
+ ]
+}

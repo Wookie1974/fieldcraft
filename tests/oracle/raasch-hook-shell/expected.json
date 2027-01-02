@@ -1,0 +1,21 @@
+{
+ "title": "Raasch's hook under a shear force across its end (quad4)",
+ "kind": "benchmark",
+ "source": "N. F. Knight, The Raasch challenge for shell elements, AIAA Journal 35(2):375–381, 1997, as described in the Abaqus 2016 Benchmarks Guide, section 2.3.6 'Tip in-plane shear load on a cantilevered hook' (https://ceae-server.colorado.edu/v2016/books/bmk/ch02s03ach152.html), which prints 5.020 in for a converged solid",
+ "quantities": [
+  {
+   "id": "uz_end",
+   "quantity": "movement of the middle of the loaded end along the force (in)",
+   "measure": {
+    "from": "mid",
+    "pointer": "/nodes/0/displacement/2"
+   },
+   "value": 5.02,
+   "tolerance": {
+    "relative": 0.02
+   },
+   "reason": "our own solids settle there: 4.948, 4.985, 4.990, 5.020 (README)",
+   "known_failure": "flat shells settle about 3 % above: the spring that holds a node against turning about its normal is soft, so a strip that twists while it is bent is too soft by a share that falls with the square of its thickness, #1077"
+  }
+ ]
+}

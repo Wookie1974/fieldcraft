@@ -1,0 +1,21 @@
+{
+ "title": "Square plate buckling under shear along its edges, simply supported (quad4 shells)",
+ "kind": "theory",
+ "source": "Thin-plate theory (Kirchhoff): k = 9.3245 simply supported and 14.642 clamped, from our own Ritz series of Legendre polynomials (README). The problem is the classic one of S. P. Timoshenko, J. M. Gere, Theory of Elastic Stability, 2nd ed. 1961, article 9.7",
+ "quantities": [
+  {
+   "id": "k",
+   "quantity": "buckling coefficient k = τ a² t / (π² D)",
+   "measure": {
+    "from": "B",
+    "pointer": "/modes/0/load_factor",
+    "scale": 0.05532136626871642
+   },
+   "value": 9.3245,
+   "tolerance": {
+    "relative": 0.015
+   },
+   "reason": "the shell lies within 0.4 % of the thin plate when the mesh is fine; this mesh is at 9.36"
+  }
+ ]
+}
