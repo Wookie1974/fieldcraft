@@ -24,7 +24,7 @@ FieldCraft is a free program that works out how a part bends, warms up or shakes
 
 ## The one thing to remember
 
-**It can be wrong and not say so.** We know 73 such cases. The most common one: the blocks it starts with are too stiff, and a part that bends looks up to three times stiffer than it is. So today you will learn three habits:
+**It can be wrong and not say so.** We know 74 such cases. The most common one: the blocks it starts with are too stiff, and a part that bends looks up to three times stiffer than it is. So today you will learn three habits:
 
 1. **Choose blocks that can bend.** They are called *quadratic*.
 2. **Work out one number by hand** before you press *Solve*.
@@ -39,4 +39,4 @@ FieldCraft is a free program that works out how a part bends, warms up or shakes
 
 **What nobody has done yet:** no engineer has signed a real part with it, and nobody outside has checked our jobs. So treat its answer like a colleague's first draft: useful, and to be checked.
 
-*For the trainer: [the proof behind each line](../trust/ready.md), [the 73 cases](../trust/silent.md), [what is missing](../gaps.md).*
+*For the trainer: [the proof behind each line](../trust/ready.md), [the 74 cases](../trust/silent.md), [what is missing](../gaps.md).*

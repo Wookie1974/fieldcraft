@@ -48,6 +48,7 @@ hex8 and hex20 are bricks, tet4 and tet10 are four-sided pyramids, quad4 and qua
 |---|---|---|
 | [Loads](loads.md) | Does the load arrive as I typed it? | Yes on a face, a reference point and *Remote load* |
 | [Coverage](coverage.md) | Is this analysis proven for this element? | Yes for hex20 and tet10 nearly everywhere; look first for shells and beams |
+| [Published benchmarks](benchmarks.md) | Which of the well-known test problems does it pass? | 43 of 44 that are checked or that we ran; 28 not checked |
 | [Which joint](which-joint.md) | Glued, touching, bolted, or a rod that only pulls? | One page for a training |
 | [Joints](joints.md) | Does a joint pass on what it should? | Yes for ties between solids and for reference points on a face |
 | [Read-outs](readouts.md) | Is the number on the screen the one that was solved? | Yes, the same everywhere; look twice at shells and joints |

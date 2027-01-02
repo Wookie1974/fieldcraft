@@ -22,6 +22,8 @@ Written for *develop* in January 2027, the version built from the source. [Which
 | 7 | When steel yields | [Panel pulled to full yield](../panel/README.md) | 89,420 lbf; by hand 89,200 | 28: 55,000 psi in a metal that stops at 50,000. 3: a linear step passes yield in silence |
 | 8 | One whole job, and what you may sign | [The lifting bracket](#the-whole-job) | the weld root fails after about 180,000 lifts | 40: the fatigue life that halves with every mesh |
 
+**If there is time, or as a lesson by itself:** [A short session on joints](joints.md), 45 minutes. One foot of a column, glued and touching: the anchor pulls 3 kN in one and 137 in the other. Trap 74.
+
 Each session: 15 minutes of talk, 50 of work, 25 to compare numbers. **Always ask for the hand calculation first**, on paper, before anybody opens the program.
 
 ---

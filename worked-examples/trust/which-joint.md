@@ -48,4 +48,6 @@ When the plate rises it pushes the nut, and the spring pulls back. When the plat
 - **Not possible this way:** tightening the rod first.
 - On today's version one of these cases stops, two rods slack at once under a push. Our PR 2153 cures it.
 
+**To try it with a group:** [a short session on joints](../course/joints.md), with both models to open.
+
 More on each joint, and what proves it: [Does a joint pass on what it should?](joints.md) When contact doesn't solve: [six questions](rules.md#nonlinear-steps-six-more-questions).

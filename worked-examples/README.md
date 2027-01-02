@@ -96,6 +96,8 @@ the rules first, and go through the checklist at the end of each example. The bo
 
 [Does the load arrive as typed?](trust/loads.md) Every way to load and hold a part, on a coarse and uneven mesh.
 
+[The published benchmarks](trust/benchmarks.md) NAFEMS, MacNeal and Harder: which are checked, which we ran, which are missing.
+
 [Which joint should I use?](trust/which-joint.md) Glued, touching, bolted, or a rod that only pulls: when to take which, and what each hides.
 
 [Does a joint pass on what it should?](trust/joints.md) Ties, reference points, contact and connectors, and what proves each.
