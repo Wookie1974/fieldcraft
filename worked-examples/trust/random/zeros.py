@@ -46,7 +46,7 @@ mean=lambda q,k='temperature': sum(n[k] for n in q['nodes'])/len(q['nodes'])
 def judge(seed):
     r=random.Random(seed); U=Units(r.choice(list(Units.P)),r.choice(['K','°F','°C'])); kind=r.choice(['hex8','hex20','tet10','tet4']); which=CASES[seed%len(CASES)]; o=which(r,U,kind); return which.__name__,U.name+' '+U.deg+' '+kind,o
 def rel(got,want,scale=None): return abs(got-want)/max(abs(scale if scale is not None else want),1e-12)
-W_=lambda q:[x for a in q for x in (a.get('warnings') or []) if isinstance(a,dict) and 'not active' not in x and 'have no section' not in x and 'supplied and removed' not in x]
+W_=lambda q:[x for a in q for x in (a['warnings'] if isinstance(a,dict) and isinstance(a.get('warnings'),list) else []) if 'not active' not in x and 'have no section' not in x and 'supplied and removed' not in x]
 def heatup(r,U,kind):
     """insulated bar, a flux or a source that follows a curve: mean temperature rises by the heat put in"""
     T=r.uniform(5,50); kd,P,f=amp(r,T); T0=r.uniform(-20,80); m,c=base(U,kind); q=r.uniform(5,50); src=r.random()<.5; n=100

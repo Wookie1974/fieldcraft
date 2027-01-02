@@ -86,7 +86,7 @@ Without the marked cases every promise still has two proofs or more, with one ex
 **Where it ends**
 - **Type in the temperature at which the part was built.** Left out, it is 0 °C and not 20, and the force was 59 % too high without a word. The same for the start of a heat step over time.
 - **A temperature that follows a curve: work in K.** In °C the curve counts from −273 °C ([case 75](silent.md)).
-- Checked with 390 random cases in five unit systems and °C, K and °F: curves, tables, air, radiation, stress-free temperature, formulas ([script](random/zeros.py)). All but the two lines above came out right.
+- Checked with 510 random cases in five unit systems and °C, K and °F: curves, tables, air, radiation, stress-free temperature, formulas ([script](random/zeros.py)). All but the two lines above came out right.
 - Steel gets softer when it is hot. That has to be given as a table.
 
 ## 5. Round parts under pressure, until they yield and give way
