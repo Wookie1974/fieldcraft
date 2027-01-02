@@ -9,6 +9,11 @@ MARK=[
  ('course/overview.md','One page to show',OK,'nothing to run'),
  ('course/trainer.md','For the trainer',OK,'says what differs in later versions'),
 ]),
+('Reports',[
+ ('report/README.md','A report for the client: how to fill it in',OK,'written for it'),
+ ('report/template.md','The empty template',OK,'nothing to run'),
+ ('report/bracket.md','Filled in: lifting bracket',OK,'made with it'),
+]),
 ('The trust guide',[
  ('trust/README.md','The checklist',OK,'the mass is read as a weight, because *Mass Properties* came later'),
  ('trust/rules.md','The eight rules',OK,'every number but the fatigue lives of rule 5, which need a later version'),
@@ -58,6 +63,7 @@ MARK=[
  ('job-flange/README.md','Bolted pipe flange with a gasket',WAY,'the slice model as written. The sector needs *Growth rate* in a local size, which came later'),
  ('job-bolt/README.md','Hanger on two preloaded bolts',LATER,'as on develop: without friction only. The job needs PR 2140, 2153, 2169 and 2183'),
  ('job-foot/README.md','Column foot that opens on one side',WAY,'with the help shown in `today.py`, same numbers. The job as written needs PR 2065'),
+ ('job-cover/README.md','Sheet-metal machine cover',OK,'made with it, the way through the app clicked through'),
  ('job-cleanup/README.md','Bracket from a messy supplier file',LATER,'needs our trials *Fit Bodies* and *Remove Details*'),
 ]),
 ]
@@ -68,7 +74,9 @@ if __name__=='__main__':
     for head,rows in MARK:
         out.append('## %s\n\n| | Page | In v0.11.0 |\n|---|---|---|'%head)
         for f,t,k,why in rows:
-            n[[OK,WAY,LATER].index(k)]+=1; out.append('| %s | [%s](%s) | %s |'%(SIGN[k],t,f,why)); p=os.path.join(HERE,f); s=open(p).read().split('\n'); up='../'*f.count('/')
+            n[[OK,WAY,LATER].index(k)]+=1; out.append('| %s | [%s](%s) | %s |'%(SIGN[k],t,f,why))
+            if f.endswith('template.md'): continue
+            p=os.path.join(HERE,f); s=open(p).read().split('\n'); up='../'*f.count('/')
             line='%s %s %s. %s. [All pages](%srelease.md)'%(TAG,SIGN[k],k,why[0].upper()+why[1:],up)
             i=next(i for i,l in enumerate(s) if l.startswith('# ')); s=[l for j,l in enumerate(s) if not l.startswith(TAG)]
             while i+1<len(s) and s[i+1]=='': s.pop(i+1)

@@ -121,7 +121,7 @@ said.
 
 **Teaches:** a report. What was checked, what was not, what the client has to confirm. Which number comes from the program and which does not.
 
-**Exercise:** [the whole job](#the-whole-job), in groups of four.
+**Exercise:** [the whole job](#the-whole-job), in groups of four. The page they write follows the [report template](../report/template.md); afterwards compare with [ours](../report/bracket.md).
 
 **Trap 40: a life from the largest stress.** In the solved file click **Fatigue** and choose *Contours* **Max. principal stress**: 62.5 MPa. Put it into the curve for a good weld, N = 2,000,000 × (59.3 / stress)³. Everybody gets 1.7 million lifts. Then show what the other two meshes give:
 
