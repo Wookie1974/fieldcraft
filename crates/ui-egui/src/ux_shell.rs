@@ -814,3 +814,184 @@ fn looks_walk() {
         results(&mut app, "rack", "Load");
     }
 }
+
+/// Round 67 (fork prototype): shells drawn as thick as their sections, off and on, on a flat
+/// plate, a tube, a plate in two thicknesses and a vessel with a reinforcing pad on the outside
+/// (right) and on the inside (wrong); with contours, a section cut and a saved picture on the
+/// vessel. Pictures `thick-<job>-<stage>.png` in `FC_UX_DIR`.
+#[test]
+#[ignore = "fork-only walkthrough"]
+fn thick_shells() {
+    let Ok(dir) = std::env::var("FC_UX_DIR") else { return };
+    let only = std::env::var("FC_LOOKS").ok();
+    let wants = |job: &str| only.as_deref().is_none_or(|o| o.split(',').any(|x| x == job));
+    let pair = |app: &mut ModelApp, job: &str| {
+        let _ = run(app, "thin", "view.shells", json!({"thickness": false}));
+        shot(app, &dir, &format!("thick-{job}-off"));
+        let _ = run(app, "thick", "view.shells", json!({"thickness": true}));
+        shot(app, &dir, &format!("thick-{job}-on"));
+    };
+    // A solid turned into shells: midsurface, quad shells, a section per wall thickness.
+    let shells = |app: &mut ModelApp, body: &str, size: f64| {
+        let _ = run(app, "midsurface", "geometry.midsurface", json!({"name": "Mid", "body": body}));
+        let _ = run(app, "shell mesh", "mesh.shell", json!({"size": size, "kind": "quad4"}));
+        let _ = run(
+            app,
+            "material",
+            "model.material.create",
+            json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}, "density": 7.85e-9}),
+        );
+        let _ = run(app, "sections", "model.section.midsurface", json!({}));
+    };
+    if wants("plate") {
+        let mut app = opened(&dir, "thick-plate", json!([bx([0.0, 0.0, 0.0], [200.0, 120.0, 8.0], "Plate", None)]));
+        shells(&mut app, "Plate", 10.0);
+        pair(&mut app, "plate");
+    }
+    if wants("tube") {
+        let mut app = opened(
+            &dir,
+            "thick-tube",
+            json!([
+                json!({"command": "solid.cylinder", "params": {"base": [0, 0, 0], "axis": "X", "radius": 60, "height": 300, "body_name": "Tube", "operation": "new"}}),
+                json!({"command": "solid.cylinder", "params": {"base": [-1, 0, 0], "axis": "X", "radius": 52, "height": 302, "operation": "cut", "targets": ["Tube"]}}),
+            ]),
+        );
+        shells(&mut app, "Tube", 12.0);
+        pair(&mut app, "tube");
+    }
+    if wants("stepped") {
+        let mut app = opened(
+            &dir,
+            "thick-stepped",
+            json!([bx([0.0, 0.0, 0.0], [100.0, 120.0, 6.0], "Plate", None), bx([100.0, 0.0, 0.0], [100.0, 120.0, 16.0], "Plate", Some("join"))]),
+        );
+        shells(&mut app, "Plate", 10.0);
+        pair(&mut app, "stepped");
+    }
+    if wants("vessel") {
+        // A vessel shell, 6 thick; a patch over its crown (a reinforcing pad welded on) 26 thick in
+        // all, its extra 20 outside (right) or inside (wrong) by the patch's offset.
+        for (job, pad_offset) in [("vessel-pad-outside", 1.0), ("vessel-pad-inside", -1.0)] {
+            let mut app = opened(
+                &dir,
+                job,
+                json!([
+                    json!({"command": "solid.cylinder", "params": {"base": [0, 0, 0], "axis": "X", "radius": 153, "height": 600, "body_name": "Vessel", "operation": "new"}}),
+                    json!({"command": "solid.cylinder", "params": {"base": [-1, 0, 0], "axis": "X", "radius": 147, "height": 602, "operation": "cut", "targets": ["Vessel"]}}),
+                ]),
+            );
+            let _ = run(&mut app, "midsurface", "geometry.midsurface", json!({"name": "Mid", "body": "Vessel"}));
+            let _ = run(&mut app, "shell mesh", "mesh.shell", json!({"size": 12, "kind": "quad4"}));
+            let _ = run(
+                &mut app,
+                "material",
+                "model.material.create",
+                json!({"name": "Steel", "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}, "density": 7.85e-9}),
+            );
+            // The pad: elements whose centre lies over the crown (z > 0.8 r) and in the middle third.
+            let k = fieldcraft_engine::units::geometry().to_si(fieldcraft_model::units::Quantity::Length, 1.0).unwrap_or(f64::NAN);
+            let model = &app.session.model;
+            let centre = |e: &fieldcraft_model::Element| -> [f64; 3] {
+                let n = e.nodes.len().max(1) as f64;
+                let sum = e.nodes.iter().filter_map(|l| model.node(*l)).fold([0.0; 3], |s, p| [s[0] + p.xyz[0], s[1] + p.xyz[1], s[2] + p.xyz[2]]);
+                sum.map(|v| v / n / k)
+            };
+            let (mut pad, mut rest) = (Vec::new(), Vec::new());
+            for (l, e) in model.elements() {
+                let c = centre(e);
+                if c[2] > 0.8 * 150.0 && (200.0..400.0).contains(&c[0]) { pad.push(*l) } else { rest.push(*l) }
+            }
+            // The nodes lie on the vessel's mid-surface; the shell's normal may point in or out.
+            let normal_out = {
+                let d = fieldcraft_render::DisplayMesh::from_model(&app.session.model);
+                d.tris.iter().find(|t| pad.contains(&t.element)).is_some_and(|t| t.normal.z > 0.0)
+            };
+            // Pad 26 thick, its bottom on the vessel's inner face (3 below the nodes) and its top
+            // 23 above: (0.5 + offset) 26 = 3 gives offset 3/26 - 0.5 with the normal out. Inside
+            // is the mirror image.
+            let side = if normal_out { 1.0 } else { -1.0 };
+            let offset = (3.0 / 26.0 - 0.5) * pad_offset * side;
+            let _ = run(&mut app, "pad set", "model.set.create", json!({"name": "pad", "elements": pad}));
+            let _ = run(&mut app, "vessel set", "model.set.create", json!({"name": "shell", "elements": rest}));
+            let _ = run(
+                &mut app,
+                "vessel section",
+                "model.section.create",
+                json!({"name": "Shell_6", "set": "shell", "material": "Steel", "kind": {"type": "shell", "thickness": 6}}),
+            );
+            let _ = run(
+                &mut app,
+                "pad section",
+                "model.section.create",
+                json!({"name": "Pad_26", "set": "pad", "material": "Steel", "kind": {"type": "shell", "thickness": 26, "offset": offset}}),
+            );
+            eprintln!("VESSEL {job}: normal out {normal_out}, pad offset {offset}, pad elements {}", pad.len());
+            pair(&mut app, job);
+            // Close up on the pad's edge at the crown, then on a cut across the vessel through the
+            // pad: the wall's section shows which side the pad stands on.
+            // The views: over the pad's near edge at the crown, and square onto the cut (looking
+            // along +X at the plane x = 300, the part beyond it kept), close on the crown.
+            let close = |app: &mut ModelApp, view: &str| {
+                if view == "cut" {
+                    for v in [fieldcraft_render::StandardView::Left, fieldcraft_render::StandardView::Right] {
+                        app.set_view(v);
+                        let at = fieldcraft_render::Vec3::new(0.3 * k * 1000.0, 0.0, 0.15 * k * 1000.0);
+                        // The side the camera looks from: the one where x < 300 is cut away.
+                        if app.cam.eye().x < at.x {
+                            break;
+                        }
+                    }
+                    app.cam.target = fieldcraft_render::Vec3::new(0.3 * k * 1000.0, 0.0, 0.15 * k * 1000.0);
+                    app.cam.distance = 0.12 * k * 1000.0;
+                } else {
+                    app.set_view(fieldcraft_render::StandardView::Iso);
+                    app.cam.target = fieldcraft_render::Vec3::new(0.2 * k * 1000.0, 0.0, 0.15 * k * 1000.0);
+                    app.cam.distance = 0.25 * k * 1000.0;
+                }
+                app.reframe = None;
+            };
+            for (view, cut) in [("close", false), ("cut", true)] {
+                if cut {
+                    let _ = run(&mut app, "cut", "view.section", json!({"plane": "x", "at": 300}));
+                }
+                for (state, on) in [("thin", false), ("thick", true)] {
+                    let _ = run(&mut app, state, "view.shells", json!({"thickness": on}));
+                    close(&mut app, view);
+                    shot(&mut app, &dir, &format!("thick-{job}-{view}-{state}"));
+                }
+                if cut {
+                    let _ = run(&mut app, "cut off", "view.section", json!({"off": true}));
+                }
+            }
+            app.set_view(fieldcraft_render::StandardView::Iso);
+            if job == "vessel-pad-outside" {
+                // Held at both ends, its own weight: contours, a section cut and a saved picture with it on.
+                let ends: Vec<u32> = app
+                    .session
+                    .model
+                    .nodes()
+                    .iter()
+                    .filter(|(_, n)| n.xyz[0].abs() < 1e-9 || (n.xyz[0] - 600.0 * k).abs() < 1e-9)
+                    .map(|(l, _)| *l)
+                    .collect();
+                let _ = run(&mut app, "ends", "model.set.create", json!({"name": "ends", "nodes": ends}));
+                let _ = run(&mut app, "held", "model.boundary_condition.create", json!({"name": "Held", "type": "fixed", "target": {"set": "ends"}}));
+                let _ = run(&mut app, "weight", "model.load.create", json!({"name": "Weight", "type": "gravity", "acceleration": [0, 0, -9810]}));
+                let _ = run(
+                    &mut app,
+                    "step",
+                    "model.step.create",
+                    json!({"name": "Load", "procedure": {"type": "static"}, "loads": ["Weight"], "boundary_conditions": ["Held"]}),
+                );
+                let _ = run(&mut app, "solve", "solve.static", json!({}));
+                let _ = run(&mut app, "contour", "results.contour", json!({"step": "Load", "field": "von_mises"}));
+                shot(&mut app, &dir, &format!("thick-{job}-results"));
+                let _ = run(&mut app, "cut", "view.section", json!({"plane": "x", "at": 300}));
+                shot(&mut app, &dir, &format!("thick-{job}-section"));
+                let _ = run(&mut app, "cut off", "view.section", json!({"off": true}));
+                let _ = run(&mut app, "image", "view.image.save", json!({"path": format!("{dir}/thick-{job}-saved.png"), "size": [1600, 1000]}));
+            }
+        }
+    }
+}
