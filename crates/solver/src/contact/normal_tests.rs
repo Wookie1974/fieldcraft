@@ -61,7 +61,7 @@ fn small_sliding_nodes_take_the_reference_pair_normal() {
     let reference = vec![0.0; mesh.dofs()];
     let mut internal = reference.clone();
     let mut blocks = Vec::new();
-    let state = interface.evaluate(&mesh, &u, &reference, &interface.committed(), 0.0, false, true, &mut internal, &mut blocks).unwrap();
+    let state = interface.evaluate(&mesh, &u, &reference, &interface.committed(), Way::default(), false, true, &mut internal, &mut blocks).unwrap();
     let result = interface.result(&mesh, &state, 0);
     assert!(result.normal_force > 0.0 && !blocks.is_empty());
     assert_eq!(result.normal_force, result.force[2]);
@@ -82,7 +82,8 @@ fn finite_sliding_nodes_take_the_current_overlap_normal() {
     let u = tilted(&mesh);
     let reference = vec![0.0; mesh.dofs()];
     let mut internal = reference.clone();
-    let state = interface.evaluate(&mesh, &u, &reference, &interface.committed(), 0.0, false, false, &mut internal, &mut Vec::new()).unwrap();
+    let state =
+        interface.evaluate(&mesh, &u, &reference, &interface.committed(), Way::default(), false, false, &mut internal, &mut Vec::new()).unwrap();
     let direction = unit([0.005, 0.0, -1.0]).unwrap();
     for (i, support) in state.support.iter().enumerate().filter(|(_, a)| **a > 0.0) {
         assert!(support.is_finite());
@@ -142,7 +143,7 @@ fn finite_sliding_normalization_follows_later_contact_and_separation() {
         let u = moved(side, height);
         let mut internal = reference.clone();
         let mut blocks = Vec::new();
-        let state = interface.evaluate(&mesh, &u, &reference, &committed, 0.0, false, true, &mut internal, &mut blocks).unwrap();
+        let state = interface.evaluate(&mesh, &u, &reference, &committed, Way::default(), false, true, &mut internal, &mut blocks).unwrap();
         assert!(internal.iter().all(|f| f.is_finite()));
         assert!(blocks.iter().flat_map(|(_, data)| data).all(|v| v.is_finite()));
         assert!(interface.augmentation_error(&committed.multipliers, &state).is_finite());
@@ -185,7 +186,8 @@ fn supports_weight_the_normal_and_missing_or_cancelling_supports_have_no_directi
     let u = tilted(&mesh);
     let reference = vec![0.0; mesh.dofs()];
     let mut internal = reference.clone();
-    let mut state = interface.evaluate(&mesh, &u, &reference, &interface.committed(), 0.0, false, true, &mut internal, &mut Vec::new()).unwrap();
+    let mut state =
+        interface.evaluate(&mesh, &u, &reference, &interface.committed(), Way::default(), false, true, &mut internal, &mut Vec::new()).unwrap();
     // A cancelling support sum has no direction. Preserve the full physical force
     // as finite shear rather than manufacturing a normal or dividing by zero.
     state.normal.fill([0.0; 3]);
@@ -209,7 +211,9 @@ fn a_start_gap_taken_out_scales_with_the_overlap() {
             u[dofs[0]] = x;
             u[dofs[2]] = z;
         }
-        interface.evaluate(&mesh, &u, &reference, &interface.committed(), 0.0, false, false, &mut reference.clone(), &mut Vec::new()).unwrap()
+        interface
+            .evaluate(&mesh, &u, &reference, &interface.committed(), Way::default(), false, false, &mut reference.clone(), &mut Vec::new())
+            .unwrap()
     };
     for x in [0.0, 0.5] {
         let (touching, pressed) = (moved(x, 0.0), moved(x, -1e-3));
@@ -231,7 +235,7 @@ fn a_real_gap_over_a_sliver_of_overlap_is_kept() {
     // Nor does it hold the block where an increment starts, and the error names the contact.
     let zero = vec![0.0; mesh.dofs()];
     let mut blocks = Blocks::new();
-    let state = interface.evaluate(&mesh, &zero, &zero, &interface.committed(), 0.0, true, true, &mut zero.clone(), &mut blocks).unwrap();
+    let state = interface.evaluate(&mesh, &zero, &zero, &interface.committed(), Way::default(), true, true, &mut zero.clone(), &mut blocks).unwrap();
     assert!(blocks.is_empty() && !state.touches() && interface.loose(&state).is_some_and(|m| m.contains("open at the start")));
     // As deep an overlap over the sliver is one too: adjusted with a warning, or refused.
     let sunk: Vec<f64> = (0..mesh.xyz.len()).map(|i| if mesh.labels[i] >= 9 { mesh.xyz[i][2] - 2e-3 } else { mesh.xyz[i][2] }).collect();
@@ -254,7 +258,7 @@ fn an_overlap_far_from_the_origin_is_not_round_off() {
     interface.offset.fill(0.0);
     let zero = vec![0.0; mesh.dofs()];
     let mut state =
-        interface.evaluate(&mesh, &zero, &zero, &interface.committed(), 0.0, false, false, &mut zero.clone(), &mut Blocks::new()).unwrap();
+        interface.evaluate(&mesh, &zero, &zero, &interface.committed(), Way::default(), false, false, &mut zero.clone(), &mut Blocks::new()).unwrap();
     assert!(state.pressure.iter().any(|p| *p > 0.0));
     state.gap.iter_mut().flatten().for_each(|g| *g = 1.0);
     assert!(state.touches());

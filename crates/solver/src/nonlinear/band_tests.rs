@@ -111,7 +111,7 @@ fn with_run<T>(model: &Model, f: impl FnOnce(&mut Run<'_>) -> T) -> T {
         undeformed: None,
         contact: Vec::new(),
         reference: vec![0.; mesh.dofs()],
-        band: 0.,
+        way: contact::Way::default(),
         starts: false,
         inexact: 0,
         loose: Vec::new(),
@@ -175,14 +175,14 @@ fn a_committed_contact_increment_does_not_carry_its_chatter_band_into_the_next()
             // Controlled entry to exactly the retry state left by active-set chatter; this avoids
             // relying on platform rounding to create a small naturally chattering contact patch.
             if seeded {
-                run.band = contact::ENGAGED_BAND;
+                run.way.band = contact::ENGAGED_BAND;
                 let failed = run.increment(&st(&[0.; 4]), None, None, -0.05, 0.05, &mut Vec::new());
                 assert!(matches!(failed, Err(Failure::Cutback(_))), "exercise an actual failed retry");
-                assert_eq!(run.band, contact::ENGAGED_BAND, "a failed retry must not clear the band");
+                assert_eq!(run.way.band, contact::ENGAGED_BAND, "a failed retry must not clear the band");
             }
             let first = succeeded(solve_increment(run, &[0.; 4], 0., 0.5, None));
             assert!(first.1 > 0, "exercise the actual Uzawa loop");
-            assert_eq!(run.band, if seeded { contact::ENGAGED_BAND } else { 0. }, "retries and augmentations retain the band");
+            assert_eq!(run.way.band, if seeded { contact::ENGAGED_BAND } else { 0. }, "retries and augmentations retain the band");
             let open = vec![0.0005; 4];
             let stale_error = tangent_error(run, &open, -0.05);
             if seeded {
@@ -193,7 +193,7 @@ fn a_committed_contact_increment_does_not_carry_its_chatter_band_into_the_next()
             let q = first.0.state.q.clone();
             run.commit_increment(&first.0.state, 0.5, &first.0.evaluation);
             let error = tangent_error(run, &open, -0.05);
-            eprintln!("after accepted increment: band {} near-open tangent error {error:e}", run.band);
+            eprintln!("after accepted increment: band {} near-open tangent error {error:e}", run.way.band);
             let (predictor, _) = succeeded(run.tangent_predictor(&first.0.state, 0.5, -0.05)).unwrap();
             let second = succeeded(solve_increment(run, &q, 0.5, -0.05, Some(&predictor.q)));
             assert!(error < 1e-5, "a later open contact has a force-inconsistent tangent: {error:e}");

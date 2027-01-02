@@ -1775,3 +1775,51 @@ fn a_preloaded_bolted_joint_converges() {
     let stopped = bolted(4).unwrap_err().to_string();
     assert!(stopped.contains("raise `max_iterations`"), "{stopped}");
 }
+
+/// Two blocks of the same size, pressed together with large displacements while the lower one is warm
+/// and the upper one pushed in from the side; then both are taken off again, so that at the end of the
+/// second step the free edges of the two faces meet. Where they pass each other the exact derivative
+/// of the overlap jumps, and no increment that ends there converges with it.
+#[test]
+fn edges_that_meet_again_do_not_stop_a_step() {
+    let mut b = Blocks::default();
+    let low = b.block(ElementKind::Hex8, [1, 1, 1], |p| [10.0 * p[0], 10.0 * p[1], 8.0 * p[2]]);
+    let up = b.block(ElementKind::Hex8, [2, 2, 1], |p| [10.0 * p[0], 10.0 * p[1], 8.0 + 8.0 * p[2]]);
+    b.define(1000.0, 0.3, NonlinearStatic::default());
+    b.model
+        .replace_material(
+            "Mat",
+            Material {
+                elastic: Some(Elastic::Isotropic { young: 1000.0, poisson: 0.3 }),
+                thermal: Some(Thermal { expansion: Some(Directional::Isotropic(1e-4)), reference_temperature: 20.0, ..Thermal::default() }),
+                ..Material::default()
+            },
+        )
+        .unwrap();
+    b.face_set("lower_top", &low, |x| near(x[2], 8.0));
+    b.face_set("upper_bottom", &up, |x| near(x[2], 8.0));
+    b.face_set("side", &up, |x| near(x[0], 10.0));
+    b.model.add_set("lower", Set { elements: low, ..Set::default() }).unwrap();
+    b.pair("interface", "lower_top", "upper_bottom");
+    b.bc("x0", [Some(0.0), None, None], |x| near(x[0], 0.0));
+    b.bc("y0", [None, Some(0.0), None], |x| near(x[1], 0.0));
+    b.bc("z0", [None, None, Some(0.03)], |x| near(x[2], 0.0));
+    b.bc("push", [None, None, Some(-0.06)], |x| near(x[2], 16.0));
+    let mut next =
+        Step::new("Next", Procedure::NonlinearStatic(NonlinearStatic { continues_from: Some("Step".into()), ..NonlinearStatic::default() }));
+    next.boundary_conditions.extend(["x0", "y0", "z0", "push"].map(String::from));
+    b.model.add_load("side", Load::Pressure { set: "side".into(), magnitude: 2.0 }).unwrap();
+    b.model.add_load("warm", Load::Temperature { target: Target::Set("lower".into()), value: 60.0 }).unwrap();
+    for load in ["side", "warm"] {
+        b.model.set_load_active("Step", load, true).unwrap();
+    }
+    b.model.add_step(next, None).unwrap();
+    solve_nonlinear(&b.model, Some("Step"), &Limits::default()).unwrap();
+    let r = solve_nonlinear(&b.model, Some("Next"), &Limits::default()).unwrap();
+    report(&r);
+    // Uniform uniaxial compression by the stretch λ, the second Piola–Kirchhoff stress E (λ² − 1) / 2:
+    // F = A λ E (1 − λ²) / 2 on the undeformed area A.
+    let stretch: f64 = 1.0 - 0.09 / 16.0;
+    let force = 100.0 * stretch * 1000.0 * (1.0 - stretch * stretch) / 2.0;
+    assert!((r.contacts[0].normal_force / force - 1.0).abs() < 1e-3, "{} vs {force}", r.contacts[0].normal_force);
+}

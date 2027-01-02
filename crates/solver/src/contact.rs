@@ -119,6 +119,15 @@
 //! quadratic face is its nodal force in the multiplier basis over its area
 //! ([`Interface::in_multiplier_basis`]).
 //!
+//! **Edges that meet.** The forces −Σ p_A ∂g̃_A/∂x contain the change of the overlap's outline with the
+//! nodes, weighted with the gap there. Where an edge of one surface passes an edge of the other, that
+//! part jumps, and Newton's iterations can run in a circle round the jump at any increment size. An
+//! increment that fails is therefore tried again with the forces of M. A. Puso, T. A. Laursen, *A mortar
+//! segment-to-segment contact method for large deformation solid mechanics*, CMAME 193:601–629, 2004:
+//! the pressure pushes along the surfaces' shape functions, −Σ p_A ∫ Φ_A (N_j n, −N_i n) dA, which does
+//! not jump ([`Way::carried`], [`pair_terms`]). The two differ by terms of the order of the gap, which
+//! a converged contact closes.
+//!
 //! **Scope.** Solid faces (tri3, quad4, tri6 and quad8 faces: tet4, tet10, wedge6, hex8 and hex20
 //! elements) in 3D models and linear edges (tri3 and quad4 elements) in 2D ones, with Coulomb
 //! friction ([`Interface::friction`]). Quadratic edges and arc-length steps are refused by name,
@@ -131,8 +140,8 @@ use fieldcraft_fem::contact::{Aabb, Grid, bounds};
 use fieldcraft_fem::dual::{Dual, Hyper, PACKED, Real, VARS, packed};
 use fieldcraft_fem::frame::{Vec3, dot, norm, unit};
 use fieldcraft_fem::mortar::{
-    FACE_NODES, FaceSample, Sample, alpha, dot as dot_t, edge_area_vector, face_area_vector, facet_points, facet_vertices, facets, integrate,
-    integrate_edges, integrate_faces, integrate_facet, interpolate_fixed, reversed, sub, vertex_weights,
+    Carried, FACE_NODES, FaceSample, Sample, alpha, carried, dot as dot_t, edge_area_vector, face_area_vector, facet_points, facet_vertices, facets,
+    integrate, integrate_edges, integrate_faces, integrate_facet, interpolate_fixed, lifted, reversed, sub, vertex_weights,
 };
 use fieldcraft_model::{Contact, ContactSurfaces, ElementEdge, ElementFace, ElementKind, Extent, Friction, InitialPenetration, Model, Resolved};
 use fieldcraft_parallel as parallel;
@@ -391,6 +400,17 @@ pub struct ContactResult {
     pub penetration: f64,
     /// Augmentations over the step.
     pub augmentations: usize,
+}
+
+/// How a contact is evaluated while an increment is solved.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Way {
+    /// Nodes open by less than this part of their element's thickness keep their penalty in the
+    /// tangent ([`ENGAGED_BAND`]; 0: only closed nodes).
+    pub band: f64,
+    /// The pressures push along the surfaces' shape functions at integration points that move with
+    /// the secondary face ([`pair_terms`]), instead of along the exact derivative of the weighted gaps.
+    pub carried: bool,
 }
 
 /// The contribution of one face pair to the forces and the tangent.
@@ -900,6 +920,104 @@ fn variables<T: Real>(xs: &[Vec3], xm: &[Vec3], var: impl Fn(f64, usize) -> T) -
     (s, m)
 }
 
+/// ∂g̃_a/∂x per secondary node a over a pair's nodes `xs`, `xm` (3 per node, secondary first), what
+/// the node's pressure pushes with: G_a = ∫ Φ_a (N_j n on main node j, −N_i n on secondary node i) dA.
+/// With the nodes' `pressure`, also the symmetric part of −Σ_a p_a ∂G_a/∂x, the contact's geometric
+/// stiffness, with the integration points carried by the secondary face
+/// ([`fieldcraft_fem::mortar::carried`]). A quadratic pair is integrated facet pair by facet pair,
+/// the derivatives over the facets' corners (24 variables, as a linear pair's) chained to the
+/// nodes they are combinations of ([`vertex_weights`]). `None` where a face has no area.
+#[allow(clippy::type_complexity)]
+fn pair_terms(extent: Option<Extent>, xs: &[Vec3], xm: &[Vec3], pressure: Option<&[f64]>) -> Option<(Vec<Vec<f64>>, Option<Vec<f64>>)> {
+    let (ns, nm) = (xs.len(), xm.len());
+    let width = 3 * (ns + nm);
+    let mut gradient = vec![vec![0.0; width]; ns];
+    let mut block = pressure.map(|_| vec![0.0; width * width]);
+    // No pressure, no geometric stiffness.
+    let pressed = pressure.filter(|p| p.iter().any(|v| *v != 0.0));
+    // An edge of a 2D model is its own facet, as a linear face is.
+    const EDGE: &[&[usize]] = &[&[0, 1]];
+    let of = |x: &[Vec3]| if extent.is_some() { Some((EDGE, x.to_vec())) } else { Some((facets(x.len())?, facet_points(x)?)) };
+    let ((secondary, ps), (main, pm)) = (of(xs)?, of(xm)?);
+    let lift = |fs: usize, fm: usize, p: &Sample<f64>| if extent.is_some() { Some(FaceSample::linear(p)) } else { lifted((ns, fs), (nm, fm), p) };
+    for (i, fs) in secondary.iter().enumerate() {
+        let vs = facet_vertices(&ps, fs);
+        for (j, fm) in main.iter().enumerate() {
+            let vm = facet_vertices(&pm, fm);
+            let mut points: Vec<Carried> = Vec::new();
+            let mut add = |p: &Sample<f64>| {
+                let Some(q) = lift(i, j, p) else { return };
+                points.push(Carried { shape: p.secondary, weight: p.weight });
+                for (row, phi) in gradient.iter_mut().zip(q.multiplier) {
+                    for (c, n) in shapes(&q, ns, nm).enumerate() {
+                        for k in 0..3 {
+                            if let Some(x) = row.get_mut(3 * c + k) {
+                                *x += p.weight * phi * n * p.normal[k];
+                            }
+                        }
+                    }
+                }
+            };
+            match extent {
+                None => integrate(&vs, &vm, &mut add)?,
+                Some(e) => integrate_edges(&vs, &vm, e, &mut add)?,
+            }
+            let (Some(block), Some(pressed)) = (block.as_mut(), pressed) else { continue };
+            if points.is_empty() {
+                continue;
+            }
+            // −Σ_a p_a G_a over the pair's nodes, with its derivatives.
+            let mut t = vec![Dual::cst(0.0); width];
+            let corners = |x: &[Vec3], first: usize| -> Vec<[Dual; 3]> {
+                x.iter().enumerate().map(|(c, x)| std::array::from_fn(|k| Dual::var(x[k], first + 3 * c + k))).collect()
+            };
+            carried(extent, &corners(&vs, 0), &corners(&vm, 12), &points, |_, p| {
+                let q = if extent.is_some() { Some(FaceSample::linear(p)) } else { lifted((ns, i), (nm, j), p) };
+                let Some(q) = q else { return };
+                // The multipliers are carried too: constants.
+                let pressure: f64 = q.multiplier.iter().zip(pressed).map(|(phi, p)| phi.val() * p).sum();
+                for (c, n) in shapes(&q, ns, nm).enumerate() {
+                    let push = p.weight * n * pressure;
+                    for k in 0..3 {
+                        if let Some(t) = t.get_mut(3 * c + k) {
+                            *t = *t - push * p.normal[k];
+                        }
+                    }
+                }
+            })?;
+            // Each facet corner's first variable, and the pair's nodes it combines.
+            let slots: Vec<(usize, &[(usize, f64)], usize)> = fs
+                .iter()
+                .enumerate()
+                .map(|(k, v)| (3 * k, vertex_weights(ns, *v), 0))
+                .chain(fm.iter().enumerate().map(|(k, v)| (12 + 3 * k, vertex_weights(nm, *v), ns)))
+                .collect();
+            for (r, t) in t.iter().enumerate() {
+                for &(first, weights, offset) in &slots {
+                    for &(node, w) in weights {
+                        for k in 0..3 {
+                            let (c, v) = (3 * (offset + node) + k, 0.5 * w * t.g.get(first + k).copied().unwrap_or(0.0));
+                            for at in [r * width + c, c * width + r] {
+                                if let Some(x) = block.get_mut(at) {
+                                    *x += v;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Some((gradient, block))
+}
+
+/// The shape functions of a sample over its pair's nodes (`ns` secondary, then `nm` main) as the
+/// gap takes them: −N_i on the secondary face, N_j on the main one.
+fn shapes<T: Real>(p: &FaceSample<T>, ns: usize, nm: usize) -> impl Iterator<Item = T> {
+    let (secondary, main) = (p.secondary, p.main);
+    secondary.into_iter().take(ns).map(|n| -n).chain(main.into_iter().take(nm))
+}
+
 impl Interface {
     /// The contact pairs of a model, ready for the nonlinear solver (initial overclosures
     /// adjusted or refused, and reported in `warnings`).
@@ -1208,6 +1326,11 @@ impl Interface {
         })
     }
 
+    /// Whether the surfaces slide over each other: their face pairs are found again as they move.
+    pub fn slides(&self) -> bool {
+        self.fixed.is_none()
+    }
+
     /// Whether the pair has Coulomb friction.
     pub fn has_friction(&self) -> bool {
         self.friction.is_some()
@@ -1226,8 +1349,7 @@ impl Interface {
 
     /// The contact's forces at displacements `u` (added to `internal`), its tangent blocks when
     /// `tangent`, and its state, from the last converged increment's state `committed` and
-    /// displacements `reference`; nodes open by less than `band` of their element's thickness
-    /// keep their penalty in the tangent ([`ENGAGED_BAND`]; 0: only closed nodes). Where an
+    /// displacements `reference`; in the given [`Way`]. Where an
     /// increment starts from the last converged state (`starts`), nodes that touch without
     /// pressure count as closed in the tangent ([`GAP_TOLERANCE`]), and with friction as sticking:
     /// they hold a part that nothing else holds.
@@ -1238,7 +1360,7 @@ impl Interface {
         u: &[f64],
         reference: &[f64],
         committed: &Committed,
-        band: f64,
+        way: Way,
         starts: bool,
         tangent: bool,
         internal: &mut [f64],
@@ -1273,7 +1395,7 @@ impl Interface {
                 *slot = Some(gap);
                 *p = (lambda - e * gap).max(0.0);
                 touching[i] = tangent && starts && *p <= 0.0 && within(*g, state.support.get(i).copied(), a, h);
-                engaged[i] = touching[i] || lambda - e * gap > -e * band * h;
+                engaged[i] = touching[i] || lambda - e * gap > -e * way.band * h;
             }
         }
         // The pairs with a closed secondary corner, linearised.
@@ -1298,6 +1420,9 @@ impl Interface {
             let (gradient, hessian) = if let Some(fixed) = fixed {
                 // Small sliding: linear in the positions.
                 ((0..ns).map(|a| fixed.gradient(a, ns, xm.len())).collect(), None)
+            } else if way.carried {
+                let Some(terms) = pair_terms(f.extent, &xs, &xm, tangent.then_some(pressure.as_slice())) else { return Ok(None) };
+                terms
             } else if xs.len() > 4 || xm.len() > 4 {
                 let Some(terms) = quadratic_terms(&xs, &xm, &offset, tangent.then_some(pressure.as_slice())) else { return Ok(None) };
                 terms
@@ -1750,6 +1875,116 @@ mod tests {
                 for w in 0..width {
                     let fd: f64 = (0..ns).map(|a| p[a] * (up[a][w] - dn[a][w]) / (2.0 * h)).sum();
                     assert!((hessian[v * width + w] + fd).abs() < 1e-6, "{ns}/{nm}: H({v}, {w}): {} vs {}", -hessian[v * width + w], fd);
+                }
+            }
+        }
+    }
+
+    /// The forces of the nodes' pressures on a pair, −Σ_a p_a G_a over its nodes.
+    fn forces(extent: Option<Extent>, xs: &[Vec3], xm: &[Vec3], p: &[f64]) -> Vec<f64> {
+        let (gradient, none) = pair_terms(extent, xs, xm, None).unwrap();
+        assert!(none.is_none());
+        (0..3 * (xs.len() + xm.len())).map(|v| -gradient.iter().zip(p).map(|(g, p)| p * g[v]).sum::<f64>()).collect()
+    }
+
+    /// The geometric stiffness of a pair, against the symmetric part of central differences of its
+    /// forces: curved, tilted faces of each order and edges of 2D models. The main face reaches
+    /// past the secondary one everywhere, so that the overlap's end does not move; the points on a
+    /// general quadrilateral move over it as it deforms, by the integration rule's error. The forces
+    /// balance, in translation and about any axis.
+    #[test]
+    fn the_geometric_stiffness_is_the_derivative_of_the_forces() {
+        let quad = quadratic_face(&[[0.0, 0.0, 0.0], [1.0, 0.05, 0.02], [1.1, 0.9, -0.03], [-0.05, 1.0, 0.01]], 0.01);
+        let tri = quadratic_face(&[[0.0, 0.0, 0.0], [1.1, 0.1, 0.01], [0.2, 1.0, -0.02]], -0.01);
+        let wide: Vec<Vec3> = vec![[-0.6, -0.5, 0.12], [-0.7, 1.75, 0.08], [1.8, 1.6, 0.1], [1.9, -0.7, 0.15]];
+        let triangle: Vec<Vec3> = vec![[-1.6, -0.9, 0.12], [-0.7, 2.75, 0.08], [2.8, -0.6, 0.1]];
+        let edge = |x: [[f64; 2]; 2]| x.map(|x| [x[0], x[1], 0.0]).to_vec();
+        let (upper, lower) = (edge([[1.0, 0.02], [2.0, -0.03]]), edge([[2.6, -0.11], [0.4, -0.08]]));
+        let cases = [
+            (None, quad[..4].to_vec(), wide.clone()),
+            (None, tri[..3].to_vec(), wide.clone()),
+            (None, quad[..4].to_vec(), triangle.clone()),
+            (None, quad.clone(), wide.clone()),
+            (None, tri.clone(), triangle),
+            (None, quad[..4].to_vec(), quadratic_face(&wide, 0.02)),
+            (None, tri, quadratic_face(&wide, -0.01)),
+            (Some(Extent::Thickness(3.0)), upper.clone(), lower.clone()),
+            (Some(Extent::Revolved), upper, lower),
+        ];
+        for (extent, xs, xm) in cases {
+            let (ns, nm) = (xs.len(), xm.len());
+            let p: Vec<f64> = (0..ns).map(|a| 1.0 + 0.1 * a as f64).collect();
+            let (_, block) = pair_terms(extent, &xs, &xm, Some(&p)).unwrap();
+            let block = block.unwrap();
+            let width = 3 * (ns + nm);
+            let shifted = |v: usize, by: f64| {
+                let (mut s, mut m) = (xs.clone(), xm.clone());
+                if v / 3 < ns {
+                    s[v / 3][v % 3] += by
+                } else {
+                    m[v / 3 - ns][v % 3] += by
+                }
+                forces(extent, &s, &m, &p)
+            };
+            let h = 1e-6;
+            // An edge has no third direction.
+            let used = |v: usize| extent.is_none() || v % 3 < 2;
+            let columns: Vec<Vec<f64>> = (0..width)
+                .map(
+                    |v| if used(v) { shifted(v, h).iter().zip(shifted(v, -h)).map(|(a, b)| (a - b) / (2.0 * h)).collect() } else { vec![0.0; width] },
+                )
+                .collect();
+            for r in 0..width {
+                for c in 0..width {
+                    let want = 0.5 * (columns[c][r] + columns[r][c]);
+                    assert!((block[r * width + c] - want).abs() < 3e-5, "{extent:?} {ns}/{nm} ({r}, {c}): {} vs {want}", block[r * width + c]);
+                }
+            }
+            let f = forces(extent, &xs, &xm, &p);
+            let largest = f.iter().fold(0.0f64, |a, b| a.max(b.abs()));
+            let x: Vec<Vec3> = xs.iter().chain(&xm).copied().collect();
+            for k in 0..3 {
+                let total: f64 = (0..ns + nm).map(|n| f[3 * n + k]).sum();
+                let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+                let moment: f64 = (0..ns + nm).map(|n| x[n][i] * f[3 * n + j] - x[n][j] * f[3 * n + i]).sum();
+                assert!(total.abs() < 1e-13 * largest, "{extent:?} {ns}/{nm}: force {total}");
+                // The points of a linear pair lie on one normal. A quadratic pair's, interpolated
+                // from curved faces, lie on it to the order of the curvature.
+                let near = if ns > 4 || nm > 4 { 1e-2 } else { 1e-13 };
+                assert!(moment.abs() < near * largest, "{extent:?} {ns}/{nm}: moment {moment}");
+            }
+        }
+    }
+
+    /// Two secondary and two main faces, each pair sharing a line, and the lines lie on each other
+    /// or nearly: what the nodes get in all moves with the lines and does not jump by more than the
+    /// tolerance within which a line counts as on another, however near they are. The same where the
+    /// faces are parallelograms, or off by round-off.
+    #[test]
+    fn the_forces_do_not_jump_where_mesh_lines_lie_on_each_other() {
+        let total = |offset: f64, tilt: f64, skew: f64| -> Vec<f64> {
+            let line = |x: f64| 1.0 + offset + tilt * x;
+            let s: Vec<Vec3> = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0 + skew, 1.0, 0.0], [0.0, 2.0, 0.0], [1.0, 2.0, 0.0]];
+            let m: Vec<Vec3> =
+                vec![[-0.4, -0.5, 0.1], [1.3, -0.5, 0.1], [-0.4, line(-0.4), 0.13], [1.3, line(1.3), 0.1], [-0.4, 2.5, 0.1], [1.3, 2.5, 0.1]];
+            let mut out = vec![0.0; 36];
+            for sf in [[0, 1, 3, 2], [2, 3, 5, 4]] {
+                for mf in [[0, 2, 3, 1], [2, 4, 5, 3]] {
+                    let f = forces(None, &sf.map(|i| s[i]), &mf.map(|i| m[i]), &sf.map(|i| 1.0 + 0.2 * i as f64));
+                    for (n, at) in sf.into_iter().chain(mf.map(|i| 6 + i)).enumerate() {
+                        (0..3).for_each(|k| out[3 * at + k] += f[3 * n + k]);
+                    }
+                }
+            }
+            out
+        };
+        for tilt in [0.0, 1e-9, 3e-8] {
+            let on = total(0.0, tilt, 0.0);
+            for offset in [-1e-6, -3e-8, -9e-9, -1e-12, 1e-12, 9e-9, 3e-8, 1e-6] {
+                for skew in [0.0, 1e-13, -1e-11, 1e-9] {
+                    let near = total(offset, tilt, skew);
+                    let apart = on.iter().zip(&near).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+                    assert!(apart < 3.0 * (offset.abs() + skew.abs()) + 3e-8, "offset {offset} tilt {tilt} skew {skew}: {apart}");
                 }
             }
         }

@@ -545,6 +545,20 @@ fn parent_at<T: Real>(count: usize, facet: &[usize], n: &[T; 4]) -> [T; 2] {
     c
 }
 
+/// A facet pair's sample with the shape functions of the faces they belong to: facet `fs` of a
+/// secondary face of `ns` nodes and facet `fm` of a main face of `nm` nodes.
+pub fn lifted<T: Real>((ns, fs): (usize, usize), (nm, fm): (usize, usize), p: &Sample<T>) -> Option<FaceSample<T>> {
+    let mut q = FaceSample::linear(p);
+    if ns > 4 {
+        q.secondary = shape(ns, parent_at(ns, facets(ns)?.get(fs)?, &p.secondary));
+        q.multiplier = multiplier(ns, &q.secondary);
+    }
+    if nm > 4 {
+        q.main = shape(nm, parent_at(nm, facets(nm)?.get(fm)?, &p.main));
+    }
+    Some(q)
+}
+
 /// Integrate over the overlap of facet `fs` of a secondary face of `ns` nodes (its vertices
 /// `xs`) with facet `fm` of a main face of `nm` nodes (`xm`), as [`integrate`] does for flat
 /// faces, the samples carrying the parent faces' shape functions at the point (the facets'
@@ -684,6 +698,92 @@ pub fn integrate_edges<T: Real>(secondary: &[Point<T>], main: &[Point<T>], exten
             xm,
             normal,
         });
+    }
+    Some(())
+}
+
+/// An integration point of an overlap as its secondary facet or edge carries it along: the facet's
+/// shape functions there and the point's weight.
+#[derive(Debug, Clone, Copy)]
+pub struct Carried {
+    pub shape: [f64; 4],
+    pub weight: f64,
+}
+
+/// The integration points `points` of an overlap ([`integrate`], [`integrate_edges`] with `extent`)
+/// moved with their secondary facet `secondary` (each keeps its shape functions there), over a
+/// scalar with derivatives: the samples with the facet's area element, its normal and the main
+/// facet's point along it as functions of the corners. `f` gets each point's index and sample.
+///
+/// This is what the linearisation of a mortar integral summed over all pairs needs. How far the
+/// overlap itself reaches also depends on the corners, but where one main face ends the next one
+/// begins, with the same integrand (the shape functions of both surfaces are continuous), so what
+/// one pair gains there another loses (the boundary terms of Reynolds' transport theorem cancel).
+/// Pair by pair those terms have no bound where edges of the two surfaces nearly coincide. They
+/// remain only at the free rim of the main surface under a pressed secondary face, where they
+/// are left out: a term of the order of the pressure in the tangent, none in the force.
+pub fn carried<T: Real>(
+    extent: Option<Extent>,
+    secondary: &[Point<T>],
+    main: &[Point<T>],
+    points: &[Carried],
+    mut f: impl FnMut(usize, &Sample<T>),
+) -> Option<()> {
+    let zero = T::cst(0.0);
+    let first = *secondary.first()?;
+    // The normal and an axis of the plane; the other axis is n × e1.
+    let (normal, e1) = if extent.is_some() {
+        let (t, _) = edge_frame(secondary)?;
+        ([t[1], -t[0], zero], [t[0], t[1], zero])
+    } else {
+        let area = area_vector(secondary)?;
+        let normal = scale(area, T::cst(1.0) / dot(area, area).sqrt());
+        let r = sub(*secondary.get(1)?, first);
+        let r = sub(r, scale(normal, dot(r, normal)));
+        (normal, scale(r, T::cst(1.0) / dot(r, r).sqrt()))
+    };
+    let e2 = cross(normal, e1);
+    let flat = |x: &Point<T>| -> Flat<T> {
+        let d = sub(*x, first);
+        [dot(d, e1), dot(d, e2)]
+    };
+    let own: Vec<Flat<T>> = secondary.iter().map(flat).collect();
+    let theirs: Vec<Flat<T>> = main.iter().map(flat).collect();
+    for (i, point) in points.iter().enumerate() {
+        let shape = point.shape.map(T::cst);
+        let xs = interpolate(secondary, &shape);
+        let y = flat(&xs);
+        // The area element at the point, up to a constant factor.
+        let element = match (extent, own.as_slice()) {
+            (Some(extent), [a, b]) => (b[0] - a[0]) * measure(extent, xs[0]),
+            (None, [a, b, c]) => cross2(sub2(*b, *a), sub2(*c, *a)),
+            (None, [a, b, c, d]) => {
+                let (u, v) = (point.shape[1] + point.shape[2], point.shape[2] + point.shape[3]);
+                let mix = |p: Flat<T>, q: Flat<T>, t: f64| [0, 1].map(|k| p[k] * (1.0 - t) + q[k] * t);
+                cross2(mix(sub2(*b, *a), sub2(*c, *d), v), mix(sub2(*d, *a), sub2(*c, *b), u))
+            }
+            _ => return None,
+        };
+        let on_main = match (extent, theirs.as_slice()) {
+            (Some(_), [a, b]) => {
+                let eta = (y[0] - a[0]) / (b[0] - a[0]);
+                Some([T::cst(1.0) - eta, eta, zero, zero])
+            }
+            (Some(_), _) => None,
+            (None, corners) => shape_at(corners, y),
+        };
+        let Some(on_main) = on_main else { continue };
+        f(
+            i,
+            &Sample {
+                weight: element * (point.weight / element.val()),
+                secondary: shape,
+                main: on_main,
+                xs,
+                xm: interpolate(main, &on_main),
+                normal,
+            },
+        );
     }
     Some(())
 }

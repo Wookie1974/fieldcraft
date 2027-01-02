@@ -125,6 +125,9 @@
 //! active set chatters is cut back. With contact the force scale of the convergence test is that
 //! of the converged states, the loads and the current state, not the largest force of every
 //! trial: a trial state can press a body deep into another before the active set settles.
+//! With finite sliding an increment that fails is first tried again at the same size with the
+//! contacts' other way to push (*Edges that meet* in [`crate::contact`]), and cut back only when
+//! both ways fail; the way that converged is kept until it fails or the step ends.
 //!
 //! Element forces and tangents are computed in parallel and added in label order, so results are
 //! the same bit for bit on any number of threads.
@@ -865,7 +868,7 @@ impl Problem<'_> {
         committed: &[Vec<f64>],
         contact: &[contact::Committed],
         reference: &[f64],
-        band: f64,
+        way: contact::Way,
         starts: bool,
     ) -> Result<Evaluation> {
         let layout = &self.mesh.layout;
@@ -876,7 +879,7 @@ impl Problem<'_> {
         let mut states = Vec::with_capacity(self.contacts.len());
         for (i, c) in self.contacts.iter().enumerate() {
             let empty = contact::Committed::default();
-            states.push(c.evaluate(self.mesh, u, reference, contact.get(i).unwrap_or(&empty), band, starts, tangent, &mut internal, &mut blocks)?);
+            states.push(c.evaluate(self.mesh, u, reference, contact.get(i).unwrap_or(&empty), way, starts, tangent, &mut internal, &mut blocks)?);
         }
         let linear_k_seeded = blocks.is_empty() && self.mesh_tangent.linear().is_some();
         let mut k = tangent.then(|| {
@@ -1072,7 +1075,7 @@ struct Run<'a> {
     reference: Vec<f64>,
     /// The band of the engaged contact nodes ([`contact::ENGAGED_BAND`] once an increment's
     /// active set has chattered, through that increment's retries and augmentations; else 0).
-    band: f64,
+    way: contact::Way,
     /// The state being evaluated is where an increment starts: the last converged one, with the
     /// increment's prescribed motion on it.
     starts: bool,
@@ -1115,7 +1118,7 @@ impl Run<'_> {
         // A near-open node has no force but keeps a penalty tangent while the band is active.
         // That temporary anti-chatter aid must not poison a later increment's predictor/Newton
         // tangent. Only clear it after this increment and every augmentation have committed.
-        self.band = 0.0;
+        self.way.band = 0.0;
     }
 
     /// The residual over the free equations, T_fᵀ (f_ext − f_int), and the force scale.
@@ -1202,7 +1205,7 @@ impl Run<'_> {
     fn state(&mut self, state: &NonlinearState, lambda: f64, tangent: bool) -> std::result::Result<Evaluation, Failure> {
         self.problem.couplings.sync_reduction(&state.couplings, &mut self.problem.red);
         let u = self.problem.expand_state(state, lambda);
-        Ok(self.problem.evaluate(&u, lambda, tangent, &self.committed, &self.contact, &self.reference, self.band, self.starts)?)
+        Ok(self.problem.evaluate(&u, lambda, tangent, &self.committed, &self.contact, &self.reference, self.way, self.starts)?)
     }
 
     /// How the tangent of the undeformed, unloaded model factors (Cholesky): a first tangent
@@ -1215,7 +1218,8 @@ impl Run<'_> {
         let identity = CouplingState::identity(self.problem.couplings.items.len());
         self.problem.couplings.sync_reduction(&identity, &mut self.problem.red);
         let start = self.problem.start_displacement();
-        let mut e = self.problem.evaluate(&start, 0.0, true, &self.problem.committed0, &self.problem.contact0, &start, 0.0, true)?;
+        let mut e =
+            self.problem.evaluate(&start, 0.0, true, &self.problem.committed0, &self.problem.contact0, &start, contact::Way::default(), true)?;
         let k = e.tangent.take().ok_or_else(|| Failure::Fatal(Error::Internal("tangent".into())))?;
         let [kff] = self.problem.red.reduce([&k])?;
         // A state inherited from an earlier step is an equilibrium, possibly past a limit point:
@@ -1303,7 +1307,7 @@ impl Run<'_> {
     fn tangent_predictor(&mut self, state0: &NonlinearState, from: f64, to: f64) -> std::result::Result<Option<(NonlinearState, f64)>, Failure> {
         self.problem.couplings.sync_reduction(&state0.couplings, &mut self.problem.red);
         let u0 = self.problem.expand_state(state0, from);
-        let mut e = self.problem.evaluate(&u0, to, true, &self.committed, &self.contact, &self.reference, self.band, true)?;
+        let mut e = self.problem.evaluate(&u0, to, true, &self.committed, &self.contact, &self.reference, self.way, true)?;
         let k = e.tangent.take().ok_or_else(|| Failure::Fatal(Error::Internal("tangent".into())))?;
         let rf: Vec<f64> =
             self.problem.free_residual_at(&e, to).iter().zip(prescribed_force(&self.problem.red, &k, to - from)).map(|(a, b)| a - b).collect();
@@ -1409,7 +1413,7 @@ impl Run<'_> {
                     if flips >= contact::CHATTER_LIMIT {
                         // Through this increment's retries/augmentations the nodes about to
                         // touch stay in the tangent; the accepted commit clears the band.
-                        self.band = contact::ENGAGED_BAND;
+                        self.way.band = contact::ENGAGED_BAND;
                         return Err(Failure::Cutback("the contact status alternates between two states (chattering)".into()));
                     }
                 }
@@ -2125,7 +2129,7 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
     // The starting state first: an element that is bad before the step moves is an error in
     // the model, not a reason to cut increments back.
     let start_u = problem.start_displacement();
-    let undeformed = problem.evaluate(&start_u, 0.0, false, &committed0, &contact0, &start_u, 0.0, false)?;
+    let undeformed = problem.evaluate(&start_u, 0.0, false, &committed0, &contact0, &start_u, contact::Way::default(), false)?;
     let path_dependent = problem.materials.iter().any(MaterialModel::is_path_dependent);
     // Rotations (radians, their forces moments) are measured apart from translations.
     let rotation: Vec<bool> = (0..mesh.dofs()).map(|d| matches!(mesh.layout.locate(d), Some((_, DofKind::Rx | DofKind::Ry | DofKind::Rz)))).collect();
@@ -2184,7 +2188,7 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
         undeformed: None,
         contact: contact0,
         reference: start_u.clone(),
-        band: 0.0,
+        way: contact::Way::default(),
         starts: false,
         augmentations: 0,
         augmentation: 0,
@@ -2209,6 +2213,8 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
         let mut size = settings.initial_increment;
         let mut fast = 0usize;
         let mut last: Option<Evaluation> = None;
+        // The increment failed at this size with the contacts' other way already.
+        let mut both = false;
         // The last converged increment's free motion and the change of the load factor over it.
         let mut previous: Option<(Vec<f64>, f64)> = None;
         let max_increments = usize::try_from(settings.max_increments).unwrap_or(usize::MAX);
@@ -2256,6 +2262,7 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
             }
             match solved {
                 Ok(c) => {
+                    both = false;
                     // Loads with their own paths turn at their points independently: no
                     // extrapolation across one.
                     previous = (settings.load_paths.is_empty() || target != turn).then(|| (run.problem.diff_state(&state, &c.state), change));
@@ -2300,6 +2307,17 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
                         augmentations: 0,
                     });
                     fast = 0;
+                    // Where mesh lines of two surfaces that slide over each other meet, the exact derivative
+                    // of the overlap jumps and Newton can run in a circle at any size: before a smaller
+                    // increment, the other way to evaluate the contacts.
+                    if run.problem.contacts.iter().any(Interface::slides) {
+                        run.way.carried = !run.way.carried;
+                        both = !both;
+                        if both {
+                            size = this;
+                            continue;
+                        }
+                    }
                     size = this * CUTBACK;
                     if size < settings.min_increment * (1.0 - SAME_TIME) {
                         return Err(Error::NotConverged(format!(
@@ -2324,7 +2342,7 @@ fn solve_on(model: &Model, step: &str, limits: &Limits, notes: Vec<String>, prev
     let u = run.problem.expand_state(&state, lambda);
     let evaluation = match last {
         Some(e) => e,
-        None => run.problem.evaluate(&u, lambda, false, &run.committed, &run.contact, &run.reference, 0.0, false)?,
+        None => run.problem.evaluate(&u, lambda, false, &run.committed, &run.contact, &run.reference, contact::Way::default(), false)?,
     };
     if let Some((at, negative)) = history
         .increments
@@ -3155,7 +3173,7 @@ mod tests {
             undeformed: None,
             contact: Vec::new(),
             reference: vec![0.0; mesh.dofs()],
-            band: 0.0,
+            way: contact::Way::default(),
             starts: false,
             augmentations: 0,
             augmentation: 0,
@@ -3611,7 +3629,7 @@ mod tests {
         committed: &[Vec<f64>],
         contact: &[contact::Committed],
         reference: &[f64],
-        band: f64,
+        way: contact::Way,
         starts: bool,
     ) -> Evaluation {
         let layout = &problem.mesh.layout;
@@ -3622,7 +3640,7 @@ mod tests {
         for (i, c) in problem.contacts.iter().enumerate() {
             let empty = contact::Committed::default();
             states.push(
-                c.evaluate(problem.mesh, u, reference, contact.get(i).unwrap_or(&empty), band, starts, tangent, &mut internal, &mut blocks).unwrap(),
+                c.evaluate(problem.mesh, u, reference, contact.get(i).unwrap_or(&empty), way, starts, tangent, &mut internal, &mut blocks).unwrap(),
             );
         }
         let mut k = tangent.then(|| {
@@ -3690,7 +3708,17 @@ mod tests {
         for (i, c) in cached.contacts.iter().enumerate() {
             let empty = contact::Committed::default();
             let _ = c
-                .evaluate(cached.mesh, &end.u, &zero_ref, end.contact.get(i).unwrap_or(&empty), 0.0, false, true, &mut contact_f, &mut contact_blocks)
+                .evaluate(
+                    cached.mesh,
+                    &end.u,
+                    &zero_ref,
+                    end.contact.get(i).unwrap_or(&empty),
+                    contact::Way::default(),
+                    false,
+                    true,
+                    &mut contact_f,
+                    &mut contact_blocks,
+                )
                 .unwrap();
         }
         for i in 0..n {
@@ -3724,8 +3752,18 @@ mod tests {
         }
 
         for with_tangent in [true, false] {
-            let ec = cached.evaluate(&end.u, lambda, with_tangent, &end.committed, &end.contact, &zero_ref, 0.0, false).unwrap();
-            let eu = evaluate_uncached_reference(&cached, &end.u, lambda, with_tangent, &end.committed, &end.contact, &zero_ref, 0.0, false);
+            let ec = cached.evaluate(&end.u, lambda, with_tangent, &end.committed, &end.contact, &zero_ref, contact::Way::default(), false).unwrap();
+            let eu = evaluate_uncached_reference(
+                &cached,
+                &end.u,
+                lambda,
+                with_tangent,
+                &end.committed,
+                &end.contact,
+                &zero_ref,
+                contact::Way::default(),
+                false,
+            );
             for i in 0..n {
                 let v = lin_valence[i];
                 let w = nl_valence[i];
@@ -3897,7 +3935,7 @@ mod tests {
         let t1 = std::time::Instant::now();
         let mut f_checksum = 0.0f64;
         for tangent in [true, false].into_iter().cycle().take(40) {
-            let ev = problem.evaluate(&end.u, 1.0, tangent, &end.committed, &end.contact, &zero_ref, 0.0, false).unwrap();
+            let ev = problem.evaluate(&end.u, 1.0, tangent, &end.committed, &end.contact, &zero_ref, contact::Way::default(), false).unwrap();
             f_checksum += ev.internal.iter().map(|x| x * x).sum::<f64>().sqrt();
         }
         let eval_ms = t1.elapsed().as_secs_f64() * 1e3;
