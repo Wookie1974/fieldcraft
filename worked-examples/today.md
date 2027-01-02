@@ -1,6 +1,6 @@
 # FieldCraft today: what I can sign, what I must check twice, what I shouldn't use it for
 
-**For the official release v0.11.0 of 16 December 2026.** Every number below came out of that release on 2 January 2027. AI-assisted; a second engineer checks before anybody signs.
+**For the official release v0.11.0 of 16 December 2026.** The numbers came out of that release on 2 January 2027, except the 15–40 % for a pin, which are from a newer version. AI-assisted; a second engineer checks before anybody signs.
 
 **Three conditions, always:** elements that can bend (hex20 bricks, tet10 pyramids, quad4 or tri3 for sheets), one number worked out by hand, and the [checklist](trust/README.md).
 
