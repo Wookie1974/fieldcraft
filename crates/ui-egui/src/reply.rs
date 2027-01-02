@@ -1808,15 +1808,15 @@ pub(crate) fn text_table(ui: &mut egui::Ui, id: &str, headings: &[&str], rows: &
     };
     // The text's own room plus the cell's insets on both sides (and its focus stroke).
     let pad = 2.0 * k.form_inset + 2.0;
-    // The names are held at the left only while they take at most half the panel (the kit's rule
-    // for frozen columns): a long name is cut to stay there, a number never is.
-    let names_at_most = NAMES_SHARE * ui.available_width();
+    // The names are held at the left only while they take at most half the table's view (the
+    // kit's rule for frozen columns): a long name is cut to stay there, a number never is.
+    let names_at_most = names_cap(ui.available_width(), pad);
     let columns: Vec<kit::Column<'_>> = headings
         .iter()
         .enumerate()
         .map(|(c, h)| {
             if c == 0 && named {
-                kit::Column::new(h, 1.0).flex().min_content_width((widest(c) + pad).min(names_at_most)).frozen()
+                kit::Column::new(h, 1.0).flex().min_content_width((widest(c) + pad).min(names_at_most + pad)).frozen()
             } else {
                 kit::Column::new(h, 1.0).flex().min_content_width(widest(c) + pad)
             }
@@ -1834,9 +1834,15 @@ pub(crate) fn text_table(ui: &mut egui::Ui, id: &str, headings: &[&str], rows: &
     });
 }
 
-/// The most of a table's width its names' column takes, below the half past which the kit stops
-/// holding a column at the left.
-const NAMES_SHARE: f32 = 0.4;
+/// The widest the held names' column may be in a panel `width` wide, its cells' insets `pad`
+/// taken off: the kit holds leading columns only while they and their `space_8` gap take at most
+/// half the table's view (`Table::frozen_count`), and the view is the panel less the table's
+/// `space_12` margin on each side (`table_sized`); two points spare for the frame's stroke and
+/// pixel snapping.
+fn names_cap(width: f32, pad: f32) -> f32 {
+    let k = solidcraft_theme::Tokens::get();
+    (0.5 * (width - 2.0 * k.space_12) - k.space_8 - pad - 2.0).max(0.0)
+}
 
 /// Rows whose text sets a column's width: enough to see the widest numbers, few enough to measure
 /// each frame.
@@ -2609,6 +2615,19 @@ mod tests {
         assert!(messages.len() >= 2, "{check}");
         for m in messages {
             assert!(model_fix(m).is_some(), "no fix for `{m}`");
+        }
+    }
+
+    /// The held names' column fits the kit's rule at every panel width, the narrow ones of #2362
+    /// included: its width (cap and insets) and the gap after it are at most half the view.
+    #[test]
+    fn the_names_column_stays_held_in_a_narrow_panel() {
+        crate::theme::install_look();
+        let k = solidcraft_theme::Tokens::get();
+        let pad = 2.0 * k.form_inset + 2.0;
+        for width in [120.0_f32, 160.0, 200.0, 320.0, 800.0] {
+            let view = width - 2.0 * k.space_12;
+            assert!(names_cap(width, pad) + pad + k.space_8 <= 0.5 * view, "{width}");
         }
     }
 }
