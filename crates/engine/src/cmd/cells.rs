@@ -695,7 +695,17 @@ fn join(
     let one_body = |a: &str, b: &str| design.source_of(a).is_some_and(|s| design.source_of(b) == Some(s));
     let mut meetings = interfaces::partition_meetings(model, cells, tol);
     meetings.extend(interfaces::contact_meetings(model, shapes, chordal, one_body)?);
-    let rank = |cell: &str| (tet.contains(cell), cell.to_string());
+    // Which of two tied cells follows the other: a tet cell follows a hex cell; between design
+    // bodies the smaller follows the larger (by volume), so a small part between two larger ones
+    // (a bolt through a cover and a base) follows both and no larger part follows a smaller one
+    // that itself follows a third: the cover following the bolt that follows the base ties the
+    // cover to the base twice over, nearly the same constraint twice, and the elimination divides
+    // by round-off (a singular stiffness). Cells of one body keep their order by name.
+    let volume = |cell: &str| design.body(cell).and_then(|b| b.measure().ok()).map_or(0.0, |m| m.volume);
+    let rank = |cell: &str, other: &str| {
+        let by_size = if one_body(cell, other) { std::cmp::Ordering::Equal } else { volume(other).total_cmp(&volume(cell)) };
+        (tet.contains(cell), by_size, cell.to_string())
+    };
     let mut out = Vec::new();
     // Per secondary cell: its tied faces and the facing cells' ones, as (body, face).
     let mut tied: BTreeMap<String, (BTreeSet<(String, String)>, BTreeSet<(String, String)>)> = BTreeMap::new();
@@ -721,7 +731,7 @@ fn join(
             }
             interfaces::Joined::Differ => {}
         }
-        let (main, secondary) = if rank(&a.body) <= rank(&b.body) { (a, b) } else { (b, a) };
+        let (main, secondary) = if rank(&a.body, &b.body) <= rank(&b.body, &a.body) { (a, b) } else { (b, a) };
         let held = tied.entry(secondary.body.clone()).or_default();
         held.0.insert((secondary.body.clone(), secondary.face.clone()));
         held.1.insert((main.body.clone(), main.face.clone()));

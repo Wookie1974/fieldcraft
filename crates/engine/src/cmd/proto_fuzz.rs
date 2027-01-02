@@ -1582,3 +1582,178 @@ mod rack_probe {
         }
     }
 }
+
+#[cfg(test)]
+mod bolt_probe {
+    use serde_json::{Value, json};
+
+    fn cyl(base: [f64; 3], r: f64, h: f64, op: &str, target: &str) -> Value {
+        if op == "new" {
+            json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": r, "height": h, "body_name": target, "operation": "new"}})
+        } else {
+            json!({"command": "solid.cylinder", "params": {"base": base, "axis": "Z", "radius": r, "height": h, "operation": op, "targets": [target]}})
+        }
+    }
+
+    /// A base plate, a cover plate on it and a bolt through both (shank touching both holes, head
+    /// on the cover), as in the random assemblies; `parts` picks which are there. Partitioned
+    /// Mesh, the base's underside held, gravity: the solve's reply or error.
+    /// The random assembly's own script (`FC_SCRIPT`), without the bodies named in `drop`.
+    fn from_file(drop: &[&str]) -> Vec<Value> {
+        let Ok(path) = std::env::var("FC_SCRIPT") else { return Vec::new() };
+        let all: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        all.into_iter()
+            .filter(|c| {
+                let p = &c["params"];
+                let name = p["body_name"].as_str().or_else(|| p["targets"][0].as_str()).unwrap_or("");
+                // A cut in the base for a dropped bolt stays: the hole is the base's.
+                !drop.contains(&name)
+            })
+            .collect()
+    }
+
+    fn run(parts: &str, size: f64, route: &str) -> String {
+        let (c, r) = ([47.75, 25.625], 6.0);
+        let mut script = vec![json!({"command": "solid.box", "params": {"body_name": "Base", "corner": [0, 0, 0], "length": 95, "width": 51, "height": 9.5}})];
+        if let Some(drop) = parts.strip_prefix("file-") {
+            script = from_file(&drop.split('/').filter(|x| !x.is_empty()).collect::<Vec<_>>());
+        }
+        if parts.contains("bolt") {
+            script.push(cyl([c[0], c[1], -1.0], r, 11.5, "cut", "Base"));
+        }
+        if parts.contains("cover") {
+            let tc: f64 = std::env::var("FC_TC").ok().and_then(|v| v.parse().ok()).unwrap_or(4.0);
+            script.push(json!({"command": "solid.box", "params": {"body_name": "Cover", "corner": [27.25, 5.125, 9.5], "length": 41, "width": 41, "height": tc}}));
+            if parts.contains("bolt") {
+                script.push(cyl([c[0], c[1], 8.5], r, tc + 2.0, "cut", "Cover"));
+            }
+        }
+        if parts.contains("bolt") {
+            let tc: f64 = std::env::var("FC_TC").ok().and_then(|v| v.parse().ok()).unwrap_or(4.0);
+            let top = if parts.contains("cover") { 9.5 + tc } else { 9.5 };
+            script.push(cyl([c[0], c[1], 0.0], r, top, "new", "Bolt"));
+            if !parts.contains("nohead") {
+                script.push(cyl([c[0], c[1], top], 1.8 * r, 7.5, "join", "Bolt"));
+            }
+        }
+        let (_d, mut s) = super::super::datum::tests::scripted(Value::Array(script));
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let meshed = match route {
+            "tet" => s.execute("mesh.tet.generate", &json!({"size": size, "order": "linear"})),
+            "hex" => s.execute("mesh.hex.auto", &json!({"size": size, "order": 1})),
+            _ => s.execute("mesh.cells", &json!({"default": "auto", "size": size, "order": 1})),
+        };
+        let m = match meshed {
+            Ok(m) => m,
+            Err(e) => return format!("mesh: {e}"),
+        };
+        let bodies: Vec<String> = s.design.as_ref().unwrap().bodies.iter().map(|b| b.name.clone()).collect();
+        let under: Vec<Value> = {
+            let b = s.design.as_ref().unwrap().body("Base").unwrap();
+            let surf = b.face_surfaces().unwrap();
+            b.faces().iter().zip(surf).filter(|(_, x)| matches!(x, Some(fieldcraft_geometry::FaceSurface::Plane { normal, point }) if normal[2] < -0.9 && point[2].abs() < 1e-6)).map(|(f, _)| json!({"body": "Base", "face": f.name})).collect()
+        };
+        for (cmd, p) in [
+            ("model.material.create", json!({"name": "S", "density": 7.85e-9, "elastic": {"type": "isotropic", "young": 210000, "poisson": 0.3}})),
+            ("model.set.create", json!({"name": "all", "geometry": bodies.iter().map(|b| json!({"body": b})).collect::<Vec<_>>()})),
+            ("model.section.create", json!({"name": "sec", "set": "all", "material": "S", "kind": {"type": "solid"}})),
+            ("model.set.create", json!({"name": "held", "geometry": under})),
+            ("model.boundary_condition.create", json!({"name": "h", "type": "fixed", "target": {"set": "held"}})),
+            ("model.load.create", json!({"name": "g", "type": "gravity", "acceleration": [0, 0, -9810]})),
+            ("model.step.create", json!({"name": "s", "procedure": {"type": "static"}, "boundary_conditions": ["h"], "loads": ["g"]})),
+        ] {
+            s.execute(cmd, &p).unwrap();
+        }
+        // FC_TIES=split|swap|nochain: the Partitioned Mesh's ties replaced by ones made here,
+        // one per pair of touching faces (by their geometry), to see which make it singular.
+        if let Ok(mode) = std::env::var("FC_TIES") {
+            let names: Vec<String> = s.model.ties().keys().cloned().collect();
+            for n in names {
+                s.execute("interaction.tie.delete", &json!({"name": n})).unwrap();
+            }
+            let face = |body: &str, want: &dyn Fn(&fieldcraft_geometry::FaceSurface) -> bool| -> Vec<Value> {
+                let b = s.design.as_ref().unwrap().body(body).unwrap();
+                let surf = b.face_surfaces().unwrap();
+                b.faces().iter().zip(surf).filter(|(_, x)| x.as_ref().is_some_and(want)).map(|(f, _)| json!({"body": body, "face": f.name})).collect()
+            };
+            let (bolt, cover) = if s.design.as_ref().unwrap().body("I2").is_some() { ("I2", "I2c") } else { ("Bolt", "Cover") };
+            let plane = |up: bool, z: f64| move |x: &fieldcraft_geometry::FaceSurface| matches!(x, fieldcraft_geometry::FaceSurface::Plane { normal, point } if (if up { normal[2] > 0.9 } else { normal[2] < -0.9 }) && (point[2] - z).abs() < 1e-6);
+            let cylinder = |x: &fieldcraft_geometry::FaceSurface| matches!(x, fieldcraft_geometry::FaceSurface::Cylinder { .. });
+            let top_of_cover = s.design.as_ref().unwrap().body(cover).unwrap().measure().unwrap().bbox_max[2];
+            let sets = [
+                ("base_top", face("Base", &plane(true, 9.5))),
+                ("base_hole", face("Base", &cylinder)),
+                ("cover_bottom", face(cover, &plane(false, 9.5))),
+                ("cover_top", face(cover, &plane(true, top_of_cover))),
+                ("cover_hole", face(cover, &cylinder)),
+                ("shank", face(bolt, &|x: &fieldcraft_geometry::FaceSurface| matches!(x, fieldcraft_geometry::FaceSurface::Cylinder { radius, .. } if *radius < 7.0))),
+                ("head_bottom", face(bolt, &plane(false, top_of_cover))),
+            ];
+            for (n, g) in &sets {
+                s.execute("model.set.create", &json!({"name": n, "geometry": g})).unwrap();
+            }
+            let pairs: Vec<(&str, &str)> = match mode.as_str() {
+                // As Partitioned Mesh has them: the cover follows the base and the bolt.
+                "split" => vec![("cover_bottom", "base_top"), ("shank", "base_hole"), ("cover_top", "head_bottom"), ("cover_hole", "shank")],
+                // The bolt follows both plates.
+                "swap" => vec![("cover_bottom", "base_top"), ("shank", "base_hole"), ("head_bottom", "cover_top"), ("shank", "cover_hole")],
+                // The bolt tied to the cover only.
+                _ => vec![("cover_bottom", "base_top"), ("head_bottom", "cover_top"), ("shank", "cover_hole")],
+            };
+            for (k, (sec, main)) in pairs.iter().enumerate() {
+                s.execute("interaction.tie", &json!({"name": format!("t{k}_{sec}_to_{main}"), "main": main, "secondary": sec})).unwrap();
+            }
+        }
+        let ties: Vec<String> = s.model.ties().iter().map(|(n, t)| format!("{n}: {} -> {}", t.secondary, t.main)).collect();
+        let joins = m.get("interfaces").or_else(|| m.get("joins")).map(|i| i.to_string().chars().take(900).collect::<String>()).unwrap_or_default();
+        match s.execute("solve.static", &json!({"step": "s"})) {
+            Ok(_) => format!("SOLVED | ties {ties:?}"),
+            Err(e) => {
+                let text = e.to_string();
+                let node = text.split("singular at node ").nth(1).and_then(|t| t.split_whitespace().next()).and_then(|t| t.parse::<u32>().ok());
+                let mut where_ = String::new();
+                if let Some(n) = node {
+                    let xyz = s.model.node(n).map(|x| x.xyz.map(|v| (v * 1e4).round() / 10.0));
+                    let owners: Vec<String> = bodies.iter().filter(|b| s.model.body_elements(b).iter().any(|el| s.model.element(*el).is_some_and(|x| x.nodes.contains(&n)))).cloned().collect();
+                    let nodes_of = |set: &str| -> std::collections::BTreeSet<u32> {
+                        s.model.resolve_set(set).map(|r| r.nodes.into_iter().chain(r.faces.iter().filter_map(|f| s.model.face_nodes(*f)).flatten()).collect()).unwrap_or_default()
+                    };
+                    let roles: Vec<String> = s
+                        .model
+                        .ties()
+                        .iter()
+                        .flat_map(|(name, t)| {
+                            let mut r = Vec::new();
+                            if nodes_of(&t.main).contains(&n) {
+                                r.push(format!("{name}:main"));
+                            }
+                            if nodes_of(&t.secondary).contains(&n) {
+                                r.push(format!("{name}:secondary"));
+                            }
+                            r
+                        })
+                        .collect();
+                    let sizes: Vec<String> = s.model.ties().iter().map(|(name, t)| format!("{name} main {} secondary {}", nodes_of(&t.main).len(), nodes_of(&t.secondary).len())).collect();
+                    where_ = format!("node {n} at {xyz:?} mm in {owners:?}, roles {roles:?}; {sizes:?}");
+                }
+                format!("REFUSED {} | {where_} | {joins}", text.chars().take(120).collect::<String>())
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "fork-only probe"]
+    fn bolted_plates() {
+        let sizes: Vec<f64> = std::env::var("FC_SIZES").ok().map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect()).unwrap_or(vec![4.38]);
+        let route = std::env::var("FC_ROUTE").unwrap_or_else(|_| "cells".into());
+        let cases: Vec<String> = match std::env::var("FC_CASES") {
+            Ok(v) => v.split(',').map(str::to_string).collect(),
+            Err(_) => ["base+bolt", "base+bolt+nohead", "base+cover", "base+cover+bolt", "base+cover+bolt+nohead"].map(str::to_string).to_vec(),
+        };
+        for parts in cases.iter().map(String::as_str) {
+            for size in &sizes {
+                println!("PROBE {route} {parts} size {size}: {}", run(parts, *size, &route));
+            }
+        }
+    }
+}
