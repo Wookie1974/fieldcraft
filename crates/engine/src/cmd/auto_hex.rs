@@ -94,7 +94,7 @@ fn element_bodies(t: &Session, bodies: &[String]) -> std::collections::BTreeMap<
 
 /// The ties (follower, leader) in a ring, if any: a body that follows itself through them (the
 /// first ring a depth-first walk in tie order meets).
-fn ring_of(ties: &[(&str, &str)]) -> Option<Vec<usize>> {
+pub(crate) fn ring_of(ties: &[(&str, &str)]) -> Option<Vec<usize>> {
     use std::collections::BTreeMap;
     let mut out: BTreeMap<&str, Vec<(usize, &str)>> = BTreeMap::new();
     for (k, (from, to)) in ties.iter().enumerate() {
@@ -325,7 +325,8 @@ fn join(t: &mut Session, bodies: &[String], tie: bool) -> Result<Vec<(String, St
             Plan { name, main, secondary, leader: a, follower: b, faces }
         });
     }
-    if tie {
+    // FC_RING_KEEP (fork-only study, round 69): leave rings as the cover rule made them.
+    if tie && std::env::var("FC_RING_KEEP").is_err() {
         // No body may follow itself round a ring of ties (a cover following the base that follows
         // the bolt that follows the cover, #2422): nodes where the ring closes are tied twice over
         // and the stiffness turns singular. Each ring's ties against the size order are turned so

@@ -539,6 +539,137 @@ mod tests {
         ]
     }
 
+    /// Round 69: do rings of ties give wrong numbers? Each assembly through one route
+    /// (`FC_RING_ROUTE`: auto-hex, default, with `FC_RING_KEEP` set or not; or join, Fit Bodies
+    /// and Join Bodies with a tet10 mesh as the reference), two loads (gravity down, and sideways
+    /// along x), held at the base's underside. Prints per assembly whether Auto Hex's ties form a
+    /// ring, each body's top point's displacement and von Mises (nearest node to the top centre of
+    /// its bounding box), the largest displacement and stress, and for auto-hex every node's.
+    #[test]
+    #[ignore = "fork-only study: rings of ties"]
+    fn ring_study() {
+        let n: usize = env("FC_FUZZ_N", 100);
+        let route = std::env::var("FC_RING_ROUTE").unwrap_or_else(|_| "auto-hex".into());
+        let mut out = out_file("ring_study.jsonl");
+        let mut r = Rng(0xBF58_476D_1CE4_E5B9 ^ env::<u64>("FC_FUZZ_SEED", 1));
+        for i in 0..n {
+            let a = assembly(i, &mut r);
+            if shard_skip(i) {
+                continue;
+            }
+            let Ok((_dir, base)) = open(&a.script) else { continue };
+            let size = ((a.volume.cbrt() / 8.0).max(4.0) * 100.0).round() / 100.0;
+            // Each body's top centre, in metres.
+            let tops: Vec<(String, [f64; 3])> = base
+                .design
+                .as_ref()
+                .map(|d| {
+                    d.bodies
+                        .iter()
+                        .filter_map(|b| {
+                            b.measure().ok().map(|m| {
+                                (
+                                    b.name.clone(),
+                                    [
+                                        0.5 * (m.bbox_min[0] + m.bbox_max[0]) * 1e-3,
+                                        0.5 * (m.bbox_min[1] + m.bbox_max[1]) * 1e-3,
+                                        m.bbox_max[2] * 1e-3,
+                                    ],
+                                )
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut s = base.clone();
+            let meshed = if route == "join" {
+                s.execute("geometry.bodies.fit", &json!({"all": true}))
+                    .and_then(|_| {
+                        let all = body_names(&s);
+                        s.execute("geometry.bodies.join", &json!({"bodies": all}))
+                    })
+                    .and_then(|_| s.execute("mesh.tet.generate", &json!({"size": size, "order": "quadratic"})))
+            } else {
+                s.execute("mesh.hex.auto", &json!({"size": size, "order": 1}))
+            };
+            let mut rec = json!({"asm": a.name, "route": route, "keep": std::env::var("FC_RING_KEEP").is_ok()});
+            if let Err(e) = meshed {
+                rec["error"] = json!(e.to_string());
+                writeln!(out, "{rec}").unwrap();
+                continue;
+            }
+            // The bodies each tie joins (follower, leader) by the first face of its sets.
+            let body_of = |s: &Session, set: &str| -> String {
+                let e = s.model.set(set).and_then(|x| x.faces.first()).map(|f| f.element).unwrap_or(0);
+                body_names(s).into_iter().find(|b| s.model.body_elements(b).contains(&e)).unwrap_or_default()
+            };
+            let held = base_bottom(&s);
+            let roles: Vec<(String, String)> = s.model.ties().values().map(|t| (body_of(&s, &t.secondary), body_of(&s, &t.main))).collect();
+            let pairs: Vec<(&str, &str)> = roles.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+            rec["ring"] = json!(crate::cmd::auto_hex::ring_of(&pairs).is_some());
+            rec["roles"] = json!(roles);
+            let bodies = body_names(&s);
+            let setup = [
+                (
+                    "model.material.create",
+                    json!({"name": "Steel", "density": 7.85e-9, "elastic": {"type": "isotropic", "young": 210000.0, "poisson": 0.3}}),
+                ),
+                ("model.set.create", json!({"name": "all", "geometry": bodies.iter().map(|b| json!({"body": b})).collect::<Vec<_>>()})),
+                ("model.section.create", json!({"name": "sec", "set": "all", "material": "Steel", "kind": {"type": "solid"}})),
+                ("model.set.create", json!({"name": "held", "geometry": held})),
+                ("model.boundary_condition.create", json!({"name": "h", "type": "fixed", "target": {"set": "held"}})),
+                ("model.load.create", json!({"name": "down", "type": "gravity", "acceleration": [0, 0, -9810.0]})),
+                ("model.load.create", json!({"name": "side", "type": "gravity", "acceleration": [9810.0, 0, 0]})),
+                ("model.step.create", json!({"name": "down", "procedure": {"type": "static"}, "boundary_conditions": ["h"], "loads": ["down"]})),
+                ("model.step.create", json!({"name": "side", "procedure": {"type": "static"}, "boundary_conditions": ["h"], "loads": ["side"]})),
+            ];
+            let mut bad = None;
+            for (cmd, p) in setup {
+                if let Err(e) = s.execute(cmd, &p) {
+                    bad = Some(format!("{cmd}: {e}"));
+                    break;
+                }
+            }
+            if let Some(e) = bad {
+                rec["error"] = json!(e);
+                writeln!(out, "{rec}").unwrap();
+                continue;
+            }
+            for step in ["down", "side"] {
+                if let Err(e) = s.execute("solve.static", &json!({"step": step})) {
+                    rec[step] = json!({"error": e.to_string().chars().take(200).collect::<String>()});
+                    continue;
+                }
+                let Some(res) = s.result(step).cloned() else { continue };
+                let pick = crate::results::Pick::default();
+                let labels = res.nodes().to_vec();
+                let u = crate::results::displacements(&res, pick).map(|u| u.to_vec()).unwrap_or_default();
+                let vm = crate::results::field_values(&s.model, &res, crate::results::Field::VonMises, pick).unwrap_or_default();
+                let xyz: Vec<[f64; 3]> = labels.iter().map(|l| s.model.node(*l).map_or([f64::NAN; 3], |n| n.xyz)).collect();
+                let near = |p: [f64; 3]| -> Option<usize> {
+                    (0..xyz.len()).min_by(|&i, &j| {
+                        let d = |k: usize| (0..3).map(|c| (xyz[k][c] - p[c]).powi(2)).sum::<f64>();
+                        d(i).total_cmp(&d(j))
+                    })
+                };
+                let top: Vec<Value> = tops
+                    .iter()
+                    .filter_map(|(name, p)| near(*p).map(|k| json!({"body": name, "u": u.get(k), "vm": vm.get(k), "off": (0..3).map(|c| (xyz[k][c] - p[c]).powi(2)).sum::<f64>().sqrt()})))
+                    .collect();
+                let umax = u.iter().map(|v| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()).fold(0.0, f64::max);
+                let vmax = vm.iter().copied().fold(0.0, f64::max);
+                let mut one = json!({"tops": top, "umax": umax, "vmax": vmax});
+                if route != "join" {
+                    one["labels"] = json!(labels);
+                    one["u"] = json!(u);
+                    one["vm"] = json!(vm);
+                }
+                rec[step] = one;
+            }
+            writeln!(out, "{rec}").unwrap();
+        }
+    }
+
     /// Random assemblies through every route: the mesh's mass against the bodies' (ρ V), the
     /// reactions under gravity against the weight, every body meshed, loose parts named.
     #[test]
@@ -1614,7 +1745,8 @@ mod bolt_probe {
 
     fn run(parts: &str, size: f64, route: &str) -> String {
         let (c, r) = ([47.75, 25.625], 6.0);
-        let mut script = vec![json!({"command": "solid.box", "params": {"body_name": "Base", "corner": [0, 0, 0], "length": 95, "width": 51, "height": 9.5}})];
+        let mut script =
+            vec![json!({"command": "solid.box", "params": {"body_name": "Base", "corner": [0, 0, 0], "length": 95, "width": 51, "height": 9.5}})];
         if let Some(drop) = parts.strip_prefix("file-") {
             script = from_file(&drop.split('/').filter(|x| !x.is_empty()).collect::<Vec<_>>());
         }
@@ -1686,7 +1818,13 @@ mod bolt_probe {
                 ("cover_bottom", face(cover, &plane(false, 9.5))),
                 ("cover_top", face(cover, &plane(true, top_of_cover))),
                 ("cover_hole", face(cover, &cylinder)),
-                ("shank", face(bolt, &|x: &fieldcraft_geometry::FaceSurface| matches!(x, fieldcraft_geometry::FaceSurface::Cylinder { radius, .. } if *radius < 7.0))),
+                (
+                    "shank",
+                    face(
+                        bolt,
+                        &|x: &fieldcraft_geometry::FaceSurface| matches!(x, fieldcraft_geometry::FaceSurface::Cylinder { radius, .. } if *radius < 7.0),
+                    ),
+                ),
                 ("head_bottom", face(bolt, &plane(false, top_of_cover))),
             ];
             for (n, g) in &sets {
@@ -1714,9 +1852,16 @@ mod bolt_probe {
                 let mut where_ = String::new();
                 if let Some(n) = node {
                     let xyz = s.model.node(n).map(|x| x.xyz.map(|v| (v * 1e4).round() / 10.0));
-                    let owners: Vec<String> = bodies.iter().filter(|b| s.model.body_elements(b).iter().any(|el| s.model.element(*el).is_some_and(|x| x.nodes.contains(&n)))).cloned().collect();
+                    let owners: Vec<String> = bodies
+                        .iter()
+                        .filter(|b| s.model.body_elements(b).iter().any(|el| s.model.element(*el).is_some_and(|x| x.nodes.contains(&n))))
+                        .cloned()
+                        .collect();
                     let nodes_of = |set: &str| -> std::collections::BTreeSet<u32> {
-                        s.model.resolve_set(set).map(|r| r.nodes.into_iter().chain(r.faces.iter().filter_map(|f| s.model.face_nodes(*f)).flatten()).collect()).unwrap_or_default()
+                        s.model
+                            .resolve_set(set)
+                            .map(|r| r.nodes.into_iter().chain(r.faces.iter().filter_map(|f| s.model.face_nodes(*f)).flatten()).collect())
+                            .unwrap_or_default()
                     };
                     let roles: Vec<String> = s
                         .model
@@ -1733,7 +1878,12 @@ mod bolt_probe {
                             r
                         })
                         .collect();
-                    let sizes: Vec<String> = s.model.ties().iter().map(|(name, t)| format!("{name} main {} secondary {}", nodes_of(&t.main).len(), nodes_of(&t.secondary).len())).collect();
+                    let sizes: Vec<String> = s
+                        .model
+                        .ties()
+                        .iter()
+                        .map(|(name, t)| format!("{name} main {} secondary {}", nodes_of(&t.main).len(), nodes_of(&t.secondary).len()))
+                        .collect();
                     where_ = format!("node {n} at {xyz:?} mm in {owners:?}, roles {roles:?}; {sizes:?}");
                 }
                 format!("REFUSED {} | {where_} | {joins}", text.chars().take(120).collect::<String>())
