@@ -453,10 +453,9 @@ mod tests {
             let r = s.execute("mesh.hex.octree", &params).unwrap();
             r["interfaces"].as_array().map_or(0, Vec::len)
         };
-        // The default is a thousandth of the 17.3 mm diagonal of one cube.
-        assert_eq!(found(0.025, None), 1);
+        assert_eq!(found(0.019, None), 1);
         assert_eq!(found(0.05, None), 0);
-        assert_eq!(found(0.05, Some(0.03)), 1);
+        assert_eq!(found(0.019, Some(0.005)), 0);
     }
 
     /// A box with rounded upright edges meshed at 10.71 mm comes out 3.8 % larger than the part
