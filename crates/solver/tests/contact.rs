@@ -1567,3 +1567,246 @@ fn a_strip_that_lifts_off_its_bed_solves() {
     let e = strip_lifted_at_its_end(80, 53, true, 16).unwrap_err().to_string();
     assert!(e.contains("raise `max_iterations`"), "{e}");
 }
+
+/// A grid of shells (`quad4`, or `tri3` with alternate diagonals) at height `z` over
+/// `size[0]` × `size[1]`, normal +z, or −z when `down`; its elements.
+fn shell_grid(b: &mut Blocks, kind: ElementKind, n: [usize; 2], size: [f64; 2], z: f64, down: bool) -> Vec<u32> {
+    let at: Vec<Vec<u32>> = (0..=n[0])
+        .map(|i| (0..=n[1]).map(|j| b.add_node([size[0] * i as f64 / n[0] as f64, size[1] * j as f64 / n[1] as f64, z])).collect())
+        .collect();
+    let mut out = Vec::new();
+    for i in 0..n[0] {
+        for j in 0..n[1] {
+            let mut q = [at[i][j], at[i + 1][j], at[i + 1][j + 1], at[i][j + 1]];
+            if down {
+                q.reverse();
+            }
+            let [p, r, s, t] = q;
+            let cells = match kind {
+                ElementKind::Quad4 => vec![q.to_vec()],
+                _ if (i + j) % 2 == 0 => vec![vec![p, r, s], vec![p, s, t]],
+                _ => vec![vec![p, r, t], vec![r, s, t]],
+            };
+            for nodes in cells {
+                b.next_element += 1;
+                b.model.set_element(b.next_element, kind, nodes).unwrap();
+                out.push(b.next_element);
+            }
+        }
+    }
+    out
+}
+
+/// The section of `elements` as shells of thickness `thickness`, apart from the solids
+/// [`Blocks::define`] gave everything.
+fn shells(b: &mut Blocks, elements: &[u32], thickness: f64, offset: f64) {
+    let solids: Vec<u32> = b.model.elements().keys().copied().filter(|l| !elements.contains(l)).collect();
+    b.model.replace_set("all", Set { elements: solids, ..Set::default() }).unwrap();
+    b.model.add_set("shells", Set { elements: elements.to_vec(), ..Set::default() }).unwrap();
+    let kind = SectionKind::Shell { thickness, offset, points: 5 };
+    let section = Section { set: "shells".into(), material: "Mat".into(), kind, formulation: Formulation::default(), reference_point: None };
+    b.model.add_section("shell", section).unwrap();
+}
+
+fn side(elements: &[u32], face: u8) -> Set {
+    Set { faces: elements.iter().map(|l| ElementFace { element: *l, face }).collect(), ..Set::default() }
+}
+
+fn load(b: &mut Blocks, name: &str, load: Load) {
+    b.model.add_load(name, load).unwrap();
+    b.model.set_load_active("Step", name, true).unwrap();
+}
+
+/// A plate of shells pressed on a block: its side, half the thickness off its mid-surface,
+/// touches the block's top, whichever way its normal points and wherever the nodes lie in the
+/// thickness. Every node carries the pressure, the plate has no stress.
+fn resting_plate(kind: ElementKind, down: bool, offset: f64, plate_is_main: bool, friction: Friction, finite: bool) -> Blocks {
+    let (size, h, t) = (40.0, 10.0, 2.0);
+    let mut b = Blocks::default();
+    let block = b.block(ElementKind::Hex8, [4, 4, 2], |p| [p[0] * size, p[1] * size, p[2] * h]);
+    // The mid-surface lies −offset · t along the normal from the nodes.
+    let z = h + 0.5 * t + if down { -offset * t } else { offset * t };
+    let plate = shell_grid(&mut b, kind, [5, 5], [size, size], z, down);
+    b.define(210_000.0, 0.3, NonlinearStatic { nonlinear_geometry: finite, ..NonlinearStatic::default() });
+    shells(&mut b, &plate, t, offset);
+    let (under, over) = if down { (1, 2) } else { (2, 1) };
+    b.model.add_set("under", side(&plate, under)).unwrap();
+    b.model.add_set("over", side(&plate, over)).unwrap();
+    b.face_set("top", &block, |x| near(x[2], h));
+    let (main, secondary) = if plate_is_main { ("under", "top") } else { ("top", "under") };
+    let mut c = Contact::new(ContactSurfaces::Pair { main: main.into(), secondary: secondary.into() });
+    c.friction = friction;
+    b.model.add_contact("c", c).unwrap();
+    for (k, name) in ["x0", "y0", "z0"].into_iter().enumerate() {
+        b.node_set(name, move |x| near(x[k], 0.0));
+        let mut values = [Some(0.0); 6];
+        for i in (0..3).filter(|i| *i != k) {
+            values[i] = None;
+        }
+        values[3 + k] = None;
+        b.model.add_boundary_condition(name, BoundaryCondition::Displacement { target: Target::Set(name.into()), values }).unwrap();
+        b.model.set_boundary_condition_active("Step", name, true).unwrap();
+    }
+    load(&mut b, "press", Load::Pressure { set: "over".into(), magnitude: 10.0 });
+    b
+}
+
+#[test]
+fn a_shell_rests_on_its_side() {
+    for kind in [ElementKind::Quad4, ElementKind::Tri3] {
+        for (down, offset, plate_is_main) in [(false, 0.0, false), (true, 0.0, true), (false, 0.5, false), (true, -0.3, true)] {
+            let b = resting_plate(kind, down, offset, plate_is_main, Friction::default(), false);
+            let r = solve_nonlinear(&b.model, Some("Step"), &Limits::default()).unwrap();
+            let case = format!("{} down {down} offset {offset} plate main {plate_is_main}", kind.name());
+            let c = &r.contacts[0];
+            assert!(c.pressure.iter().all(|p| (p - 10.0).abs() < 1e-6), "{case}: {:?}", c.pressure);
+            assert!(!r.warnings.iter().any(|w| w.contains("start inside")), "{case}: {:?}", r.warnings);
+            for s in &r.shells {
+                assert!(s.stress.top.iter().chain(&s.stress.bottom).flatten().all(|v| v.abs() < 1e-6), "{case}: {:?}", s.stress);
+            }
+            for e in &r.elements {
+                assert!(e.nodal.iter().all(|s| (s[2] + 10.0).abs() < 1e-6), "{case}: element {}", e.label);
+            }
+        }
+    }
+}
+
+#[test]
+fn what_shells_in_contact_refuse() {
+    let refused = |b: &Blocks| solve_nonlinear(&b.model, Some("Step"), &Limits::default()).unwrap_err().to_string();
+    let plate = |friction, finite| resting_plate(ElementKind::Quad4, false, 0.0, false, friction, finite);
+    let e = refused(&plate(Friction { static_coefficient: 0.2, ..Friction::default() }, false));
+    assert!(e.contains("friction on a shell"), "{e}");
+    let e = refused(&plate(Friction::default(), true));
+    assert!(e.contains("shells and beams"), "{e}");
+    let mut b = plate(Friction::default(), false);
+    let plastic = Some(Plastic::Bilinear { yield_stress: 250.0, hardening_modulus: 0.0, hardening: Hardening::default() });
+    b.model.replace_material("Mat", Material { plastic, ..b.model.material("Mat").unwrap().clone() }).unwrap();
+    let e = refused(&b);
+    assert!(e.contains("which yields"), "{e}");
+}
+
+/// A strip of thickness `t` on a rigid bed (fixed nodes), `n` elements along its length 100 on a
+/// bed of `m`, pressed down by `p` and lifted at its end x = 0 by a force that frees the length
+/// `a`. A beam under a load p b per length that leaves a rigid bed over a has no moment where it
+/// leaves it, so F = p b a / 2, and its end rises by w = p b a⁴ / (24 E I) (Timoshenko, *Strength
+/// of Materials* part II, a bar on a rigid foundation). Returns the model and w.
+struct Strip {
+    b: Blocks,
+    rise: f64,
+    tip: Vec<u32>,
+}
+
+const STRIP: [f64; 3] = [100.0, 5.0, 1.0];
+const BED: f64 = 5.0;
+
+fn strip(kind: ElementKind, n: usize, m: usize, bed_is_main: bool) -> Strip {
+    let [length, width, t] = STRIP;
+    let (young, pressure, free) = (210_000.0, 0.02, 40.0);
+    let mut b = Blocks::default();
+    let bed = b.block(ElementKind::Hex8, [m, 1, 1], |p| [p[0] * length, p[1] * width, p[2] * BED]);
+    let bed_nodes = b.nodes(|_| true);
+    let solid = kind == ElementKind::Hex8;
+    let parts = if solid {
+        b.block(kind, [n, 1, 2], |p| [p[0] * length, p[1] * width, BED + p[2] * t])
+    } else {
+        shell_grid(&mut b, kind, [n, 2], [length, width], BED + 0.5 * t, false)
+    };
+    let own: Vec<u32> = b.nodes(|_| true).into_iter().filter(|l| !bed_nodes.contains(l)).collect();
+    let settings = NonlinearStatic { nonlinear_geometry: false, max_iterations: 100, ..NonlinearStatic::default() };
+    b.define(young, 0.0, settings);
+    let (under, over) = if solid {
+        b.model.add_set("under", Set { faces: b.faces(&parts, |x| near(x[2], BED)), ..Set::default() }).unwrap();
+        b.model.add_set("over", Set { faces: b.faces(&parts, |x| near(x[2], BED + t)), ..Set::default() }).unwrap();
+        ("under", "over")
+    } else {
+        shells(&mut b, &parts, t, 0.0);
+        b.model.add_set("under", side(&parts, 2)).unwrap();
+        b.model.add_set("over", side(&parts, 1)).unwrap();
+        ("under", "over")
+    };
+    b.face_set("bed", &bed, |x| near(x[2], BED));
+    if bed_is_main {
+        b.pair("c", "bed", under)
+    } else {
+        b.pair("c", under, "bed")
+    }
+    let pick = |b: &Blocks, f: &dyn Fn([f64; 3]) -> bool| own.iter().copied().filter(|l| f(b.xyz[l])).collect::<Vec<_>>();
+    let tip = pick(&b, &|x| near(x[0], 0.0));
+    let turns = if solid { None } else { Some(0.0) };
+    for (name, nodes, values) in [
+        ("fixed", bed_nodes, [Some(0.0), Some(0.0), Some(0.0), None, None, None]),
+        ("far", pick(&b, &|x| near(x[0], length)), [Some(0.0), None, None, None, turns, turns]),
+        ("flank", pick(&b, &|x| near(x[1], 0.0)), [None, Some(0.0), None, turns, None, turns]),
+    ] {
+        b.model.add_set(name, Set { nodes, ..Set::default() }).unwrap();
+        b.model.add_boundary_condition(name, BoundaryCondition::Displacement { target: Target::Set(name.into()), values }).unwrap();
+        b.model.set_boundary_condition_active("Step", name, true).unwrap();
+    }
+    b.model.add_set("tip", Set { nodes: tip.clone(), ..Set::default() }).unwrap();
+    load(&mut b, "press", Load::Pressure { set: over.into(), magnitude: pressure });
+    let force = 0.5 * pressure * width * free;
+    load(&mut b, "lift", Load::Force { target: Target::Set("tip".into()), vector: [0.0, 0.0, force], distribution: Distribution::Total });
+    let rise = pressure * width * free.powi(4) / (24.0 * young * width * t.powi(3) / 12.0);
+    Strip { b, rise, tip }
+}
+
+fn rise(s: &Strip, r: &StaticResult) -> f64 {
+    s.tip.iter().map(|l| r.displacement[r.nodes.binary_search(l).unwrap()][2]).sum::<f64>() / s.tip.len() as f64
+}
+
+#[test]
+fn a_shell_strip_lifts_off_a_rigid_bed() {
+    for (kind, main) in [(ElementKind::Quad4, true), (ElementKind::Quad4, false), (ElementKind::Tri3, true), (ElementKind::Tri3, false)] {
+        let s = strip(kind, 40, 27, main);
+        let r = solve_nonlinear(&s.b.model, Some("Step"), &Limits::default()).unwrap();
+        let w = rise(&s, &r);
+        assert!((w - s.rise).abs() < 5e-3 * s.rise, "{} {main}: {w} against {}", kind.name(), s.rise);
+        let force = 0.02 * STRIP[1] * (STRIP[0] - 20.0);
+        assert!((r.contacts[0].force[2].abs() - force).abs() < 1e-6 * force, "{:?}", r.contacts[0].force);
+    }
+}
+
+/// Two strips of shells on each other, of other meshes and thicknesses, clamped at one end, a force
+/// at the end of the upper: they bend alike, so the end moves as one bar of both bending
+/// stiffnesses, P L³ / (3 E (I₁ + I₂)).
+#[test]
+fn two_shell_strips_bend_as_one() {
+    let (length, width, young, force) = (200.0, 10.0, 210_000.0, 5.0);
+    for (upper, lower, upper_is_main) in [(2.0, 3.0, false), (2.0, 3.0, true), (2.0, 2.0, false)] {
+        let mut b = Blocks::default();
+        let top = shell_grid(&mut b, ElementKind::Quad4, [20, 2], [length, width], 0.5 * (upper + lower), false);
+        let tip = b.nodes(|x| near(x[0], length));
+        let under = shell_grid(&mut b, ElementKind::Quad4, [13, 2], [length, width], 0.0, true);
+        let settings = NonlinearStatic { nonlinear_geometry: false, max_iterations: 400, line_search: true, ..NonlinearStatic::default() };
+        b.define(young, 0.0, settings);
+        b.model.remove_section("solid").unwrap();
+        for (name, elements, thickness) in [("upper", &top, upper), ("lower", &under, lower)] {
+            b.model.add_set(name, Set { elements: elements.clone(), ..Set::default() }).unwrap();
+            let kind = SectionKind::Shell { thickness, offset: 0.0, points: 5 };
+            let section = Section { set: name.into(), material: "Mat".into(), kind, formulation: Formulation::default(), reference_point: None };
+            b.model.add_section(name, section).unwrap();
+        }
+        // The lower strip's normals point down: its upper side is face 2, as the upper strip's lower one.
+        b.model.add_set("a", side(&top, 2)).unwrap();
+        b.model.add_set("b", side(&under, 2)).unwrap();
+        if upper_is_main {
+            b.pair("c", "a", "b")
+        } else {
+            b.pair("c", "b", "a")
+        }
+        b.node_set("clamp", |x| near(x[0], 0.0));
+        b.node_set("flank", |x| near(x[1], 0.0));
+        for (name, values) in [("clamp", [Some(0.0); 6]), ("flank", [None, Some(0.0), None, Some(0.0), None, Some(0.0)])] {
+            b.model.add_boundary_condition(name, BoundaryCondition::Displacement { target: Target::Set(name.into()), values }).unwrap();
+            b.model.set_boundary_condition_active("Step", name, true).unwrap();
+        }
+        b.model.add_set("tip", Set { nodes: tip.clone(), ..Set::default() }).unwrap();
+        load(&mut b, "push", Load::Force { target: Target::Set("tip".into()), vector: [0.0, 0.0, -force], distribution: Distribution::Total });
+        let r = solve_nonlinear(&b.model, Some("Step"), &Limits::default()).unwrap();
+        let moved = -tip.iter().map(|l| r.displacement[r.nodes.binary_search(l).unwrap()][2]).sum::<f64>() / tip.len() as f64;
+        let inertia = [upper, lower].iter().map(|t: &f64| width * t.powi(3) / 12.0).sum::<f64>();
+        let exact = force * length.powi(3) / (3.0 * young * inertia);
+        assert!((moved - exact).abs() < 3e-3 * exact, "{upper} on {lower}, upper main {upper_is_main}: {moved} against {exact}");
+    }
+}

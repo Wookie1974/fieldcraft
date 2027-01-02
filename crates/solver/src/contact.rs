@@ -118,6 +118,17 @@
 //! quadratic face is its nodal force in the multiplier basis over its area
 //! ([`Interface::in_multiplier_basis`]).
 //!
+//! **Shells.** A pair's surface may be a side of linear shell elements (tri3, quad4) in a step
+//! without nonlinear geometry: face 1 is the side the element's normal points to, face 2 the other. Its
+//! surface is the plane half the thickness out of the element's mid-surface ([`shell_side`]), so a
+//! plate rests on a block when their sides meet, not its mid-surface. With small rotations
+//! the displacement of a point off the mid-surface is u + θ × r with r along the normal: its
+//! normal part is that of the node, and a pressure along the normal has no moment about the node.
+//! So without friction the contact works on the translations alone. Exact where the secondary
+//! surface is the shell's or the two are parallel; otherwise the moment left out is the
+//! force times half the thickness times the sine of the angle between them. Friction acts half a
+//! thickness off the nodes and is refused.
+//!
 //! **Scope.** Solid faces (tri3, quad4, tri6 and quad8 faces: tet4, tet10, wedge6, hex8 and hex20
 //! elements) in 3D models and linear edges (tri3 and quad4 elements) in 2D ones, with Coulomb
 //! friction ([`Interface::friction`]). Quadratic edges and arc-length steps are refused by name,
@@ -137,7 +148,7 @@ use fieldcraft_model::{Contact, ContactSurfaces, ElementEdge, ElementFace, Eleme
 use fieldcraft_parallel as parallel;
 use serde::Serialize;
 
-use crate::system::{Mesh, translations};
+use crate::system::{Mesh, Section, Structural, translations};
 use crate::{Error, Result};
 
 /// Facing faces: the dot product of their unit normals is below minus this.
@@ -184,6 +195,9 @@ pub(crate) struct Face {
     pub(crate) nodes: Vec<usize>,
     /// X, Y and Z translations per corner (a 2D model's nodes have no Z).
     pub(crate) dofs: Vec<[Option<usize>; 3]>,
+    /// From the nodes to the surface that touches: half a shell's thickness out of its
+    /// mid-surface, along the side's normal; zero for a solid face.
+    shift: Vec3,
     /// The nodes of its element (never in contact with the face).
     owner: Vec<usize>,
     /// The penetration beyond which a point has passed through, and its element's thickness.
@@ -469,6 +483,9 @@ fn face_list(model: &Model, mesh: &Mesh, owner: &str, list: &[ElementFace], quad
         .map(|f| {
             let at = |what: String| Error::Invalid(format!("{owner}: element {} face {}: {what}", f.element, f.face));
             let labels = model.face_nodes(*f).ok_or_else(|| at("no such face".into()))?;
+            if let Some(s) = mesh.structural_index(f.element).and_then(|i| mesh.structural.get(i)) {
+                return shell_side(mesh, s, f.face, &labels, quadratic, at);
+            }
             surface_face(mesh, owner, f.element, labels, Surface::Faces { quadratic }, at)
         })
         .collect()
@@ -493,6 +510,43 @@ fn edge_list(model: &Model, resolved: &Resolved, mesh: &Mesh, owner: &str, list:
 enum Surface {
     Faces { quadratic: bool },
     Edges(Extent),
+}
+
+/// One side of a linear shell element: its nodes as the side's outward normal turns, the surface
+/// half a thickness out of the mid-surface. Small rotations move a point of that surface along
+/// the element's normal exactly as the node moves, so without friction the side carries its
+/// pressure to the nodes' translations alone; the shift enters the gap only.
+fn shell_side(mesh: &Mesh, s: &Structural, face: u8, labels: &[u32], quadratic: bool, at: impl Fn(String) -> Error) -> Result<Face> {
+    let Section::Shell(section) = &s.section else { return Err(at("the element is not a solid or a shell of the analysis".into())) };
+    if !quadratic {
+        return Err(at("ties take the faces of solids only".into()));
+    }
+    let nodes: Vec<usize> = labels.iter().map(|l| mesh.node(*l).ok_or_else(|| at(format!("node {l} is not analysed")))).collect::<Result<_>>()?;
+    let x: Vec<Vec3> = nodes.iter().map(|n| mesh.xyz.get(*n).copied().unwrap_or_default()).collect();
+    let normal = face_area_vector(&x).and_then(unit).ok_or_else(|| at("the face has no size".into()))?;
+    // The mid-surface lies `eccentricity` along the normal of face 1 from the nodes.
+    let out = 0.5 * section.thickness + if face == 1 { section.eccentricity } else { -section.eccentricity };
+    let dofs = nodes
+        .iter()
+        .map(|n| match translations(mesh, *n)?.as_slice() {
+            [a, b, c] => Ok([Some(*a), Some(*b), Some(*c)]),
+            _ => Err(Error::Internal("node translations".into())),
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let shear = section.young / (2.0 * (1.0 + section.poisson));
+    let mut owner = s.nodes.clone();
+    owner.sort_unstable();
+    let thickness = section.thickness;
+    Ok(Face {
+        nodes,
+        dofs,
+        shift: normal.map(|n| out * n),
+        owner,
+        depth: DEPTH_FRACTION * thickness,
+        thickness,
+        stiffness: PENALTY_FACTOR * 3.0 * shear / thickness,
+        extent: None,
+    })
 }
 
 /// One face (or one edge of a 2D element) of element `element` with nodes `labels`.
@@ -555,7 +609,16 @@ fn surface_face(mesh: &Mesh, owner: &str, element: u32, labels: Vec<u32>, surfac
     let shear = (el.d[3][3] + el.d[4][4] + el.d[5][5]) / 3.0;
     let mut owner = el.nodes.clone();
     owner.sort_unstable();
-    Ok(Face { nodes, dofs, owner, depth: DEPTH_FRACTION * thickness, thickness, stiffness: PENALTY_FACTOR * 3.0 * shear / thickness, extent })
+    Ok(Face {
+        nodes,
+        dofs,
+        shift: [0.0; 3],
+        owner,
+        depth: DEPTH_FRACTION * thickness,
+        thickness,
+        stiffness: PENALTY_FACTOR * 3.0 * shear / thickness,
+        extent,
+    })
 }
 
 /// A face pair of small-sliding contact: its mortar integrals in the reference configuration,
@@ -904,6 +967,15 @@ impl Interface {
                 (list.clone(), list)
             }
         };
+        let on_shell = |f: &&Face| f.shift != [0.0; 3];
+        if let Some(f) = secondary.iter().chain(&main).find(on_shell)
+            && !contact.friction.is_frictionless()
+        {
+            let label = f.nodes.first().and_then(|n| mesh.labels.get(*n)).copied().unwrap_or(0);
+            return Err(Error::NotSupported(format!(
+                "{owner}: friction on a shell (at node {label}), which acts half a thickness off its nodes; leave the friction out"
+            )));
+        }
         let mut nodes: Vec<usize> = secondary.iter().flat_map(|f| f.nodes.iter().copied()).collect();
         nodes.sort_unstable();
         nodes.dedup();
@@ -1004,7 +1076,8 @@ impl Interface {
     }
 
     fn corners(mesh: &Mesh, u: &[f64], f: &Face) -> Vec<Vec3> {
-        f.nodes.iter().zip(&f.dofs).map(|(n, d)| position(mesh, u, *n, d)).collect()
+        let placed = |x: Vec3| [0, 1, 2].map(|k| x[k] + f.shift[k]);
+        f.nodes.iter().zip(&f.dofs).map(|(n, d)| placed(position(mesh, u, *n, d))).collect()
     }
 
     /// The face pairs: per secondary face, the main faces it faces and their integrals.

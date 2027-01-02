@@ -148,7 +148,7 @@ use serde::Serialize;
 
 use crate::analysis::factor_symmetric;
 use crate::analysis::{
-    ElementStress, GRAIN, PointResult, ROUND, Setup, StaticResult, Stats, budget, factor_error, factor_raw, ignored_dashpots, pattern,
+    ElementStress, GRAIN, PointResult, ROUND, Setup, ShellResult, StaticResult, Stats, budget, factor_error, factor_raw, ignored_dashpots, pattern,
     reduction_from, split,
 };
 use crate::cholesky::FactorError;
@@ -156,7 +156,9 @@ use crate::constraints::Reduction;
 use crate::contact::{self, ContactResult, Interface};
 use crate::ldlt::{Kind, Symmetric};
 use crate::sparse::{Csr, ElementMatrix, NodeGraph, Scatter, add_block, add_dofs};
-use crate::system::{Elem, Mesh, add_element_thermal_loads, loads, temperature_loads, translation_block, translations};
+use crate::system::{
+    Elem, Mesh, Section, Structural, StructuralKernel, add_element_thermal_loads, loads, temperature_loads, translation_block, translations,
+};
 use crate::{Error, Limits, Result};
 
 #[cfg(test)]
@@ -628,7 +630,7 @@ fn assemble_linear_stiffness(
             nonlinear_elements.push(e);
         }
     }
-    if linear_elements.is_empty() {
+    if linear_elements.is_empty() && mesh.structural.is_empty() {
         return Ok((MeshTangent::Zero(graph.zero_matrix(&mesh.layout)), nonlinear_elements));
     }
     let mut k_lin = graph.zero_matrix(&mesh.layout);
@@ -653,6 +655,17 @@ fn assemble_linear_stiffness(
                     add_block(&mut k_lin, layout, &el.nodes, kinds, &ke.data)?;
                 }
             }
+        }
+    }
+    // Shells keep their linear stiffness ([`check_supported`] refuses them with nonlinear geometry).
+    for round in parallel::blocks(mesh.structural.len(), ROUND) {
+        let slice = mesh.structural.get(round).unwrap_or_default();
+        let matrices = parallel::map_grained(slice.len(), GRAIN, |i| -> Result<Matrix> {
+            let s = slice.get(i).ok_or_else(|| Error::Internal("element index".into()))?;
+            s.kernel()?.stiffness().map_err(|err| Error::element(s.label, err))
+        });
+        for (s, computed) in slice.iter().zip(matrices) {
+            add_block(&mut k_lin, layout, &s.nodes, mesh.structural_kinds(), &computed?.data)?;
         }
     }
     Ok((MeshTangent::Linear(k_lin), nonlinear_elements))
@@ -1555,8 +1568,18 @@ fn check_supported(
     if let Some(t) = mesh.trusses.first() {
         return Err(at(format!("trusses (element {})", t.label)));
     }
-    if let Some(s) = mesh.structural.first() {
+    let shell = |s: &&Structural| matches!(s.section, Section::Shell(_));
+    if let Some(s) = mesh.structural.iter().find(|s| settings.nonlinear_geometry || !shell(s)) {
         return Err(at(format!("shells and beams, whose large rotations are not implemented yet (element {})", s.label)));
+    }
+    if let Some(s) = mesh.structural.first() {
+        if settings.arc_length.is_some() || settings.continues_from.is_some() {
+            return Err(at(format!("shells with arc-length control or continued from another step (element {})", s.label)));
+        }
+        if step.loads.iter().any(|n| matches!(model.load(n), Some(Load::Temperature { .. }))) {
+            return Err(at(format!("temperatures in a model with shells, which take no thermal strain yet (element {})", s.label)));
+        }
+        warnings.push("the shells are linear: small rotations and an elastic material, whatever yields or moves far beside them".into());
     }
     for e in &mesh.elements {
         if !settings.nonlinear_geometry && e.hyperelastic.is_some() {
@@ -1612,6 +1635,13 @@ fn plasticity(model: &Model, step: &Step, warnings: &mut Vec<String>) -> Result<
         .filter(|s| matches!(s.kind, SectionKind::Solid {}) || s.kind.is_continuum_2d())
         .map(|s| s.material.as_str())
         .collect();
+    // A shell is linear here: a material that yields would pass for one that does not.
+    let yields = |s: &&fieldcraft_model::Section| {
+        matches!(s.kind, SectionKind::Shell { .. }) && model.material(&s.material).is_some_and(|m| m.plastic.is_some())
+    };
+    if let Some(s) = model.sections().values().find(yields) {
+        return Err(at(format!("a shell of material `{}`, which yields, while shells are linear", s.material)));
+    }
     for name in used {
         let Some(m) = model.material(name) else { continue };
         if let Some(Plastic::JohnsonCook { c, specific_heat, .. }) = &m.plastic {
@@ -2433,7 +2463,7 @@ fn finish(
         .zip(point_motion.iter().zip(&point_reaction))
         .map(|(p, (d, r))| PointResult { name: p.name.clone(), label: p.label, displacement: *d, reaction: *r })
         .collect();
-    let State { elements, stress, plastic_strain } = stresses(mesh, problem, &u, &displacement, lambda, committed)?;
+    let State { elements, shells, stress, plastic_strain } = stresses(mesh, problem, &u, &displacement, lambda, committed)?;
     let von_mises = stress.iter().map(von_mises).collect();
     let scale = crate::system::balance_scale(&applied_total, &reaction_total, &reaction);
     let ground = mesh.discrete.ground_force(&u, mesh);
@@ -2451,7 +2481,7 @@ fn finish(
         stress,
         von_mises,
         elements,
-        shells: Vec::new(),
+        shells,
         beams: Vec::new(),
         reference_points,
         applied_total,
@@ -2469,6 +2499,7 @@ fn finish(
 /// The element and nodal fields of one state ([`stresses`]).
 struct State {
     elements: Vec<ElementStress>,
+    shells: Vec<ShellResult>,
     /// Averaged at the nodes over the elements that share them.
     stress: Vec<[f64; 6]>,
     /// The equivalent plastic strain averaged at the nodes over the plastic elements that share
@@ -2521,7 +2552,20 @@ fn stresses(mesh: &Mesh, problem: &Problem, u: &[f64], displacement: &[[f64; 3]]
         nodal_stress.add(&el.nodes, &nodal);
         elements.push(ElementStress { label: el.label, kind: el.kind, points, nodal, plastic_strain });
     }
-    Ok(State { elements, stress: nodal_stress.mean(), plastic_strain })
+    // A shell's nodes take its top, as in a linear static step.
+    let mut shells = Vec::with_capacity(mesh.structural.len());
+    for s in &mesh.structural {
+        let dofs = mesh
+            .layout
+            .element_dofs(&s.nodes, mesh.structural_kinds())
+            .ok_or_else(|| Error::Internal(format!("element {} degrees of freedom", s.label)))?;
+        let ue: Vec<f64> = dofs.iter().map(|d| u.get(*d).copied().unwrap_or(0.0)).collect();
+        let StructuralKernel::Shell(shell) = s.kernel()? else { continue };
+        let stress = shell.stresses(&ue).map_err(|err| Error::element(s.label, err))?;
+        nodal_stress.add(&s.nodes, &stress.top);
+        shells.push(ShellResult { label: s.label, kind: s.kind, stress });
+    }
+    Ok(State { elements, shells, stress: nodal_stress.mean(), plastic_strain })
 }
 
 /// The equivalent plastic strain of the material history `committed`: per element at its
