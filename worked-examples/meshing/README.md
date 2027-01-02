@@ -1,5 +1,7 @@
 # From imported CAD to a good mesh
 
+> **In the official release v0.11.0:** ◐ works with a change. Steps and sizes as written, except *Growth rate* in a local size and quadratic shells, which came later. Its numbers are from develop. [All pages](../release.md)
+
 What to do between *File › Open* on a STEP file and a mesh you can trust: seven steps, each one rule, the parts
 and numbers that show why, and what FieldCraft tells you by itself. The parts are our own, made in SolidCraft and
 taken through STEP, so they arrive as a real import does: without a feature tree. The numbers come from FieldCraft

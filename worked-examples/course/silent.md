@@ -1,6 +1,8 @@
 # What the program won't tell you
 
-Five models that look finished and are wrong. FieldCraft solves each without a word about it, and still does with all our changes. They are the five of [the 17 that stay silent](../trust/rules.md#what-it-still-does-not-tell-you) that a beginner meets first. Two minutes each: open, solve, look, and work out one number. AI-assisted.
+> **In the official release v0.11.0:** ✔ works as written. All five models made and solved with it. [All pages](../release.md)
+
+Five models that look finished and are wrong. FieldCraft solves each without a word about it, the official release v0.11.0 and still our version with all our changes. They are the five of [the 17 that stay silent](../trust/rules.md#what-it-still-does-not-tell-you) that a beginner meets first. Two minutes each: open, solve, look, and work out one number. AI-assisted.
 
 **The same five clicks for all.** Download the file (the link, then the *Download* button) and then:
 
@@ -106,6 +108,7 @@ What can be used: the movement, and the stress a little beside the corner. At 10
 |---|---|
 | Largest stress | 0 (the legend has numbers like 1.8e-10: that is nothing) |
 | Force on the table | 0 N |
+| The release adds a line, *loads and reactions differ by 3.4e-9* | that is rounding, and says nothing about the block |
 
 **Question:** how hard does one have to push?
 
@@ -129,4 +132,4 @@ For the program two parts are strangers until one joins them: glued (*tie*), or 
 4. I look where **Max** sits.
 5. The **forces** that go in come out again.
 
-**Checked:** the files were opened, solved and read in the program's own window by a script on 1 January 2027, on *develop*; every number is as printed. [`five.py`](five/five.py) makes the files again and prints the numbers. Nobody has timed the two minutes with a hand on the mouse yet.
+**Checked:** the files were opened, solved and read in the program's own window by a script on 1 January 2027, on *develop*, and made, solved and partly clicked again on 2 January with the release v0.11.0; every number is as printed. [`five.py`](five/five.py) makes the files again and prints the numbers. Nobody has timed the two minutes with a hand on the mouse yet.

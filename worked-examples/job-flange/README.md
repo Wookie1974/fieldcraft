@@ -1,5 +1,7 @@
 # Job: a bolted pipe flange with a gasket
 
+> **In the official release v0.11.0:** ◐ works with a change. The slice model as written. The sector needs *Growth rate* in a local size, which came later. [All pages](../release.md)
+
 *Example report, written as for a client. The flange, its loads and its gasket are ours. FieldCraft develop 24a0926a (1 January 2027); no pull request is needed. AI-assisted. It shows a way of working; it does not replace a check by the engineer who signs.*
 
 ## Result

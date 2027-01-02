@@ -1,5 +1,7 @@
 # The eight rules, with an example for each
 
+> **In the official release v0.11.0:** ✔ works as written. Every number but the fatigue lives of rule 5, which need a later version. [All pages](../release.md)
+
 This page explains the boxes of the [checklist](README.md). Each rule has one small example with real numbers. A solve that finishes is not yet a right answer: **in every example below today's FieldCraft gives a normal-looking result and no warning,** unless the text says so. Most of the missing warnings are in our pull requests. AI-assisted.
 
 New to the words hex8, tet10, tie? [The words](../README.md#the-words).
@@ -174,14 +176,14 @@ deflection is settled all along. So the model is fine, and only that one number 
 Model the fillet, or give *Fatigue* a set without the corner. A weld needs a rule for welds: the
 [lifting bracket](../job-bracket/README.md) shows one.
 
-*No warning today. With our pull requests* Fatigue *says when the shortest life is read in a sharp corner.*
+*The life in this table needs the* Fatigue *of later versions; the release v0.11.0 has none. No warning today. With our pull requests* Fatigue *says when the shortest life is read in a sharp corner.*
 
 ## 6. Give every material the same reference temperature
 
 **Rule.** When temperatures act in the model, type in the *Stress-free temperature* of every material. It is
 the temperature at which the part has no thermal stress, usually the one it was put together at.
 
-**Where.** Material form, **+ Add behaviour**, *Thermal*. (In the download of 23 December and in some pages it is called *Reference temperature*.)
+**Where.** Material form, **+ Add behaviour**, *Thermal*. (In the release v0.11.0 it is called *Reference temperature*.)
 
 **Example.** Two steel bars bonded along their length. One steel has 20 °C, as the material library sets it. The other
 was typed in and the field left empty, which means 0 °C. The whole part is at 20 °C and nothing loads it.

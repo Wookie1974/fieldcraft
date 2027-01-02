@@ -1,5 +1,7 @@
 # Job: a column foot that opens on one side
 
+> **In the official release v0.11.0:** ◐ works with a change. With the help shown in `today.py`, same numbers. The job as written needs PR 2065. [All pages](../release.md)
+
 *Example report, written as for a client. The foot and its loads are ours. FieldCraft develop 24a0926a **with our open pull requests** (2 January 2027). AI-assisted.
 It shows a way of working; it does not replace a check by the engineer who signs.*
 

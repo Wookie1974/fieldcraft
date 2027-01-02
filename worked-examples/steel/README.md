@@ -1,5 +1,7 @@
 # A steel beam, column or tube against the Eurocode
 
+> **In the official release v0.11.0:** ✔ works as written. Same numbers; it stands beside the program. [All pages](../release.md)
+
 > **Not ready for a client as it is.** The rules on this page come from books of worked examples, tables and a maker's manual, **not from the standard**. For a real job somebody has to compare them with EN 1993-1-1 in the edition of the contract, and with its National Annex, and sign for that. Until then a result of this sheet is a first look.
 
 FieldCraft knows no design code. It gives forces, moments and buckling loads; whether the member is allowed to carry them has to be worked out beside it. This page does that for the most common case, with a small calculation sheet that gives the numbers of the printed books. 1 January 2027, develop. AI-assisted.

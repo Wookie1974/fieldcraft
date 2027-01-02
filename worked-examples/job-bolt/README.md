@@ -1,5 +1,7 @@
 # Job: a hanger held by two preloaded bolts
 
+> **In the official release v0.11.0:** ✘ needs a later version. As on develop: without friction only. The job needs PR 2140, 2153, 2169 and 2183. [All pages](../release.md)
+
 *Example report, written as for a client. The loads and limits are ours; the shape is that of a published test piece. FieldCraft develop 816c2382 (December 2026), and where it
 says so, the same with 52 of our open pull requests. AI-assisted. It shows a way of working; it does not replace a check by the engineer who signs.*
 

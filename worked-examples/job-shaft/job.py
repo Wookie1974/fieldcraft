@@ -63,7 +63,7 @@ if __name__=='__main__':
             q=max((q for q in P1 if f(n[q])),key=P1.get); print('  keyway bottom fillet, %s: %.3f x nominal shear (Fessler %s) at'%(lab,P1[q]/t,KEY['straight' if lab=='straight' else 'end']),[round(v,1) for v in n[q]])
         W1={q:max(principal(v),principal([-a for a in v])) for q,v in s['t','wall'].items()}
         for lab,f in (('inner',lambda p:p[0]>-26),('outer',lambda p:p[0]<-84)): q=max((q for q in W1 if f(n[q])),key=W1.get); print('  keyway wall near the surface, %s end: %.3f (Fessler %.2f) at'%(lab,W1[q]/t,KEY['wall']),[round(v,1) for v in n[q]])
-        print('  Fatigue command, bending only: safety left %.2f, right %.2f'%tuple(x['min_safety_factor']['value'] for x in fa))
+        if fa[0]: print('  Fatigue command, bending only: safety left %.2f, right %.2f'%tuple(x['min_safety_factor']['value'] for x in fa))
         print('  frequencies',[round(m.get('frequency',0),1) for m in fr['modes']])
         u=[q for q in pr[4]['nodes']]
         print('  bend: '+', '.join('%s %.4f mm, slope %.5f'%(a,q['displacement'][2],-q['displacement'][4]) for a,q in zip(('pulley','bearing A','gear','bearing B'),u)))

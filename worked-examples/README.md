@@ -23,9 +23,9 @@ Each line names the tab, the button and the fields. Fields that are not named st
 - **Looking.** A drag with the middle button turns the model, F brings all of it into the picture, and the axis cross looks along an axis: the ball **X** shows the side at the largest x, the ring opposite it the side at the smallest. The little house brings the first view back. Before you click a thin side, press F so that the part fills the picture.
 - **Mesh Block.** Press **Add point** once for every corner and keep the order given: the first is corner 1, and *Divisions* 1-2 runs from corner 1 to corner 2. In narrow boxes you may see the unit instead of your number, so read each one aloud while you type. *Face names* and *Curved and named edges* open with their tick box; the second needs
   **+ Add** for each edge. Two-dimensional elements have *(2D)* behind their name.
-- **Material** opens the library. **Custom** gives the empty form, and **+ Add behaviour** adds *Thermal* or *Plasticity* to it.
+- **Material:** in the release v0.11.0 the button opens the empty form at once. **Where a step says *Custom*, skip that word.** Later versions open a library first, and *Custom* gives the empty form. **+ Add behaviour** adds *Thermal* or *Plasticity*.
 - **Supports and loads:** if the form shows *Target* empty, choose **Set** there first; then the field *Set* appears.
-- **Step:** the supports and loads are ticked already. Leave them; a click takes one out. Leave the *Output* boxes empty too: you get movement, reactions, stress and strain.
+- **Step:** in the first step the supports and loads are ticked already. Leave them; a click takes one out. **In a second step nothing is ticked:** tick its supports and loads yourself. Leave the *Output* boxes empty too: you get movement, reactions, stress and strain.
 - **Switches** such as *Nonlinear geometry* or *Incompatible modes*: click the small box. A click on the words does nothing in some forms.
 - **Solve** runs at once and the window changes to *Results* by itself.
 - **To read a value** of a solid or shell, click the point in the solved picture. The largest value stands in the legend; *Contours* in the *Results* panel changes what is shown. Beams do not answer to a click. The form *Probe* takes a set, typed points or node numbers (**Labels**); for a typed point it takes the nearest node.
@@ -35,11 +35,12 @@ Each line names the tab, the button and the fields. Fields that are not named st
 
 ## Which version do you have?
 
-The window says *v0.11.0* in all of them. The pages are written for the first two; **"with our pull requests"** marks what differs in the third.
+The window says *v0.11.0* in nearly all of them. **The course and every page with a mark at its top are checked on the first one, the official release.** What each page can do there is on [one list](release.md). "Today" and "develop" in the texts mean the third, and "with our pull requests" the fourth.
 
 | Version | How to recognise it |
 |---|---|
-| The newest download, of [23 December](https://github.com/tangency-labs/fieldcraft/releases/tag/v0.11.0-nightly.20261223.356.1) | no *Mass Properties* when you search for it (Ctrl+K), and *Fatigue* is grey |
+| **The official release, [v0.11.0](https://github.com/tangency-labs/fieldcraft/releases/tag/v0.11.0) of 16 December 2026. Take this one** | *Material* opens an empty form, without a library |
+| The preview ("nightly") of [23 December](https://github.com/tangency-labs/fieldcraft/releases/tag/v0.11.0-nightly.20261223.356.1) | no *Mass Properties* when you search for it (Ctrl+K), and *Fatigue* is grey |
 | *Develop*, the version the programmers work on, built from the source | has both. After the solve of the runway beam the first picture says 0 MPa |
 | Our test version: develop with the changes we have handed in and that are still being read (branch `claude/all-ready-check`) | after the same solve it shows the movement, and *Evaluate* has a button **Beam Stress**. It still shows a *safety factor* there: **do not use it**, shear and torsion are not in it. Our pull request no longer has one |
 
@@ -86,6 +87,8 @@ What a learner can take from them:
 - **Tests scatter.** Opposite sides of the same machined vessel differ by up to 70 %.
 
 ## Before you sign a result
+
+**[FieldCraft today](today.md):** what you can sign, what to check twice, and what not to use it for, on one page, for the official release.
 
 [A one-page checklist](trust/README.md) to go through before you sign a result, here and at work, and [the eight rules](trust/rules.md) behind it, each with a small example. Read
 the rules first, and go through the checklist at the end of each example. The bolted bracket and the heated plate show how.

@@ -1,5 +1,7 @@
 # Job: a pressure vessel on two saddles
 
+> **In the official release v0.11.0:** ✔ works as written. Same numbers, but for step 2b, the loose saddle, which needs our branch. [All pages](../release.md)
+
 *Example report, written as for a client. The vessel is ours. FieldCraft develop 24a0926a (1 January 2027), without our open pull requests. AI-assisted.
 **Corrected on 2 January:** the plate between saddle and vessel had been put on the inside of the wall, by a wrong sign. Its numbers below are new; the conclusions stay. How it came out: [step 2b](#step-2b-the-vessel-only-lies-on-its-saddle).
 It shows a way of working; it does not replace a check by the engineer who signs, nor the calculation that a pressure vessel code asks for.*

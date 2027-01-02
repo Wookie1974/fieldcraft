@@ -1,5 +1,7 @@
 # Which joint should I use?
 
+> **In the official release v0.11.0:** ◐ works with a change. Glued, touching and a spring that only pulls on one side work. The rod that only pulls by itself needs PR 2065. [All pages](../release.md)
+
 Four ways to hold two parts together, on one page, for a training or beside the screen. All numbers are from our own jobs. FieldCraft in January 2027. AI-assisted.
 
 **In one sentence:** *glued* is the easy one and hides what the joint has to hold, so use it only where the parts really are one piece; where they can open, let them touch.

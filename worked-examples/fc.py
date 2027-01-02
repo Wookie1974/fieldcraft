@@ -1,6 +1,20 @@
 import json,subprocess,os,tempfile
 CLI=os.environ.get('FC','fieldcraft-cli')
+LATER=('model.material.fatigue','model.fatigue.set','model.fatigue.delete','results.fatigue')   # not in the release v0.11.0
+_has={}
+def has(command):
+    """does this version have the command?"""
+    if CLI not in _has: _has[CLI]={l.split()[0] for l in subprocess.run([CLI,'commands'],capture_output=True,text=True).stdout.splitlines() if l.strip()}
+    return command in _has[CLI]
 def run(cmds,save=None,timeout=3000,threads=4):
+    cmds=list(cmds)
+    if any('plastic_strain' in (p.get('output') or []) for c,p in cmds if c=='model.step.create') and not has('results.fatigue'):   # nor the plastic strain of single increments
+        cmds=[(c,{**p,'output':[o for o in p['output'] if o!='plastic_strain']}) if c=='model.step.create' and 'plastic_strain' in (p.get('output') or []) else (c,p) for c,p in cmds]
+    gone=[i for i,(c,_) in enumerate(cmds) if c in LATER and not has(c)]
+    if gone:                                                                # fatigue left out where the version has none; an empty answer stands in its place
+        r=run([x for i,x in enumerate(cmds) if i not in gone],save,timeout,threads)
+        for i in gone: r.insert(i,{})
+        return r
     f=save or tempfile.mktemp(suffix='.json')
     keep=os.environ.get('SAVE') # also save the model with its results, to open it in the app
     cmds=list(cmds)+([('file.save',{'path':os.path.abspath(keep)})] if keep else [])

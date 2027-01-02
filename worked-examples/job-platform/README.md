@@ -1,5 +1,7 @@
 # Job: steel platform in thin-walled profiles
 
+> **In the official release v0.11.0:** ◐ works with a change. The quick model with beams gives the same numbers. **Buckling in shells is refused**. [All pages](../release.md)
+
 *Example report, written as for a client. The platform, its loads and its limits are ours. FieldCraft develop 816c2382
 (December 2026). AI-assisted. It shows a way of working; it does not replace a check by the engineer who signs.*
 

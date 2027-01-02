@@ -1,5 +1,7 @@
 # Job: a shelf for a 6 kg device under a shock
 
+> **In the official release v0.11.0:** ✔ works as written. Same numbers. [All pages](../release.md)
+
 *Example report, written as for a client. The parts and the loads are ours. FieldCraft develop f849ffb0 (31 December 2026); no pull request is needed. AI-assisted. It shows a way of working; it does not replace a check by the engineer who signs.*
 
 ## Result

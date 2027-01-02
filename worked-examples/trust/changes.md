@@ -1,5 +1,7 @@
 # Does the result still belong to the model?
 
+> **In the official release v0.11.0:** ◐ works with a change. Written for develop. **In the release a set typed as node or element numbers is not marked when the mesh is made again**. [All pages](../release.md)
+
 Real work is changing a model over and over. Here everything one usually changes was changed after a solve, one thing at a time, and looked at in the window, the pictures, the tables, the exports and through scripts. 31 December 2026, develop 816c2382 with our open pull requests. AI-assisted.
 
 **In one sentence:** change anything in FieldCraft itself and the old result says that it is old, and a lost support or load is named. **The exception is a changed CAD file:** after opening it again, mesh again and look at every support and load yourself.

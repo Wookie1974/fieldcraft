@@ -1,5 +1,7 @@
 # Does the load arrive as typed?
 
+> **In the official release v0.11.0:** ✔ works as written. The same numbers. One exception: a pressure on a shell that was picked by its face is refused; pick the element faces. [All pages](../release.md)
+
 Every way to load and to hold a part, tried on a coarse mesh whose elements differ in size by up to eight times: a block of 100 × 20 × 10 mm and a sheet of the same size, held at one end. Compared at the support: is the force what was typed, and does it act where it should? Checked with hex8, hex20, tet10 and quad4 shells on 31 December 2026, on develop 816c2382 with our open pull requests. `loads.py` runs it again. AI-assisted.
 
 **In one sentence:** pick faces, reference points or *Remote load*, and the load arrives exactly. Two ways need care: a total force on an **edge** or on **picked nodes**, and anything given **per node**.

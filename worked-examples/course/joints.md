@@ -1,6 +1,8 @@
 # A short session on joints
 
-45 minutes: 10 of talk, 20 of work, 15 to compare. For after session 5 or 7, or by itself with people who know the program a little. Today's version is enough. AI-assisted.
+> **In the official release v0.11.0:** ✔ works as written. Both models made and solved with it. [All pages](../release.md)
+
+45 minutes: 10 of talk, 20 of work, 15 to compare. For after session 5 or 7, or by itself with people who know the program a little. **Runs on the official release v0.11.0;** the files were made and solved with it. AI-assisted.
 
 **The aim:** nobody glues two parts again without asking whether the real ones are glued.
 
@@ -71,6 +73,6 @@ The program has solved both rightly. It was told "glued" in one and "touching" i
 
 - **Step 2 of the second file** is a nonlinear step with contact. If somebody builds it again: *Iterations per increment* must be 100, with the 16 it starts with it may stop.
 - The reaction sum leaves out springs, and the anchor is a spring. Here that helps. In another model it looks like a missing force ([case 8](../trust/silent.md)).
-- The plate slides on the concrete without friction, held at one point, and two very soft springs hold the post until it has touched. On today's version it needs that. [Why](../job-foot/README.md#what-fieldcraft-could-not-do).
+- The plate slides on the concrete without friction, held at one point, and two very soft springs hold the post until it has touched. Without our changes it needs that. [Why](../job-foot/README.md#what-fieldcraft-could-not-do).
 - The mesh is coarse, so that it solves at once. In [the full job](../job-foot/README.md) with finer meshes the anchor pulls 140 kN.
 - `joints/make.py` writes both files, `joints/make.py check` prints every number of this page.

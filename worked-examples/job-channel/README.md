@@ -1,5 +1,7 @@
 # Job: a sheet-metal channel in shells, from a STEP file
 
+> **In the official release v0.11.0:** ◐ works with a change. With triangles (`tri3`) as written. With quads at 4 mm the mesh fails at the holes, which PR 1563 cures. [All pages](../release.md)
+
 *Example report, written as for a client. The part and the load are ours. FieldCraft develop 816c2382 (December
 2026), and where it says so, the branch of our open PR 1563. AI-assisted. It shows a way of working; it does not
 replace a check by the engineer who signs.*

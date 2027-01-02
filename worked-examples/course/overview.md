@@ -1,5 +1,7 @@
 # What can you trust FieldCraft with?
 
+> **In the official release v0.11.0:** ✔ works as written. Nothing to run. [All pages](../release.md)
+
 FieldCraft is a free program that works out how a part bends, warms up or shakes before anybody builds it. It cuts the part into thousands of small blocks, the *elements*, and calculates from block to block. January 2027. AI-assisted.
 
 ## Today you can trust it with

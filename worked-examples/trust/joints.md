@@ -1,5 +1,7 @@
 # Does a joint pass on what it should?
 
+> **In the official release v0.11.0:** ✔ works as written. The measurements of ties and couplings give the same numbers. [All pages](../release.md)
+
 How two parts, or a part and a point, can be held together, and what proves it. FieldCraft develop 816c2382, 31 December 2026. AI-assisted.
 
 **In one sentence:** a *Tie* between solids and a *reference point coupled to a face* are proven in bending, twisting, vibration and buckling with every good solid element; look twice at a tie that ends in the middle of an element, and at any part that nothing holds.

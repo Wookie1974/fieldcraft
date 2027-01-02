@@ -1,5 +1,7 @@
 # What is proven, and what is not
 
+> **In the official release v0.11.0:** ◐ works with a change. As the table says, except: **no buckling of shells, no fatigue, no material data that change with temperature**. [All pages](../release.md)
+
 Each analysis against each kind of element: is there a check against an **exact solution, a published benchmark or a measurement**, or not? Looked up in the tests of develop 816c2382 and the open pull requests on 31 December 2026. AI-assisted.
 
 **In one sentence:** rely on quadratic bricks (hex20) for everything, and on quadratic tetrahedra (tet10) for the same; for thin parts on shells in linear static, frequency and buckling steps; for frames on beams in linear static and frequency steps. The rest has a gap, or cannot be solved yet.

@@ -1,5 +1,7 @@
 # Job: an open steel tank, full of water and empty in the wind
 
+> **In the official release v0.11.0:** ✘ needs a later version. The stress is as written, but **the buckling of its wall, which decides, is refused in shells**. [All pages](../release.md)
+
 *Example report, written as for a client. The tank and the wind pressure are ours, the rules are those of the Eurocodes. FieldCraft develop 816c2382 (December 2026), without our open pull requests. AI-assisted.
 It shows a way of working; it does not replace a check by the engineer who signs.*
 

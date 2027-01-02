@@ -1,13 +1,16 @@
 # Before you sign a result
 
-One page to print and tick. It takes about ten minutes for a finished model. Leave a box open only if you can say why. For FieldCraft in January 2027; [which version do you have?](../README.md#which-version-do-you-have) AI-assisted.
+> **In the official release v0.11.0:** ✔ works as written. The mass is read as a weight, because *Mass Properties* came later. [All pages](../release.md)
+
+One page to print and tick. It takes about ten minutes for a finished model. Leave a box open only if you can say why. For the official release v0.11.0 and later; [which version do you have?](../README.md#which-version-do-you-have) AI-assisted.
 
 **Model:** ________________  **Load case:** ________________  **By:** ________________  **Date:** ____________
 
 ## The part
 
-- [ ] The **mass** of the whole model is the one I worked out by hand. *Finds a missing part, a part there twice, and a wrong unit.* → Model workspace, Steps tab, *Run* menu, *Mass Properties*. Every material needs its density
+- [ ] The **mass** of the whole model is the one I worked out by hand. *Finds a missing part, a part there twice, and a wrong unit.* → In v0.11.0 [as a weight](../runway/README.md#build-it-in-the-app): a step with a *Gravity* load, and its reactions. Later: Steps tab, *Run* menu, *Mass Properties*. Every material needs its density
 - [ ] The **CAD file has not changed** since the mesh was made. If it has: opened again, meshed again, and **every support and load looked at again** ([table](changes.md)).
+- [ ] **No set is made of typed node or element numbers** if the part was meshed again after that. In v0.11.0 the numbers then stand for other places, and nothing says so. Sets picked on faces and bodies follow the new mesh.
 - [ ] The program's own check has **no error, and I have read every warning**, of the check and of the solve. → Steps tab, *Check*; after a solve the warnings stay under *Activity* on the right, behind *Results*
 - [ ] Everything that bends is in **quadratic elements** (tet10, hex20), in hex8 with *Incompatible modes*, or in shells. hex8 as the program starts with it and tet4 are too stiff ([rule 1](rules.md#1-choose-elements-that-can-bend)). My analysis has a tick for this element in the [table](coverage.md).
 - [ ] Materials: the numbers come from a certificate or a standard, the *Stress-free temperature* is filled in, and rubber has *Hybrid* on ([rules 1 and 6](rules.md#6-give-every-material-the-same-reference-temperature)).

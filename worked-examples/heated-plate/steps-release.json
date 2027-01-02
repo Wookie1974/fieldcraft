@@ -1,0 +1,255 @@
+[
+ {
+  "command": "model.units",
+  "params": {
+   "system": "in-lbf-s-psi"
+  }
+ },
+ {
+  "command": "mesh.block",
+  "params": {
+   "body": "Plate",
+   "kind": "hex20",
+   "corners": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     18,
+     0,
+     0
+    ],
+    [
+     18,
+     12,
+     0
+    ],
+    [
+     0,
+     12,
+     0
+    ],
+    [
+     0,
+     0,
+     0.25
+    ],
+    [
+     18,
+     0,
+     0.25
+    ],
+    [
+     18,
+     12,
+     0.25
+    ],
+    [
+     0,
+     12,
+     0.25
+    ]
+   ],
+   "divisions": [
+    36,
+    24,
+    1
+   ],
+   "faces": {
+    "1": "under",
+    "3": "middle",
+    "5": "edge",
+    "6": "left"
+   }
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "plate",
+   "geometry": [
+    {
+     "body": "Plate"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "left",
+   "geometry": [
+    {
+     "body": "Plate",
+     "face": "left"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "middle",
+   "geometry": [
+    {
+     "body": "Plate",
+     "face": "middle"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "edge",
+   "geometry": [
+    {
+     "body": "Plate",
+     "face": "edge"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.set.create",
+  "params": {
+   "name": "under",
+   "geometry": [
+    {
+     "body": "Plate",
+     "face": "under"
+    }
+   ]
+  }
+ },
+ {
+  "command": "model.material.create",
+  "params": {
+   "name": "Aluminium",
+   "elastic": {
+    "type": "isotropic",
+    "young": 10400000.0,
+    "poisson": 0.3333
+   },
+   "thermal": {
+    "conductivity": 15,
+    "expansion": 1.27e-05,
+    "reference_temperature": 80
+   }
+  }
+ },
+ {
+  "command": "model.section.create",
+  "params": {
+   "name": "plate",
+   "set": "plate",
+   "material": "Aluminium",
+   "kind": {
+    "type": "solid"
+   }
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "sx",
+   "type": "symmetry",
+   "target": {
+    "set": "left"
+   },
+   "plane": "x"
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "sy",
+   "type": "symmetry",
+   "target": {
+    "set": "middle"
+   },
+   "plane": "y"
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "sz",
+   "type": "symmetry",
+   "target": {
+    "set": "under"
+   },
+   "plane": "z"
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "hot",
+   "type": "temperature",
+   "target": {
+    "set": "middle"
+   },
+   "value": 230
+  }
+ },
+ {
+  "command": "model.boundary_condition.create",
+  "params": {
+   "name": "cold",
+   "type": "temperature",
+   "target": {
+    "set": "edge"
+   },
+   "value": 80
+  }
+ },
+ {
+  "command": "model.step.create",
+  "params": {
+   "name": "Hot",
+   "procedure": {
+    "type": "coupled_temperature_displacement"
+   },
+   "boundary_conditions": [
+    "sx",
+    "sy",
+    "sz",
+    "hot",
+    "cold"
+   ],
+   "loads": []
+  }
+ },
+ {
+  "command": "solve.static",
+  "params": {
+   "step": "Hot"
+  }
+ },
+ {
+  "command": "solve.probe",
+  "params": {
+   "step": "Hot",
+   "at": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     18,
+     0,
+     0
+    ],
+    [
+     7.2,
+     1.5,
+     0
+    ]
+   ]
+  }
+ }
+]

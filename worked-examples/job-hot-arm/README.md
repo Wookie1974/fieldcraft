@@ -1,5 +1,7 @@
 # Job: a steel arm between a hot tank and a cold wall
 
+> **In the official release v0.11.0:** ✔ works as written. Same numbers. [All pages](../release.md)
+
 *Example report, written as for a client. The part, the temperatures and the limits are ours. FieldCraft develop 816c2382 (December 2026), without our open pull requests. AI-assisted.
 It shows a way of working; it does not replace a check by the engineer who signs.*
 

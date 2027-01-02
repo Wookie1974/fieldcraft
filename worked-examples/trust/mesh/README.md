@@ -1,5 +1,7 @@
 # How fine must the mesh be?
 
+> **In the official release v0.11.0:** ◐ works with a change. Not run again on the release, but nothing in it is newer. The warning at its end is a trial of ours. [All pages](../../release.md)
+
 A mesh that is too coarse nearly always shows **too little** stress. The part looks safer than it is, the picture looks right, and today's FieldCraft says nothing. 1 January 2027. AI-assisted.
 
 **Two steps find nearly all of it:** start with the element size below, then halve it once. If the stress you need moves by less than you can accept, the first mesh was good enough ([rule 3](../rules.md#3-halve-the-element-size-once)).

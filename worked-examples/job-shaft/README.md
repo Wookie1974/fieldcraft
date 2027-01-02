@@ -1,5 +1,7 @@
 # Job: stepped shaft with a keyway
 
+> **In the official release v0.11.0:** ✔ works as written. It makes a slightly different mesh: movement and frequencies the same, the shoulders within 3 % of the page, the end of the keyway up to 9 % higher. The fatigue is added up by hand there anyway. [All pages](../release.md)
+
 *Example report, written as for a client. The shaft, its loads and its limits are ours. FieldCraft develop 816c2382
 (December 2026). AI-assisted. It shows a way of working; it does not replace a check by the engineer who signs.*
 

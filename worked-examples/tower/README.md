@@ -1,5 +1,7 @@
 # Twenty-storey steel building in an earthquake
 
+> **In the official release v0.11.0:** ✔ works as written. Same numbers. [All pages](../release.md)
+
 **Source:** B. F. Spencer, R. E. Christenson, S. J. Dyke, *Next Generation Benchmark Control Problem
 for Seismically Excited Buildings*, 1999. The record is El Centro 1940, north-south (peak
 3.42 m/s²); `quake.py` takes the file as its argument (two columns: time in s, acceleration in g).

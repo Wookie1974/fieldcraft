@@ -1,6 +1,13 @@
 # Where FieldCraft is wrong and does not say so
 
+> **In the official release v0.11.0:** ◐ works with a change. The cases with a script were run again and are the same. Those about fatigue, and case 43, can't happen there. **Two more can,** both named on the page. [All pages](../release.md)
+
 Every case we know in which today's FieldCraft gives a wrong or misleading number **without a warning**: 76 of them. In most the solver is right and only the message is missing. FieldCraft develop, January 2027. AI-assisted.
+
+**In the official release v0.11.0 there are two more.** Both are cured in the newest version.
+
+- **A set made of typed node or element numbers** stands for other places after the part is meshed again. Click faces and bodies instead; those sets follow the mesh.
+- **The form *Probe* ignores its field *Frame* in a nonlinear step** and gives the final state for every increment: 100 MPa at a quarter of the load, where 25 is right. The picture, its legend and *Path* are right. A click on the model gives the final state too, but says so: *Solved final state*.
 
 The last column says what our [test version](../README.md#which-version-do-you-have) does, with the changes we have handed in: **right** in 17 cases, it **warns** in 42, and 17 stay **silent**: [how to catch those yourself](rules.md#what-it-still-does-not-tell-you). Counted again on the evening of 1 January, with our 78 ready changes on that day's FieldCraft; the warning for 38 came that night, those for 75 and 76 on 2 January. The cases keep their numbers, because other pages point to them. Words like hex8 or tie: [the words](../README.md#the-words).
 

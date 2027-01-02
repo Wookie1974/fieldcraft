@@ -1,11 +1,13 @@
 # FieldCraft in two days
 
+> **In the official release v0.11.0:** ✔ works as written. Both days, every exercise clicked through in its window. [All pages](../release.md)
+
 A course outline for engineers who know what a bending moment is and have not used FieldCraft before. Eight sessions of 90 minutes. AI-assisted.
 
 **The aim is not to know every button. It is to know when not to believe the picture.** Every session has one exercise that everybody does, one number that must come out, and one trap: a result that looks finished and is wrong,
 without a warning. The numbers of the traps are those of the page [Where FieldCraft is wrong and does not say so](../trust/silent.md).
 
-Written for *develop* in January 2027, the version built from the source. [Which version do you have?](../README.md#which-version-do-you-have) What is different in the others is on [the trainer's page](trainer.md), with what to prepare and how each exercise was tried.
+**Both days run completely on the official release, [v0.11.0](https://github.com/tangency-labs/fieldcraft/releases/tag/v0.11.0) of 16 December 2026.** Every number was solved with it and every exercise clicked through in its window on 2 January 2027. [Which version do you have?](../README.md#which-version-do-you-have) What is different in later ones is on [the trainer's page](trainer.md), with what to prepare and how each exercise was tried.
 
 ## The plan
 
@@ -15,7 +17,7 @@ Written for *develop* in January 2027, the version built from the source. [Which
 | 1 | First model, by hand and by machine | [Crane runway beam](../runway/README.md) | sinks 4.00 mm; by hand 3.78 | 4: the largest stress leaves the beam out |
 | 2 | Elements that can bend | [The bar](#the-bar) | 0.952 mm; by hand 0.960 | 1 and 2: the default elements lose 13 %, linear tetrahedra half |
 | 3 | Loads, supports, reactions | [The bar](#session-3-the-same-bar), then the [bolted bracket](../bracket/README.md) | 1,000 N; worst bolt 1.061 P | 9: 1,000 N become 21,000. 8: springs show no reaction |
-| 4 | How fine is fine enough? | [The corner](#the-corner), then the [heated plate](../heated-plate/README.md) | arm moves 0.068 mm; −8,671 psi | 6: a stress that never settles. 17: the empty temperature |
+| 4 | How fine is fine enough? | [The corner](#the-corner), then the [heated plate](../heated-plate/README.md) | arm moves 0.068 mm; −8,762 psi | 6: a stress that never settles. 17: the empty temperature |
 | **Day 2** | **From the client's file to a report** | | | |
 | 5 | From a STEP file to a mesh | [The post](#the-post) | 0.315 mm; by hand 0.313 | 6 again, in the client's own part. 16: overlapping bodies |
 | 6 | Thin parts: buckling, shells | [Stiffened plate](../plate/README.md) | buckles at 173.5 MPa; theory 173.2 | 10: a linear step never mentions buckling. 5: a shell shows its top face only |
@@ -36,7 +38,7 @@ Each session: 15 minutes of talk, 50 of work, 25 to compare numbers. **Always as
 
 **Exercise:** [Build it in the app](../runway/README.md#build-it-in-the-app), ten steps. By hand first, on paper: how far it sinks, the force at each end, the stress, the mass.
 
-**Expected,** each beside the hand calculation: it sinks **4.00 mm** (3.78), each end carries **18,750 N** (18,750), the mass is **0.356 t** (0.356). The missing 0.2 mm is shear, which the hand formula leaves out. A good first lesson: here the program is right and the formula is short.
+**Expected,** each beside the hand calculation: it sinks **4.00 mm** (3.78), each end carries **18,750 N** (18,750), the mass is **0.356 t** (0.356), read as a weight of 3,494 N. The missing 0.2 mm is shear, which the hand formula leaves out. A good first lesson: here the program is right and the formula is short.
 These are the habits of the [checklist](../trust/README.md): reactions, mass, one number by hand.
 
 **Trap 4.** Ask: how large is the stress? The picture says 0 MPa. By hand F L / 4 W = 54 MPa. Beams are left out of the largest stress, without a word.
@@ -70,8 +72,6 @@ These are the habits of the [checklist](../trust/README.md): reactions, mass, on
 **Expected:** the deflection settles, the stress does not. In the plate the stress in the middle settles at once.
 
 **Trap 6 and 17.** Ask each pair for "the largest stress". Four honest answers from 35 to 83 MPa for one part. Then clear the plate's *Stress-free temperature*: no stress changes, but it moves 46 % too far.
-
-**Step 7 of the heated plate** needs one pasted line today: the form will not create a temperature field. The example says how.
 
 **End of day 1:** everybody writes the [eight rules](../trust/rules.md) from memory.
 
@@ -123,7 +123,15 @@ said.
 
 **Exercise:** [the whole job](#the-whole-job), in groups of four.
 
-**Trap 40.** Evaluate tab, **Fatigue**, step *Fatigue*. It gives 2.8 million, 1.7 million, 0.9 million lifts with three meshes. All three pass or fail for the wrong reason: the part cracks at the root of a weld that is not in the model.
+**Trap 40: a life from the largest stress.** In the solved file click **Fatigue** and choose *Contours* **Max. principal stress**: 62.5 MPa. Put it into the curve for a good weld, N = 2,000,000 × (59.3 / stress)³. Everybody gets 1.7 million lifts. Then show what the other two meshes give:
+
+| Elements | Largest stress, step *Fatigue* | Lifts |
+|---|---|---|
+| 50 mm | 52.7 MPa | 2.8 million |
+| 25 mm, the file | 62.5 MPa | 1.7 million |
+| 12.5 mm | 77.5 MPa | 0.9 million |
+
+All three pass or fail for the wrong reason: the number comes from a sharp corner, and the part cracks at the root of a weld that is not in the model. Later versions have a button *Fatigue* that does this sum by itself, and it is no better.
 
 **Last half hour:** read [the silent errors](../trust/silent.md) together, the ten on top first. Everybody marks the three most likely in their own work.
 
@@ -257,7 +265,7 @@ The groups get [The part and its loads](../job-bracket/README.md#the-part-and-it
 
 1. **By hand,** 45 minutes: stress in the arm, force in the flange and throat stress in its two welds, for LC1, LC2 and Fatigue. Share the load cases out. *The rules used* say how the moment is shared and which weld stress counts in fatigue.
 2. **In the file,** 20 minutes: *File*, *Open*. No result shows yet: press **Next: Results** on the right, choose a *Step*, and **Run**. After that a click on a step's name under *Results* in the *Browser* is quickest. Read the reactions of each step first, then the deflection of *Service*. Read the stress in the arm 100 mm from the end plate, by clicking the top flange: the largest value in the legend sits in the sharp corner at the plate.
-   The buckling factor is under *Stability*, for the loads of LC2. *Reactions* is not offered while it is shown.
+   The buckling factor is under *Stability*, for the loads of LC2: 25.6. *Reactions* is not offered while it is shown.
 3. **Decide,** 10 minutes: is the bracket fit for 2,000,000 lifts? One page: result first, then what was not checked.
 
 **Expected:** the [result table](../job-bracket/README.md#result) of the report. Strength 0.58 of what is allowed, deflection 1.17 to 1.18 of 2.0 mm, buckling factor about 26, all fine. **Weld root 59.4 MPa against 26.7: not fit.** A group that writes "fit, the program shows 126 MPa" has
@@ -268,9 +276,9 @@ learned the most.
 ## After the course
 
 - [What the program won't tell you](silent.md): five files to open and solve, two minutes each. Good to open a session with, too.
-- The pages to keep: [the checklist](../trust/README.md), [eight rules](../trust/rules.md), [meshing](../meshing/README.md), [silent errors](../trust/silent.md), [what is missing](../gaps.md).
-- Three jobs for a second course: a [hub shrunk on a shaft](../job-hub/README.md) (contact, and a peak that is no result), a [shelf under a shock](../job-shock/README.md) (a still load is not enough), and a [plastic snap-fit hook](../job-clip/README.md) (large movements). The first and the last need our test version.
+- The pages to keep: [FieldCraft today](../today.md) on one page, [the checklist](../trust/README.md), [eight rules](../trust/rules.md), [meshing](../meshing/README.md), [silent errors](../trust/silent.md), [what is missing](../gaps.md).
+- Three jobs for a second course: a [hub shrunk on a shaft](../job-hub/README.md) (contact, and a peak that is no result), a [shelf under a shock](../job-shock/README.md) (a still load is not enough), and a [plastic snap-fit hook](../job-clip/README.md) (large movements). In the release all three solve; the torque on the hub needs our test version.
 - And one on paper and screen together: the [hydraulic cylinder](../job-cylinder/README.md), where a nonlinear step and a hand calculation give the life after an overload.
-- For anything that turns: the [fan on a console](../job-fan/README.md), where a part that is strong enough shakes itself out of use. It needs no pull request.
+- For anything that turns: the [fan on a console](../job-fan/README.md), where a part that is strong enough shakes itself out of use. It runs on the release.
 - For piping people: the [hot pipe with an elbow](../job-pipe/README.md), with the trap of long shell elements.
 - To go on alone: the [portal frame](../portal/README.md), then the [shaft](../job-shaft/README.md), then a part of one's own with a hand calculation beside it.

@@ -1,5 +1,7 @@
 # What stands behind "ready today"
 
+> **In the official release v0.11.0:** ◐ works with a change. Holds, except: thin-walled parts can't be checked for buckling in shells. [All pages](../release.md)
+
 [The list of what FieldCraft can be used for today](../gaps.md#which-kind-of-job) makes five promises. For each one: the cases that back it, how far they reach, and where they end. At least two different cases each, and only exact solutions, published benchmarks or measurements count as proof. Checked on 1 January 2027, develop 24a0926a. The maintainers took in 40 changes on 31 December; the jobs, the course and the checks gave the same numbers before and after them. AI-assisted.
 
 **One condition holds for all five: quadratic elements** (hex20, tet10), or quad4 for shells. The elements the program starts with are too stiff when something bends, and it does not say so.
@@ -9,7 +11,7 @@
 - **◐** The official program gives the number, but the check is a test on our own branch [`claude/solid-coverage`](https://github.com/Wookie1974/fieldcraft/tree/claude/solid-coverage). Nobody runs it when the official program changes.
 - **◇** Made with our changes, which the official program does not have yet. **It says nothing about today's version.**
 
-Without the marked cases every promise still has two proofs or more, with one exception: the swing over a range of speeds then rests on the fan alone. *Develop* is newer than the last download (23 December); the download cannot make the heated plate.
+Without the marked cases every promise still has two proofs or more, with one exception: the swing over a range of speeds then rests on the fan alone. *Develop* is newer than the official release. For the release there is [a page of its own](../today.md).
 
 ## 1. Solid parts under steady load
 

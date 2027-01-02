@@ -1,5 +1,7 @@
 # The published benchmarks: which ones does FieldCraft pass?
 
+> **In the official release v0.11.0:** ✔ works as written. LE4 to R0031/3 and the heat tests were run on it, with the same numbers. Its own list: 630 of 640 values met. [All pages](../release.md)
+
 The well-known test problems of structural analysis, one by one: what the project checks on every change, what open pull requests add, what we ran ourselves, and what is missing. 2 January 2027, develop 24a0926a. AI-assisted.
 
 **In one sentence:** of the 72 problems in the main lists, 23 are checked on every change, 10 more wait in open pull requests or in an issue, and 19 we ran now. All but one come out right. Three more are old tests squared. The other 17 need something FieldCraft can't do yet, or nobody has run them.
