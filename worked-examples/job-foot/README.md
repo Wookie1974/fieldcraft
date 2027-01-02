@@ -106,7 +106,7 @@ Bridge empty, both anchors:
 |---|---|---|
 | **Start.** Plate and block only touch, and today's version says the post "can move without straining" | our pull request #2153. It needs #2065 and #2140 before it | [gap 6](../gaps.md#the-gaps-the-most-important-first) |
 | **The same on today's version** | without friction it works: one place held sideways, two soft springs, `max_iterations` 100. 278 kN instead of 279 (`today.py`) | |
-| An anchor that only pulls | a spring, and only on the side where it pulls. Or all four, each with [a nut that only touches the plate](../trust/which-joint.md#a-rod-that-only-pulls-today): with the coarser mesh 275.2 kN instead of 275.1, and 0 in the other two (`anchors='nuts'` in `job.py`) | [gap 28](../gaps.md#the-gaps-the-most-important-first) |
+| An anchor that only pulls | a spring, and only on the side where it pulls. Or all four, each with [a nut that only touches the plate](../trust/which-joint.md#a-rod-that-only-pulls-today): 279.4 kN instead of 279.3, filled underneath 248.3 instead of 248.1, and 0 in the other two (`anchors='nuts'` in `job.py`) | [gap 28](../gaps.md#the-gaps-the-most-important-first) |
 | Anchors tightened beforehand, in a spring | nothing | gap 28 |
 | The rules for anchors in concrete, for base plates and for welds | by hand | gap 28 |
 

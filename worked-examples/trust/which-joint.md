@@ -42,7 +42,7 @@ When the plate rises it pushes the nut, and the spring pulls back. When the plat
 | One rod, pulled, and pushed slack | exact in all digits shown |
 | Pulled, pushed slack, and pulled again | the same as the first time |
 | A stiff plate on four such rods and four springs, lifted and turned; two rods go slack | rods within 1 %, slack ones 0. The rest is the width of the nut |
-| The column foot with all four anchors | 275.2 kN. With springs only where it pulls: 275.1. The two others carry 0 |
+| The column foot with all four anchors, elements of the report (hex20) | 279.4 kN and, with the space under the plate filled, 248.3. With springs only where it pulls: 279.3 and 248.1. The two others carry 0 |
 
 - **Read the force** as stiffness × movement of the point. It is missing from the reaction sums until our PR 1995.
 - **Not possible this way:** tightening the rod first.
