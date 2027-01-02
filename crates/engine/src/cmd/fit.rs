@@ -425,6 +425,25 @@ fn fit(s: &mut Session, p: &Value) -> Result<Value> {
             crate::units::shown_volume(s, expected)
         ));
     }
+    // Cutting an overlap that stops just short of the body's side leaves a skin thinner than the
+    // gaps a fit closes (two beams resting on one post, 0.1 mm apart in height): a mesh resolves
+    // it with tiny elements, tens of thousands where the body needs hundreds.
+    if overlap.is_some()
+        && let (Some(common), Ok(m)) = (a.overlap(b)?, a.measure())
+    {
+        let (o_min, o_max) = (common.measure.bbox_min, common.measure.bbox_max);
+        for k in 0..3 {
+            for left in [o_min[k] - m.bbox_min[k], m.bbox_max[k] - o_max[k]] {
+                if left > skin && left < max_gap {
+                    warnings.push(format!(
+                        "cutting the overlap leaves `{body}` a piece {} thin where it met `{to}` (they stand {} apart there): a mesh fills it with tiny elements, many thousands more than the body needs; move `{body}` or `{to}` in the design so they line up, or fit `{to}` to `{body}` instead",
+                        crate::units::shown_length(s, left),
+                        crate::units::shown_length(s, left)
+                    ));
+                }
+            }
+        }
+    }
     for (face, small, large) in &stepped {
         warnings.push(format!(
             "face `{face}` of `{body}` faces `{to}` across gaps from {} to {}: it is moved by the smallest, so the larger stay open",
@@ -726,5 +745,26 @@ mod tests {
         assert!(r["warnings"].to_string().contains("set `top` would be empty but load `Push`"), "{r}");
         assert_eq!(r["used_by"]["sets_changed"], json!(["both"]), "{r}");
         assert_eq!(s.model.set("both").unwrap().geometry.len(), 1);
+    }
+
+    /// Two beams resting end to end on one post, overlapping over it, the second 0.1 mm lower:
+    /// cutting the overlap out of the first leaves it a 0.1 mm skin over the second, which is
+    /// said; a block pressed evenly into a plate leaves no skin and says nothing of one.
+    #[test]
+    fn a_thin_skin_left_by_the_cut_is_said() {
+        let (_d, mut s) = super::super::datum::tests::scripted(json!([
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 200, "width": 20, "height": 20, "body_name": "A"}},
+            {"command": "solid.box", "params": {"corner": [180, 0, -0.1], "length": 200, "width": 20, "height": 20, "body_name": "B"}},
+        ]));
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let r = s.execute("geometry.bodies.fit", &json!({"body": "A", "to": "B", "preview": true})).unwrap();
+        assert!(r["warnings"].to_string().contains("thin where it met `B`"), "{r}");
+        let (_d, mut s) = super::super::datum::tests::scripted(json!([
+            {"command": "solid.box", "params": {"corner": [0, 0, 0], "length": 100, "width": 60, "height": 10, "body_name": "Plate"}},
+            {"command": "solid.box", "params": {"corner": [40, 20, 9.8], "length": 20, "width": 20, "height": 20, "body_name": "Block"}},
+        ]));
+        s.execute("model.units", &json!({"system": "mm-t-s-N-MPa"})).unwrap();
+        let r = s.execute("geometry.bodies.fit", &json!({"body": "Block", "to": "Plate", "preview": true})).unwrap();
+        assert!(!r["warnings"].to_string().contains("thin where"), "{r}");
     }
 }
