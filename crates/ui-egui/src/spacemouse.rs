@@ -1760,3 +1760,153 @@ mod tests {
         assert_eq!(nav.live_axes(at), [1.0, 0.0, -0.5, 0.0, 0.0, 0.0]);
     }
 }
+
+/// Fork-only study (round 66): the recorded 3D mouse takes replayed through the app's own step
+/// on a headless window, at 60 frames a second, on a small block, the rack (`FC_RACK`) and a
+/// block of about a million nodes; each frame's time on the CPU (the window's logic and layout,
+/// the camera applied; the GPU's drawing is not in it: the build server has none).
+#[cfg(test)]
+mod replay_study {
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    fn takes() -> Vec<(String, Vec<(f64, [i16; 6])>)> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/spacemouse-traces");
+        let mut paths: Vec<_> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "json") && p.file_name().is_some_and(|n| n != "smoothness.json"))
+            .collect();
+        paths.sort();
+        paths
+            .iter()
+            .filter_map(|p| {
+                let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok()?;
+                let reports = v["samples"]
+                    .as_array()?
+                    .iter()
+                    .filter(|s| s.get("seq").is_some())
+                    .filter_map(|s| {
+                        let mut axes = [0_i16; 6];
+                        for (a, j) in axes.iter_mut().zip(s["axes"].as_array()?) {
+                            *a = i16::try_from(j.as_i64()?).ok()?;
+                        }
+                        Some((s["t_ms"].as_f64()? / 1000.0, axes))
+                    })
+                    .collect();
+                Some((v["take"].as_str()?.to_string(), reports))
+            })
+            .collect()
+    }
+
+    fn frame(app: &mut ModelApp, ctx: &egui::Context) {
+        let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1500.0, 940.0))), ..Default::default() };
+        let mut out = ctx.run_ui(raw, |ui| {
+            app.logic(ui.ctx());
+            app.ui(ui);
+        });
+        out.textures_delta.clear();
+    }
+
+    fn replay(name: &str, app: &mut ModelApp) {
+        let ctx = egui::Context::default();
+        for _ in 0..4 {
+            frame(app, &ctx);
+        }
+        app.spacemouse = Some(Nav::detached(Arc::new(AtomicBool::new(true))));
+        let mut costs = Vec::new();
+        let mut moving: Vec<f64> = Vec::new();
+        let mut slow: Vec<String> = Vec::new();
+        let mut moved = 0;
+        let mut rebuilt = 0;
+        for (take, reports) in takes() {
+            let base = Instant::now();
+            let end = reports.last().map_or(0.0, |r| r.0) + 1.0;
+            let (mut next, mut seq) = (0, 0_u64);
+            let mut t = 0.0;
+            while t < end {
+                let now = base + Duration::from_secs_f64(t);
+                let mut sample = None;
+                while next < reports.len() && reports[next].0 <= t {
+                    seq += 1;
+                    sample =
+                        Some(MotionSample { axes: reports[next].1, buttons: 0, at: base + Duration::from_secs_f64(reports[next].0), sequence: seq });
+                    next += 1;
+                }
+                let began = Instant::now();
+                let before = app.cam;
+                let key = app.scene().0;
+                app.spacemouse_step(sample, now, true);
+                // FC_REPLAY_NODRAW: the CPU rasterizer skipped (as a scene it refused), so the frame
+                // is what the window costs the CPU beside a GPU's drawing.
+                if std::env::var("FC_REPLAY_NODRAW").is_ok() {
+                    app.viewport.cpu_failed = Some(key);
+                }
+                frame(app, &ctx);
+                if app.scene().0 != key {
+                    rebuilt += 1;
+                }
+                let ms = began.elapsed().as_secs_f64() * 1000.0;
+                costs.push(ms);
+                if app.cam != before {
+                    moved += 1;
+                    moving.push(ms);
+                }
+                if ms > 50.0 && slow.len() < 12 {
+                    slow.push(format!("{take} t={t:.2} {ms:.0}ms moved={}", app.cam != before));
+                }
+                t += 1.0 / 60.0;
+            }
+            let _ = take;
+        }
+        moving.sort_by(f64::total_cmp);
+        let mq = |p: f64| moving.get(((moving.len() as f64 - 1.0) * p).round() as usize).copied().unwrap_or(f64::NAN);
+        println!("REPLAY {name} moving frames: median {:.2} ms, 99th {:.2} ms, worst {:.2} ms; slow: {slow:?}", mq(0.5), mq(0.99), mq(1.0));
+        costs.sort_by(f64::total_cmp);
+        let q = |p: f64| costs.get(((costs.len() as f64 - 1.0) * p).round() as usize).copied().unwrap_or(f64::NAN);
+        println!(
+            "REPLAY {name}: nodes {} elements {} frames {} (camera moved in {moved}, scene rebuilt in {rebuilt}): median {:.2} ms, 99th {:.2} ms, 99.9th {:.2} ms, worst {:.2} ms",
+            app.session.model.nodes().len(),
+            app.session.model.elements().len(),
+            costs.len(),
+            q(0.5),
+            q(0.99),
+            q(0.999),
+            q(1.0)
+        );
+    }
+
+    #[test]
+    #[ignore = "fork-only study: 3D mouse replay on large models"]
+    fn spacemouse_replay_on_large_models() {
+        let block = |n: u32| {
+            let corners = [[0, 0, 0], [100, 0, 0], [100, 100, 0], [0, 100, 0], [0, 0, 100], [100, 0, 100], [100, 100, 100], [0, 100, 100]];
+            let mut app = ModelApp::new(fieldcraft_engine::Session::default());
+            app.run("mesh.block", serde_json::json!({"body": "Bar", "kind": "hex8", "corners": corners, "divisions": [n, n, n]})).unwrap();
+            app.set_view(StandardView::Iso);
+            app
+        };
+        let only = std::env::var("FC_REPLAY").unwrap_or_else(|_| "small,rack,million".into());
+        if only.contains("small") {
+            replay("block 10x10x10", &mut block(10));
+        }
+        if only.contains("rack")
+            && let Ok(path) = std::env::var("FC_RACK")
+        {
+            let mut app = ModelApp::new(fieldcraft_engine::Session::default());
+            app.run("model.units", serde_json::json!({"system": "mm-t-s-N-MPa"})).unwrap();
+            app.run("geometry.open", serde_json::json!({"path": path})).unwrap();
+            app.run("mesh.cells", serde_json::json!({"default": "auto", "size": 8, "order": 1})).unwrap();
+            app.set_view(StandardView::Iso);
+            replay("rack, 85 bodies, Partitioned at 8 mm", &mut app);
+        }
+        if only.contains("million") {
+            replay("block 99x99x99 (1,000,000 nodes)", &mut block(99));
+        }
+    }
+}
